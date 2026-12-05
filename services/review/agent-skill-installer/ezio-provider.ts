@@ -43,7 +43,7 @@ export type McpJson = {
 	[key: string]: unknown;
 };
 
-const LEGACY_POLICY_PREFIX = "ai-14all__";
+export const LEGACY_POLICY_PREFIX = "ai-14all__";
 const POLICY_PREFIX = "phingoo__";
 
 function errMessage(err: unknown): string {
