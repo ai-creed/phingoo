@@ -888,18 +888,25 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 
 	describe("journal lifecycle", () => {
 		it("serializes overlapping attempts for one provider so unfinished work keeps its marker", async () => {
+			// Queue-entry order of the overlapping calls is not guaranteed (each
+			// loads overrides first), so assert serialization order-agnostically.
 			const gates: Array<() => void> = [];
-			const installSkills = vi.fn<AgentProvider["installSkills"]>(
-				() =>
-					new Promise((resolve) => {
-						gates.push(() => resolve([]));
-					}),
+			let inFlight = 0;
+			let maxInFlight = 0;
+			const held = <T>(value: T) =>
+				new Promise<T>((resolve) => {
+					inFlight += 1;
+					maxInFlight = Math.max(maxInFlight, inFlight);
+					gates.push(() => {
+						inFlight -= 1;
+						resolve(value);
+					});
+				});
+			const installSkills = vi.fn<AgentProvider["installSkills"]>(() =>
+				held([]),
 			);
-			const uninstall = vi.fn<AgentProvider["uninstall"]>(
-				() =>
-					new Promise<void>((resolve) => {
-						gates.push(() => resolve());
-					}),
+			const uninstall = vi.fn<AgentProvider["uninstall"]>(() =>
+				held(undefined),
 			);
 			const installer = newInstaller({
 				factory: fakeFactory({
@@ -908,32 +915,28 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 			});
 			await giveCli(installer, "codex");
 
-			const first = installer.install(["codex"]);
-			await vi.waitFor(() => expect(gates).toHaveLength(1));
-			const second = installer.install(["codex"]);
-			const third = installer.uninstall(["codex"]);
-			// Let any unserialized attempt reach its provider call.
-			await new Promise((r) => setTimeout(r, 50));
-			expect(installSkills).toHaveBeenCalledTimes(1);
-			expect(uninstall).not.toHaveBeenCalled();
-
-			gates[0]();
-			expect((await first)[0].ok).toBe(true);
-			await vi.waitFor(() => expect(gates).toHaveLength(2));
-			// The second attempt is mid-change: a crash now must leave a marker.
-			expect((await readJournal()).codex).toMatchObject({ error: null });
-			expect(await row(installer, "codex")).toMatchObject({
-				installIncomplete: true,
-			});
-			expect(uninstall).not.toHaveBeenCalled();
-
-			gates[1]();
-			expect((await second)[0].ok).toBe(true);
-			await vi.waitFor(() => expect(gates).toHaveLength(3));
-			expect((await readJournal()).codex).toMatchObject({ error: null });
-
-			gates[2]();
-			expect((await third)[0].ok).toBe(true);
+			const attempts = [
+				installer.install(["codex"]),
+				installer.install(["codex"]),
+				installer.uninstall(["codex"]),
+			];
+			for (let k = 0; k < attempts.length; k++) {
+				await vi.waitFor(() => expect(gates).toHaveLength(k + 1));
+				// Let any unserialized attempt reach its provider call.
+				await new Promise((r) => setTimeout(r, 50));
+				expect(gates).toHaveLength(k + 1);
+				expect(inFlight).toBe(1);
+				// Whichever attempt is mid-change, a crash now must leave a marker,
+				// even after earlier attempts for the same provider cleared theirs.
+				expect((await readJournal()).codex).toMatchObject({ error: null });
+				expect(await row(installer, "codex")).toMatchObject({
+					installIncomplete: true,
+				});
+				gates[k]();
+			}
+			const results = await Promise.all(attempts);
+			expect(results.map(([r]) => r.ok)).toEqual([true, true, true]);
+			expect(maxInFlight).toBe(1);
 			expect(await readJournal()).toEqual({});
 			expect(installSkills).toHaveBeenCalledTimes(2);
 			expect(uninstall).toHaveBeenCalledTimes(1);
