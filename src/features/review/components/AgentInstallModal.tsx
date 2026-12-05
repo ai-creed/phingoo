@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import { AppDialog } from "../../../components/AppDialog";
 import { PRODUCT_NAME } from "../../../../shared/constants/brand";
 import type { AgentInstallStatus } from "../hooks/use-agent-install-status";
+import { installGapKind } from "../logic/use-install-gap-dismissal";
 
 type Props = {
 	open: boolean;
@@ -26,6 +27,16 @@ export function AgentInstallModal({ open, onClose, status }: Props) {
 	useEffect(() => {
 		if (open) void refresh();
 	}, [open, refresh]);
+
+	const selectedKinds = status.providers
+		.filter((p) => selected.has(p.id))
+		.map(installGapKind);
+	const installLabel =
+		selectedKinds.length > 0 && selectedKinds.every((k) => k === "legacy")
+			? "Update"
+			: selectedKinds.length > 0 && selectedKinds.every((k) => k === "failed")
+				? "Retry"
+				: "Install";
 
 	return (
 		<AppDialog
@@ -76,8 +87,21 @@ export function AgentInstallModal({ open, onClose, status }: Props) {
 									{p.configRootDetected && !p.cliAvailable && (
 										<span> · config dir present</span>
 									)}
-									{p.installed && <span> · installed</span>}
+									{p.installed &&
+										!p.legacyInstalled &&
+										!p.installIncomplete && <span> · installed</span>}
 								</label>
+								{p.legacyInstalled && (
+									<p className="shell-info">
+										Uses the old ai-14all name — updating replaces it. Files you
+										added to the old skill folders are kept.
+									</p>
+								)}
+								{p.installIncomplete && (
+									<p className="shell-error">
+										Last attempt didn't finish: {p.lastInstallError}
+									</p>
+								)}
 								{!p.cliAvailable && (
 									<Button
 										type="button"
@@ -162,7 +186,7 @@ export function AgentInstallModal({ open, onClose, status }: Props) {
 						setBusy(false);
 					}}
 				>
-					Install
+					{installLabel}
 				</Button>
 			</AppDialog.Footer>
 		</AppDialog>

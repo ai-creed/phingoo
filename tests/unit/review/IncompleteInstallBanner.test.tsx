@@ -79,4 +79,86 @@ describe("IncompleteInstallBanner", () => {
 			screen.queryByTestId("incomplete-install-banner"),
 		).not.toBeInTheDocument();
 	});
+
+	describe("legacy and failed gaps", () => {
+		const legacy = (id: Provider["id"], displayName: string) =>
+			provider({ id, displayName, installed: false, legacyInstalled: true });
+		const failed = (id: Provider["id"], displayName: string) =>
+			provider({
+				id,
+				displayName,
+				installed: false,
+				installIncomplete: true,
+			});
+		const show = (providers: Provider[]) =>
+			render(
+				<IncompleteInstallBanner providers={providers} onInstall={() => {}} />,
+			);
+
+		it("legacy one", () => {
+			show([legacy("codex", "Codex")]);
+			expect(
+				screen.getByText(
+					"⚡ ai-14all is now Phingoo — reconnect Codex to update its review and status tools",
+				),
+			).toBeInTheDocument();
+			expect(
+				screen.getByRole("button", { name: "Update…" }),
+			).toBeInTheDocument();
+		});
+
+		it("legacy several", () => {
+			show([legacy("codex", "Codex"), legacy("claude-code", "Claude Code")]);
+			expect(
+				screen.getByText(
+					"⚡ ai-14all is now Phingoo — reconnect 2 agents to update",
+				),
+			).toBeInTheDocument();
+		});
+
+		it("both-present provider uses legacy wording", () => {
+			show([
+				provider({
+					displayName: "Codex",
+					installed: true,
+					legacyInstalled: true,
+				}),
+			]);
+			expect(
+				screen.getByText(/ai-14all is now Phingoo — reconnect Codex/),
+			).toBeInTheDocument();
+		});
+
+		it("failed one", () => {
+			show([failed("codex", "Codex")]);
+			expect(
+				screen.getByText(
+					"⚡ Connecting Codex to Phingoo didn't finish — retry",
+				),
+			).toBeInTheDocument();
+			expect(
+				screen.getByRole("button", { name: "Retry…" }),
+			).toBeInTheDocument();
+		});
+
+		it("failed several", () => {
+			show([failed("codex", "Codex"), failed("claude-code", "Claude Code")]);
+			expect(
+				screen.getByText("⚡ 2 agents didn't finish connecting — retry"),
+			).toBeInTheDocument();
+		});
+
+		it("mixed kinds use the generic wording and Install", () => {
+			show([
+				legacy("codex", "Codex"),
+				provider({ id: "claude-code", displayName: "Claude Code" }),
+			]);
+			expect(
+				screen.getByText("⚡ 2 agents aren't connected to Phingoo"),
+			).toBeInTheDocument();
+			expect(
+				screen.getByRole("button", { name: "Install…" }),
+			).toBeInTheDocument();
+		});
+	});
 });
