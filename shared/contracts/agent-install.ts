@@ -28,6 +28,9 @@ export const ProviderRowSchema = z.object({
 	installed: z.boolean(),
 	cliPath: z.string().nullable(),
 	cliSource: CliSourceSchema,
+	legacyInstalled: z.boolean(),
+	installIncomplete: z.boolean(),
+	lastInstallError: z.string().nullable(),
 });
 export const ListProvidersResponseSchema = z.object({
 	providers: z.array(ProviderRowSchema),

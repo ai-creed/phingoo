@@ -3,21 +3,46 @@ import { access, stat } from "node:fs/promises";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { ClaudeProvider } from "./claude-provider.js";
-import { CodexProvider } from "./codex-provider.js";
-import { EzioProvider } from "./ezio-provider.js";
+import {
+	CodexProvider,
+	type InstallSkillsInput,
+	type UninstallInput,
+} from "./codex-provider.js";
+import {
+	EzioProvider,
+	LEGACY_POLICY_PREFIX as EZIO_LEGACY_POLICY_PREFIX,
+} from "./ezio-provider.js";
 import { CliOverrideStore } from "./cli-override-store.js";
+import {
+	CORRUPT_JOURNAL_ERROR,
+	InstallAttemptStore,
+} from "./install-attempt-store.js";
+import { detectLegacyInstalled } from "./legacy-detection.js";
+import type { RegistrationSource } from "./registration-probe.js";
 import {
 	detectCliPath,
 	type CliCmd,
 	type CliSource,
 	type Detection,
 } from "./cli-detection.js";
-import { loadBundledSkills, REVIEW_SKILL_ID } from "./skill-asset.js";
+import {
+	BUNDLED_SKILL_IDS,
+	LEGACY_SKILL_IDS,
+	loadBundledSkills,
+	REVIEW_SKILL_ID,
+} from "./skill-asset.js";
 import {
 	composeInstallMessage,
 	type SkillInstallOutcome,
 } from "./skill-version.js";
-import type { ProviderId } from "../../../shared/contracts/agent-install.js";
+import {
+	LEGACY_MCP_SERVER_NAME,
+	MCP_SERVER_NAME,
+} from "../../../shared/contracts/agent-surface.js";
+import {
+	ProviderIdSchema,
+	type ProviderId,
+} from "../../../shared/contracts/agent-install.js";
 
 const exec = promisify(execFile);
 
@@ -38,7 +63,26 @@ export type ProviderRow = {
 	installed: boolean;
 	cliPath: string | null;
 	cliSource: CliSource | "none";
+	legacyInstalled: boolean;
+	installIncomplete: boolean;
+	lastInstallError: string | null;
 };
+
+/** The surface every provider class shares; the installer only talks to this. */
+export interface AgentProvider {
+	installSkills(input: InstallSkillsInput): Promise<SkillInstallOutcome[]>;
+	uninstall(input: UninstallInput): Promise<void>;
+}
+
+type ProviderContext = {
+	cliPath: string;
+	isCliAvailable: () => Promise<boolean>;
+};
+
+export type ProviderFactory = (
+	id: ProviderId,
+	ctx: ProviderContext,
+) => AgentProvider;
 
 type Deps = {
 	home: string;
@@ -47,7 +91,17 @@ type Deps = {
 	getMcpUrl: () => string | null;
 	/** Override `fs.access` for testing; defaults to the real implementation. */
 	_access?: (path: string) => Promise<void>;
+	/** Test seam; defaults to the journal under `userDataPath`. */
+	_attemptStore?: InstallAttemptStore;
+	/** Test seam; defaults to the real provider classes. */
+	_providerFactory?: ProviderFactory;
 };
+
+type AttemptResult = { id: ProviderId; ok: boolean; message: string | null };
+
+function errMessage(err: unknown): string {
+	return err instanceof Error ? err.message : String(err);
+}
 
 const PROVIDER_CMD: Record<ProviderId, CliCmd> = {
 	"claude-code": "claude",
@@ -71,13 +125,81 @@ function ezioConfigDir(home: string): string {
 	return join(base, "ai-ezio");
 }
 
+/** Where each provider keeps its skills, config roots and registration. */
+type ProviderLayout = {
+	skillsDir: string;
+	configRoots: string[];
+	registration: RegistrationSource;
+	legacyPolicyPrefix?: string;
+};
+
+function providerLayout(id: ProviderId, home: string): ProviderLayout {
+	switch (id) {
+		case "claude-code":
+			return {
+				skillsDir: join(home, ".claude", "skills"),
+				configRoots: [join(home, ".claude"), join(home, ".claude.json")],
+				registration: { kind: "claude-json", path: join(home, ".claude.json") },
+			};
+		case "codex":
+			return {
+				skillsDir: join(home, ".codex", "skills"),
+				configRoots: [join(home, ".codex")],
+				registration: {
+					kind: "codex-toml",
+					path: join(home, ".codex", "config.toml"),
+				},
+			};
+		case "ezio": {
+			const cfg = ezioConfigDir(home);
+			return {
+				skillsDir: join(cfg, "skills"),
+				configRoots: [cfg],
+				registration: { kind: "ezio-mcp-json", path: join(cfg, "mcp.json") },
+				legacyPolicyPrefix: EZIO_LEGACY_POLICY_PREFIX,
+			};
+		}
+	}
+}
+
 export class AgentSkillInstaller {
 	private readonly overrideStore: CliOverrideStore;
+	// Exactly one store per journal path: its write queue is per-instance.
+	private readonly attempts: InstallAttemptStore;
+	private readonly providerFactory: ProviderFactory;
+	/**
+	 * Every failed attempt this session, including those that failed before a
+	 * journal entry existed; a provider's later success removes it.
+	 */
+	private readonly failedThisSession = new Map<ProviderId, string>();
+	/** Last queued attempt per provider; see runAttempt. */
+	private readonly providerTails = new Map<ProviderId, Promise<void>>();
 
 	constructor(private readonly deps: Deps) {
 		this.overrideStore = new CliOverrideStore(
 			join(deps.userDataPath, "ai-14all", "cli-overrides.json"),
 		);
+		this.attempts =
+			deps._attemptStore ??
+			new InstallAttemptStore(
+				join(deps.userDataPath, "ai-14all", "install-attempts.json"),
+			);
+		this.providerFactory =
+			deps._providerFactory ?? ((id, ctx) => this.createProvider(id, ctx));
+	}
+
+	private createProvider(id: ProviderId, ctx: ProviderContext): AgentProvider {
+		switch (id) {
+			case "claude-code":
+				return new ClaudeProvider({ home: this.deps.home, ...ctx });
+			case "codex":
+				return new CodexProvider({ home: this.deps.home, ...ctx });
+			case "ezio":
+				return new EzioProvider({
+					configDir: ezioConfigDir(this.deps.home),
+					isCliAvailable: ctx.isCliAvailable,
+				});
+		}
 	}
 
 	private async detect(
@@ -104,53 +226,49 @@ export class AgentSkillInstaller {
 
 	async listProviders() {
 		const overrides = await this.overrideStore.load();
-		const home = this.deps.home;
-
-		const claudeOverride = overrides["claude-code"] ?? null;
-		const codexOverride = overrides.codex ?? null;
-		const ezioOverride = overrides.ezio ?? null;
-		const claudeDetection = await this.detect("claude-code", claudeOverride);
-		const codexDetection = await this.detect("codex", codexOverride);
-		const ezioDetection = await this.detect("ezio", ezioOverride);
-
-		const ezioCfg = ezioConfigDir(home);
-		const claudeRoot =
-			(await fileExists(join(home, ".claude"))) ||
-			(await fileExists(join(home, ".claude.json")));
-		const codexRoot = await fileExists(join(home, ".codex"));
-		const ezioRoot = await fileExists(ezioCfg);
-		const claudeInstalled = await fileExists(
-			join(home, ".claude", "skills", REVIEW_SKILL_ID, "SKILL.md"),
-		);
-		const codexInstalled = await fileExists(
-			join(home, ".codex", "skills", REVIEW_SKILL_ID, "SKILL.md"),
-		);
-		const ezioInstalled = await fileExists(
-			join(ezioCfg, "skills", REVIEW_SKILL_ID, "SKILL.md"),
-		);
-
-		const row = (
-			id: ProviderId,
-			detection: Detection,
-			rootDetected: boolean,
-			installed: boolean,
-		): ProviderRow => ({
-			id,
-			displayName: DISPLAY_NAME[id],
-			cliAvailable: detection !== null,
-			configRootDetected: rootDetected,
-			installed,
-			cliPath: detection?.cliPath ?? null,
-			cliSource: detection?.source ?? "none",
-		});
-
-		return {
-			providers: [
-				row("claude-code", claudeDetection, claudeRoot, claudeInstalled),
-				row("codex", codexDetection, codexRoot, codexInstalled),
-				row("ezio", ezioDetection, ezioRoot, ezioInstalled),
-			] as ProviderRow[],
-		};
+		const journal = await this.attempts.load();
+		const providers: ProviderRow[] = [];
+		for (const id of ProviderIdSchema.options) {
+			const detection = await this.detect(id, overrides[id] ?? null);
+			const layout = providerLayout(id, this.deps.home);
+			let configRootDetected = false;
+			for (const root of layout.configRoots) {
+				if (await fileExists(root)) {
+					configRootDetected = true;
+					break;
+				}
+			}
+			const entry = journal.kind === "ok" ? journal.entries[id] : undefined;
+			const sessionError = this.failedThisSession.get(id);
+			providers.push({
+				id,
+				displayName: DISPLAY_NAME[id],
+				cliAvailable: detection !== null,
+				configRootDetected,
+				installed: await fileExists(
+					join(layout.skillsDir, REVIEW_SKILL_ID, "SKILL.md"),
+				),
+				cliPath: detection?.cliPath ?? null,
+				cliSource: detection?.source ?? "none",
+				legacyInstalled: await detectLegacyInstalled({
+					skillsDir: layout.skillsDir,
+					legacySkillIds: LEGACY_SKILL_IDS,
+					legacyServerName: LEGACY_MCP_SERVER_NAME,
+					registration: layout.registration,
+					legacyPolicyPrefix: layout.legacyPolicyPrefix,
+				}),
+				installIncomplete:
+					sessionError !== undefined ||
+					journal.kind === "corrupt" ||
+					entry !== undefined,
+				lastInstallError:
+					sessionError ??
+					(journal.kind === "corrupt"
+						? CORRUPT_JOURNAL_ERROR
+						: (entry?.error ?? null)),
+			});
+		}
+		return { providers };
 	}
 
 	async setOverride(id: ProviderId, path: string | null) {
@@ -175,128 +293,139 @@ export class AgentSkillInstaller {
 		return this.listProviders();
 	}
 
-	async install(ids: ProviderId[]) {
+	async install(ids: ProviderId[]): Promise<AttemptResult[]> {
 		const url = this.deps.getMcpUrl();
 		if (!url) {
-			return ids.map((id) => ({
-				id,
-				ok: false,
-				message: "MCP server is not running",
-			}));
+			return ids.map((id) =>
+				this.recordFailure(id, "MCP server is not running"),
+			);
 		}
 		const overrides = await this.overrideStore.load();
-		const results: Array<{
-			id: ProviderId;
-			ok: boolean;
-			message: string | null;
-		}> = [];
+		const results: AttemptResult[] = [];
 		for (const id of ids) {
-			try {
-				const override = overrides[id] ?? null;
-				const detection = await this.detect(id, override);
-				// Fail fast before loading the bundled skill if CLI is unavailable.
-				// ClaudeProvider/CodexProvider also check this, but checking early
-				// avoids an unnecessary disk read and surfaces the clearest error.
-				if (detection === null) {
-					const name = DISPLAY_NAME[id];
-					const cmd = PROVIDER_CMD[id];
-					throw new Error(
-						`${cmd} CLI is not available; install ${name} or set a CLI path override.`,
-					);
-				}
-				const cliPath = detection.cliPath; // safe: null guard throws above
-				const isCliAvailable = async () => detection !== null;
-				const skills = await loadBundledSkills(this.deps.resourcesPath);
-				let outcomes: SkillInstallOutcome[] = [];
-				if (id === "claude-code") {
-					const p = new ClaudeProvider({
-						home: this.deps.home,
-						cliPath,
-						isCliAvailable,
+			results.push(
+				await this.runAttempt(id, "Connected", async () => {
+					const detection = await this.detect(id, overrides[id] ?? null);
+					// Fail fast before loading the bundled skill if CLI is unavailable.
+					if (detection === null) {
+						throw new Error(
+							`${PROVIDER_CMD[id]} CLI is not available; install ${DISPLAY_NAME[id]} or set a CLI path override.`,
+						);
+					}
+					const skills = await loadBundledSkills(this.deps.resourcesPath);
+					const provider = this.providerFactory(id, {
+						cliPath: detection.cliPath,
+						isCliAvailable: async () => true,
 					});
-					outcomes = await p.installSkills({
-						serverName: "ai-14all",
-						url,
-						skills,
-					});
-				} else if (id === "codex") {
-					const p = new CodexProvider({
-						home: this.deps.home,
-						cliPath,
-						isCliAvailable,
-					});
-					outcomes = await p.installSkills({
-						serverName: "ai-14all",
-						url,
-						skills,
-					});
-				} else if (id === "ezio") {
-					const p = new EzioProvider({
-						configDir: ezioConfigDir(this.deps.home),
-						isCliAvailable,
-					});
-					outcomes = await p.installSkills({
-						serverName: "ai-14all",
-						url,
-						skills,
-					});
-				}
-				results.push({
-					id,
-					ok: true,
-					message: composeInstallMessage(outcomes),
-				});
-			} catch (e) {
-				results.push({ id, ok: false, message: (e as Error).message });
-			}
+					return async () =>
+						composeInstallMessage(
+							await provider.installSkills({
+								serverName: MCP_SERVER_NAME,
+								legacyServerName: LEGACY_MCP_SERVER_NAME,
+								url,
+								skills,
+								legacySkillIds: LEGACY_SKILL_IDS,
+							}),
+						);
+				}),
+			);
 		}
 		return results;
 	}
 
-	async uninstall(ids: ProviderId[]) {
+	async uninstall(ids: ProviderId[]): Promise<AttemptResult[]> {
 		const overrides = await this.overrideStore.load();
-		const results: Array<{
-			id: ProviderId;
-			ok: boolean;
-			message: string | null;
-		}> = [];
+		const results: AttemptResult[] = [];
 		for (const id of ids) {
-			try {
-				const override = overrides[id] ?? null;
-				const detection = await this.detect(id, override);
-				// Always attempt local skill removal regardless of CLI availability.
-				// Providers remove the skill directory first, then optionally run
-				// `mcp remove` only when isCliAvailable() returns true. Gating on
-				// detection here would prevent users from cleaning up after moving or
-				// deleting their CLI.
-				const cliPath = detection?.cliPath ?? PROVIDER_CMD[id];
-				const isCliAvailable = async () => detection !== null;
-				if (id === "claude-code") {
-					const p = new ClaudeProvider({
-						home: this.deps.home,
-						cliPath,
-						isCliAvailable,
+			results.push(
+				await this.runAttempt(id, "Disconnected", async () => {
+					const detection = await this.detect(id, overrides[id] ?? null);
+					// Uninstall proceeds without a CLI: providers then confirm absence
+					// from the config file instead of the CLI.
+					const isAvailable = detection !== null;
+					const provider = this.providerFactory(id, {
+						cliPath: detection?.cliPath ?? PROVIDER_CMD[id],
+						isCliAvailable: async () => isAvailable,
 					});
-					await p.uninstall({ serverName: "ai-14all" });
-				} else if (id === "codex") {
-					const p = new CodexProvider({
-						home: this.deps.home,
-						cliPath,
-						isCliAvailable,
-					});
-					await p.uninstall({ serverName: "ai-14all" });
-				} else if (id === "ezio") {
-					const p = new EzioProvider({
-						configDir: ezioConfigDir(this.deps.home),
-						isCliAvailable,
-					});
-					await p.uninstall({ serverName: "ai-14all" });
-				}
-				results.push({ id, ok: true, message: null });
-			} catch (e) {
-				results.push({ id, ok: false, message: (e as Error).message });
-			}
+					return async () => {
+						await provider.uninstall({
+							serverName: MCP_SERVER_NAME,
+							legacyServerName: LEGACY_MCP_SERVER_NAME,
+							skillIds: BUNDLED_SKILL_IDS,
+							legacySkillIds: LEGACY_SKILL_IDS,
+						});
+						return null;
+					};
+				}),
+			);
 		}
 		return results;
+	}
+
+	/**
+	 * Journal protocol for one provider: `prepare` (detection, skill loading)
+	 * runs before anything is recorded; `begin` precedes the first change;
+	 * the entry is cleared only after the provider call fully succeeded.
+	 */
+	private runAttempt(
+		id: ProviderId,
+		doneLabel: "Connected" | "Disconnected",
+		prepare: () => Promise<() => Promise<string | null>>,
+	): Promise<AttemptResult> {
+		// One attempt per provider at a time: overlapping attempts share one
+		// journal entry, so an earlier attempt's `clear` would erase the marker
+		// of a later one still changing config. Different providers still run
+		// concurrently.
+		const previous = this.providerTails.get(id) ?? Promise.resolve();
+		const attempt = previous.then(() =>
+			this.runAttemptNow(id, doneLabel, prepare),
+		);
+		const tail = attempt.then(
+			() => {},
+			() => {},
+		);
+		this.providerTails.set(id, tail);
+		void tail.then(() => {
+			if (this.providerTails.get(id) === tail) this.providerTails.delete(id);
+		});
+		return attempt;
+	}
+
+	private async runAttemptNow(
+		id: ProviderId,
+		doneLabel: "Connected" | "Disconnected",
+		prepare: () => Promise<() => Promise<string | null>>,
+	): Promise<AttemptResult> {
+		let run: () => Promise<string | null>;
+		try {
+			run = await prepare();
+			await this.attempts.begin(id);
+		} catch (err) {
+			return this.recordFailure(id, errMessage(err));
+		}
+		let message: string | null;
+		try {
+			message = await run();
+		} catch (err) {
+			const msg = errMessage(err);
+			// If this update fails too, the `error: null` entry still reads incomplete.
+			await this.attempts.fail(id, msg).catch(() => {});
+			return this.recordFailure(id, msg);
+		}
+		try {
+			await this.attempts.clear(id);
+		} catch (err) {
+			return this.recordFailure(
+				id,
+				`${doneLabel}, but the install record couldn't be updated: ${errMessage(err)}`,
+			);
+		}
+		this.failedThisSession.delete(id);
+		return { id, ok: true, message };
+	}
+
+	private recordFailure(id: ProviderId, message: string): AttemptResult {
+		this.failedThisSession.set(id, message);
+		return { id, ok: false, message };
 	}
 }

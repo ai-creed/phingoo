@@ -4,7 +4,9 @@ import type { Provider } from "../../../src/features/review/hooks/use-agent-inst
 import {
 	bannerVisible,
 	hasInstallGap,
+	installGapKind,
 	installGapSignature,
+	isInstallGap,
 	reconcileDismissed,
 	useInstallGapDismissal,
 } from "../../../src/features/review/logic/use-install-gap-dismissal";
@@ -18,6 +20,9 @@ function provider(overrides: Partial<Provider>): Provider {
 		installed: false,
 		cliPath: null,
 		cliSource: "path",
+		legacyInstalled: false,
+		installIncomplete: false,
+		lastInstallError: null,
 		...overrides,
 	};
 }
@@ -77,6 +82,73 @@ describe("install-gap pure helpers", () => {
 		expect(reconcileDismissed("", "codex")).toBe("");
 		expect(reconcileDismissed("codex", "codex")).toBe("codex");
 		expect(reconcileDismissed("claude-code,codex", "codex")).toBe("codex");
+	});
+});
+
+describe("installGapKind", () => {
+	it("classifies every provider state", () => {
+		expect(installGapKind(provider({ installed: false }))).toBe("missing");
+		expect(installGapKind(provider({ installed: true }))).toBeNull();
+		expect(
+			installGapKind(provider({ installed: false, legacyInstalled: true })),
+		).toBe("legacy");
+		expect(
+			installGapKind(provider({ installed: true, legacyInstalled: true })),
+		).toBe("legacy");
+		expect(
+			installGapKind(provider({ installed: false, installIncomplete: true })),
+		).toBe("failed");
+		expect(
+			installGapKind(provider({ installed: true, installIncomplete: true })),
+		).toBe("failed");
+	});
+
+	it("failed outranks legacy", () => {
+		expect(
+			installGapKind(
+				provider({ legacyInstalled: true, installIncomplete: true }),
+			),
+		).toBe("failed");
+	});
+
+	it("is null without a CLI, even when incomplete or legacy", () => {
+		expect(
+			installGapKind(
+				provider({ cliAvailable: false, installIncomplete: true }),
+			),
+		).toBeNull();
+		expect(
+			installGapKind(provider({ cliAvailable: false, legacyInstalled: true })),
+		).toBeNull();
+		expect(isInstallGap(provider({ cliAvailable: false }))).toBe(false);
+		expect(isInstallGap(provider({ installed: false }))).toBe(true);
+	});
+
+	it("signature tokens carry the kind, sorted and comma-joined", () => {
+		const mixed = [
+			provider({ id: "codex", installIncomplete: true }),
+			provider({
+				id: "claude-code",
+				installed: true,
+				legacyInstalled: true,
+			}),
+			provider({ id: "ezio", installed: true }),
+		];
+		expect(installGapSignature(mixed)).toBe("claude-code:legacy,codex:failed");
+		expect(hasInstallGap(mixed)).toBe(true);
+	});
+
+	it("dismissal is kind-sensitive", () => {
+		const legacy = installGapSignature([
+			provider({ id: "claude-code", installed: true, legacyInstalled: true }),
+		]);
+		const failed = installGapSignature([
+			provider({ id: "claude-code", installIncomplete: true }),
+		]);
+		expect(bannerVisible(legacy, "claude-code")).toBe(true);
+		expect(bannerVisible(legacy, "claude-code:legacy")).toBe(false);
+		expect(bannerVisible(failed, "claude-code:legacy")).toBe(true);
+		expect(reconcileDismissed("", "claude-code:legacy")).toBe("");
 	});
 });
 

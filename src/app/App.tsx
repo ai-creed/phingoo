@@ -159,6 +159,7 @@ import { RestoreBanner } from "./components/RestoreBanner";
 import { AgentAttentionBanner } from "./components/AgentAttentionBanner";
 import { OnboardingLayer } from "../features/onboarding/components/OnboardingLayer";
 import { useOnboarding } from "../features/onboarding/hooks/use-onboarding";
+import { installCtaVisible } from "../features/review/logic/install-cta";
 import { IncompleteInstallBanner } from "../features/review/components/IncompleteInstallBanner";
 import { normalizeTerminalTitle } from "./normalize-terminal-title";
 import { CommandPalette } from "../features/command-palette/components/CommandPalette";
@@ -700,9 +701,7 @@ function AppContent() {
 	// providers starts as [] before the first refresh resolves. length > 0 guards
 	// against that window, so the CTA is hidden during initial load rather than
 	// flickering visible before providers are known.
-	const installCtaVisible =
-		agentInstallStatus.providers.length > 0 &&
-		agentInstallStatus.providers.every((p) => !p.installed);
+	const installCtaShown = installCtaVisible(agentInstallStatus.providers);
 	const [installModalOpen, setInstallModalOpen] = useState(false);
 	const [pendingCommentJump, setPendingCommentJump] = useState(0);
 
@@ -2744,7 +2743,7 @@ function AppContent() {
 										reviewRailWidth={reviewRailWidth}
 										handleReviewRailResizeStart={handleReviewRailResizeStart}
 										resolvedTheme={resolvedTheme}
-										installCtaVisible={installCtaVisible}
+										installCtaVisible={installCtaShown}
 										onOpenInstall={() => setInstallModalOpen(true)}
 										dispatch={dispatch}
 										handlePushBranch={handlePushBranch}

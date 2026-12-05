@@ -1,40 +1,101 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { join } from "node:path";
 import type { BundledSkill } from "./skill-asset.js";
-import { BUNDLED_SKILL_IDS } from "./skill-asset.js";
 import {
-	guardedWriteSkill,
+	assertAbsentInConfig,
+	readConfigRegistrations,
+	runCliWith,
+	type RegistrationSource,
+	type RunCli,
+} from "./registration-probe.js";
+import {
 	removeInstalledSkill,
+	writeAllSkills,
 	type SkillInstallOutcome,
 } from "./skill-version.js";
-
-const exec = promisify(execFile);
 
 export type Deps = {
 	home: string;
 	cliPath: string;
 	isCliAvailable: () => Promise<boolean>;
+	runCli?: RunCli;
 };
 
 export type InstallSkillsInput = {
 	serverName: string;
+	legacyServerName: string;
 	url: string;
 	skills: BundledSkill[];
+	legacySkillIds: readonly string[];
 };
 
+export type UninstallInput = {
+	serverName: string;
+	legacyServerName: string;
+	skillIds: readonly string[];
+	legacySkillIds: readonly string[];
+};
+
+const PROVIDER_NAME = "Claude Code";
+const LEGACY_LABEL = "old ai-14all";
+const CURRENT_LABEL = "Phingoo";
+
+function errMessage(err: unknown): string {
+	return err instanceof Error ? err.message : String(err);
+}
+
 export class ClaudeProvider {
-	constructor(private readonly deps: Deps) {}
+	private readonly run: RunCli;
+
+	constructor(private readonly deps: Deps) {
+		this.run = deps.runCli ?? runCliWith(deps.cliPath);
+	}
 
 	private skillDir(skillId: string): string {
 		return join(this.deps.home, ".claude", "skills", skillId);
 	}
 
+	private get configSource(): RegistrationSource {
+		return {
+			kind: "claude-json",
+			path: join(this.deps.home, ".claude.json"),
+		};
+	}
+
 	/**
-	 * Install every bundled skill through the version guard, then register the
-	 * MCP server once. A skill is only written when the bundled copy is new or
-	 * strictly newer than the installed one; skips are reported per skill. MCP
-	 * registration is server-level, not per-skill, so it runs exactly once.
+	 * Removes the user-scope registration, then proves it is gone. `mcp get`
+	 * exiting non-zero is never trusted on its own: absence must be confirmed
+	 * by the user-scope entries in ~/.claude.json, because `mcp list` output is
+	 * not a stable format to parse (builder-check in the test header).
+	 */
+	private async confirmRemoved(name: string, label: string): Promise<void> {
+		const fail = (detail: string): never => {
+			throw new Error(
+				`Couldn't confirm the ${label} registration was removed from ${PROVIDER_NAME}: ${detail}`,
+			);
+		};
+		try {
+			await this.run(["mcp", "remove", "--scope", "user", name]);
+		} catch (err) {
+			fail(errMessage(err));
+		}
+		let got;
+		try {
+			got = await this.run(["mcp", "get", name]);
+		} catch (err) {
+			return fail(errMessage(err));
+		}
+		if (got.code === 0) fail("it is still registered");
+		const read = await readConfigRegistrations(this.configSource);
+		if (read.kind === "unreadable") fail(read.detail);
+		if (read.kind === "ok" && read.names.includes(name)) {
+			fail("it is still registered");
+		}
+	}
+
+	/**
+	 * Clears the legacy registration and skills first (any failure aborts before
+	 * Phingoo is touched), registers the new server, and only then writes the
+	 * Phingoo skills so a failed registration leaves no skills behind.
 	 */
 	async installSkills(
 		input: InstallSkillsInput,
@@ -44,21 +105,13 @@ export class ClaudeProvider {
 				"claude CLI is not available on PATH; install Claude Code or use the manual-setup snippet.",
 			);
 		}
-		const outcomes: SkillInstallOutcome[] = [];
-		for (const skill of input.skills) {
-			const action = await guardedWriteSkill(this.skillDir(skill.id), skill);
-			outcomes.push({ id: skill.id, action });
+		await this.confirmRemoved(input.legacyServerName, LEGACY_LABEL);
+		for (const id of input.legacySkillIds) {
+			await removeInstalledSkill(this.skillDir(id));
 		}
-		// Idempotent: remove any prior registration before adding. Handles the
-		// case where the user wiped the skill dir manually but ~/.claude.json
-		// still has the server entry, which makes `mcp add` fail with
-		// "already exists".
-		try {
-			await exec(this.deps.cliPath, ["mcp", "remove", input.serverName]);
-		} catch {
-			/* not registered — fine */
-		}
-		await exec(this.deps.cliPath, [
+		// Idempotent: a stale entry makes `mcp add` fail, so clear it first.
+		await this.run(["mcp", "remove", "--scope", "user", input.serverName]);
+		const added = await this.run([
 			"mcp",
 			"add",
 			"--transport",
@@ -68,19 +121,40 @@ export class ClaudeProvider {
 			input.serverName,
 			input.url,
 		]);
-		return outcomes;
+		if (added.code !== 0) {
+			throw new Error(added.stderr.trim() || "claude mcp add failed");
+		}
+		return writeAllSkills((id) => this.skillDir(id), input.skills);
 	}
 
-	async uninstall(input: { serverName: string }): Promise<void> {
-		for (const id of BUNDLED_SKILL_IDS) {
-			await removeInstalledSkill(this.skillDir(id));
-		}
-		if (await this.deps.isCliAvailable()) {
+	async uninstall(input: UninstallInput): Promise<void> {
+		const errors: string[] = [];
+		const collect = async (task: () => Promise<void>) => {
 			try {
-				await exec(this.deps.cliPath, ["mcp", "remove", input.serverName]);
-			} catch {
-				/* idempotent */
+				await task();
+			} catch (err) {
+				errors.push(errMessage(err));
 			}
+		};
+		for (const id of [...input.skillIds, ...input.legacySkillIds]) {
+			await collect(() => removeInstalledSkill(this.skillDir(id)));
 		}
+		await collect(async () => {
+			if (await this.deps.isCliAvailable()) {
+				await collect(() =>
+					this.confirmRemoved(input.serverName, CURRENT_LABEL),
+				);
+				await collect(() =>
+					this.confirmRemoved(input.legacyServerName, LEGACY_LABEL),
+				);
+			} else {
+				await assertAbsentInConfig(
+					this.configSource,
+					[input.serverName, input.legacyServerName],
+					PROVIDER_NAME,
+				);
+			}
+		});
+		if (errors.length > 0) throw new Error(errors.join("; "));
 	}
 }

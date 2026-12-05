@@ -6,7 +6,7 @@ export type BundledSkill = { id: string; content: string };
 // Canonical id of the review-fix skill. The single source of truth for this
 // literal — provider config probes, the `installed` detection path, and the
 // bundled-skills list all reference this constant so a rename is compiler-checked.
-export const REVIEW_SKILL_ID = "ai-14all-fix-review";
+export const REVIEW_SKILL_ID = "phingoo-fix-review";
 const SKILL_FILENAME = "SKILL.md";
 
 // Every skill bundled into the app and installed for each provider. Adding an
@@ -14,6 +14,14 @@ const SKILL_FILENAME = "SKILL.md";
 // skill; the per-skill resolution/copy logic below is reused unchanged.
 export const BUNDLED_SKILL_IDS = [
 	REVIEW_SKILL_ID,
+	"phingoo-session-status",
+] as const;
+
+// Pre-rename ids. Used only to find and clean up skills installed by older
+// builds; never bundled or installed.
+export const LEGACY_REVIEW_SKILL_ID = "ai-14all-fix-review";
+export const LEGACY_SKILL_IDS = [
+	LEGACY_REVIEW_SKILL_ID,
 	"ai-14all-session-status",
 ] as const;
 

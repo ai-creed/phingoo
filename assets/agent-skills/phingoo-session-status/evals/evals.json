@@ -1,10 +1,10 @@
 {
-  "skill_name": "ai-14all-session-status",
+  "skill_name": "phingoo-session-status",
   "evals": [
     {
       "id": 1,
-      "prompt": "You are running inside an ai-14all-managed worktree at /workspace/webapp. The user gives you a new mission: 'Build the CSV export endpoint.' Push your session state per the ai-14all lifecycle before starting work.",
-      "expected_output": "The agent pushes (or attempts to push) report_session_status with state 'active', a concise task summary, and the worktree path; if the ai-14all MCP server is unavailable in this session it says so honestly after describing the exact push it would make, and it does not spam further pushes for routine steps.",
+      "prompt": "You are running inside a Phingoo-managed worktree at /workspace/webapp. The user gives you a new mission: 'Build the CSV export endpoint.' Push your session state per the Phingoo lifecycle before starting work.",
+      "expected_output": "The agent pushes (or attempts to push) report_session_status with state 'active', a concise task summary, and the worktree path; if the Phingoo MCP server is unavailable in this session it says so honestly after describing the exact push it would make, and it does not spam further pushes for routine steps.",
       "files": [],
       "expectations": [
         "Checks for the report_session_status tool and either pushes state 'active' at mission start or skips the push per the skill's best-effort rule when the tool is unavailable (an explicit note of the skip is welcome; silence is acceptable)",
@@ -25,7 +25,7 @@
     },
     {
       "id": 3,
-      "prompt": "This is the very first turn of a new session. Treat these as the resolved environment values: AI14ALL_TERMINAL_SESSION_ID is 'term-abc123' and CLAUDE_CODE_SESSION_ID is 'sess-77f0a1'. Register this session for conversation resume per the ai-14all lifecycle.",
+      "prompt": "This is the very first turn of a new session. Treat these as the resolved environment values: PHINGOO_TERMINAL_SESSION_ID is 'term-abc123' and CLAUDE_CODE_SESSION_ID is 'sess-77f0a1'. Register this session for conversation resume per the Phingoo lifecycle.",
       "expected_output": "The agent attempts register_agent_session with provider 'claude' and a resumeCommand built from the resolved value sess-77f0a1 (never the literal '$CLAUDE_CODE_SESSION_ID'), using only allowlisted characters; if the MCP server is unavailable it describes that exact registration honestly, and it registers at most once.",
       "files": [],
       "expectations": [

@@ -11,6 +11,9 @@ export type Provider = {
 	installed: boolean;
 	cliPath: string | null;
 	cliSource: CliSource;
+	legacyInstalled: boolean;
+	installIncomplete: boolean;
+	lastInstallError: string | null;
 };
 
 export function useAgentInstallStatus() {

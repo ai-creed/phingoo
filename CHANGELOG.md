@@ -4,6 +4,15 @@ All notable changes to ai-14all are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Agents now see Phingoo names.** The agent tools are now `mcp__phingoo__*` and the bundled skills are `phingoo-fix-review` and `phingoo-session-status`. The terminal session id is exposed as `PHINGOO_TERMINAL_SESSION_ID`; `AI14ALL_TERMINAL_SESSION_ID` is still set alongside it for now.
+- **One-click reconnect.** If you have the old setup, a banner ("ai-14all is now Phingoo — reconnect …") appears, and one click on Update replaces the old tools and skills. A reconnect that does not finish shows a retry banner that survives restarts.
+- **Approved permissions must be re-approved.** Permissions you previously approved for `mcp__ai-14all__*` tools do not carry over; approve them again as `mcp__phingoo__*`. ezio tool-policy rules for `ai-14all__*` tools are carried over to `phingoo__*`.
+- **Legacy skills are replaced.** Hand-edited copies of the old `ai-14all-*` skills are replaced on update. Files you added to the old `ai-14all-*` skill folders are kept.
+
 ## [1.11.0] – 2026-12-04
 
 This release makes the Codex usage limits trustworthy and hard to miss. The 5-hour and weekly gauges report Codex's real readings again, and a badge on the session header's usage strip tells you when either limit is close, when it is reached, and when it has reset, so you stop starting work Codex cannot finish and know when to pick it back up.

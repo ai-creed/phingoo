@@ -1,7 +1,9 @@
 import { PRODUCT_NAME } from "../../../../shared/constants/brand";
 import type { Provider } from "../hooks/use-agent-install-status";
 import {
+	installGapKind,
 	installGapSignature,
+	isInstallGap,
 	useInstallGapDismissal,
 } from "../logic/use-install-gap-dismissal";
 
@@ -25,11 +27,26 @@ export function IncompleteInstallBanner({
 	if (!visible) return null;
 
 	// `visible` guarantees signature !== "", so there is at least one gap.
-	const gaps = providers.filter((p) => p.cliAvailable && !p.installed);
-	const message =
-		gaps.length === 1
+	const gaps = providers.filter(isInstallGap);
+	const kinds = new Set(gaps.map(installGapKind));
+	const single = gaps.length === 1;
+	let message: string;
+	let action = "Install…";
+	if (kinds.size === 1 && kinds.has("legacy")) {
+		action = "Update…";
+		message = single
+			? `⚡ ai-14all is now ${PRODUCT_NAME} — reconnect ${gaps[0].displayName} to update its review and status tools`
+			: `⚡ ai-14all is now ${PRODUCT_NAME} — reconnect ${gaps.length} agents to update`;
+	} else if (kinds.size === 1 && kinds.has("failed")) {
+		action = "Retry…";
+		message = single
+			? `⚡ Connecting ${gaps[0].displayName} to ${PRODUCT_NAME} didn't finish — retry`
+			: `⚡ ${gaps.length} agents didn't finish connecting — retry`;
+	} else {
+		message = single
 			? `⚡ Connect ${gaps[0].displayName} to ${PRODUCT_NAME} — let it fix review comments and report status`
 			: `⚡ ${gaps.length} agents aren't connected to ${PRODUCT_NAME}`;
+	}
 
 	return (
 		<div
@@ -44,7 +61,7 @@ export function IncompleteInstallBanner({
 					className="shell-install-banner__install"
 					onClick={onInstall}
 				>
-					Install…
+					{action}
 				</button>
 				<button
 					type="button"
