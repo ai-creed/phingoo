@@ -23,6 +23,13 @@
 		gap: 10px;
 		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 	}
+	/* The chip chart's contained width is 0, so the strip's max-content never
+	 * counts it and the chart collapses. Grow the strip up to max-content plus
+	 * the chart's 120px instead; its floor (min-content) stays unchanged. */
+	.usage-strip:has(> .usage-chart) {
+		flex-grow: 1;
+		max-width: calc-size(max-content, size + 120px);
+	}
 	.usage-tele {
 		display: grid;
 		grid-template-columns: auto auto auto auto;

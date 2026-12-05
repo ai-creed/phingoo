@@ -217,6 +217,13 @@ test.describe.serial("usage chip + popover", () => {
 		// Chip: the daily stacked chart renders bars (one per series day in-week).
 		await expect(page.locator(".usage-chart-bar")).toHaveCount(2);
 
+		// With room to spare, the chip chart keeps its full 120px. Guards against
+		// the chart's contained intrinsic width collapsing the strip around it.
+		const chipChart = await page
+			.locator(".usage-strip > .usage-chart")
+			.boundingBox();
+		expect(chipChart?.width).toBeCloseTo(120, 0);
+
 		// Inert providers render NO segments. The fixture's `cursor` is inert
 		// (tokenLog:false, no series tokens); only claude+codex have data, so
 		// exactly 3 segments render (day1: claude+codex, day2: codex) and zero are
