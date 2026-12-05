@@ -66,11 +66,16 @@ describe("CodexProvider", () => {
 		);
 	const sub = (args: string[]) => args.slice(0, 2).join(" ");
 
-	function makeProvider(opts: { cli?: boolean; respond?: Responder } = {}) {
+	function makeProvider(
+		opts: { cli?: boolean | Error; respond?: Responder } = {},
+	) {
 		return new CodexProvider({
 			home: dir,
 			cliPath: "codex",
-			isCliAvailable: async () => opts.cli ?? true,
+			isCliAvailable: async () => {
+				if (opts.cli instanceof Error) throw opts.cli;
+				return opts.cli ?? true;
+			},
 			runCli: async (args) => {
 				calls.push(args);
 				const custom = await opts.respond?.(args);
@@ -176,6 +181,7 @@ describe("CodexProvider", () => {
 			expect(await exists(skillPath(id))).toBe(true);
 			expect(await exists(skillPath(REVIEW))).toBe(false);
 			expect(calls.some((c) => c[1] === "add")).toBe(false);
+			expect(calls.some((c) => c.includes("phingoo"))).toBe(false);
 		});
 
 		it("aborts when list exits non-zero (malformed config)", async () => {
@@ -187,6 +193,7 @@ describe("CodexProvider", () => {
 				/Couldn't confirm the old ai-14all registration/,
 			);
 			expect(calls.some((c) => c[1] === "add")).toBe(false);
+			expect(calls.some((c) => c.includes("phingoo"))).toBe(false);
 		});
 
 		it("aborts when get rejects (ENOENT)", async () => {
@@ -202,6 +209,7 @@ describe("CodexProvider", () => {
 				/ENOENT/,
 			);
 			expect(calls.some((c) => c[1] === "add")).toBe(false);
+			expect(calls.some((c) => c.includes("phingoo"))).toBe(false);
 		});
 
 		it("throws and writes no Phingoo skills when add fails", async () => {
@@ -320,6 +328,17 @@ describe("CodexProvider", () => {
 				makeProvider({ cli: false }).uninstall(uninstallInput),
 			).rejects.toThrow(/ai-14all/);
 			expect(await exists(skillPath(LEGACY_SKILL_IDS[0]))).toBe(false);
+			expect(calls).toEqual([]);
+		});
+
+		it("collects a rejecting isCliAvailable, still removes skills, and makes no CLI calls", async () => {
+			await seedLegacy(BUNDLED_SKILL_IDS[0]);
+			await expect(
+				makeProvider({ cli: new Error("probe exploded") }).uninstall(
+					uninstallInput,
+				),
+			).rejects.toThrow(/probe exploded/);
+			expect(await exists(skillPath(BUNDLED_SKILL_IDS[0]))).toBe(false);
 			expect(calls).toEqual([]);
 		});
 

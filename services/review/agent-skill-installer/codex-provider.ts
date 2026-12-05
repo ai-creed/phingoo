@@ -104,23 +104,27 @@ export class CodexProvider {
 		for (const id of [...input.skillIds, ...input.legacySkillIds]) {
 			await collect(() => removeInstalledSkill(this.skillDir(id)));
 		}
-		if (await this.deps.isCliAvailable()) {
-			await collect(() => this.confirmRemoved(input.serverName, CURRENT_LABEL));
-			await collect(() =>
-				this.confirmRemoved(input.legacyServerName, LEGACY_LABEL),
-			);
-		} else {
-			await collect(() =>
-				assertAbsentInConfig(
-					{
-						kind: "codex-toml",
-						path: join(this.deps.home, ".codex", "config.toml"),
-					},
-					[input.serverName, input.legacyServerName],
-					"Codex",
-				),
-			);
-		}
+		await collect(async () => {
+			if (await this.deps.isCliAvailable()) {
+				await collect(() =>
+					this.confirmRemoved(input.serverName, CURRENT_LABEL),
+				);
+				await collect(() =>
+					this.confirmRemoved(input.legacyServerName, LEGACY_LABEL),
+				);
+			} else {
+				await collect(() =>
+					assertAbsentInConfig(
+						{
+							kind: "codex-toml",
+							path: join(this.deps.home, ".codex", "config.toml"),
+						},
+						[input.serverName, input.legacyServerName],
+						"Codex",
+					),
+				);
+			}
+		});
 		if (errors.length > 0) throw new Error(errors.join("; "));
 	}
 }
