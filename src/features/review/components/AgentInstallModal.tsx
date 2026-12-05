@@ -99,7 +99,9 @@ export function AgentInstallModal({ open, onClose, status }: Props) {
 								)}
 								{p.installIncomplete && (
 									<p className="shell-error">
-										Last attempt didn't finish: {p.lastInstallError}
+										{p.lastInstallError
+											? `Last attempt didn't finish: ${p.lastInstallError}`
+											: "Last attempt didn't finish."}
 									</p>
 								)}
 								{!p.cliAvailable && (

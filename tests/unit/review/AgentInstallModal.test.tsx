@@ -130,6 +130,20 @@ describe("AgentInstallModal legacy and failed rows", () => {
 		expect(screen.queryByText(/· installed/)).not.toBeInTheDocument();
 	});
 
+	it("uses fallback copy on a failed row without an error", () => {
+		renderWith([
+			{
+				...baseProvider,
+				installed: false,
+				installIncomplete: true,
+				lastInstallError: null,
+			},
+		]);
+		expect(screen.getByText("Last attempt didn't finish.")).toHaveClass(
+			"shell-error",
+		);
+	});
+
 	it("keeps · installed for a clean installed row", () => {
 		renderWith([baseProvider]);
 		expect(screen.getByText(/· installed/)).toBeInTheDocument();
