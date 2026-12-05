@@ -78,26 +78,6 @@ export async function probeRegistration(
 	}
 }
 
-export function parseClaudeMcpList(stdout: string): string[] | null {
-	const lines = stdout
-		.split(/\r?\n/)
-		.map((l) => l.trimEnd())
-		.filter(
-			(l) => l.trim() !== "" && !l.startsWith("Checking MCP server health"),
-		);
-	if (lines.length === 1 && lines[0].startsWith("No MCP servers configured")) {
-		return [];
-	}
-	if (lines.length === 0) return null;
-	const names: string[] = [];
-	for (const line of lines) {
-		const m = /^([^\s:]+): \S.* - [✓✗⚠]/u.exec(line);
-		if (!m) return null;
-		names.push(m[1]);
-	}
-	return names;
-}
-
 export function parseCodexMcpListJson(stdout: string): string[] | null {
 	let data: unknown;
 	try {

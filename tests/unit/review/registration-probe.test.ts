@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	assertAbsentInConfig,
-	parseClaudeMcpList,
 	parseCodexMcpListJson,
 	probeRegistration,
 	readConfigRegistrations,
@@ -80,13 +79,6 @@ describe("probeRegistration", () => {
 			"indeterminate",
 		);
 	});
-	it("never absent on unrecognised Claude output", async () => {
-		const run = fakeRun({ get: ok("", 1), list: ok("Welcome\n") });
-		const spec: ListSpec = { args: LIST_ARGS, parse: parseClaudeMcpList };
-		expect((await probeRegistration(run, "ai-14all", GET, spec)).kind).toBe(
-			"indeterminate",
-		);
-	});
 });
 
 describe("runCliWith", () => {
@@ -119,38 +111,6 @@ describe("runCliWith", () => {
 	});
 	it("rejects when the binary is missing", async () => {
 		await expect(runCliWith(join(dir, "nope"))([])).rejects.toBeDefined();
-	});
-});
-
-describe("parseClaudeMcpList", () => {
-	it("parses names", () => {
-		expect(
-			parseClaudeMcpList(
-				"Checking MCP server health…\n\nai-14all: http://127.0.0.1:1/mcp (HTTP) - ✓ Connected\ncortex: npx x - ✗ Failed\n",
-			),
-		).toEqual(["ai-14all", "cortex"]);
-	});
-	it("recognises the empty listing", () => {
-		expect(
-			parseClaudeMcpList(
-				"No MCP servers configured. Use `claude mcp add` to add a server.\n",
-			),
-		).toEqual([]);
-	});
-	it("parses a warning status line", () => {
-		expect(
-			parseClaudeMcpList("foo: http://y (HTTP) - ⚠ Needs authentication\n"),
-		).toEqual(["foo"]);
-	});
-	it("rejects error lines without a health suffix", () => {
-		expect(parseClaudeMcpList("Error: failed to read config\n")).toBeNull();
-	});
-	it("fails closed", () => {
-		expect(parseClaudeMcpList("")).toBeNull();
-		expect(parseClaudeMcpList("Welcome to the new MCP manager\n")).toBeNull();
-		expect(
-			parseClaudeMcpList("cortex: npx x\nsomething unexpected\n"),
-		).toBeNull();
 	});
 });
 

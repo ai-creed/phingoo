@@ -7,11 +7,8 @@
 //                                 `ai-14all: http://127.0.0.1:51266/mcp (HTTP) - ✔ Connected`,
 //                                 `... - ⊘ Disabled for this project ...`, `... - ! Needs authentication`
 //                                 and `... - - Not configured`.
-//   The real status markers (✔ ⊘ ! -) do NOT match parseClaudeMcpList's recognised
-//   `✓|✗|⚠` format, so a populated listing is always "unrecognised". Per the brief's
-//   fallback the provider therefore never relies on `mcp list`: a non-zero `get` is only
+//   The provider therefore never relies on `mcp list`: a non-zero `get` is only
 //   trusted after the user-scope `mcpServers` of ~/.claude.json provably lacks the name.
-//   The parser is deliberately not relaxed.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
 	access,
