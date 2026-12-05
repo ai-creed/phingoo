@@ -887,6 +887,78 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 	});
 
 	describe("journal lifecycle", () => {
+		it("serializes overlapping attempts for one provider so unfinished work keeps its marker", async () => {
+			const gates: Array<() => void> = [];
+			const installSkills = vi.fn<AgentProvider["installSkills"]>(
+				() =>
+					new Promise((resolve) => {
+						gates.push(() => resolve([]));
+					}),
+			);
+			const uninstall = vi.fn<AgentProvider["uninstall"]>(
+				() =>
+					new Promise<void>((resolve) => {
+						gates.push(() => resolve());
+					}),
+			);
+			const installer = newInstaller({
+				factory: fakeFactory({
+					codex: fakeProvider({ installSkills, uninstall }),
+				}),
+			});
+			await giveCli(installer, "codex");
+
+			const first = installer.install(["codex"]);
+			await vi.waitFor(() => expect(gates).toHaveLength(1));
+			const second = installer.install(["codex"]);
+			const third = installer.uninstall(["codex"]);
+			// Let any unserialized attempt reach its provider call.
+			await new Promise((r) => setTimeout(r, 50));
+			expect(installSkills).toHaveBeenCalledTimes(1);
+			expect(uninstall).not.toHaveBeenCalled();
+
+			gates[0]();
+			expect((await first)[0].ok).toBe(true);
+			await vi.waitFor(() => expect(gates).toHaveLength(2));
+			// The second attempt is mid-change: a crash now must leave a marker.
+			expect((await readJournal()).codex).toMatchObject({ error: null });
+			expect(await row(installer, "codex")).toMatchObject({
+				installIncomplete: true,
+			});
+			expect(uninstall).not.toHaveBeenCalled();
+
+			gates[1]();
+			expect((await second)[0].ok).toBe(true);
+			await vi.waitFor(() => expect(gates).toHaveLength(3));
+			expect((await readJournal()).codex).toMatchObject({ error: null });
+
+			gates[2]();
+			expect((await third)[0].ok).toBe(true);
+			expect(await readJournal()).toEqual({});
+			expect(installSkills).toHaveBeenCalledTimes(2);
+			expect(uninstall).toHaveBeenCalledTimes(1);
+		});
+
+		it("an attempt for one provider does not wait on another provider", async () => {
+			let releaseCodex: () => void = () => {};
+			const installer = newInstaller({
+				factory: fakeFactory({
+					codex: fakeProvider({
+						installSkills: () =>
+							new Promise((resolve) => {
+								releaseCodex = () => resolve([]);
+							}),
+					}),
+				}),
+			});
+			await giveCli(installer, "codex", "ezio");
+			const codex = installer.install(["codex"]);
+			const [ezio] = await installer.install(["ezio"]);
+			expect(ezio.ok).toBe(true);
+			releaseCodex();
+			expect((await codex)[0].ok).toBe(true);
+		});
+
 		it("success clears an earlier entry and the row reads connected", async () => {
 			await seedJournal(
 				JSON.stringify({ codex: { startedAt: "t", error: "old failure" } }),

@@ -172,6 +172,8 @@ export class AgentSkillInstaller {
 	 * journal entry existed; a provider's later success removes it.
 	 */
 	private readonly failedThisSession = new Map<ProviderId, string>();
+	/** Last queued attempt per provider; see runAttempt. */
+	private readonly providerTails = new Map<ProviderId, Promise<void>>();
 
 	constructor(private readonly deps: Deps) {
 		this.overrideStore = new CliOverrideStore(
@@ -365,7 +367,31 @@ export class AgentSkillInstaller {
 	 * runs before anything is recorded; `begin` precedes the first change;
 	 * the entry is cleared only after the provider call fully succeeded.
 	 */
-	private async runAttempt(
+	private runAttempt(
+		id: ProviderId,
+		doneLabel: "Connected" | "Disconnected",
+		prepare: () => Promise<() => Promise<string | null>>,
+	): Promise<AttemptResult> {
+		// One attempt per provider at a time: overlapping attempts share one
+		// journal entry, so an earlier attempt's `clear` would erase the marker
+		// of a later one still changing config. Different providers still run
+		// concurrently.
+		const previous = this.providerTails.get(id) ?? Promise.resolve();
+		const attempt = previous.then(() =>
+			this.runAttemptNow(id, doneLabel, prepare),
+		);
+		const tail = attempt.then(
+			() => {},
+			() => {},
+		);
+		this.providerTails.set(id, tail);
+		void tail.then(() => {
+			if (this.providerTails.get(id) === tail) this.providerTails.delete(id);
+		});
+		return attempt;
+	}
+
+	private async runAttemptNow(
 		id: ProviderId,
 		doneLabel: "Connected" | "Disconnected",
 		prepare: () => Promise<() => Promise<string | null>>,
