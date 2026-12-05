@@ -249,9 +249,11 @@ export class AgentSkillInstaller {
 						isCliAvailable,
 					});
 					outcomes = await p.installSkills({
-						serverName: "ai-14all",
+						serverName: MCP_SERVER_NAME,
+						legacyServerName: LEGACY_MCP_SERVER_NAME,
 						url,
 						skills,
+						legacySkillIds: LEGACY_SKILL_IDS,
 					});
 				}
 				results.push({
@@ -313,7 +315,12 @@ export class AgentSkillInstaller {
 						configDir: ezioConfigDir(this.deps.home),
 						isCliAvailable,
 					});
-					await p.uninstall({ serverName: "ai-14all" });
+					await p.uninstall({
+						serverName: MCP_SERVER_NAME,
+						legacyServerName: LEGACY_MCP_SERVER_NAME,
+						skillIds: BUNDLED_SKILL_IDS,
+						legacySkillIds: LEGACY_SKILL_IDS,
+					});
 				}
 				results.push({ id, ok: true, message: null });
 			} catch (e) {

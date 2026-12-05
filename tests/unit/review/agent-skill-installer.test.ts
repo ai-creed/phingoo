@@ -217,7 +217,7 @@ describe("AgentSkillInstaller (detection + override)", () => {
 		// is wrapped in the mcp-remote stdio bridge inside ezio's mcp.json.
 		const ezioCfg = join(process.env.XDG_CONFIG_HOME!, "ai-ezio");
 		const mcp = JSON.parse(await readFile(join(ezioCfg, "mcp.json"), "utf-8"));
-		expect(mcp.mcpServers["ai-14all"]).toEqual({
+		expect(mcp.mcpServers["phingoo"]).toEqual({
 			command: "npx",
 			args: ["-y", "mcp-remote", "http://127.0.0.1:9999"],
 		});
