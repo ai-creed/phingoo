@@ -146,6 +146,19 @@ describe("IncompleteInstallBanner", () => {
 			expect(
 				screen.getByText("⚡ 2 agents didn't finish connecting — retry"),
 			).toBeInTheDocument();
+			expect(
+				screen.getByRole("button", { name: "Retry…" }),
+			).toBeInTheDocument();
+		});
+
+		it("mixed legacy and failed use the generic wording", () => {
+			show([legacy("codex", "Codex"), failed("claude-code", "Claude Code")]);
+			expect(
+				screen.getByText("⚡ 2 agents aren't connected to Phingoo"),
+			).toBeInTheDocument();
+			expect(
+				screen.getByRole("button", { name: "Install…" }),
+			).toBeInTheDocument();
 		});
 
 		it("mixed kinds use the generic wording and Install", () => {

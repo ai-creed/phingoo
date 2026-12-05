@@ -744,18 +744,23 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 			);
 		});
 
-		it("both-present seed: legacy session-status removal failing is recorded", async () => {
-			await seedSkill("claude-code", REVIEW_SKILL_ID);
-			await seedSkill("claude-code", "ai-14all-fix-review");
-			await seedSkill("claude-code", "ai-14all-session-status");
-			await lockDir(join(skillsDir("claude-code"), "ai-14all-session-status"));
-			const installer = newInstaller({ factory: claudeWith(fakeCli()) });
-			await giveCli(installer, "claude-code");
-			const [res] = await installer.install(["claude-code"]);
-			const r = await expectRecordedFailure(installer, res, /EACCES/);
-			expect(r.installed).toBe(true);
-			expect(r.legacyInstalled).toBe(true);
-		});
+		it.skipIf(process.getuid?.() === 0)(
+			"both-present seed: legacy session-status removal failing is recorded",
+			async () => {
+				await seedSkill("claude-code", REVIEW_SKILL_ID);
+				await seedSkill("claude-code", "ai-14all-fix-review");
+				await seedSkill("claude-code", "ai-14all-session-status");
+				await lockDir(
+					join(skillsDir("claude-code"), "ai-14all-session-status"),
+				);
+				const installer = newInstaller({ factory: claudeWith(fakeCli()) });
+				await giveCli(installer, "claude-code");
+				const [res] = await installer.install(["claude-code"]);
+				const r = await expectRecordedFailure(installer, res, /EACCES/);
+				expect(r.installed).toBe(true);
+				expect(r.legacyInstalled).toBe(true);
+			},
+		);
 
 		it("ezio policy write failing after legacy skill cleanup is recorded", async () => {
 			await mkdir(ezioCfg(), { recursive: true });
@@ -819,18 +824,21 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 			).toBe("seeded");
 		});
 
-		it("session-status write failing is recorded", async () => {
-			await lockDir(join(skillsDir("claude-code"), "phingoo-session-status"));
-			const installer = newInstaller({ factory: claudeWith(fakeCli()) });
-			await giveCli(installer, "claude-code");
-			const [res] = await installer.install(["claude-code"]);
-			const r = await expectRecordedFailure(
-				installer,
-				res,
-				/Couldn't write skills: phingoo-session-status/,
-			);
-			expect(r.installed).toBe(true);
-		});
+		it.skipIf(process.getuid?.() === 0)(
+			"session-status write failing is recorded",
+			async () => {
+				await lockDir(join(skillsDir("claude-code"), "phingoo-session-status"));
+				const installer = newInstaller({ factory: claudeWith(fakeCli()) });
+				await giveCli(installer, "claude-code");
+				const [res] = await installer.install(["claude-code"]);
+				const r = await expectRecordedFailure(
+					installer,
+					res,
+					/Couldn't write skills: phingoo-session-status/,
+				);
+				expect(r.installed).toBe(true);
+			},
+		);
 
 		it("a crash (entry with error: null) reads incomplete", async () => {
 			await seedSkill("claude-code", REVIEW_SKILL_ID);
@@ -1040,27 +1048,30 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 			expect(await incompleteIds(installer)).toEqual(["ezio"]);
 		});
 
-		it("a materialise failure keeps the file and marks the provider for the session", async () => {
-			await seedJournal("{corrupt");
-			const provider = fakeProvider();
-			const installer = newInstaller({
-				factory: fakeFactory({ "claude-code": provider }),
-			});
-			await giveCli(installer, "claude-code");
-			await lockDir(join(dir, "ai-14all"));
-			const [res] = await installer.install(["claude-code"]);
-			expect(res.ok).toBe(false);
-			expect(res.message).toMatch(/EACCES/);
-			expect(provider.installSkills).not.toHaveBeenCalled();
-			expect(await readFile(journalPath(), "utf-8")).toBe("{corrupt");
-			const { providers } = await installer.listProviders();
-			expect(providers.map((p) => [p.id, p.lastInstallError])).toEqual([
-				["claude-code", res.message],
-				["codex", CORRUPT_JOURNAL_ERROR],
-				["ezio", CORRUPT_JOURNAL_ERROR],
-			]);
-			expect(providers.every((p) => p.installIncomplete)).toBe(true);
-		});
+		it.skipIf(process.getuid?.() === 0)(
+			"a materialise failure keeps the file and marks the provider for the session",
+			async () => {
+				await seedJournal("{corrupt");
+				const provider = fakeProvider();
+				const installer = newInstaller({
+					factory: fakeFactory({ "claude-code": provider }),
+				});
+				await giveCli(installer, "claude-code");
+				await lockDir(join(dir, "ai-14all"));
+				const [res] = await installer.install(["claude-code"]);
+				expect(res.ok).toBe(false);
+				expect(res.message).toMatch(/EACCES/);
+				expect(provider.installSkills).not.toHaveBeenCalled();
+				expect(await readFile(journalPath(), "utf-8")).toBe("{corrupt");
+				const { providers } = await installer.listProviders();
+				expect(providers.map((p) => [p.id, p.lastInstallError])).toEqual([
+					["claude-code", res.message],
+					["codex", CORRUPT_JOURNAL_ERROR],
+					["ezio", CORRUPT_JOURNAL_ERROR],
+				]);
+				expect(providers.every((p) => p.installIncomplete)).toBe(true);
+			},
+		);
 	});
 
 	describe("uninstall", () => {
@@ -1080,6 +1091,23 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 			expect(await row(installer, "codex")).toMatchObject({
 				installed: false,
 				installIncomplete: false,
+			});
+		});
+
+		it("clear throwing after a successful uninstall reports the record gap", async () => {
+			const store = new InstallAttemptStore(journalPath());
+			vi.spyOn(store, "clear").mockRejectedValue(new Error("no space"));
+			const installer = newInstaller({
+				factory: fakeFactory({}),
+				store,
+			});
+			await giveCli(installer, "codex");
+			const [res] = await installer.uninstall(["codex"]);
+			expect(res).toEqual({
+				id: "codex",
+				ok: false,
+				message:
+					"Disconnected, but the install record couldn't be updated: no space",
 			});
 		});
 
