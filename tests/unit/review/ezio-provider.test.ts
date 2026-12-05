@@ -340,6 +340,40 @@ describe("EzioProvider", () => {
 		await expect(p.uninstall(UNINSTALL)).rejects.toThrow("read-only");
 	});
 
+	it.each([[JSON.stringify("x")], [JSON.stringify(["a"])]])(
+		"install fails closed when mcpServers is not an object (%s)",
+		async (value) => {
+			const raw = `{"mcpServers":${value}}`;
+			await writeFile(mcpPath(), raw, "utf-8");
+			await expect(newProvider().installSkills(INSTALL)).rejects.toThrow(
+				/Couldn't confirm the old ai-14all registration was removed from ezio: /,
+			);
+			expect(await readFile(mcpPath(), "utf-8")).toBe(raw);
+			expect(await exists(skillFile("phingoo-fix-review"))).toBe(false);
+		},
+	);
+
+	it("uninstall leaves the file untouched when mcpServers is not an object", async () => {
+		const raw = '{"mcpServers":"x"}';
+		await writeFile(mcpPath(), raw, "utf-8");
+		await expect(newProvider().uninstall(UNINSTALL)).rejects.toThrow(
+			/mcp\.json is unreadable: mcpServers is not an object/,
+		);
+		expect(await readFile(mcpPath(), "utf-8")).toBe(raw);
+	});
+
+	it("wraps a write #1 failure in the legacy-registration message", async () => {
+		await writeMcp({ mcpServers: { "ai-14all": BRIDGE } });
+		const p = newProvider({
+			writeConfig: async () => {
+				throw new Error("disk full");
+			},
+		});
+		await expect(p.installSkills(INSTALL)).rejects.toThrow(
+			"Couldn't confirm the old ai-14all registration was removed from ezio: disk full",
+		);
+	});
+
 	it("uninstall resolves when there is no mcp.json or skills", async () => {
 		await expect(newProvider().uninstall(UNINSTALL)).resolves.toBeUndefined();
 	});

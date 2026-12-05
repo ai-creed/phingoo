@@ -107,7 +107,7 @@ describe("TerminalService PTY env injection", () => {
 			expect(meta.status).not.toBe("error");
 			svc.sendInput(
 				meta.id,
-				`echo NEW=$PHINGOO_TERMINAL_SESSION_ID OLD=$AI14ALL_TERMINAL_SESSION_ID\n`,
+				"echo NEW=$PHINGOO_TERMINAL_SESSION_ID OLD=$AI14ALL_TERMINAL_SESSION_ID\n",
 			);
 			await expect
 				.poll(() => outputs.join(""), { timeout: 10_000 })

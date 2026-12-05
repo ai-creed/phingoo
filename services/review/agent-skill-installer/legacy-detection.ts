@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	readConfigRegistrations,
@@ -16,12 +16,14 @@ export type LegacyDetectionInput = {
 	legacyPolicyPrefix?: string;
 };
 
-async function fileExists(path: string): Promise<boolean> {
+/** Fail closed: only a definite ENOENT/ENOTDIR counts as absent. */
+async function mayExist(path: string): Promise<boolean> {
 	try {
-		await readFile(path);
+		await access(path);
 		return true;
-	} catch {
-		return false;
+	} catch (err) {
+		const code = (err as NodeJS.ErrnoException).code;
+		return code !== "ENOENT" && code !== "ENOTDIR";
 	}
 }
 
@@ -50,14 +52,18 @@ export async function detectLegacyInstalled(
 	input: LegacyDetectionInput,
 ): Promise<boolean> {
 	for (const id of input.legacySkillIds) {
-		if (await fileExists(join(input.skillsDir, id, "SKILL.md"))) return true;
+		if (await mayExist(join(input.skillsDir, id, "SKILL.md"))) return true;
 	}
 	const read = await readConfigRegistrations(input.registration);
 	if (read.kind === "unreadable") return true;
 	if (read.kind === "ok" && read.names.includes(input.legacyServerName)) {
 		return true;
 	}
-	if (input.legacyPolicyPrefix === undefined || read.kind === "missing") {
+	if (
+		input.registration.kind !== "ezio-mcp-json" ||
+		input.legacyPolicyPrefix === undefined ||
+		read.kind === "missing"
+	) {
 		return false;
 	}
 	try {

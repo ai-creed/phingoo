@@ -146,7 +146,13 @@ export class EzioProvider {
 		const servers = { ...config.mcpServers };
 		delete servers[input.legacyServerName];
 		config = { ...config, mcpServers: servers };
-		await this.writeMcpJson(config);
+		try {
+			await this.writeMcpJson(config);
+		} catch (err) {
+			throw new Error(
+				`Couldn't confirm the old ai-14all registration was removed from ezio: ${errMessage(err)}`,
+			);
+		}
 
 		for (const id of input.legacySkillIds) {
 			await removeInstalledSkill(this.skillDir(id));
@@ -215,6 +221,15 @@ export class EzioProvider {
 			Array.isArray(parsed)
 		) {
 			throw new Error("top-level value is not an object");
+		}
+		const servers = (parsed as McpJson).mcpServers;
+		if (
+			servers !== undefined &&
+			(servers === null ||
+				typeof servers !== "object" ||
+				Array.isArray(servers))
+		) {
+			throw new Error("mcpServers is not an object");
 		}
 		return parsed as McpJson;
 	}

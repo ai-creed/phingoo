@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -134,5 +134,24 @@ describe("detectLegacyInstalled", () => {
 		await mkdir(evals, { recursive: true });
 		await writeFile(join(evals, "evals.json"), "{}", "utf-8");
 		expect(await detect(await config("claude-json", "{}"))).toBe(false);
+	});
+
+	it.skipIf(process.getuid?.() === 0)(
+		"treats an unreadable legacy skill dir as legacy present",
+		async () => {
+			await seedSkill("ai-14all-fix-review");
+			const legacyDir = join(skillsDir, "ai-14all-fix-review");
+			await chmod(legacyDir, 0o000);
+			try {
+				expect(await detect(await config("claude-json", "{}"))).toBe(true);
+			} finally {
+				await chmod(legacyDir, 0o755);
+			}
+		},
+	);
+
+	it("ignores legacyPolicyPrefix for non-ezio sources", async () => {
+		const reg = await config("codex-toml", 'model = "x"\n');
+		expect(await detect(reg, "ai-14all__")).toBe(false);
 	});
 });
