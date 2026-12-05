@@ -88,28 +88,40 @@ Every app-spawned PTY gets **both** `PHINGOO_TERMINAL_SESSION_ID` and `AI14ALL_T
 
 ### 5.5 Installer: detection
 
-`ProviderRow` (shared contract `agent-install.ts`) gains `legacyInstalled: boolean`:
-- `installed` = Phingoo review skill present (`<skills>/phingoo-fix-review/SKILL.md`).
-- `legacyInstalled` = legacy review skill present (`<skills>/ai-14all-fix-review/SKILL.md`).
+`ProviderRow` (shared contract `agent-install.ts`) gains `legacyInstalled: boolean`, `installIncomplete: boolean` and `lastInstallError: string | null`:
+- `installed` = Phingoo review skill present (`<skills>/phingoo-fix-review/SKILL.md`), unchanged meaning.
+- `legacyInstalled` = **any** legacy artefact the app could have installed is present:
+  - either legacy skill: `<skills>/ai-14all-fix-review/SKILL.md` **or** `<skills>/ai-14all-session-status/SKILL.md`;
+  - **or** the legacy registration, read from the provider's config **file** (no CLI): Claude `~/.claude.json` top-level (user-scope) `mcpServers["ai-14all"]`; Codex `~/.codex/config.toml` table `mcp_servers."ai-14all"` (parsed with `smol-toml`, already a dependency); ezio `<configDir>/mcp.json` `mcpServers["ai-14all"]`;
+  - **or**, ezio only, any `toolPolicy` key or `hostPrivateTools` entry with prefix `ai-14all__` (§5.6.1c).
+  A missing config file counts as "no legacy registration". An unreadable or unparsable config file counts as **legacy present**, so the provider surfaces as a gap and the reconnect's CLI probe (§5.6.1a) settles it, failing closed if it can't.
+- `installIncomplete` = the install-attempt journal (below) holds an entry for the provider. `lastInstallError` is that entry's error text, or `null`.
 
-**Gap rule (changed).** A provider is a gap when `cliAvailable && (!installed || legacyInstalled)`. One shared predicate `isInstallGap(p)` in `use-install-gap-dismissal.ts` backs `hasInstallGap`, `installGapSignature` and the banner's gap list, so they cannot drift. All four detection states:
+**Install-attempt journal (new).** `InstallAttemptStore` (`services/review/agent-skill-installer/install-attempt-store.ts`) follows the `CliOverrideStore` pattern: one JSON file in userData, zod-validated `partialRecord(ProviderId → { startedAt, error: string | null })`, atomic tmp-and-rename writes, serialised queue. Contract:
+- Before a provider's install or uninstall touches **anything** (step 1a), it records `{ startedAt, error: null }` for that provider. If that write fails, the provider fails at once with nothing changed.
+- The entry is deleted **only** after every step of §5.6 (or §5.7) succeeds for that provider.
+- Any failure (cleanup, probe, registration, any skill write, policy write) records `error` on the entry, then reports the failure. If even that update fails, the earlier `error: null` entry stays, which still reads as incomplete.
+- A crash or quit mid-install leaves the entry, so the gap survives restarts.
+- An unreadable or invalid journal file reads as "every provider whose CLI is available is incomplete". That fails closed, and the next successful reconnect rewrites the file.
 
-| `installed` | `legacyInstalled` | Gap? | Kind |
+So any reconnect that does not finish every step stays visible: partial cleanup, a second-skill write failure, a registration failure, or a crash. No rollback is needed to keep detection truthful.
+
+**Gap rule (changed).** A provider is a gap when `cliAvailable && (!installed || legacyInstalled || installIncomplete)`. One shared predicate `isInstallGap(p)` in `use-install-gap-dismissal.ts` backs `hasInstallGap`, `installGapSignature` and the banner's gap list, so they cannot drift. Gap kinds, in precedence order (a provider has exactly one):
+
+| Condition | Gap? | Kind | Signature token |
 |---|---|---|---|
-| false | false | yes | never connected |
-| false | true | yes | legacy (update) |
-| true | true | yes | legacy (update): both generations present, reconnect cleans legacy |
-| true | false | no | connected |
+| `installIncomplete` | yes | failed (retry) | `id:failed` |
+| else `legacyInstalled` (with or without `installed`) | yes | legacy (update) | `id:legacy` |
+| else `!installed` | yes | never connected | `id` |
+| else | no | connected | n/a |
 
-So a provider with both generations is surfaced and actionable, not hidden.
+This covers both generations present, a legacy registration or session-status skill alongside Phingoo, and every failed reconnect.
 
-"Installed" stays a skill-file check. That is sound only because §5.6 step 2 registers **before** writing skills and rolls the Phingoo skills back if registration fails, so `phingoo-fix-review/SKILL.md` on disk means registration succeeded (or the user put it there by hand, which today's detection already accepts).
-
-Detection stays file-based (no CLI calls on list), matching today.
+Detection reads files only (skills, config files, journal); there are still no CLI calls on list, matching today.
 
 ### 5.6 Installer: install (= reconnect)
 
-Per provider, in order:
+Per provider, in order (journal entry written first and cleared last, §5.5):
 1. **Legacy cleanup** (always, idempotent, regardless of `legacyInstalled`):
    a. **Registration first.** Claude/Codex: run `mcp remove ai-14all` (Claude: `--scope user`, matching how it was added) and ignore its exit status, then **probe** the legacy registration. The probe has three outcomes, and only one lets cleanup continue:
       - `present`: `mcp get ai-14all` exits 0.
@@ -121,30 +133,31 @@ Per provider, in order:
    b. **Then skills**: remove each `LEGACY_SKILL_IDS` dir via `removeInstalledSkill`. Skills go last so a failed registration removal never leaves "no legacy skills, live legacy registration".
       **Removal contract (decided): same as uninstall today.** The app removes what it wrote (`SKILL.md` and its temp file) and removes the dir only when that leaves it empty; files the user added (e.g. local `evals/`) survive. Agents discover a skill only through `SKILL.md`, and detection keys on it, so a leftover dir holding only user files is neither a loaded skill nor `legacyInstalled`. That satisfies the anti-goal (no agent sees both skill generations). "Removes every legacy artefact" in §2 means every artefact the app installed. Removal errors other than `ENOENT`/`ENOTEMPTY` fail the provider (as today) before step 2. Modal note and CHANGELOG say: "Files you added to the old skill folders are kept."
    c. **ezio policy keys**: in `mcp.json`, rename every `toolPolicy` key and `hostPrivateTools` entry with prefix `ai-14all__` to `phingoo__` (same tool suffix). If a `phingoo__<tool>` key already exists, keep it and drop the legacy key. Preserves user deny/allow rules instead of silently loosening them. *(Builder-check call.)*
-2. **Install Phingoo: register first, then skills, with rollback (changed ordering, applies to every install, not only migrations).**
+2. **Install Phingoo: register first, then skills (changed ordering, applies to every install, not only migrations).**
    a. Register `phingoo` (existing remove-then-add; ezio: write `mcpServers["phingoo"]`).
-   b. Only if (a) succeeded: write the Phingoo skills through the version guard (unchanged).
-   c. **If (a) fails:** remove the Phingoo skill files with `removeInstalledSkill` for every `BUNDLED_SKILL_IDS` entry, **including copies that existed before this install** (hand-installed or from an earlier connect). Then report the provider as failed with the registration error. Result: `installed: false`, so the banner reports a gap and the user can retry. Pre-existing Phingoo skills are removed on purpose: a review skill with no registration is the "looks connected, isn't" state this rule exists to prevent.
-   d. **If (b) fails** after (a) succeeded: report failed. The review skill write either did not land (`installed: false`, gap visible) or did land (registration plus skill, a working connection). Either way the banner state is truthful.
-   e. If the rollback in (c) itself fails, report both errors in the provider's failure message. This is the one residual case where a skill can outlive a failed registration. It needs two independent failures, and the error is visible in the modal.
+   b. Only if (a) succeeded: write **every** Phingoo skill through the version guard (unchanged guard). Attempt all skills even if one fails, collect the errors, and fail the provider if any write failed.
+   c. Only if (a) and (b) fully succeeded: delete the provider's journal entry (§5.5). That is the single "connected" commit point.
+   d. On any failure in (a) or (b): record the error in the journal and report the provider as failed. No rollback. Pre-existing Phingoo skills are left alone, because the journal entry (not the skill file) keeps the provider a gap (`id:failed`) until a reconnect finishes. A Phingoo skill left without its registration does no harm while the banner flags it, because the bundled skills already handle missing tools: fix-review tells the user the app isn't running and stops, and session-status skips its push.
 
-Ordering rationale: cleanup first, so a failure in step 2 leaves "nothing installed" (a visible gap the banner reports) rather than both generations. Registration before skills plus rollback means `installed` (skill-file based) is never true after a failed registration. Any cleanup failure, including an `indeterminate` probe, reports the provider as failed and skips step 2 for it.
+Ordering rationale: cleanup first, so a failure in step 2 never leaves both generations. Registering before skills keeps a fresh failed install from writing a review skill with no server behind it. Detection does not depend on ordering, though: the journal makes every unfinished attempt (cleanup, probe, registration, either skill, ezio policy write, crash) a `failed` gap. Any cleanup failure, including an `indeterminate` probe, reports the provider as failed and skips step 2 for it.
 
 Provider classes take the legacy names as inputs (e.g. `installSkills({ serverName, legacyServerName, skills, legacySkillIds })`) rather than hard-coding — keeps them testable and the names single-sourced.
 
 ### 5.7 Installer: uninstall (= disconnect)
 
-Remove both generations: Phingoo + legacy skill dirs, and both registrations (`phingoo`, `ai-14all`). Same "local removal regardless of CLI availability" rule as today. Note: no UI calls `uninstall` today (`use-agent-install-status.ts` exposes it unused), so this is covered by unit tests only.
+Remove both generations: Phingoo + legacy skill dirs, and both registrations (`phingoo`, `ai-14all`). Same "local removal regardless of CLI availability" rule as today. Uninstall uses the same journal (§5.5): it writes the entry first and clears it only when every removal succeeded, so a failed disconnect shows as a `failed` gap rather than a clean state. Note: no UI calls `uninstall` today (`use-agent-install-status.ts` exposes it unused), so this is covered by unit tests only.
 
 ### 5.8 UI
 
 - **Banner** (`IncompleteInstallBanner`): the gap list comes from `isInstallGap` (§5.5), so legacy-only and both-present providers are included. When every gap provider is `legacyInstalled`, use update wording:
   - one: `⚡ ai-14all is now Phingoo — reconnect {Provider} to update its review and status tools`
   - several: `⚡ ai-14all is now Phingoo — reconnect {n} agents to update`
-  - mixed (some legacy, some never connected): keep today's generic wording (`{n} agents aren't connected to Phingoo`).
-- **Modal** (`AgentInstallModal`): a legacy row shows an "Update" action/label instead of "Install" and a one-line note ("Uses the old ai-14all name — updating replaces it"). Exact copy is the builder's call within this tone.
-- **Review-rail CTA** (`App.tsx` `installCtaVisible`, `ReviewRail.tsx`): today it shows when every provider has `installed === false`. Legacy users would then see a "connect" prompt although their tools still work. Change: hide the connect CTA when any provider is `legacyInstalled` and let the banner carry the update nudge (no new rail copy). *(Builder-check call.)*
-- **Dismissal is migration-aware (changed).** `installGapSignature` encodes each gap provider as `id` (never connected) or `id:legacy` (`legacyInstalled`, with or without Phingoo), sorted and comma-joined, e.g. `claude:legacy,codex`. Consequence: a signature dismissed before this release (bare ids such as `claude`) never equals a signature that contains a legacy token. A user who dismissed the "connect" banner still sees the migration banner once. This holds even when the provider went legacy without the app seeing the gap empty, or when the legacy skill was installed outside the app. Dismissing the migration banner stores the `:legacy` signature and suppresses it as today. Clear-on-complete (`reconcileDismissed`) is unchanged. The storage key is unchanged: old values compare unequal on their own, so no data migration is needed.
+  - every gap provider `failed`: one: `⚡ Connecting {Provider} to Phingoo didn't finish — retry`; several: `⚡ {n} agents didn't finish connecting — retry`.
+  - mixed kinds: keep today's generic wording (`{n} agents aren't connected to Phingoo`).
+  The update wording applies when every gap provider's kind (§5.5 precedence) is `legacy`.
+- **Modal** (`AgentInstallModal`): a `failed` row shows a "Retry" action and `lastInstallError` (truncated, full text on hover/expand). A legacy row shows an "Update" action/label instead of "Install" and a one-line note ("Uses the old ai-14all name — updating replaces it"). Exact copy is the builder's call within this tone.
+- **Review-rail CTA** (`App.tsx` `installCtaVisible`, `ReviewRail.tsx`): today it shows when every provider has `installed === false`. Legacy users would then see a "connect" prompt although their tools still work. Change: hide the connect CTA when any provider is `legacyInstalled` or `installIncomplete` and let the banner carry the update nudge (no new rail copy). *(Builder-check call.)*
+- **Dismissal is migration-aware (changed).** `installGapSignature` encodes each gap provider by its §5.5 kind token: `id` (never connected), `id:legacy`, or `id:failed`, sorted and comma-joined, e.g. `claude:legacy,codex:failed`. Consequence: a signature dismissed before this release (bare ids such as `claude`) never equals one with a `:legacy` or `:failed` token, and a dismissed migration nudge doesn't hide a later failed attempt. A user who dismissed the "connect" banner still sees the migration banner once. This holds even when the provider went legacy without the app seeing the gap empty, or when the legacy skill was installed outside the app. Dismissing the migration banner stores the `:legacy` signature and suppresses it as today. Clear-on-complete (`reconcileDismissed`) is unchanged. The storage key is unchanged: old values compare unequal on their own, so no data migration is needed.
 
 ### 5.9 Docs
 
@@ -160,16 +173,18 @@ Unit
 - `skill-asset`: `BUNDLED_SKILL_IDS` are the Phingoo ids; bundled loader finds the renamed dirs.
 - Providers (`tests/unit/review/{claude,codex,ezio}-provider.test.ts`): install removes legacy `SKILL.md`s + legacy registration before installing; a non-zero legacy `mcp remove` is tolerated when the probe then confirms `absent`; uninstall removes both generations.
 - Probe outcomes, Claude **and** Codex each: `get` 0 → `present` → provider fails, legacy skills kept, Phingoo not installed; `get` non-zero + control `list` 0 without `ai-14all` → `absent` → proceeds; `get` non-zero + control `list` non-zero (malformed config) → `indeterminate` → fails closed; spawn error (`ENOENT`) → `indeterminate` → fails closed; `list` output naming `ai-14all` with `get` non-zero → `present`/fail. ezio: unparsable `mcp.json` → fails closed, legacy skills kept.
-- Registration-first + rollback, all three providers: registration add fails after a prior Phingoo `SKILL.md` exists → Phingoo `SKILL.md` removed, provider reported failed, detection reads `installed: false`; registration add fails on a fresh home → no Phingoo `SKILL.md` written; add succeeds and skill write fails → reported failed, registration kept; rollback also fails → both errors in the message. Assert call order (register before any skill write) via the fake.
+- Registration-first ordering, all three providers: call order asserted via the fake (register before any skill write); registration add fails on a fresh home → no Phingoo `SKILL.md` written.
+- Journal, failure at **each** step, all three providers. For each case assert the provider reports failed, the journal entry carries the error, and detection reads `installIncomplete: true` → `isInstallGap` true with kind `failed`: legacy registration `indeterminate`; legacy registration removed then legacy review skill removed then legacy session-status removal fails (both-present seed, so the Phingoo review `SKILL.md` exists); ezio policy-key write fails after skill cleanup; registration add fails with a pre-existing Phingoo `SKILL.md` (file left in place, still a gap); review skill written then session-status write fails; simulated crash (journal entry with `error: null`, no completion). Success path: entry deleted, provider reads connected. Journal write fails before start → nothing touched. Error update fails after a step failure → the `error: null` entry remains, still a gap.
+- `install-attempt-store.test.ts`: round-trip; atomic write; invalid/unreadable file → every CLI-available provider reads incomplete; delete leaves other providers' entries.
 - Legacy removal contract: legacy dir containing only `SKILL.md` → dir gone; legacy dir with an extra user file (e.g. `evals/x.json`) → `SKILL.md` gone, user file and dir kept, `legacyInstalled` reads false.
-- `agent-skill-installer.test.ts`: `installed`/`legacyInstalled` matrix (none / legacy only / phingoo only / both); install passes `phingoo` + legacy names.
-- `use-install-gap-dismissal` logic: `isInstallGap` for all four rows of the §5.5 table; signature encodes `id:legacy` for legacy-only and both-present; persisted dismissed `"claude"` + Claude now legacy (`"claude:legacy"`) → banner visible; persisted `"claude:legacy"` + same state → hidden; empty signature still clears the dismissal.
+- `agent-skill-installer.test.ts`: `installed`/`legacyInstalled`/`installIncomplete` detection, with each legacy artefact alone **alongside the Phingoo review skill**: legacy review skill only; legacy session-status skill only; legacy registration only (Claude `~/.claude.json`, Codex `config.toml`, ezio `mcp.json`); ezio legacy policy key only. Each → `legacyInstalled: true`, gap kind `legacy`. Unparsable `~/.claude.json` / `config.toml` → `legacyInstalled: true`; missing config file → false. Journal entry present → `installIncomplete: true` with `lastInstallError`. Install passes `phingoo` + legacy names.
+- `use-install-gap-dismissal` logic: `isInstallGap` and kind precedence for every row of the §5.5 table (incl. `installIncomplete` + `legacyInstalled` → `failed`); signature encodes `id:legacy` / `id:failed`; dismissed `"claude:legacy"` + Claude now failed → visible; persisted dismissed `"claude"` + Claude now legacy (`"claude:legacy"`) → banner visible; persisted `"claude:legacy"` + same state → hidden; empty signature still clears the dismissal.
 - `terminal-env-injection.test.ts`: both vars injected with the same value.
 - MCP server: `serverInfo.name === "phingoo"`; instructions mention `PHINGOO_TERMINAL_SESSION_ID`, not the legacy var.
-- Banner: legacy-only (1 and n) wording; both-present provider shows the update wording; mixed falls back to generic.
-- Review-rail CTA hidden when any provider is `legacyInstalled`.
+- Banner: legacy-only (1 and n) wording; both-present provider shows the update wording; failed (1 and n) retry wording; mixed falls back to generic.
+- Review-rail CTA hidden when any provider is `legacyInstalled` or `installIncomplete`.
 - ezio: legacy `toolPolicy`/`hostPrivateTools` keys renamed; existing `phingoo__*` key wins; non-ai-14all keys untouched.
-- Modal: legacy row (legacy-only and both-present) renders the update affordance.
+- Modal: legacy row (legacy-only and both-present) renders the update affordance; failed row renders Retry and the error.
 - `skills-qa.mjs` test (if present under `tests/unit/scripts/ci/`): new dir list.
 
 E2E (`tests/e2e/agent-skill-install.test.ts`, extend — don't replace)
@@ -177,6 +192,8 @@ E2E (`tests/e2e/agent-skill-install.test.ts`, extend — don't replace)
 - Same, with an extra user file in one legacy dir → after reconnect that dir's `SKILL.md` is gone and the user file remains; banner gone.
 - Both generations seeded → banner shows update wording → reconnect → legacy gone, Phingoo kept.
 - Persisted dismissal `"<provider>"` in localStorage + legacy seed → banner still shows.
+- Phingoo review skill + legacy session-status skill only (no legacy review skill) → banner shows update wording → reconnect → legacy gone, banner gone.
+- Both generations seeded, legacy session-status dir made unremovable (read-only parent) → reconnect fails → banner shows retry wording, and still after an app restart → fix permissions, retry → banner gone.
 - Fresh home: install writes only Phingoo artefacts.
 
 Before release: full e2e suite green (project rule), shakespii lint/test on both skill dirs.
@@ -185,9 +202,12 @@ Before release: full e2e suite green (project rule), shakespii lint/test on both
 
 - User reconnects one provider and not another → each provider migrates independently; banner keeps nudging the rest.
 - User hand-edited the legacy skill (version bumped locally) → legacy dir is still removed on reconnect (it's a different id; the version guard applies only to the Phingoo dir). Called out in CHANGELOG.
-- Phingoo skill already present (e.g. installed by hand) + legacy present → counts as a legacy gap (§5.5), banner nudges; reconnect cleans legacy; version guard decides the Phingoo write as today. If the Phingoo registration then fails, the pre-existing Phingoo `SKILL.md` is rolled back (§5.6.2c) so the gap stays visible.
+- Phingoo skill already present (e.g. installed by hand) + legacy present → counts as a legacy gap (§5.5), banner nudges; reconnect cleans legacy; version guard decides the Phingoo write as today. If any later step fails, the journal keeps the provider a `failed` gap even though the Phingoo review `SKILL.md` exists (§5.5).
 - Legacy probe can't be confirmed (CLI crashes, config malformed, permission error) → `indeterminate` → provider fails closed with the CLI's stderr; nothing removed, nothing installed; legacy keeps working; the user fixes the CLI and retries.
 - User added files to a legacy skill dir → those files and the dir survive; only `SKILL.md` goes, so no agent loads the legacy skill.
+- Only a legacy remnant other than the review skill remains (session-status skill, registration, ezio policy key) next to a working Phingoo install → `legacyInstalled`, update nudge; reconnect cleans it.
+- App quits or crashes mid-reconnect → journal entry survives → `failed` gap on next launch.
+- User repairs a failed state by hand (outside the app) → still a `failed` gap until a reconnect from the app succeeds. Accepted: the app can't verify a hand repair without CLI calls on list.
 - User dismissed the old "connect" banner before upgrading → migration banner still appears once (`:legacy` signature, §5.8).
 - CLI missing at reconnect → existing fail-fast message; legacy left in place (cleanup happens inside the provider install, after the CLI check) — nothing half-done.
 - Old app build installed after downgrade → it sees no `ai-14all-fix-review` → shows its own "not connected" banner; reconnecting there re-creates legacy artefacts. Acceptable; no special handling.
@@ -199,7 +219,9 @@ Before release: full e2e suite green (project rule), shakespii lint/test on both
 
 **Decided (my calls, stated to the user):** names in §5.1; skills restart at `1.0.0`; dual env-var injection with removal deferred; out-of-scope list in §2; cleanup-before-install ordering; `legacyInstalled` contract field.
 
-**Decided after spec review round 1 (my calls):** gap = `!installed || legacyInstalled`, so both-present is surfaced (§5.5); three-state probe with a control `list` call, fail closed on `indeterminate` (§5.6.1a); register-before-skills with Phingoo-skill rollback on registration failure, including pre-existing copies (§5.6.2); legacy skill removal keeps user-added files, consistent with uninstall (§5.6.1b); `:legacy` tokens in the dismissal signature (§5.8).
+**Decided after spec review round 1 (my calls):** gap = `!installed || legacyInstalled`, so both-present is surfaced (§5.5); three-state probe with a control `list` call, fail closed on `indeterminate` (§5.6.1a); register-before-skills (§5.6.2); legacy skill removal keeps user-added files, consistent with uninstall (§5.6.1b); `:legacy` tokens in the dismissal signature (§5.8).
+
+**Decided after spec review round 2 (my calls), superseding round 1's rollback:** a persisted install-attempt journal is the source of truth for unfinished installs and uninstalls, written before any change and cleared only after full success, with no rollback (§5.5, §5.6.2); `legacyInstalled` covers both legacy skills, the legacy registration (read from config files, unreadable → legacy) and ezio legacy policy keys (§5.5); `:failed` signature token and retry wording (§5.8).
 
 **Decided after the builder check (my calls):** verify-by-probe for legacy registration removal, registration-before-skills order for legacy cleanup (§5.6.1a–b); ezio policy-key migration (§5.6.1c); skill paths stay legacy while prose changes (§5.2); review-rail CTA hidden for legacy users (§5.8); uninstall is unit-tested only (§5.7).
 
