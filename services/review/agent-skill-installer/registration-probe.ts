@@ -60,9 +60,10 @@ export async function probeRegistration(
 		if (got.code === 0) return { kind: "present", detail: null };
 		const listed = await run(list.args);
 		if (listed.code !== 0) {
+			const out = listed.stderr.trim() || listed.stdout.trim() || "(no output)";
 			return {
 				kind: "indeterminate",
-				detail: `list exited ${listed.code}: ${listed.stderr.trim()}`,
+				detail: `list exited ${listed.code}: ${out}`,
 			};
 		}
 		const names = list.parse(listed.stdout);
@@ -90,7 +91,7 @@ export function parseClaudeMcpList(stdout: string): string[] | null {
 	if (lines.length === 0) return null;
 	const names: string[] = [];
 	for (const line of lines) {
-		const m = /^([^\s:]+): \S/.exec(line);
+		const m = /^([^\s:]+): \S.* - [✓✗⚠]/u.exec(line);
 		if (!m) return null;
 		names.push(m[1]);
 	}
@@ -130,8 +131,10 @@ export async function removeAndConfirmAbsent(
 ): Promise<void> {
 	try {
 		await run(opts.removeArgs);
-	} catch {
-		// Outcome is decided by the probe below.
+	} catch (err) {
+		throw new Error(
+			`Couldn't confirm the ${opts.label} registration was removed from ${opts.providerName}: ${errMessage(err)}`,
+		);
 	}
 	const probe = await probeRegistration(
 		run,
@@ -179,8 +182,17 @@ export async function readConfigRegistrations(
 			const doc = parseToml(text) as Record<string, unknown>;
 			return { kind: "ok", names: keysOf(doc.mcp_servers) };
 		}
-		const doc = JSON.parse(text) as Record<string, unknown> | null;
-		return { kind: "ok", names: keysOf(doc?.mcpServers) };
+		const doc: unknown = JSON.parse(text);
+		if (doc === null || typeof doc !== "object" || Array.isArray(doc)) {
+			return {
+				kind: "unreadable",
+				detail: "top-level value is not an object",
+			};
+		}
+		return {
+			kind: "ok",
+			names: keysOf((doc as Record<string, unknown>).mcpServers),
+		};
 	} catch (err) {
 		return { kind: "unreadable", detail: errMessage(err) };
 	}

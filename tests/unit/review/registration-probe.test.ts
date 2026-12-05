@@ -56,6 +56,11 @@ describe("probeRegistration", () => {
 		expect(r.kind).toBe("indeterminate");
 		expect(r.detail).toContain("boom");
 	});
+	it("detail never dangles when list stderr is empty", async () => {
+		const run = fakeRun({ get: ok("", 1), list: ok("", 2) });
+		const r = await probeRegistration(run, "ai-14all", GET, lineList);
+		expect(r.detail).toBe("list exited 2: (no output)");
+	});
 	it("indeterminate when get rejects", async () => {
 		const run = fakeRun({ get: new Error("spawn ENOENT") });
 		const r = await probeRegistration(run, "ai-14all", GET, lineList);
@@ -131,6 +136,14 @@ describe("parseClaudeMcpList", () => {
 				"No MCP servers configured. Use `claude mcp add` to add a server.\n",
 			),
 		).toEqual([]);
+	});
+	it("parses a warning status line", () => {
+		expect(
+			parseClaudeMcpList("foo: http://y (HTTP) - ⚠ Needs authentication\n"),
+		).toEqual(["foo"]);
+	});
+	it("rejects error lines without a health suffix", () => {
+		expect(parseClaudeMcpList("Error: failed to read config\n")).toBeNull();
 	});
 	it("fails closed", () => {
 		expect(parseClaudeMcpList("")).toBeNull();
@@ -218,6 +231,12 @@ describe("readConfigRegistrations / assertAbsentInConfig", () => {
 		expect(
 			(await readConfigRegistrations({ kind: "claude-json", path: bad })).kind,
 		).toBe("unreadable");
+		for (const body of ["null", "[]", '"s"']) {
+			const p = await file("top.json", body);
+			expect(
+				(await readConfigRegistrations({ kind: "claude-json", path: p })).kind,
+			).toBe("unreadable");
+		}
 		const badToml = await file("bad.toml", "= = =");
 		expect(
 			(await readConfigRegistrations({ kind: "codex-toml", path: badToml }))
@@ -271,14 +290,21 @@ describe("removeAndConfirmAbsent", () => {
 	it("throws when present", async () => {
 		const run = fakeRun({ remove: ok(), get: ok() });
 		await expect(removeAndConfirmAbsent(run, base)).rejects.toThrow(
-			"Couldn't confirm the old ai-14all registration was removed from Claude Code: ",
+			"Couldn't confirm the old ai-14all registration was removed from Claude Code: it is still registered",
 		);
 	});
-	it("throws when indeterminate, even if remove rejects", async () => {
+	it("throws when only remove rejects, without probing", async () => {
 		const run = fakeRun({
-			remove: new Error("ENOENT"),
-			get: new Error("ENOENT"),
+			remove: new Error("spawn EACCES"),
+			get: ok("", 1),
+			list: ok("x\n"),
 		});
+		await expect(removeAndConfirmAbsent(run, base)).rejects.toThrow(
+			"Couldn't confirm the old ai-14all registration was removed from Claude Code: spawn EACCES",
+		);
+	});
+	it("throws when the probe is indeterminate", async () => {
+		const run = fakeRun({ remove: ok(), get: new Error("ENOENT") });
 		await expect(removeAndConfirmAbsent(run, base)).rejects.toThrow(
 			/^Couldn't confirm the old ai-14all registration was removed from Claude Code: .*ENOENT/,
 		);
