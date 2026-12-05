@@ -3,19 +3,40 @@ import type { Provider } from "../hooks/use-agent-install-status";
 
 const STORAGE_KEY = "ai14all.dismissedInstallGap";
 
-/** A provider is a gap when its CLI is present but the integration isn't wired. */
+export type InstallGapKind = "failed" | "legacy" | "missing";
+
+/**
+ * Why a provider needs attention, or null when it needs none. Providers
+ * without a CLI never count. Precedence: failed, legacy, missing.
+ */
+export function installGapKind(p: Provider): InstallGapKind | null {
+	if (!p.cliAvailable) return null;
+	if (p.installIncomplete) return "failed";
+	if (p.legacyInstalled) return "legacy";
+	if (!p.installed) return "missing";
+	return null;
+}
+
+export function isInstallGap(p: Provider): boolean {
+	return installGapKind(p) !== null;
+}
+
 export function hasInstallGap(providers: Provider[]): boolean {
-	return providers.some((p) => p.cliAvailable && !p.installed);
+	return providers.some(isInstallGap);
 }
 
 /**
- * Reduce the current gap to a stable string: the sorted list of gap-provider
- * ids joined with ",". The empty string means "complete".
+ * Reduce the current gap to a stable string: the sorted gap tokens joined
+ * with ",". A token is the provider id for "missing", else `id:kind`. The
+ * empty string means "complete".
  */
 export function installGapSignature(providers: Provider[]): string {
 	return providers
-		.filter((p) => p.cliAvailable && !p.installed)
-		.map((p) => p.id)
+		.flatMap((p) => {
+			const kind = installGapKind(p);
+			if (kind === null) return [];
+			return [kind === "missing" ? p.id : `${p.id}:${kind}`];
+		})
 		.sort()
 		.join(",");
 }

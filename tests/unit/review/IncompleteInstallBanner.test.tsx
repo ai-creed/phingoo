@@ -12,6 +12,9 @@ function provider(overrides: Partial<Provider>): Provider {
 		installed: false,
 		cliPath: null,
 		cliSource: "path",
+		legacyInstalled: false,
+		installIncomplete: false,
+		lastInstallError: null,
 		...overrides,
 	};
 }

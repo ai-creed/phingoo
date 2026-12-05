@@ -879,6 +879,9 @@ export type Ai14AllDesktopApi = {
 				installed: boolean;
 				cliPath: string | null;
 				cliSource: "override" | "path" | "fixed" | "shell" | "none";
+				legacyInstalled: boolean;
+				installIncomplete: boolean;
+				lastInstallError: string | null;
 			}>;
 			mcp: { port: number | null; bindError: string | null };
 		}>;
@@ -911,6 +914,9 @@ export type Ai14AllDesktopApi = {
 				configRootDetected: boolean;
 				installed: boolean;
 				cliPath: string | null;
+				legacyInstalled: boolean;
+				installIncomplete: boolean;
+				lastInstallError: string | null;
 				cliSource: "override" | "path" | "fixed" | "shell" | "none";
 			}>;
 			mcp: { port: number | null; bindError: string | null };
