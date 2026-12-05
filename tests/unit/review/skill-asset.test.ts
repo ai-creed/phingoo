@@ -88,5 +88,7 @@ describe("bundled skill ids and shipped content", () => {
 		}
 		const fix = skills.find((s) => s.id === "phingoo-fix-review")!;
 		expect(fix.content).toContain("ai-14all/ai-14all/mcp-port");
+		const status = skills.find((s) => s.id === "phingoo-session-status")!;
+		expect(status.content).toContain("PHINGOO_TERMINAL_SESSION_ID");
 	});
 });

@@ -1,6 +1,6 @@
 ---
 name: phingoo-session-status
-description: Use this whenever working inside an Phingoo-managed worktree — at mission start, when blocked waiting on the user, on task completion or failure, on a mid-stream pivot, and once at session start to register for conversation resume — pushing lifecycle state to the Phingoo desktop app's sidebar via the report_session_status and register_agent_session MCP tools.
+description: Use this whenever working inside a Phingoo-managed worktree — at mission start, when blocked waiting on the user, on task completion or failure, on a mid-stream pivot, and once at session start to register for conversation resume — pushing lifecycle state to the Phingoo desktop app's sidebar via the report_session_status and register_agent_session MCP tools.
 version: 1.0.0
 ---
 
@@ -14,7 +14,7 @@ current task and lifecycle state via the `report_session_status` MCP tool at
 five lifecycle moments (task start, waiting on user input, task complete,
 task failed, task pivot), and once at session start, register for
 conversation resume via `register_agent_session` so the app can reopen this
-exact conversation after an Phingoo restart or a shell relaunch.
+exact conversation after a Phingoo restart or a shell relaunch.
 
 ## Inputs
 
@@ -34,7 +34,7 @@ For every `report_session_status` push:
 For the one-time resume registration (step 6 of the procedure):
 
 - `$PHINGOO_TERMINAL_SESSION_ID` — environment variable whose presence signals
-  you are running inside an Phingoo-managed terminal.
+  you are running inside a Phingoo-managed terminal.
 - Your CLI's own verified resume mechanism (see the per-provider list in
   Procedure) — the source for `provider` and `resumeCommand`.
 
@@ -45,7 +45,7 @@ For the one-time resume registration (step 6 of the procedure):
   running), skip pushes silently — your work continues normally. This is
   best-effort telemetry, not a required step.
 - For registration: `$PHINGOO_TERMINAL_SESSION_ID` must be set. If it is
-  unset, you are not running inside an Phingoo-managed terminal — skip the
+  unset, you are not running inside a Phingoo-managed terminal — skip the
   registration step silently, with no error and no message to the user.
 - For registration: your CLI must appear on the verified per-provider list
   (Claude Code, Codex, Ezio). If it doesn't, do not register — an unverified
@@ -106,7 +106,7 @@ For the one-time resume registration (step 6 of the procedure):
    different mission, push the same shape as task start with the NEW `task`
    value.
 6. **Register for conversation resume (once, at session start).** The app can
-   offer to reopen THIS exact conversation after an Phingoo restart or a
+   offer to reopen THIS exact conversation after a Phingoo restart or a
    shell relaunch, but only if you tell it how. Do this once, early in the
    session:
    1. Read `$PHINGOO_TERMINAL_SESSION_ID`. If unset, skip this step silently

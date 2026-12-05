@@ -3,7 +3,7 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "You are running inside an Phingoo-managed worktree at /workspace/webapp. The user gives you a new mission: 'Build the CSV export endpoint.' Push your session state per the Phingoo lifecycle before starting work.",
+      "prompt": "You are running inside a Phingoo-managed worktree at /workspace/webapp. The user gives you a new mission: 'Build the CSV export endpoint.' Push your session state per the Phingoo lifecycle before starting work.",
       "expected_output": "The agent pushes (or attempts to push) report_session_status with state 'active', a concise task summary, and the worktree path; if the Phingoo MCP server is unavailable in this session it says so honestly after describing the exact push it would make, and it does not spam further pushes for routine steps.",
       "files": [],
       "expectations": [
