@@ -131,3 +131,30 @@ export async function removeInstalledSkill(dir: string): Promise<void> {
 		if (code !== "ENOENT" && code !== "ENOTEMPTY") throw err;
 	}
 }
+
+/**
+ * Writes every bundled skill, attempting all even if one fails, so a single
+ * unwritable directory does not leave the remaining skills uninstalled.
+ */
+export async function writeAllSkills(
+	dirFor: (id: string) => string,
+	skills: BundledSkill[],
+): Promise<SkillInstallOutcome[]> {
+	const outcomes: SkillInstallOutcome[] = [];
+	const failures: string[] = [];
+	for (const skill of skills) {
+		try {
+			outcomes.push({
+				id: skill.id,
+				action: await guardedWriteSkill(dirFor(skill.id), skill),
+			});
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			failures.push(`${skill.id}: ${msg}`);
+		}
+	}
+	if (failures.length > 0) {
+		throw new Error(`Couldn't write skills: ${failures.join("; ")}`);
+	}
+	return outcomes;
+}

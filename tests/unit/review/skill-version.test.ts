@@ -17,6 +17,7 @@ import {
 	composeInstallMessage,
 	guardedWriteSkill,
 	removeInstalledSkill,
+	writeAllSkills,
 } from "../../../services/review/agent-skill-installer/skill-version.js";
 
 function skillMd(version: string | null, body: string): string {
@@ -186,5 +187,38 @@ describe("guardedWriteSkill / removeInstalledSkill", () => {
 		await expect(
 			removeInstalledSkill(join(dir, "never-existed")),
 		).resolves.toBeUndefined();
+	});
+});
+
+describe("writeAllSkills", () => {
+	it("attempts every skill and reports failures by id", async () => {
+		const root = await mkdtemp(join(tmpdir(), "write-all-"));
+		try {
+			await writeFile(join(root, "a"), "i am a file");
+			const skills = [
+				{ id: "a", content: skillMd("1.0.0", "a") },
+				{ id: "b", content: skillMd("1.0.0", "b") },
+			];
+			await expect(
+				writeAllSkills((id) => join(root, id), skills),
+			).rejects.toThrow(/^Couldn't write skills: a: /);
+			expect(await readFile(join(root, "b", "SKILL.md"), "utf-8")).toBe(
+				skills[1].content,
+			);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+	it("returns outcomes when all succeed", async () => {
+		const root = await mkdtemp(join(tmpdir(), "write-all-"));
+		try {
+			const out = await writeAllSkills(
+				(id) => join(root, id),
+				[{ id: "a", content: skillMd("1.0.0", "a") }],
+			);
+			expect(out).toEqual([{ id: "a", action: "install" }]);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
 	});
 });
