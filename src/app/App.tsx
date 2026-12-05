@@ -42,6 +42,7 @@ import {
 	diffAndAdvanceResolutions,
 	type DisplayedAttentionSnapshot,
 } from "../features/workspace/logic/resolution-emitter";
+import { PRODUCT_NAME } from "../../shared/constants/brand";
 import type { ProcessSession } from "../../shared/models/process-session";
 import type { WorktreeSession } from "../../shared/models/worktree-session";
 import { createSamanthaSliceBuilder } from "../features/workspace/logic/samantha-slice-builder";
@@ -2305,7 +2306,7 @@ function AppContent() {
 		return (
 			<main className="shell-app shell-app--setup">
 				<section className="shell-panel shell-setup-panel">
-					<h1 className="shell-setup-title">ai-14all</h1>
+					<h1 className="shell-setup-title">{PRODUCT_NAME}</h1>
 					<p className="shell-empty-state">Loading workspace…</p>
 				</section>
 			</main>
@@ -2327,7 +2328,7 @@ function AppContent() {
 		return (
 			<main className="shell-app shell-app--setup">
 				<section className="shell-panel shell-setup-panel">
-					<h1 className="shell-setup-title">ai-14all</h1>
+					<h1 className="shell-setup-title">{PRODUCT_NAME}</h1>
 					<RepositoryInput onLoadPath={(path) => handleLoadPath(path)} />
 					{startupError && <p className="shell-error">{startupError}</p>}
 					{error && <p className="shell-error">Error: {error}</p>}
