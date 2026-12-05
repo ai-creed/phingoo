@@ -1,10 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { AppDialog } from "../../../components/AppDialog";
 import { PRODUCT_NAME } from "../../../../shared/constants/brand";
 import type { AgentInstallStatus } from "../hooks/use-agent-install-status";
-import { installGapKind } from "../logic/use-install-gap-dismissal";
+import {
+	installGapKind,
+	isInstallGap,
+} from "../logic/use-install-gap-dismissal";
+
+const MAX_ERROR_CHARS = 160;
+
+function truncateError(text: string): string {
+	return text.length > MAX_ERROR_CHARS
+		? `${text.slice(0, MAX_ERROR_CHARS)}…`
+		: text;
+}
 
 type Props = {
 	open: boolean;
@@ -27,6 +38,22 @@ export function AgentInstallModal({ open, onClose, status }: Props) {
 	useEffect(() => {
 		if (open) void refresh();
 	}, [open, refresh]);
+
+	// Seed the selection once per open with every provider that has an install
+	// gap, so reconnecting is a single footer click. Later provider refreshes
+	// must not clobber the user's own ticks.
+	const seeded = useRef(false);
+	useEffect(() => {
+		if (!open) {
+			seeded.current = false;
+			return;
+		}
+		if (seeded.current || status.providers.length === 0) return;
+		seeded.current = true;
+		setSelected(
+			new Set(status.providers.filter(isInstallGap).map((p) => p.id)),
+		);
+	}, [open, status.providers]);
 
 	const selectedKinds = status.providers
 		.filter((p) => selected.has(p.id))
@@ -97,10 +124,13 @@ export function AgentInstallModal({ open, onClose, status }: Props) {
 										added to the old skill folders are kept.
 									</p>
 								)}
-								{p.installIncomplete && (
-									<p className="shell-error">
+								{p.installIncomplete && !result && (
+									<p
+										className="shell-error"
+										title={p.lastInstallError ?? undefined}
+									>
 										{p.lastInstallError
-											? `Last attempt didn't finish: ${p.lastInstallError}`
+											? `Last attempt didn't finish: ${truncateError(p.lastInstallError)}`
 											: "Last attempt didn't finish."}
 									</p>
 								)}

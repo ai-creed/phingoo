@@ -163,12 +163,93 @@ describe("AgentInstallModal legacy and failed rows", () => {
 			},
 		]);
 		const [legacyBox, failedBox] = screen.getAllByRole("checkbox");
-		fireEvent.click(legacyBox);
+		// Both gap rows start ticked: mixed kinds read Install.
+		expect(screen.getByRole("button", { name: "Install" })).toBeInTheDocument();
+		fireEvent.click(failedBox);
 		expect(screen.getByRole("button", { name: "Update" })).toBeInTheDocument();
 		fireEvent.click(legacyBox);
 		fireEvent.click(failedBox);
 		expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+	});
+
+	it("preselects gap providers so the footer reads Update, but not clean installed ones", () => {
+		renderWith([
+			{ ...baseProvider, installed: false, legacyInstalled: true },
+			{ ...baseProvider, id: "codex", displayName: "Codex" },
+		]);
+		const [legacyBox, cleanBox] = screen.getAllByRole("checkbox");
+		expect(legacyBox).toBeChecked();
+		expect(cleanBox).not.toBeChecked();
+		expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
+	});
+
+	it("keeps manual ticks when providers refresh while open", () => {
+		const legacy = { ...baseProvider, installed: false, legacyInstalled: true };
+		const codex = {
+			...baseProvider,
+			id: "codex" as const,
+			displayName: "Codex",
+		};
+		const { rerender } = render(
+			<AgentInstallModal
+				open
+				onClose={() => {}}
+				status={makeStatus([], [legacy, codex])}
+			/>,
+		);
+		const [legacyBox, cleanBox] = screen.getAllByRole("checkbox");
 		fireEvent.click(legacyBox);
-		expect(screen.getByRole("button", { name: "Install" })).toBeInTheDocument();
+		fireEvent.click(cleanBox);
+		rerender(
+			<AgentInstallModal
+				open
+				onClose={() => {}}
+				status={makeStatus([], [legacy, codex])}
+			/>,
+		);
+		expect(legacyBox).not.toBeChecked();
+		expect(cleanBox).toBeChecked();
+	});
+
+	it("truncates a long last error and puts the full text in title", () => {
+		const long = "e".repeat(300);
+		renderWith([
+			{
+				...baseProvider,
+				installed: false,
+				installIncomplete: true,
+				lastInstallError: long,
+			},
+		]);
+		const el = screen.getByTitle(long);
+		expect(el).toHaveClass("shell-error");
+		expect(el.textContent).toBe(
+			`Last attempt didn't finish: ${"e".repeat(160)}…`,
+		);
+	});
+
+	it("hides the last-error note once an install result exists for the row", async () => {
+		const failedRow: Provider = {
+			...baseProvider,
+			installed: false,
+			installIncomplete: true,
+			lastInstallError: "disk full",
+		};
+		render(
+			<AgentInstallModal
+				open
+				onClose={() => {}}
+				status={makeStatus(
+					[{ id: "claude-code", ok: false, message: "disk full" }],
+					[failedRow],
+				)}
+			/>,
+		);
+		expect(
+			screen.getByText("Last attempt didn't finish: disk full"),
+		).toBeInTheDocument();
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+		expect(await screen.findByText("Failed: disk full")).toBeInTheDocument();
+		expect(screen.queryByText(/Last attempt didn't finish/)).toBeNull();
 	});
 });

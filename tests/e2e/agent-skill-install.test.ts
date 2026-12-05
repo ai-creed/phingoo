@@ -415,7 +415,12 @@ test.describe.serial("AgentSkillInstaller — version-guard statuses", () => {
 		await dialog.getByRole("checkbox").first().check();
 		await dialog.getByRole("button", { name: "Install" }).click();
 		await expect(dialog.getByText("Already up to date")).toBeVisible();
-		await expect(dialog.getByText(/^Installed/)).not.toBeVisible();
+		// Gap rows (Codex, ezio) are preselected and install too; only the
+		// already-installed Claude row must show the status, not Installed.
+		const claudeRow = dialog
+			.getByRole("listitem")
+			.filter({ hasText: "Claude Code" });
+		await expect(claudeRow.getByText(/^Installed/)).not.toBeVisible();
 	});
 });
 
@@ -999,6 +1004,7 @@ test.describe.serial("AgentSkillInstaller — failure persistence", () => {
 	});
 
 	test("failed reconnect shows retry wording, survives relaunch, retry succeeds", async () => {
+		test.skip(process.getuid?.() === 0, "chmod cannot block root");
 		test.setTimeout(240_000);
 		env = createEnv(["claude"]);
 		const e = env;
