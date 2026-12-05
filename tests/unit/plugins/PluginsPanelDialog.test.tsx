@@ -205,7 +205,7 @@ describe("PluginsPanelDialog — copy", () => {
 		renderPanel();
 		expect(
 			await screen.findByText(
-				/Optional add-ons from the ai-14all ecosystem\. All off by default/i,
+				/Optional add-ons from the ai-creed ecosystem\. All off by default — Phingoo works fully without them\./i,
 			),
 		).toBeInTheDocument();
 		expect(

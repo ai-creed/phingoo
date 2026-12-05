@@ -4,6 +4,7 @@ import type {
 	AgentCliProbes,
 	EcosystemPluginId,
 } from "../../../../shared/models/ecosystem-plugin";
+import { PRODUCT_NAME } from "../../../../shared/constants/brand";
 import { plugins, system } from "../../../lib/desktop-client";
 import { usePluginsState } from "../hooks/use-plugins-state";
 import { PluginCard, type PluginDescriptor } from "./PluginCard";
@@ -293,8 +294,8 @@ export function PluginsPanelDialog(props: {
 				>
 					<Dialog.Title className="plugins-panel__title">Plugins</Dialog.Title>
 					<Dialog.Description className="plugins-panel__description">
-						Optional add-ons from the ai-14all ecosystem. All off by default —
-						ai-14all works fully without them.
+						Optional add-ons from the ai-creed ecosystem. All off by default —{" "}
+						{PRODUCT_NAME} works fully without them.
 					</Dialog.Description>
 
 					<AgentClisSection probes={agentClis} />
