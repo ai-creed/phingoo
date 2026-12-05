@@ -171,6 +171,42 @@ describe("Ai14allMcpServer", () => {
 	});
 });
 
+describe("Ai14allMcpServer identity", () => {
+	let rig: Awaited<ReturnType<typeof makeRig>>;
+
+	afterEach(async () => {
+		await rig.cleanup();
+	});
+
+	it("serves as phingoo with Phingoo wording and unchanged tool names", async () => {
+		rig = await makeRig();
+		const { client } = rig;
+
+		expect(client.getServerVersion()?.name).toBe("phingoo");
+
+		const instructions = client.getInstructions() ?? "";
+		expect(instructions).toContain("PHINGOO_TERMINAL_SESSION_ID");
+		expect(instructions).toContain("Phingoo desktop app");
+		expect(instructions).not.toContain("AI14ALL_TERMINAL_SESSION_ID");
+		expect(instructions).not.toContain("ai-14all");
+
+		const { tools } = await client.listTools();
+		expect(tools.map((t) => t.name).sort()).toEqual([
+			"append_session_note",
+			"list_pending_reviews",
+			"mark_review_addressed",
+			"read_session_note",
+			"register_agent_session",
+			"report_session_status",
+		]);
+		for (const tool of tools) {
+			expect(tool.description ?? "").not.toContain("ai-14all");
+		}
+		const register = tools.find((t) => t.name === "register_agent_session");
+		expect(register?.description).toContain("$PHINGOO_TERMINAL_SESSION_ID");
+	});
+});
+
 describe("resolveWithRefresh", () => {
 	it("returns id on first try without refresh", async () => {
 		const refresh = vi.fn(async () => {});

@@ -19,12 +19,14 @@ import {
 	AGENT_BINARIES,
 	validateResumeCommand,
 } from "../../shared/models/resume-command.js";
+import { MCP_SERVER_NAME } from "../../shared/contracts/agent-surface.js";
+import { TERMINAL_SESSION_ENV_VAR } from "../../shared/contracts/terminal-env.js";
 
-const AI14ALL_MCP_INSTRUCTIONS = `This MCP server is provided by the ai-14all desktop app. It is connected to a specific git worktree on the user's machine and exposes tools the agent can call while working in that worktree. Every worktree-scoped tool takes a \`worktreePath\` argument — pass the absolute path of the current worktree (the working directory of this session).
+const AI14ALL_MCP_INSTRUCTIONS = `This MCP server is provided by the Phingoo desktop app. It is connected to a specific git worktree on the user's machine and exposes tools the agent can call while working in that worktree. Every worktree-scoped tool takes a \`worktreePath\` argument — pass the absolute path of the current worktree (the working directory of this session).
 
 The server exposes four tool families:
 
-Reviews — act on review comments authored in the ai-14all UI:
+Reviews — act on review comments authored in the Phingoo UI:
 - \`list_pending_reviews({ worktreePath })\` returns open review comments for the worktree.
 - \`mark_review_addressed({ commentId })\` marks one as addressed; call after the fix has been applied.
 
@@ -41,7 +43,7 @@ Session status — a lifecycle signal that drives the app's sidebar attention in
   Keep \`summary\` ≤ 200 chars and specific (e.g. "running tsc", "awaiting answer on caching strategy", "3 tests failing in workspace-state.test.ts"). Set \`nextAction\` to a short imperative when the user has a clear next step (e.g. "review diff", "answer question above"), else null. Set the optional \`task\` (≤ 200 chars) once at mission start to a high-level summary of what the user asked you to do; repeat the same \`task\` in subsequent pushes for that mission, change it only when you pivot to a new mission, and use null when idle. Call once per transition — not on every tool use or every assistant turn.
 
 Session resume — let the app reopen this conversation after a restart:
-- \`register_agent_session({ worktreePath, terminalSessionId, provider, resumeCommand })\` records how to resume THIS agent conversation. Call once at session start. Pass \`terminalSessionId\` from the \`$AI14ALL_TERMINAL_SESSION_ID\` env var the app injects into the terminal, and \`resumeCommand\` as the complete command that reopens this exact conversation (e.g. "claude --resume <session-id>"). The command must contain only letters, digits, spaces, and the characters . _ / : = @ - — anything with shell meaning is rejected as \`invalid_resume_command\`.`;
+- \`register_agent_session({ worktreePath, terminalSessionId, provider, resumeCommand })\` records how to resume THIS agent conversation. Call once at session start. Pass \`terminalSessionId\` from the \`$${TERMINAL_SESSION_ENV_VAR}\` env var the app injects into the terminal, and \`resumeCommand\` as the complete command that reopens this exact conversation (e.g. "claude --resume <session-id>"). The command must contain only letters, digits, spaces, and the characters . _ / : = @ - — anything with shell meaning is rejected as \`invalid_resume_command\`.`;
 
 type Options = { port: number; host: string };
 
@@ -187,7 +189,7 @@ export class Ai14allMcpServer {
 	private registerNoteTools(mcp: McpServer): void {
 		mcp.tool(
 			"read_session_note",
-			"Read the current ai-14all session note. Useful before appending to avoid duplicates.",
+			"Read the current Phingoo session note. Useful before appending to avoid duplicates.",
 			{ worktreePath: z.string().min(1) },
 			async ({ worktreePath }) => {
 				const worktreeId = await resolveWithRefresh(
@@ -214,7 +216,7 @@ export class Ai14allMcpServer {
 
 		mcp.tool(
 			"append_session_note",
-			"Append a new section to the current ai-14all session note. Call ONLY when the user explicitly asks to save / note / remember something. Do NOT call autonomously.",
+			"Append a new section to the current Phingoo session note. Call ONLY when the user explicitly asks to save / note / remember something. Do NOT call autonomously.",
 			{
 				worktreePath: z.string().min(1),
 				title: z.string().min(1),
@@ -251,7 +253,7 @@ export class Ai14allMcpServer {
 	private registerAttentionTools(mcp: McpServer): void {
 		mcp.tool(
 			"report_session_status",
-			'Report the lifecycle state of the current ai-14all agent session for the worktree at `worktreePath`. Call on every transition into "active", "waiting", "ready", or "failed". `summary` is a one-line description (≤200 chars); `nextAction` is an optional short imperative for the user, or null. Set `task` once at the start of a multi-turn mission (≤200 chars summarizing what the user asked you to do). Continue including the same `task` in subsequent pushes for that mission. Set it again only when you pivot to a new mission. Set to `null` only when idle.',
+			'Report the lifecycle state of the current Phingoo agent session for the worktree at `worktreePath`. Call on every transition into "active", "waiting", "ready", or "failed". `summary` is a one-line description (≤200 chars); `nextAction` is an optional short imperative for the user, or null. Set `task` once at the start of a multi-turn mission (≤200 chars summarizing what the user asked you to do). Continue including the same `task` in subsequent pushes for that mission. Set it again only when you pivot to a new mission. Set to `null` only when idle.',
 			ReportSessionStatusInputSchema.shape,
 			async ({ worktreePath, state, summary, nextAction, task }) => {
 				const worktreeId = await resolveWithRefresh(
@@ -304,7 +306,9 @@ export class Ai14allMcpServer {
 	private registerResumeTools(mcp: McpServer): void {
 		mcp.tool(
 			"register_agent_session",
-			'Register this agent session for conversation resume after an ai-14all restart. Call once at session start. Pass `terminalSessionId` from $AI14ALL_TERMINAL_SESSION_ID and a complete `resumeCommand` (e.g. "claude --resume <session-id>") that reopens THIS conversation. The command must contain only letters, digits, spaces, and the characters . _ / : = @ - (any shell control character is rejected).',
+			"Register this agent session for conversation resume after a Phingoo restart. Call once at session start. Pass `terminalSessionId` from $" +
+				TERMINAL_SESSION_ENV_VAR +
+				' and a complete `resumeCommand` (e.g. "claude --resume <session-id>") that reopens THIS conversation. The command must contain only letters, digits, spaces, and the characters . _ / : = @ - (any shell control character is rejected).',
 			RegisterAgentSessionInputSchema.shape,
 			async ({ worktreePath, terminalSessionId, provider, resumeCommand }) => {
 				const worktreeId = await resolveWithRefresh(
@@ -365,7 +369,7 @@ export class Ai14allMcpServer {
 				}
 				// New session — fresh McpServer + transport
 				const sessionMcp = new McpServer(
-					{ name: "ai-14all", version: "0.1.0" },
+					{ name: MCP_SERVER_NAME, version: "0.1.0" },
 					{ instructions: AI14ALL_MCP_INSTRUCTIONS },
 				);
 				this.registerTools(sessionMcp);
