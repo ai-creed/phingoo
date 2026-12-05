@@ -1,14 +1,16 @@
-# ai-14all
+# Phingoo
+
+_Formerly **ai-14all**. Release files, the download manifest and links below still use the old name while the rename rolls out._
 
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg)](./LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/ai-creed/ai-14all?display_name=tag)](https://github.com/ai-creed/ai-14all/releases)
 [![macOS arm64](https://img.shields.io/badge/macOS-arm64-informational)](#install)
 
-ai-14all is a mission-control desktop app for running AI coding agents in parallel across Git worktrees. Every session is pinned to its own worktree, branch, and terminal, so you can fan a task out to Claude, Codex, and more at once — each isolated in its own checkout — see at a glance which agent needs you, and review their diffs inline without leaving for a full IDE.
+Phingoo is a mission-control desktop app for running AI coding agents in parallel across Git worktrees. Every session is pinned to its own worktree, branch, and terminal, so you can fan a task out to Claude, Codex, and more at once — each isolated in its own checkout — see at a glance which agent needs you, and review their diffs inline without leaving for a full IDE.
 
 ## Magic moment
 
-Open a repository and spin up a session. ai-14all creates a fresh Git worktree, pins the session to it, and drops you into a terminal that lives in that checkout:
+Open a repository and spin up a session. Phingoo creates a fresh Git worktree, pins the session to it, and drops you into a terminal that lives in that checkout:
 
 ```text
 New session → names a branch, creates the worktree, opens a shell pinned to it
@@ -34,11 +36,11 @@ A live session view: the worktree rail and per-agent attention on the left, the
 terminal-first main column, and on-demand review without leaving the window.
 Click the still to learn more on the project page.
 
-[![ai-14all session view](./assets/hero.png)](https://ai-creed.dev/projects/ai-14all/)
+[![Phingoo session view](./assets/hero.png)](https://ai-creed.dev/projects/ai-14all/)
 
 ## Who this is for
 
-ai-14all is for engineers who already run coding agents and want to run several at once with structure around them:
+Phingoo is for engineers who already run coding agents and want to run several at once with structure around them:
 
 - you fan work out to multiple agents and want each isolated in its own Git worktree and branch.
 - you work terminal-first and want agents living in real shells, not a web UI.
@@ -48,7 +50,7 @@ ai-14all is for engineers who already run coding agents and want to run several 
 It is **not** for:
 
 - single-agent, one-off prompting — just run the agent CLI directly.
-- a full IDE replacement — ai-14all orchestrates and reviews; it doesn't try to be your editor.
+- a full IDE replacement — Phingoo orchestrates and reviews; it doesn't try to be your editor.
 - Intel Macs or Windows — Apple Silicon (arm64) only today.
 
 ## Install
@@ -80,7 +82,7 @@ To produce a local unsigned package, run `pnpm package:mac`. Producing a signed 
 
 ## Core concepts
 
-ai-14all is **supervised parallelism, not a swarm**. Each session is a real Git worktree with a real terminal; those terminals are the source of truth, and the agents run as ordinary CLIs inside them. The app's job is to keep many of them straight at once — isolating their checkouts, surfacing which one needs your attention, and giving you a fast path to review and accept their work. You stay the gatekeeper: nothing merges or ships without you.
+Phingoo is **supervised parallelism, not a swarm**. Each session is a real Git worktree with a real terminal; those terminals are the source of truth, and the agents run as ordinary CLIs inside them. The app's job is to keep many of them straight at once — isolating their checkouts, surfacing which one needs your attention, and giving you a fast path to review and accept their work. You stay the gatekeeper: nothing merges or ships without you.
 
 Claude and Codex are detected and badged today; any agent CLI runs in a session.
 
@@ -106,7 +108,7 @@ pnpm package:mac  # local unsigned macOS build
 
 ## Contributing
 
-Contributions are welcome. Because ai-14all may offer commercial editions, every
+Contributions are welcome. Because Phingoo may offer commercial editions, every
 contributor must agree to the [Contributor License Agreement](./CLA.md) before
 their first contribution is merged — it lets the project relicense your work
 (including under future commercial terms) while you retain copyright to it.
@@ -116,10 +118,10 @@ their first contribution is merged — it lets the project relicense your work
 [Functional Source License 1.1, Apache 2.0 Future License](./LICENSE)
 (`FSL-1.1-ALv2`).
 
-You may use, copy, modify, and redistribute ai-14all for any purpose **except a
+You may use, copy, modify, and redistribute Phingoo for any purpose **except a
 Competing Use** — broadly, making it (or substantially similar functionality)
 available to others in a commercial product or service that competes with
-ai-14all. Internal use, non-commercial education, and non-commercial research
+Phingoo. Internal use, non-commercial education, and non-commercial research
 are always permitted. Two years after each version is released, that version
 automatically converts to the Apache License 2.0.
 

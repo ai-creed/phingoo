@@ -4,6 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { RestorePrompt } from "../../../src/features/repository/RestorePrompt";
 
 describe("RestorePrompt", () => {
+	it("brands the prompt with the product name", () => {
+		render(<RestorePrompt repositoryPath="/repo" onDecide={vi.fn()} />);
+
+		expect(
+			screen.getByRole("heading", { level: 1, name: "Phingoo" }),
+		).toBeInTheDocument();
+	});
+
 	it("submits restore with remembered choice", async () => {
 		const user = userEvent.setup();
 		const onDecide = vi.fn();

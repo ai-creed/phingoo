@@ -48,6 +48,13 @@ test.describe.serial("Cumulative flow — Phase 0", () => {
 	const worktreeNav = () =>
 		page.getByRole("navigation", { name: "Worktree sessions" });
 
+	test("brands the window and setup screen as Phingoo", async () => {
+		await expect(page).toHaveTitle("Phingoo");
+		await expect(
+			page.getByRole("heading", { level: 1, name: "Phingoo" }),
+		).toBeVisible();
+	});
+
 	test("loads a repository and shows worktree sessions", async () => {
 		await page.getByRole("button", { name: "Browse" }).click();
 		await expect(page.locator("#repo-path")).toHaveValue(testRepo.repoPath);

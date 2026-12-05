@@ -43,7 +43,7 @@ describe("IncompleteInstallBanner", () => {
 
 	it("shows singular copy naming the gap provider", () => {
 		render(<IncompleteInstallBanner providers={oneGap} onInstall={() => {}} />);
-		expect(screen.getByText(/Connect Codex to ai-14all/i)).toBeInTheDocument();
+		expect(screen.getByText(/Connect Codex to Phingoo/i)).toBeInTheDocument();
 	});
 
 	it("shows plural copy with the count", () => {
@@ -51,7 +51,7 @@ describe("IncompleteInstallBanner", () => {
 			<IncompleteInstallBanner providers={twoGaps} onInstall={() => {}} />,
 		);
 		expect(
-			screen.getByText(/2 agents aren't connected to ai-14all/i),
+			screen.getByText(/2 agents aren't connected to Phingoo/i),
 		).toBeInTheDocument();
 	});
 

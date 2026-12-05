@@ -2,6 +2,7 @@ import { app, BrowserWindow, nativeImage } from "electron";
 import { fileURLToPath } from "node:url";
 import type { ShellEventLogService } from "../../services/diagnostics/shell-event-log-service.js";
 import { installNavigationGuard } from "./services/navigation-guard.js";
+import { PRODUCT_NAME } from "../../shared/constants/brand.js";
 
 export function createMainWindow(
 	shellEventLog?: ShellEventLogService,
@@ -19,7 +20,7 @@ export function createMainWindow(
 		width: 1440,
 		height: 900,
 		show: !process.env.AI14ALL_E2E,
-		title: "ai-14all",
+		title: PRODUCT_NAME,
 		icon: appIcon.isEmpty() ? undefined : appIcon,
 		webPreferences: {
 			preload: fileURLToPath(new URL("../preload/index.cjs", import.meta.url)),

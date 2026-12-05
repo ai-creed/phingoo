@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { AppDialog } from "../../../components/AppDialog";
+import { PRODUCT_NAME } from "../../../../shared/constants/brand";
 import type { AgentInstallStatus } from "../hooks/use-agent-install-status";
 
 type Props = {
@@ -33,16 +34,18 @@ export function AgentInstallModal({ open, onClose, status }: Props) {
 				if (!o) onClose();
 			}}
 		>
-			<AppDialog.Title>Connect your coding agents to ai-14all</AppDialog.Title>
+			<AppDialog.Title>
+				Connect your coding agents to {PRODUCT_NAME}
+			</AppDialog.Title>
 			<AppDialog.Body>
 				<p className="shell-install-modal__subtitle">
-					Installs the ai-14all review skill and registers its MCP server so
-					your agent can address review comments and report status.
+					Installs the {PRODUCT_NAME} review skill and registers its MCP server
+					so your agent can address review comments and report status.
 				</p>
 				{status.bindError && (
 					<p className="shell-error">
 						MCP server could not bind. {status.bindError}. Resolve and restart
-						ai-14all.
+						{PRODUCT_NAME}.
 					</p>
 				)}
 				<ul className="shell-install-list">
