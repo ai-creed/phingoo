@@ -387,7 +387,7 @@ test.describe.serial("AgentSkillInstaller — version-guard statuses", () => {
 		});
 		const dialog = page.getByRole("dialog");
 		await expect(
-			dialog.getByText("Connect your coding agents to ai-14all"),
+			dialog.getByText("Connect your coding agents to Phingoo"),
 		).toBeVisible();
 		await dialog.getByRole("checkbox").first().check();
 		await dialog.getByRole("button", { name: "Install" }).click();

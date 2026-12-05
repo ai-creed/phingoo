@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "../../../../shared/constants/brand";
 import type { Provider } from "../hooks/use-agent-install-status";
 import {
 	installGapSignature,
@@ -10,7 +11,7 @@ type Props = {
 };
 
 /**
- * Slim, dismissible top-of-app strip shown when ai-14all's agent integration is
+ * Slim, dismissible top-of-app strip shown when the app's agent integration is
  * incomplete — at least one detected CLI has no skill/MCP wired. Reuses the
  * existing install modal via onInstall. Renders nothing when there is no gap or
  * the current gap was already dismissed.
@@ -27,8 +28,8 @@ export function IncompleteInstallBanner({
 	const gaps = providers.filter((p) => p.cliAvailable && !p.installed);
 	const message =
 		gaps.length === 1
-			? `⚡ Connect ${gaps[0].displayName} to ai-14all — let it fix review comments and report status`
-			: `⚡ ${gaps.length} agents aren't connected to ai-14all`;
+			? `⚡ Connect ${gaps[0].displayName} to ${PRODUCT_NAME} — let it fix review comments and report status`
+			: `⚡ ${gaps.length} agents aren't connected to ${PRODUCT_NAME}`;
 
 	return (
 		<div

@@ -103,11 +103,11 @@ describe("AgentInstallModal — copy", () => {
 	it("renders the reworded title and technical secondary line", () => {
 		render(<AgentInstallModal open onClose={() => {}} status={makeStatus()} />);
 		expect(
-			screen.getByText("Connect your coding agents to ai-14all"),
+			screen.getByText("Connect your coding agents to Phingoo"),
 		).toBeInTheDocument();
 		expect(
 			screen.getByText(
-				/Installs the ai-14all review skill and registers its MCP server/i,
+				/Installs the Phingoo review skill and registers its MCP server/i,
 			),
 		).toBeInTheDocument();
 	});
