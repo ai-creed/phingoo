@@ -27,6 +27,26 @@ vi.mock("node:child_process", () => ({
 	},
 }));
 
+// Fake `claude` CLI for provider-driven installs: `mcp get` reports a missing
+// server (exit 1), `mcp list` reports an empty listing, everything else succeeds.
+function claudeCliOk(
+	_cmd: string,
+	args: string[],
+	cb: (...rest: unknown[]) => void,
+) {
+	if (args[0] === "mcp" && args[1] === "get") {
+		cb(Object.assign(new Error("not found"), { code: 1 }), "", "");
+	} else if (args[0] === "mcp" && args[1] === "list") {
+		cb(
+			null,
+			"No MCP servers configured. Use `claude mcp add` to add a server.\n",
+			"",
+		);
+	} else {
+		cb(null, "", "");
+	}
+}
+
 import { AgentSkillInstaller } from "../../../services/review/agent-skill-installer/index.js";
 import { BUNDLED_SKILL_IDS } from "../../../services/review/agent-skill-installer/skill-asset.js";
 
@@ -71,9 +91,7 @@ describe("AgentSkillInstaller (detection + override)", () => {
 		const cliBin = join(dir, "claude-bin");
 		await writeFile(cliBin, "#!/bin/sh\n", "utf-8");
 		await chmod(cliBin, 0o755);
-		execMock.mockImplementation((_cmd, _args, cb) =>
-			cb(null, { stdout: "", stderr: "" }),
-		);
+		execMock.mockImplementation(claudeCliOk);
 		const installer = newInstaller();
 		await installer.setOverride("claude-code", cliBin);
 		const result = await installer.listProviders();
@@ -103,9 +121,7 @@ describe("AgentSkillInstaller (detection + override)", () => {
 		await writeFile(cliBin, "#!/bin/sh\n", "utf-8");
 		await chmod(cliBin, 0o755);
 		await stubBundledSkills();
-		execMock.mockImplementation((_cmd, _args, cb) =>
-			cb(null, { stdout: "", stderr: "" }),
-		);
+		execMock.mockImplementation(claudeCliOk);
 		const installer = newInstaller();
 		await installer.setOverride("claude-code", cliBin);
 		const res = await installer.install(["claude-code"]);
@@ -119,9 +135,7 @@ describe("AgentSkillInstaller (detection + override)", () => {
 		await writeFile(cliBin, "#!/bin/sh\n", "utf-8");
 		await chmod(cliBin, 0o755);
 		await stubBundledSkills();
-		execMock.mockImplementation((_cmd, _args, cb) =>
-			cb(null, { stdout: "", stderr: "" }),
-		);
+		execMock.mockImplementation(claudeCliOk);
 		const installer = newInstaller();
 		await installer.setOverride("claude-code", cliBin);
 		const res = await installer.install(["claude-code"]);
@@ -335,9 +349,7 @@ describe("AgentSkillInstaller (version guard)", () => {
 		const cliBin = join(dir, "claude-bin");
 		await writeFile(cliBin, "#!/bin/sh\n", "utf-8");
 		await chmod(cliBin, 0o755);
-		execMock.mockImplementation((_cmd, _args, cb) =>
-			cb(null, { stdout: "", stderr: "" }),
-		);
+		execMock.mockImplementation(claudeCliOk);
 		const installer = newInstaller();
 		await installer.setOverride("claude-code", cliBin);
 		return installer.install(["claude-code"]);

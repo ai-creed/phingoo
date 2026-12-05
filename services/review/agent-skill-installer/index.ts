@@ -224,9 +224,11 @@ export class AgentSkillInstaller {
 						isCliAvailable,
 					});
 					outcomes = await p.installSkills({
-						serverName: "ai-14all",
+						serverName: MCP_SERVER_NAME,
+						legacyServerName: LEGACY_MCP_SERVER_NAME,
 						url,
 						skills,
+						legacySkillIds: LEGACY_SKILL_IDS,
 					});
 				} else if (id === "codex") {
 					const p = new CodexProvider({
@@ -288,7 +290,12 @@ export class AgentSkillInstaller {
 						cliPath,
 						isCliAvailable,
 					});
-					await p.uninstall({ serverName: "ai-14all" });
+					await p.uninstall({
+						serverName: MCP_SERVER_NAME,
+						legacyServerName: LEGACY_MCP_SERVER_NAME,
+						skillIds: BUNDLED_SKILL_IDS,
+						legacySkillIds: LEGACY_SKILL_IDS,
+					});
 				} else if (id === "codex") {
 					const p = new CodexProvider({
 						home: this.deps.home,
