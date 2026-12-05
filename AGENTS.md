@@ -133,8 +133,10 @@ Avoid pulling deferred scope into current work unless explicitly requested:
 ## Bundled Agent Skills
 
 - `assets/agent-skills/` is the owning source of truth for the
-  `ai-14all-fix-review` and `ai-14all-session-status` skills. The content
-  originated bit-for-bit from `ai-skills @ 91890bb` (M5d calibration).
+  `phingoo-fix-review` and `phingoo-session-status` skills (formerly
+  `ai-14all-fix-review` and `ai-14all-session-status`). The content
+  originated bit-for-bit from `ai-skills @ 91890bb` (M5d calibration); the
+  `ai-skills` copies are now stale and must not be synced back.
 - Any content change inside a bundled skill directory (SKILL.md or evals)
   MUST bump the `version` field in that skill's SKILL.md frontmatter —
   version-guarded installers silently skip unbumped content. CI enforces
