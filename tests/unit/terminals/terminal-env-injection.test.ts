@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { TERMINAL_SESSION_ENV_VAR } from "../../../shared/contracts/terminal-env.js";
+import {
+	LEGACY_TERMINAL_SESSION_ENV_VAR,
+	TERMINAL_SESSION_ENV_VAR,
+} from "../../../shared/contracts/terminal-env.js";
 import { TerminalService } from "../../../services/terminals/terminal-service.js";
 
 /** Poll `pred` until true or `timeoutMs` elapses; resolves either way (a stuck
@@ -20,7 +23,8 @@ async function waitUntil(
 
 describe("TERMINAL_SESSION_ENV_VAR", () => {
 	it("is the documented name", () => {
-		expect(TERMINAL_SESSION_ENV_VAR).toBe("AI14ALL_TERMINAL_SESSION_ID");
+		expect(TERMINAL_SESSION_ENV_VAR).toBe("PHINGOO_TERMINAL_SESSION_ID");
+		expect(LEGACY_TERMINAL_SESSION_ENV_VAR).toBe("AI14ALL_TERMINAL_SESSION_ID");
 	});
 });
 
@@ -82,6 +86,34 @@ describe("TerminalService PTY env injection", () => {
 			// stop() only fires an async PTY kill; wait for the shell to actually
 			// exit before afterEach removes ZDOTDIR so the still-exiting shell can't
 			// race the cleanup. Tolerate a timeout — the retrying rmSync backstops.
+			await waitUntil(() => exited.has(meta.id), 5000);
+		}
+	});
+
+	it("injects both Phingoo and legacy session vars with the same id", async () => {
+		const outputs: string[] = [];
+		const exited = new Set<string>();
+		const svc = new TerminalService({
+			onOutput: (_id, data) => outputs.push(data),
+			onExit: (id) => {
+				exited.add(id);
+			},
+			onState: () => {},
+			onError: () => {},
+		});
+
+		const meta = svc.create("ws-test", "wt-test", "/tmp");
+		try {
+			expect(meta.status).not.toBe("error");
+			svc.sendInput(
+				meta.id,
+				`echo NEW=$PHINGOO_TERMINAL_SESSION_ID OLD=$AI14ALL_TERMINAL_SESSION_ID\n`,
+			);
+			await expect
+				.poll(() => outputs.join(""), { timeout: 10_000 })
+				.toContain(`NEW=${meta.id} OLD=${meta.id}`);
+		} finally {
+			svc.stop(meta.id);
 			await waitUntil(() => exited.has(meta.id), 5000);
 		}
 	});

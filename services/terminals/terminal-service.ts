@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import pty from "node-pty";
 import type { IPty } from "node-pty";
-import { TERMINAL_SESSION_ENV_VAR } from "../../shared/contracts/terminal-env.js";
+import {
+	LEGACY_TERMINAL_SESSION_ENV_VAR,
+	TERMINAL_SESSION_ENV_VAR,
+} from "../../shared/contracts/terminal-env.js";
 import {
 	TERMINAL_SPAWN_COLS,
 	TERMINAL_SPAWN_ROWS,
@@ -169,6 +172,7 @@ export class TerminalService {
 				env: {
 					...(process.env as Record<string, string>),
 					[TERMINAL_SESSION_ENV_VAR]: id,
+					[LEGACY_TERMINAL_SESSION_ENV_VAR]: id,
 				},
 			});
 		} catch (err: unknown) {
