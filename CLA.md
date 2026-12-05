@@ -1,6 +1,6 @@
 # Contributor License Agreement
 
-Thank you for your interest in contributing to ai-14all (the "Project"),
+Thank you for your interest in contributing to Phingoo, formerly ai-14all (the "Project"),
 maintained by Vu Phan ("We" or "Us").
 
 This Contributor License Agreement ("Agreement") sets out the terms under which
