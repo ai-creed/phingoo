@@ -21,7 +21,7 @@ import { ClaudeProvider } from "../../../services/review/agent-skill-installer/c
 import type { BundledSkill } from "../../../services/review/agent-skill-installer/skill-asset.js";
 
 const SKILLS: BundledSkill[] = [
-	{ id: "ai-14all-fix-review", content: "skill body" },
+	{ id: "phingoo-fix-review", content: "skill body" },
 ];
 
 describe("ClaudeProvider", () => {
@@ -60,7 +60,7 @@ describe("ClaudeProvider", () => {
 		// MCP registration is server-level, runs exactly once regardless of skill count.
 		expect(execMock.mock.calls.length).toBe(2);
 		const skill = await readFile(
-			join(dir, ".claude", "skills", "ai-14all-fix-review", "SKILL.md"),
+			join(dir, ".claude", "skills", "phingoo-fix-review", "SKILL.md"),
 			"utf-8",
 		);
 		expect(skill).toBe("skill body");
@@ -80,7 +80,7 @@ describe("ClaudeProvider", () => {
 			}),
 		).rejects.toThrow(/claude CLI is not available/);
 		await expect(
-			access(join(dir, ".claude", "skills", "ai-14all-fix-review", "SKILL.md")),
+			access(join(dir, ".claude", "skills", "phingoo-fix-review", "SKILL.md")),
 		).rejects.toBeTruthy();
 	});
 
@@ -93,7 +93,7 @@ describe("ClaudeProvider", () => {
 			cliPath: "claude",
 			isCliAvailable: async () => true,
 		});
-		const skillDir = join(dir, ".claude", "skills", "ai-14all-fix-review");
+		const skillDir = join(dir, ".claude", "skills", "phingoo-fix-review");
 		await mkdir(join(skillDir, "evals"), { recursive: true });
 		await writeFile(join(skillDir, "SKILL.md"), "x", "utf-8");
 		await writeFile(join(skillDir, "evals", "evals.json"), "{}", "utf-8");
@@ -118,11 +118,11 @@ describe("ClaudeProvider", () => {
 		await provider.installSkills({
 			serverName: "ai-14all",
 			url: "http://127.0.0.1:51234",
-			skills: [{ id: "ai-14all-fix-review", content: "x" }],
+			skills: [{ id: "phingoo-fix-review", content: "x" }],
 		});
 		await provider.uninstall({ serverName: "ai-14all" });
 		await expect(
-			access(join(dir, ".claude", "skills", "ai-14all-fix-review")),
+			access(join(dir, ".claude", "skills", "phingoo-fix-review")),
 		).rejects.toBeTruthy();
 	});
 

@@ -127,15 +127,15 @@ describe("AgentSkillInstaller (detection + override)", () => {
 		const res = await installer.install(["claude-code"]);
 		expect(res[0].ok).toBe(true);
 		const fixReview = await readFile(
-			join(dir, ".claude", "skills", "ai-14all-fix-review", "SKILL.md"),
+			join(dir, ".claude", "skills", "phingoo-fix-review", "SKILL.md"),
 			"utf-8",
 		);
 		const sessionStatus = await readFile(
-			join(dir, ".claude", "skills", "ai-14all-session-status", "SKILL.md"),
+			join(dir, ".claude", "skills", "phingoo-session-status", "SKILL.md"),
 			"utf-8",
 		);
-		expect(fixReview).toBe("body of ai-14all-fix-review");
-		expect(sessionStatus).toBe("body of ai-14all-session-status");
+		expect(fixReview).toBe("body of phingoo-fix-review");
+		expect(sessionStatus).toBe("body of phingoo-session-status");
 	});
 
 	it("install writes BOTH bundled skills for codex", async () => {
@@ -151,15 +151,15 @@ describe("AgentSkillInstaller (detection + override)", () => {
 		const res = await installer.install(["codex"]);
 		expect(res[0].ok).toBe(true);
 		const fixReview = await readFile(
-			join(dir, ".codex", "skills", "ai-14all-fix-review", "SKILL.md"),
+			join(dir, ".codex", "skills", "phingoo-fix-review", "SKILL.md"),
 			"utf-8",
 		);
 		const sessionStatus = await readFile(
-			join(dir, ".codex", "skills", "ai-14all-session-status", "SKILL.md"),
+			join(dir, ".codex", "skills", "phingoo-session-status", "SKILL.md"),
 			"utf-8",
 		);
-		expect(fixReview).toBe("body of ai-14all-fix-review");
-		expect(sessionStatus).toBe("body of ai-14all-session-status");
+		expect(fixReview).toBe("body of phingoo-fix-review");
+		expect(sessionStatus).toBe("body of phingoo-session-status");
 	});
 
 	it("listProviders includes an ezio row reflecting CLI availability", async () => {
@@ -200,10 +200,10 @@ describe("AgentSkillInstaller (detection + override)", () => {
 			args: ["-y", "mcp-remote", "http://127.0.0.1:9999"],
 		});
 		const skill = await readFile(
-			join(ezioCfg, "skills", "ai-14all-fix-review", "SKILL.md"),
+			join(ezioCfg, "skills", "phingoo-fix-review", "SKILL.md"),
 			"utf-8",
 		);
-		expect(skill).toBe("body of ai-14all-fix-review");
+		expect(skill).toBe("body of phingoo-fix-review");
 	});
 
 	it("install fails for a provider when detection returns null", async () => {
@@ -339,8 +339,8 @@ describe("AgentSkillInstaller (version guard)", () => {
 		await stubBundled("0.1.0");
 		const res = await installClaude();
 		expect(res[0]).toEqual({ id: "claude-code", ok: true, message: null });
-		expect(await readInstalled("ai-14all-fix-review")).toBe(
-			versionedSkillMd("0.1.0", "bundled ai-14all-fix-review"),
+		expect(await readInstalled("phingoo-fix-review")).toBe(
+			versionedSkillMd("0.1.0", "bundled phingoo-fix-review"),
 		);
 	});
 
@@ -349,8 +349,8 @@ describe("AgentSkillInstaller (version guard)", () => {
 		await seedInstalled("0.0.9", "old local body");
 		const res = await installClaude();
 		expect(res[0].message).toBeNull();
-		expect(await readInstalled("ai-14all-session-status")).toBe(
-			versionedSkillMd("0.1.0", "bundled ai-14all-session-status"),
+		expect(await readInstalled("phingoo-session-status")).toBe(
+			versionedSkillMd("0.1.0", "bundled phingoo-session-status"),
 		);
 	});
 
@@ -361,7 +361,7 @@ describe("AgentSkillInstaller (version guard)", () => {
 		const res = await installClaude();
 		expect(res[0].ok).toBe(true);
 		expect(res[0].message).toBe("Already up to date");
-		expect(await readInstalled("ai-14all-fix-review")).toBe(
+		expect(await readInstalled("phingoo-fix-review")).toBe(
 			versionedSkillMd("0.1.0", "locally calibrated body"),
 		);
 		// Zero writes: not even a same-bytes rewrite (mtime must not move).
@@ -375,7 +375,7 @@ describe("AgentSkillInstaller (version guard)", () => {
 		const res = await installClaude();
 		expect(res[0].ok).toBe(true);
 		expect(res[0].message).toMatch(/skipped — newer version installed/);
-		expect(await readInstalled("ai-14all-fix-review")).toBe(
+		expect(await readInstalled("phingoo-fix-review")).toBe(
 			versionedSkillMd("0.2.0", "newer local body"),
 		);
 		// Zero writes: not even a same-bytes rewrite (mtime must not move).
@@ -387,15 +387,15 @@ describe("AgentSkillInstaller (version guard)", () => {
 		await seedInstalled(null, "legacy unversioned body");
 		const res = await installClaude();
 		expect(res[0].message).toBeNull();
-		expect(await readInstalled("ai-14all-fix-review")).toBe(
-			versionedSkillMd("0.1.0", "bundled ai-14all-fix-review"),
+		expect(await readInstalled("phingoo-fix-review")).toBe(
+			versionedSkillMd("0.1.0", "bundled phingoo-fix-review"),
 		);
 	});
 
 	it("reports mixed outcomes per skill", async () => {
 		await stubBundled("0.1.0");
 		// Seed only the first skill (equal version); leave the second missing.
-		const d = join(dir, ".claude", "skills", "ai-14all-fix-review");
+		const d = join(dir, ".claude", "skills", "phingoo-fix-review");
 		await mkdir(d, { recursive: true });
 		await writeFile(
 			join(d, "SKILL.md"),
@@ -404,7 +404,7 @@ describe("AgentSkillInstaller (version guard)", () => {
 		);
 		const res = await installClaude();
 		expect(res[0].message).toBe(
-			"ai-14all-fix-review: up to date; ai-14all-session-status: installed",
+			"phingoo-fix-review: up to date; phingoo-session-status: installed",
 		);
 	});
 });

@@ -14,8 +14,8 @@ import { EzioProvider } from "../../../services/review/agent-skill-installer/ezi
 import type { BundledSkill } from "../../../services/review/agent-skill-installer/skill-asset.js";
 
 const SKILLS: BundledSkill[] = [
-	{ id: "ai-14all-fix-review", content: "fix body" },
-	{ id: "ai-14all-session-status", content: "status body" },
+	{ id: "phingoo-fix-review", content: "fix body" },
+	{ id: "phingoo-session-status", content: "status body" },
 ];
 const URL = "http://127.0.0.1:51266/mcp";
 
@@ -53,13 +53,13 @@ describe("EzioProvider", () => {
 		});
 		expect(
 			await readFile(
-				join(configDir, "skills", "ai-14all-fix-review", "SKILL.md"),
+				join(configDir, "skills", "phingoo-fix-review", "SKILL.md"),
 				"utf-8",
 			),
 		).toBe("fix body");
 		expect(
 			await readFile(
-				join(configDir, "skills", "ai-14all-session-status", "SKILL.md"),
+				join(configDir, "skills", "phingoo-session-status", "SKILL.md"),
 				"utf-8",
 			),
 		).toBe("status body");
@@ -138,7 +138,7 @@ describe("EzioProvider", () => {
 		).rejects.toThrow(/ezio CLI is not available/i);
 		await expect(access(join(configDir, "mcp.json"))).rejects.toBeTruthy();
 		await expect(
-			access(join(configDir, "skills", "ai-14all-fix-review", "SKILL.md")),
+			access(join(configDir, "skills", "phingoo-fix-review", "SKILL.md")),
 		).rejects.toBeTruthy();
 	});
 
@@ -152,7 +152,7 @@ describe("EzioProvider", () => {
 		);
 		const p = newProvider();
 		await p.installSkills({ serverName: "ai-14all", url: URL, skills: SKILLS });
-		const evalsDir = join(configDir, "skills", "ai-14all-fix-review", "evals");
+		const evalsDir = join(configDir, "skills", "phingoo-fix-review", "evals");
 		await mkdir(evalsDir, { recursive: true });
 		await writeFile(join(evalsDir, "evals.json"), "{}", "utf-8");
 		await p.uninstall({ serverName: "ai-14all" });
@@ -163,12 +163,12 @@ describe("EzioProvider", () => {
 			args: ["mcp"],
 		});
 		await expect(
-			access(join(configDir, "skills", "ai-14all-fix-review", "SKILL.md")),
+			access(join(configDir, "skills", "phingoo-fix-review", "SKILL.md")),
 		).rejects.toBeTruthy();
 		expect(await readFile(join(evalsDir, "evals.json"), "utf-8")).toBe("{}");
 		// The second skill dir held only SKILL.md → fully removed.
 		await expect(
-			access(join(configDir, "skills", "ai-14all-session-status")),
+			access(join(configDir, "skills", "phingoo-session-status")),
 		).rejects.toBeTruthy();
 	});
 

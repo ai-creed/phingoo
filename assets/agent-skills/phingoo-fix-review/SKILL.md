@@ -1,16 +1,16 @@
 ---
-name: ai-14all-fix-review
-description: Use when the user says "fix review", "fix pending review", or asks to act on review comments authored in the ai-14all desktop app — fetching pending comments for the current worktree over MCP, applying each fix, and marking them addressed.
-version: 0.1.0
+name: phingoo-fix-review
+description: Use when the user says "fix review", "fix pending review", or asks to act on review comments authored in the Phingoo desktop app — fetching pending comments for the current worktree over MCP, applying each fix, and marking them addressed.
+version: 1.0.0
 ---
 
-# ai-14all-fix-review
+# phingoo-fix-review
 
 ## Intent
 
-Act on code-review comments the user authored in the ai-14all desktop app:
+Act on code-review comments the user authored in the Phingoo desktop app:
 fetch every pending comment for the current worktree, apply the requested fix,
-and mark each one addressed. The app's MCP server (`ai-14all`) is the only
+and mark each one addressed. The app's MCP server (`phingoo`) is the only
 sanctioned interface to review state; it exposes two tools:
 
 - `list_pending_reviews({ worktreePath: string })` — returns
@@ -29,13 +29,13 @@ sanctioned interface to review state; it exposes two tools:
 
 ## Preconditions
 
-- The ai-14all desktop app is running: `<userData>/ai-14all/ai-14all/mcp-port`
+- The Phingoo desktop app is running: `<userData>/ai-14all/ai-14all/mcp-port`
   exists. (`<userData>` is the OS-conventional Electron userData dir:
   `~/Library/Application Support/ai-14all/` on macOS, `%APPDATA%\\ai-14all\\`
   on Windows, `~/.config/ai-14all/` on Linux.) If the file is missing, tell
-  the user "ai-14all is not running; please launch the app and try again,"
+  the user "Phingoo is not running; please launch the app and try again,"
   and stop.
-- The `ai-14all` MCP server is registered in the current session.
+- The `phingoo` MCP server is registered in the current session.
 - The worktree's files are editable with your normal edit tools.
 
 ## Procedure
@@ -95,7 +95,7 @@ Output: "1 review addressed (rc-42: constant-time comparison in src/auth.ts),
 - Guessing at a stale snippet's location instead of skipping and reporting it.
 - Skipping `mark_review_addressed` after a successful fix — never assume the
   app detects fixes from the diff.
-- Touching ai-14all's review state through any channel other than the two MCP
+- Touching Phingoo's review state through any channel other than the two MCP
   tools above.
 - Trusting `startLine`/`endLine` over the snippet text — the line numbers are
   hints, the snippet is the anchor.

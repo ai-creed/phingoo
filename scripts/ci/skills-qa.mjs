@@ -16,8 +16,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const SKILL_DIRS = [
-	"assets/agent-skills/ai-14all-fix-review",
-	"assets/agent-skills/ai-14all-session-status",
+	"assets/agent-skills/phingoo-fix-review",
+	"assets/agent-skills/phingoo-session-status",
 ];
 
 const VERSION_LINE = /^version:\s*["']?(\d+\.\d+\.\d+)["']?\s*$/;

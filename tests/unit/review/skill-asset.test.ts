@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import {
 	BUNDLED_SKILL_IDS,
+	LEGACY_SKILL_IDS,
 	loadBundledSkills,
 } from "../../../services/review/agent-skill-installer/skill-asset.js";
 
@@ -60,5 +61,32 @@ describe("loadBundledSkills (path resolution)", () => {
 		await expect(loadBundledSkills(dir)).rejects.toThrow(
 			new RegExp(BUNDLED_SKILL_IDS[0]),
 		);
+	});
+});
+
+describe("bundled skill ids and shipped content", () => {
+	const repoRoot = join(import.meta.dirname, "..", "..", "..");
+
+	it("names the phingoo skills and keeps the legacy ids", () => {
+		expect([...BUNDLED_SKILL_IDS]).toEqual([
+			"phingoo-fix-review",
+			"phingoo-session-status",
+		]);
+		expect([...LEGACY_SKILL_IDS]).toEqual([
+			"ai-14all-fix-review",
+			"ai-14all-session-status",
+		]);
+	});
+
+	it("ships renamed skills at version 1.0.0 with the new env var", async () => {
+		const skills = await loadBundledSkills(repoRoot);
+		expect(skills.map((s) => s.id)).toEqual([...BUNDLED_SKILL_IDS]);
+		for (const skill of skills) {
+			expect(skill.content).toMatch(new RegExp(`^name: ${skill.id}$`, "m"));
+			expect(skill.content).toMatch(/^version: 1\.0\.0$/m);
+			expect(skill.content).not.toContain("AI14ALL_TERMINAL_SESSION_ID");
+		}
+		const fix = skills.find((s) => s.id === "phingoo-fix-review")!;
+		expect(fix.content).toContain("ai-14all/ai-14all/mcp-port");
 	});
 });
