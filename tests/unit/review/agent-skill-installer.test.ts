@@ -143,9 +143,17 @@ describe("AgentSkillInstaller (detection + override)", () => {
 		await writeFile(cliBin, "#!/bin/sh\n", "utf-8");
 		await chmod(cliBin, 0o755);
 		await stubBundledSkills();
-		execMock.mockImplementation((_cmd, _args, cb) =>
-			cb(null, { stdout: "", stderr: "" }),
-		);
+		// Codex cleanup probes the legacy registration: `get` must report it
+		// missing (exit 1) and `list --json` must parse to an empty list.
+		execMock.mockImplementation((_cmd, args: string[], cb) => {
+			if (args[1] === "get") {
+				cb(Object.assign(new Error("not found"), { code: 1 }), "", "");
+			} else if (args[1] === "list") {
+				cb(null, "[]", "");
+			} else {
+				cb(null, "", "");
+			}
+		});
 		const installer = newInstaller();
 		await installer.setOverride("codex", cliBin);
 		const res = await installer.install(["codex"]);

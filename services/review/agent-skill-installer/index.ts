@@ -12,11 +12,20 @@ import {
 	type CliSource,
 	type Detection,
 } from "./cli-detection.js";
-import { loadBundledSkills, REVIEW_SKILL_ID } from "./skill-asset.js";
+import {
+	BUNDLED_SKILL_IDS,
+	LEGACY_SKILL_IDS,
+	loadBundledSkills,
+	REVIEW_SKILL_ID,
+} from "./skill-asset.js";
 import {
 	composeInstallMessage,
 	type SkillInstallOutcome,
 } from "./skill-version.js";
+import {
+	LEGACY_MCP_SERVER_NAME,
+	MCP_SERVER_NAME,
+} from "../../../shared/contracts/agent-surface.js";
 import type { ProviderId } from "../../../shared/contracts/agent-install.js";
 
 const exec = promisify(execFile);
@@ -226,9 +235,11 @@ export class AgentSkillInstaller {
 						isCliAvailable,
 					});
 					outcomes = await p.installSkills({
-						serverName: "ai-14all",
+						serverName: MCP_SERVER_NAME,
+						legacyServerName: LEGACY_MCP_SERVER_NAME,
 						url,
 						skills,
+						legacySkillIds: LEGACY_SKILL_IDS,
 					});
 				} else if (id === "ezio") {
 					const p = new EzioProvider({
@@ -284,7 +295,12 @@ export class AgentSkillInstaller {
 						cliPath,
 						isCliAvailable,
 					});
-					await p.uninstall({ serverName: "ai-14all" });
+					await p.uninstall({
+						serverName: MCP_SERVER_NAME,
+						legacyServerName: LEGACY_MCP_SERVER_NAME,
+						skillIds: BUNDLED_SKILL_IDS,
+						legacySkillIds: LEGACY_SKILL_IDS,
+					});
 				} else if (id === "ezio") {
 					const p = new EzioProvider({
 						configDir: ezioConfigDir(this.deps.home),
