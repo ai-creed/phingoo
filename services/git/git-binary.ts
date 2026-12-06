@@ -1,4 +1,5 @@
 import { existsSync as defaultExistsSync } from "node:fs";
+import { readEnv } from "../../shared/env/read-env.js";
 
 export type GetGitBinaryOptions = {
 	platform?: NodeJS.Platform;
@@ -11,8 +12,9 @@ export function getGitBinaryPath(options: GetGitBinaryOptions = {}): string {
 	const env = options.env ?? process.env;
 	const existsSync = options.existsSync ?? defaultExistsSync;
 
-	if (env.AI14ALL_GIT_PATH) {
-		return env.AI14ALL_GIT_PATH;
+	const gitPathOverride = readEnv("GIT_PATH", env);
+	if (gitPathOverride) {
+		return gitPathOverride;
 	}
 
 	if (platform === "darwin") {

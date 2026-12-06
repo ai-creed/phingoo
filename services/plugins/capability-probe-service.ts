@@ -7,6 +7,7 @@ import type {
 import { resolveBinary, type ResolvedBinary } from "./binary-resolver.js";
 import { adaptResolvedExec } from "./exec-resolved-binary.js";
 import { AGENT_PROVIDERS } from "../../shared/models/agent-provider.js";
+import { readEnv } from "../../shared/env/read-env.js";
 
 export type CapabilityProbeService = {
 	/** Cached probe of the agent CLIs — prerequisite notice. */
@@ -113,11 +114,11 @@ export function createCapabilityProbeService(
 				// E2e seam: agent detection must be deterministic, not depend on the
 				// host's installed CLIs (ambient `claude`/`codex`/`ezio` on PATH would,
 				// e.g., suppress the default shell). Under AI14ALL_E2E we ignore PATH
-				// and report only the agents a test opts in via AI14ALL_FAKE_AGENT_CLIS
+				// and report only the agents a test opts in via PHINGOO_FAKE_AGENT_CLIS
 				// (comma-separated; unset/empty → none found).
 				if (process.env.AI14ALL_E2E === "1") {
 					const found = new Set(
-						(process.env.AI14ALL_FAKE_AGENT_CLIS ?? "")
+						(readEnv("FAKE_AGENT_CLIS") ?? "")
 							.split(",")
 							.map((s) => s.trim())
 							.filter(Boolean),
