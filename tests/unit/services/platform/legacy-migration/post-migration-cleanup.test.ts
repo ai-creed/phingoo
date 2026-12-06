@@ -39,10 +39,25 @@ describe("moveLegacyLogs", () => {
 		expect(existsSync(logsDir(h, "ai-14all"))).toBe(true);
 		expect(existsSync(logsDir(h, "Phingoo"))).toBe(false);
 	});
-	it("leaves the source when the target exists", () => {
+	it("replaces an empty target folder with the source", () => {
+		const h = home();
+		mkdirSync(logsDir(h, "ai-14all"), { recursive: true });
+		writeFileSync(join(logsDir(h, "ai-14all"), "a.log"), "x");
+		mkdirSync(logsDir(h, "Phingoo"), { recursive: true });
+		moveLegacyLogs({
+			platform: "darwin",
+			homedir: h,
+			fs: nodeMigrationFs,
+			log: vi.fn(),
+		});
+		expect(existsSync(logsDir(h, "ai-14all"))).toBe(false);
+		expect(existsSync(join(logsDir(h, "Phingoo"), "a.log"))).toBe(true);
+	});
+	it("leaves the source when the target has content", () => {
 		const h = home();
 		mkdirSync(logsDir(h, "ai-14all"), { recursive: true });
 		mkdirSync(logsDir(h, "Phingoo"), { recursive: true });
+		writeFileSync(join(logsDir(h, "Phingoo"), "b.log"), "y");
 		expect(() =>
 			moveLegacyLogs({
 				platform: "darwin",
@@ -52,6 +67,7 @@ describe("moveLegacyLogs", () => {
 			}),
 		).not.toThrow();
 		expect(existsSync(logsDir(h, "ai-14all"))).toBe(true);
+		expect(existsSync(join(logsDir(h, "Phingoo"), "b.log"))).toBe(true);
 	});
 	it("does nothing when the source is missing", () => {
 		const h = home();

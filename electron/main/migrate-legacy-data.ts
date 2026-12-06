@@ -53,7 +53,7 @@ export function cleanupHome(input: {
  * no userData override, or under the e2e seam, which redirects appData first.
  */
 export function migrateLegacyDataAtStartup(input: {
-	app: Pick<App, "isPackaged" | "getPath" | "setPath">;
+	app: Pick<App, "isPackaged" | "getPath" | "setPath" | "setAppLogsPath">;
 	env: NodeJS.ProcessEnv;
 	platform: NodeJS.Platform;
 	homedir: string;
@@ -64,6 +64,12 @@ export function migrateLegacyDataAtStartup(input: {
 	if (seam) {
 		app.setPath("appData", seam);
 		app.setPath("userData", join(seam, PRODUCT_NAME));
+		// Electron creates the logs folder on first use; keep it off the real home.
+		if (env.AI14ALL_E2E_HOME_PATH) {
+			app.setAppLogsPath(
+				join(env.AI14ALL_E2E_HOME_PATH, "Library", "Logs", PRODUCT_NAME),
+			);
+		}
 	} else {
 		const override = readEnv("USER_DATA_PATH", env);
 		if (override) app.setPath("userData", override);

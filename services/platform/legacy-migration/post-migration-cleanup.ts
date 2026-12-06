@@ -20,7 +20,12 @@ export function moveLegacyLogs(input: {
 	const source = join(input.homedir, "Library", "Logs", "ai-14all");
 	const target = join(input.homedir, "Library", "Logs", "Phingoo");
 	try {
-		if (fs.exists(source) && !fs.exists(target)) {
+		if (!fs.exists(source)) return;
+		// An empty target is what Electron's getPath("logs") leaves behind.
+		if (fs.isDirectory(target) && fs.readdir(target).length === 0) {
+			fs.rmdir(target);
+		}
+		if (!fs.exists(target)) {
 			fs.rename(source, target);
 			log("migration.logs-moved", { source, target });
 		}

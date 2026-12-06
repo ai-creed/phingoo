@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BrowserWindow } from "electron";
 import {
 	cleanupHome,
 	migrateLegacyDataAtStartup,
+	showMigrationNotices,
 } from "../../../electron/main/migrate-legacy-data";
 import {
 	type MigrationDeps,
@@ -15,6 +17,7 @@ import {
 	moveLegacyLogs,
 	removeLegacyCodeNavCache,
 } from "../../../services/platform/legacy-migration/post-migration-cleanup";
+import { acknowledgeNotices } from "../../../services/platform/legacy-migration/set-aside-notices";
 
 vi.mock(
 	"../../../services/platform/legacy-migration/legacy-data-migration",
@@ -28,25 +31,34 @@ vi.mock(
 	"../../../services/platform/legacy-migration/post-migration-cleanup",
 	() => ({ moveLegacyLogs: vi.fn(), removeLegacyCodeNavCache: vi.fn() }),
 );
+vi.mock(
+	"../../../services/platform/legacy-migration/set-aside-notices",
+	() => ({
+		acknowledgeNotices: vi.fn(),
+	}),
+);
 
 const mockRun = vi.mocked(runLegacyMigration);
 
 function fakeApp(isPackaged: boolean) {
 	const setPath = vi.fn();
+	const setAppLogsPath = vi.fn();
 	return {
 		app: {
 			isPackaged,
 			setPath,
+			setAppLogsPath,
 			getPath: vi.fn((name: string) =>
 				name === "appData" ? "/real/appData" : `/real/${name}`,
 			),
 		},
 		setPath,
+		setAppLogsPath,
 	};
 }
 
 function start(env: NodeJS.ProcessEnv, isPackaged = true) {
-	const { app, setPath } = fakeApp(isPackaged);
+	const { app, setPath, setAppLogsPath } = fakeApp(isPackaged);
 	const outcome = migrateLegacyDataAtStartup({
 		app,
 		env,
@@ -54,7 +66,7 @@ function start(env: NodeJS.ProcessEnv, isPackaged = true) {
 		homedir: "/real/home",
 		log: () => {},
 	});
-	return { outcome, setPath };
+	return { outcome, setPath, setAppLogsPath };
 }
 
 function lastDeps(): MigrationDeps {
@@ -124,14 +136,36 @@ describe("migrateLegacyDataAtStartup", () => {
 		});
 	});
 
-	it("under the seam never invokes the real legacy probe", () => {
+	it("under the seam reports the legacy app not running without probing", () => {
 		start(SEAM, false);
 		expect(lastDeps().isLegacyAppRunning()).toBe(false);
-		vi.clearAllMocks();
-		mockRun.mockReturnValue({ kind: "proceed", notices: [] });
+		expect(isLegacyAppRunning).not.toHaveBeenCalled();
+	});
+
+	it("under the seam reports the legacy app running from env without probing", () => {
 		start({ ...SEAM, AI14ALL_E2E_LEGACY_RUNNING: "1" }, false);
 		expect(lastDeps().isLegacyAppRunning()).toBe(true);
 		expect(isLegacyAppRunning).not.toHaveBeenCalled();
+	});
+
+	it("under the seam with a seam home redirects the logs path there", () => {
+		const { setAppLogsPath } = start(
+			{ ...SEAM, AI14ALL_E2E_HOME_PATH: "/tmp/h" },
+			false,
+		);
+		expect(setAppLogsPath).toHaveBeenCalledWith("/tmp/h/Library/Logs/Phingoo");
+	});
+
+	it("under the seam without a seam home leaves the logs path alone", () => {
+		expect(start(SEAM, false).setAppLogsPath).not.toHaveBeenCalled();
+	});
+
+	it("never redirects the logs path outside the seam", () => {
+		expect(start({}).setAppLogsPath).not.toHaveBeenCalled();
+		expect(start({}, false).setAppLogsPath).not.toHaveBeenCalled();
+		expect(
+			start({ AI14ALL_USER_DATA_PATH: "/ud" }).setAppLogsPath,
+		).not.toHaveBeenCalled();
 	});
 
 	it("under the seam with a seam home cleans only that home", () => {
@@ -228,5 +262,101 @@ describe("migrateLegacyDataAtStartup", () => {
 		});
 		expect(moveLegacyLogs).not.toHaveBeenCalled();
 		expect(removeLegacyCodeNavCache).not.toHaveBeenCalled();
+	});
+});
+
+describe("showMigrationNotices", () => {
+	const window = {} as BrowserWindow;
+	const notices = [
+		{ id: "a", message: "first" },
+		{ id: "b", message: "second" },
+	];
+
+	function deferred() {
+		let resolve!: () => void;
+		const promise = new Promise<void>((r) => {
+			resolve = r;
+		});
+		return { promise, resolve };
+	}
+
+	it("acknowledges each notice only after its dialog resolves", async () => {
+		const first = deferred();
+		const showMessageBox = vi
+			.fn()
+			.mockImplementationOnce(() => first.promise.then(() => ({ response: 0 })))
+			.mockResolvedValueOnce({ response: 0 });
+		const done = showMigrationNotices({
+			notices,
+			appData: "/ad",
+			window,
+			dialog: { showMessageBox },
+			env: {},
+			log: () => {},
+		});
+		await Promise.resolve();
+		expect(showMessageBox).toHaveBeenCalledWith(window, {
+			type: "info",
+			message: "first",
+		});
+		expect(acknowledgeNotices).not.toHaveBeenCalled();
+		first.resolve();
+		await done;
+		expect(vi.mocked(acknowledgeNotices).mock.calls).toEqual([
+			["/ad", ["a"], expect.anything()],
+			["/ad", ["b"], expect.anything()],
+		]);
+	});
+
+	it("leaves a notice unacknowledged when its dialog fails and continues", async () => {
+		const log = vi.fn();
+		const showMessageBox = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("window gone"))
+			.mockResolvedValueOnce({ response: 0 });
+		await showMigrationNotices({
+			notices,
+			appData: "/ad",
+			window,
+			dialog: { showMessageBox },
+			env: {},
+			log,
+		});
+		expect(showMessageBox).toHaveBeenCalledTimes(2);
+		expect(vi.mocked(acknowledgeNotices).mock.calls).toEqual([
+			["/ad", ["b"], expect.anything()],
+		]);
+		expect(log).toHaveBeenCalledWith(
+			"migration.notice-failed",
+			expect.objectContaining({ id: "a" }),
+		);
+	});
+
+	it("skips the dialog under the seam with auto-ack", async () => {
+		const showMessageBox = vi.fn();
+		await showMigrationNotices({
+			notices,
+			appData: "/ad",
+			window,
+			dialog: { showMessageBox },
+			env: { AI14ALL_E2E: "1", AI14ALL_E2E_AUTO_ACK_NOTICES: "1" },
+			log: () => {},
+		});
+		expect(showMessageBox).not.toHaveBeenCalled();
+		expect(acknowledgeNotices).toHaveBeenCalledTimes(2);
+	});
+
+	it("still shows the dialog for auto-ack without the e2e flag", async () => {
+		const showMessageBox = vi.fn().mockResolvedValue({ response: 0 });
+		await showMigrationNotices({
+			notices,
+			appData: "/ad",
+			window,
+			dialog: { showMessageBox },
+			env: { AI14ALL_E2E_AUTO_ACK_NOTICES: "1" },
+			log: () => {},
+		});
+		expect(showMessageBox).toHaveBeenCalledTimes(2);
+		expect(acknowledgeNotices).toHaveBeenCalledTimes(2);
 	});
 });
