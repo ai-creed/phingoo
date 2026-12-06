@@ -5,7 +5,7 @@
 # runner without a human:
 #
 #   1. The x64 NSIS build emitted the exact accepted asset set
-#      (ai-14all-<ver>-x64-Setup.exe + .blockmap, latest.yml, zip) and latest.yml
+#      (phingoo-<ver>-x64-Setup.exe + .blockmap, latest.yml, zip) and latest.yml
 #      references the installer electron-updater will fetch.
 #   2. A clean silent install runs and the installed app launches and stays up
 #      (catches crash-on-launch, e.g. a bad native-module ABI that the afterPack
@@ -25,14 +25,14 @@ param(
 $ErrorActionPreference = "Stop"
 
 # --- 1. Verify the x64 artifact set ---
-$setup = "release/ai-14all-$Version-x64-Setup.exe"
+$setup = "release/phingoo-$Version-x64-Setup.exe"
 foreach ($f in @($setup, "$setup.blockmap", "release/latest.yml")) {
   if (-not (Test-Path $f)) { throw "missing expected artifact: $f" }
 }
 if (-not (Get-ChildItem release/*.zip)) { throw "missing x64 zip" }
 $manifest = Get-Content release/latest.yml -Raw
-if ($manifest -notmatch [regex]::Escape("ai-14all-$Version-x64-Setup.exe")) {
-  throw "latest.yml does not reference ai-14all-$Version-x64-Setup.exe"
+if ($manifest -notmatch [regex]::Escape("phingoo-$Version-x64-Setup.exe")) {
+  throw "latest.yml does not reference phingoo-$Version-x64-Setup.exe"
 }
 Write-Host "x64 artifacts verified: installer + blockmap + latest.yml + zip"
 
@@ -40,8 +40,8 @@ Write-Host "x64 artifacts verified: installer + blockmap + latest.yml + zip"
 $setupPath = (Resolve-Path $setup).Path
 Write-Host "Silent-installing $setupPath"
 Start-Process -FilePath $setupPath -ArgumentList "/S" -Wait
-$exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Programs") -Recurse -Filter "ai-14all.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $exe) { throw "installed ai-14all.exe not found under %LOCALAPPDATA%\Programs" }
+$exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Programs") -Recurse -Filter "Phingoo.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $exe) { throw "installed Phingoo.exe not found under %LOCALAPPDATA%\Programs" }
 Write-Host "Installed: $($exe.FullName)"
 $proc = Start-Process -FilePath $exe.FullName -PassThru
 Start-Sleep -Seconds 12
