@@ -189,6 +189,16 @@ function probePids(sample: AppMemory): ProcessMetric[] {
 	);
 }
 
+/** `kill(pid, 0)` probes without signalling; EPERM still means it exists. */
+function processAlive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (e) {
+		return (e as NodeJS.ErrnoException).code === "EPERM";
+	}
+}
+
 export function createMemoryMonitor(deps: {
 	db: Database.Database;
 	logsDir: string;
@@ -198,6 +208,8 @@ export function createMemoryMonitor(deps: {
 	readOnly?: boolean;
 	/** This process's run: a later launch against the same store never ends it. */
 	liveRunId?: string;
+	/** Whether a pid is a running process; injectable for tests. */
+	isProcessAlive?: (pid: number) => boolean;
 }) {
 	const { db } = deps;
 	const log = new MemoryWarningLog({ logsDir: deps.logsDir });
@@ -216,6 +228,28 @@ export function createMemoryMonitor(deps: {
 	let seeded: Finding[] = [];
 
 	// ---- reads ----------------------------------------------------------
+
+	const isProcessAlive = deps.isProcessAlive ?? processAlive;
+
+	/** The main (Browser) process pid of a run's newest raw sample, if any. */
+	function mainPid(runId: string): number | null {
+		const row = db
+			.prepare(
+				`SELECT json_extract(p.value, '$.pid') AS pid
+				FROM observations o, json_each(o.payload, '$.processes') p
+				WHERE o.app_run_id = ? AND o.kind = 'app.memory'
+					AND json_extract(p.value, '$.type') = 'Browser'
+				ORDER BY o.event_ts DESC LIMIT 1`,
+			)
+			.get(runId) as { pid: number | null } | undefined;
+		return typeof row?.pid === "number" ? row.pid : null;
+	}
+
+	/** True when another run's app process may still be running. */
+	function stillRunning(runId: string): boolean {
+		const pid = mainPid(runId);
+		return pid !== null && isProcessAlive(pid);
+	}
 
 	function rawSamples(
 		runId: string,
@@ -858,19 +892,26 @@ export function createMemoryMonitor(deps: {
 			runs.map((r) => ({ ...r, hasRunEnd: r.runEndTs !== null })),
 			deps.liveRunId,
 		);
-		// With a live id, this worker monitors only its own run. Any other unended
-		// run belongs to another process still running, or to one that crashed:
-		// it is neither adopted (adopting would end it on this run's first
-		// observation) nor finalized here, and its checkpoint is kept. A crashed
-		// run is finalized by a later boot, once a newer run supersedes it.
+		// With a live id, this worker monitors only its own run. Another unended
+		// run is never adopted (adopting would end it on this run's first
+		// observation). It is finalized as crashed only when superseded and its
+		// app process has exited; while that process may still be running (a
+		// concurrent instance, superseded only by short launches), it is left
+		// alone and its checkpoint is kept. A newest unended run is finalized by
+		// a later boot, once a newer run supersedes it.
 		ended = new Set();
 		const foreignOpen: string[] = [];
 		for (const r of runs) {
-			if (ends.get(r.appRunId) === "open") {
-				if (deps.liveRunId !== undefined && r.appRunId !== deps.liveRunId) {
-					foreignOpen.push(r.appRunId);
-					continue;
-				}
+			const end = ends.get(r.appRunId);
+			if (
+				deps.liveRunId !== undefined &&
+				r.appRunId !== deps.liveRunId &&
+				(end === "open" || (end === "crashed" && stillRunning(r.appRunId)))
+			) {
+				foreignOpen.push(r.appRunId);
+				continue;
+			}
+			if (end === "open") {
 				current = loadOpenRun(r.appRunId, r.firstTs, skipTs);
 				engine = createRuleEngine({ appRunId: r.appRunId });
 				restoreEngine(current, skipTs, false, current.unappliedFrom);

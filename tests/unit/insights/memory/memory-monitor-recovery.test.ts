@@ -921,7 +921,10 @@ describe("createMemoryMonitor — boot fallback before thinning", () => {
 
 // Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md
 describe("boot with a later launch against the same store", () => {
-	function bootWith(liveRunId: string | undefined) {
+	function bootWith(
+		liveRunId: string | undefined,
+		isProcessAlive?: (pid: number) => boolean,
+	) {
 		const db = new Database(":memory:");
 		migrate(db);
 		const logsDir = mkdtempSync(join(tmpdir(), "mem-live-"));
@@ -960,6 +963,10 @@ describe("boot with a later launch against the same store", () => {
 			evidence: {},
 		});
 		row("s1", "short", T0 + HOUR, "app.memory.run-end");
+		db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(
+			"memory_rule_state:live",
+			"{}",
+		);
 		createMemoryMonitor({
 			db,
 			logsDir,
@@ -967,9 +974,15 @@ describe("boot with a later launch against the same store", () => {
 			runFootprint: async () => ({ ok: true, results: [] }),
 			post: () => {},
 			liveRunId,
+			isProcessAlive,
 		}).boot();
+		liveCheckpointKept =
+			db
+				.prepare("SELECT 1 FROM meta WHERE key = ?")
+				.get("memory_rule_state:live") !== undefined;
 		return listFindings(db, "live").map((f) => f.state);
 	}
+	let liveCheckpointKept = false;
 
 	it("finalizes an unended run superseded by a later launch", () => {
 		expect(bootWith(undefined)).toEqual(["resolved"]);
@@ -977,6 +990,20 @@ describe("boot with a later launch against the same store", () => {
 
 	it("keeps the live run open and its findings unresolved", () => {
 		expect(bootWith("live")).toEqual(["open"]);
+	});
+
+	// A third launch boots after a short one ("short") already quit: the
+	// long-running "live" process (main pid 100 in its samples) is superseded
+	// by timestamp but still running, so this worker must not finalize it.
+	it("a repeated launch does not finalize a run whose process is alive", () => {
+		const alive = (pid: number) => pid === 100;
+		expect(bootWith("new-short", alive)).toEqual(["open"]);
+		expect(liveCheckpointKept).toBe(true);
+	});
+
+	it("a repeated launch still finalizes a superseded run whose process exited", () => {
+		expect(bootWith("new-short", () => false)).toEqual(["resolved"]);
+		expect(liveCheckpointKept).toBe(false);
 	});
 
 	it("keeps another unended run's checkpoint when the live run is listed", () => {
