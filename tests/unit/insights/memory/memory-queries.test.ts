@@ -668,6 +668,25 @@ describe("memoryRuns", () => {
 		]);
 	});
 
+	// Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md
+	it("omits a newer launch that quit before its first sample", () => {
+		const LIVE = NOW - 2 * DAY;
+		sample("run-live", LIVE);
+		sample("run-live", NOW - 60_000);
+		marker("run-end", "run-short", NOW - 2 * HOUR);
+
+		expect(memoryRuns(db, NOW).map((r) => r.appRunId)).toEqual(["run-live"]);
+	});
+
+	it("keeps a run whose raw samples were thinned into aggregates", () => {
+		sample(RUN, B0 + 1_000);
+		sample(RUN, B0 + 31_000);
+		marker("run-end", RUN, B0 + 60_000);
+		thinMemory(db, NOW, () => new Map());
+
+		expect(memoryRuns(db, NOW).map((r) => r.appRunId)).toEqual([RUN]);
+	});
+
 	it("takes the peak from aggregate max for thinned buckets", () => {
 		sample(RUN, B0 + 1_000);
 		sample(RUN, B0 + 31_000, {
