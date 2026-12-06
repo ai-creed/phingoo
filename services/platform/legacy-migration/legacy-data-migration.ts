@@ -188,6 +188,7 @@ function decide(
 /**
  * Rule 5 cleanup is best effort (fail-closed covers steps A–D only): a running
  * ai-14all may recreate the folder, and a failed delete must not block launch.
+ * User data appearing in `old` mid-delete is the exception: fail closed.
  */
 function deleteDisposableOldBestEffort(old: string, deps: MigrationDeps): void {
 	if (deps.isLegacyAppRunning()) {
@@ -197,6 +198,9 @@ function deleteDisposableOldBestEffort(old: string, deps: MigrationDeps): void {
 	try {
 		deleteDisposable(deps.fs, old);
 	} catch (error) {
+		if (error instanceof Error && error.message === "not disposable") {
+			throw error;
+		}
 		deps.log("migration.rule5-delete-old-failed", {
 			error: error instanceof Error ? error.message : String(error),
 		});

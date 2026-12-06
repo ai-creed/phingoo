@@ -388,6 +388,26 @@ describe("runLegacyMigration", () => {
 		expect(events).toContain("migration.rule5-delete-old-failed");
 	});
 
+	it("fails closed when user data appears in old before the rule-5 delete", () => {
+		const a = makeAppData();
+		const oldDir = join(a, "ai-14all");
+		put(join(oldDir, ".DS_Store"), "x");
+		// ai-14all starts and writes data between the disposable check and the delete.
+		const isLegacyAppRunning = () => {
+			put(join(oldDir, "settings.json"), DEV_SETTINGS);
+			return false;
+		};
+		expect(runLegacyMigration(a, deps({ isLegacyAppRunning }))).toEqual({
+			kind: "quit",
+			reason: "failed",
+			message: MESSAGES.failed(oldDir),
+		});
+		const tree = snapshotTree(a);
+		expect(tree["ai-14all/settings.json"]).toBe(DEV_SETTINGS);
+		expect(tree["ai-14all/.DS_Store"]).toBe("x");
+		expect(tree["Phingoo/phingoo/legacy-migration.json"]).toBeUndefined();
+	});
+
 	it("resumes from staging and sets aside a populated new folder (rule 1)", () => {
 		const a = makeAppData();
 		seedUserData(join(a, "Phingoo.migrating"), "old");
