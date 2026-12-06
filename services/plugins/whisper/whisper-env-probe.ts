@@ -80,7 +80,7 @@ export function probeWhisper(
 					resolve({
 						kind: "incompatible",
 						found: `db schema ${schema}`,
-						required: `db schema ${SUPPORTED_DB_SCHEMA.max} (update ai-14all)`,
+						required: `db schema ${SUPPORTED_DB_SCHEMA.max} (update Phingoo)`,
 					});
 					return;
 				}

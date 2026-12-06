@@ -1,5 +1,6 @@
 import { readFile, stat, unlink } from "node:fs/promises";
 import { resolveWithinWorktree } from "../files/worktree-path.js";
+import { PRODUCT_NAME } from "../../shared/constants/brand.js";
 import type {
 	GitChange,
 	GitChangeStatus,
@@ -36,7 +37,7 @@ const COMMIT_HISTORY_MIN = 50;
 function capContent(content: string, maxBytes: number, label: string): string {
 	if (Buffer.byteLength(content, "utf8") <= maxBytes) return content;
 	const sliced = content.slice(0, maxBytes);
-	return `${sliced}\n\n[ai-14all: ${label} truncated at ${maxBytes.toLocaleString()} bytes]\n`;
+	return `${sliced}\n\n[${PRODUCT_NAME}: ${label} truncated at ${maxBytes.toLocaleString()} bytes]\n`;
 }
 
 const gitBinary = getGitBinaryPath();

@@ -179,6 +179,16 @@ describe("GitService", () => {
 		expect(diff.modifiedContent).toContain('export const hello = "phase-2";');
 	});
 
+	it("marks oversized file content as truncated by Phingoo", async () => {
+		writeFileSync(join(worktreePath, "src", "index.ts"), "x".repeat(2_000_100));
+
+		const diff = await service.readDiff(worktreePath, "src/index.ts");
+
+		expect(diff.modifiedContent).toMatch(
+			/\[Phingoo: modified truncated at [\d,.\s]+ bytes\]\n$/,
+		);
+	});
+
 	it("returns a git summary with branch, dirty state, changes, and recent commits", async () => {
 		execSync("git update-ref refs/remotes/origin/main main", {
 			cwd: repoPath,
