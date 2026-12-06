@@ -89,20 +89,20 @@ describe("unisolatedLaunches", () => {
 
 	it("accepts the e2e flag or an explicit userData path after the spreads", () => {
 		expect(
-			unisolatedLaunches(launch(`{ ...process.env, AI14ALL_E2E: "1" }`)),
+			unisolatedLaunches(launch('{ ...process.env, AI14ALL_E2E: "1" }')),
 		).toEqual([]);
 		expect(
 			unisolatedLaunches(
-				launch(`{ ...process.env, ...a.env, AI14ALL_USER_DATA_PATH: dir }`),
+				launch("{ ...process.env, ...a.env, AI14ALL_USER_DATA_PATH: dir }"),
 			),
 		).toEqual([]);
 	});
 
 	it("rejects a launch with no env, a non-literal env or only spreads", () => {
-		expect(unisolatedLaunches(`electron.launch({ args: [] });`)).toEqual([
+		expect(unisolatedLaunches("electron.launch({ args: [] });")).toEqual([
 			"1:1",
 		]);
-		expect(unisolatedLaunches(`electron.launch(opts);`)).toEqual(["1:1"]);
+		expect(unisolatedLaunches("electron.launch(opts);")).toEqual(["1:1"]);
 		expect(unisolatedLaunches(launch("env"))).toHaveLength(1);
 		expect(
 			unisolatedLaunches(launch("{ ...process.env, ...stub.env }")),
@@ -111,21 +111,21 @@ describe("unisolatedLaunches", () => {
 
 	it("rejects an isolating property that a later spread can override", () => {
 		expect(
-			unisolatedLaunches(launch(`{ AI14ALL_E2E: "1", ...process.env }`)),
+			unisolatedLaunches(launch('{ AI14ALL_E2E: "1", ...process.env }')),
 		).toHaveLength(1);
 	});
 
 	it('rejects AI14ALL_E2E set to anything but "1"', () => {
 		expect(
-			unisolatedLaunches(launch(`{ ...process.env, AI14ALL_E2E: flag }`)),
+			unisolatedLaunches(launch("{ ...process.env, AI14ALL_E2E: flag }")),
 		).toHaveLength(1);
 	});
 
 	it("checks each launch, not the file: a comment or sibling launch does not count", () => {
 		const source = [
 			"// AI14ALL_USER_DATA_PATH is set below",
-			launch(`{ ...process.env, AI14ALL_USER_DATA_PATH: dir }`),
-			launch(`{ ...process.env, AI14ALL_E2E_PICK_PATH: repo }`),
+			launch("{ ...process.env, AI14ALL_USER_DATA_PATH: dir }"),
+			launch("{ ...process.env, AI14ALL_E2E_PICK_PATH: repo }"),
 		].join("\n");
 		expect(unisolatedLaunches(source)).toEqual(["3:7"]);
 	});
