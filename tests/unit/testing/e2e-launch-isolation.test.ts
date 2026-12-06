@@ -12,7 +12,10 @@ import { dropInheritedUserDataPath } from "../../e2e/fixtures/user-data-env.js";
 // main uses the launch's own non-empty AI14ALL_USER_DATA_PATH or a fresh temp
 // folder (electron/main/e2e-user-data.ts), and global-setup removes any
 // AI14ALL_USER_DATA_PATH the runner inherited, so `...process.env` cannot
-// carry the real path in.
+// carry the real path in. A path whose value only exists at runtime (a fixture
+// spread, a computed string) is checked at the launch boundary instead: main
+// exits rather than start an e2e launch on the real userData folder or inside
+// it (tests/unit/electron/e2e-user-data.test.ts).
 const E2E_DIR = resolve("tests/e2e");
 
 function propName(p: ts.ObjectLiteralElementLike): string | null {

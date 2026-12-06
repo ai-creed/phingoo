@@ -25,4 +25,38 @@ describe("userDataOverride", () => {
 		expect(userDataOverride({}, makeTemp)).toBeNull();
 		expect(makeTemp).not.toHaveBeenCalled();
 	});
+
+	describe("never lets an e2e launch use the real userData", () => {
+		const REAL = "/Users/me/Library/Application Support/ai-14all";
+		const resolveReal = (p: string) => p.replace("/link-to-real", REAL);
+		const check = (path: string) =>
+			userDataOverride(
+				{ AI14ALL_E2E: "1", AI14ALL_USER_DATA_PATH: path },
+				() => "/tmp/unused",
+				{ defaultUserData: REAL, realpath: resolveReal },
+			);
+
+		it("refuses the real folder itself, given explicitly or via a spread", () => {
+			expect(() => check(REAL)).toThrow(/real userData/);
+			expect(() => check(`${REAL}/`)).toThrow(/real userData/);
+		});
+
+		it("refuses a folder inside it and a link that resolves to it", () => {
+			expect(() => check(`${REAL}/insights`)).toThrow(/real userData/);
+			expect(() => check("/link-to-real")).toThrow(/real userData/);
+		});
+
+		it("accepts a sibling folder that only shares a name prefix", () => {
+			expect(check(`${REAL}-e2e`)).toBe(`${REAL}-e2e`);
+		});
+
+		it("still lets a normal launch use an explicit path", () => {
+			expect(
+				userDataOverride({ AI14ALL_USER_DATA_PATH: REAL }, () => "/tmp/x", {
+					defaultUserData: REAL,
+					realpath: resolveReal,
+				}),
+			).toBe(REAL);
+		});
+	});
 });

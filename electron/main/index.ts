@@ -117,7 +117,17 @@ import { userDataOverride } from "./e2e-user-data.js";
 
 app.setName("ai-14all");
 
-const userDataPath = userDataOverride(process.env);
+// Read before any override: the OS default userData an e2e launch must never
+// use. A refused launch exits before writing anything there.
+let userDataPath: string | null = null;
+try {
+	userDataPath = userDataOverride(process.env, undefined, {
+		defaultUserData: app.getPath("userData"),
+	});
+} catch (e) {
+	console.error(e instanceof Error ? e.message : e);
+	process.exit(1);
+}
 if (userDataPath) app.setPath("userData", userDataPath);
 
 app.whenReady().then(async () => {
