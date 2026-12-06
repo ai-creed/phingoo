@@ -14,6 +14,7 @@ export default defineConfig({
 		globals: true,
 		include: ["tests/unit/**/*.test.{ts,tsx}"],
 		setupFiles: ["./tests/setup.ts"],
+		globalSetup: ["./tests/global-tmpdir.ts"],
 		// Unit tests run under plain Node, where importing the real `electron`
 		// package throws "Electron failed to install correctly" if the binary
 		// path can't be resolved (e.g. CI on Node 24). Alias it to a stub; tests

@@ -9,6 +9,7 @@ export default defineConfig({
 	test: {
 		environment: "node",
 		include: ["tests/integration/**/*.test.ts"],
+		globalSetup: ["./tests/global-tmpdir.ts"],
 		testTimeout: 30000,
 		hookTimeout: 30000,
 		// Real processes + loopback ports + a shared token file: keep the files

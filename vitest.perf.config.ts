@@ -7,5 +7,6 @@ export default defineConfig({
 		include: ["tests/perf/**/*.perf.test.ts"],
 		testTimeout: 120_000,
 		setupFiles: ["./tests/setup.ts"],
+		globalSetup: ["./tests/global-tmpdir.ts"],
 	},
 });

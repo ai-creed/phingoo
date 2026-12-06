@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { removeRunTmpdir } from "../global-tmpdir";
 
 /**
  * Restore `better-sqlite3` to the host-node ABI after the e2e run so the unit
@@ -6,6 +7,7 @@ import { execFileSync } from "node:child_process";
  * `posttest:e2e` npm hook.
  */
 export default function globalTeardown(): void {
+	removeRunTmpdir();
 	execFileSync("node", ["scripts/rebuild-better-sqlite3-host.mjs"], {
 		stdio: "inherit",
 	});
