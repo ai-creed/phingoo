@@ -38,9 +38,7 @@ export type TerminalMirrorsHook = {
 	onExit(terminalSessionId: string): void;
 };
 
-const OUTPUT_BATCH_WINDOW_MS = Number(
-	readEnv("TERMINAL_BATCH_MS") ?? 16,
-);
+const OUTPUT_BATCH_WINDOW_MS = Number(readEnv("TERMINAL_BATCH_MS") ?? 16);
 
 // ---------------------------------------------------------------------------
 // Types

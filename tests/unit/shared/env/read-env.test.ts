@@ -13,7 +13,9 @@ describe("readEnv", () => {
 	});
 
 	it("keeps an empty PHINGOO_ value (set means set)", () => {
-		expect(readEnv("DEBUG", { PHINGOO_DEBUG: "", AI14ALL_DEBUG: "1" })).toBe("");
+		expect(readEnv("DEBUG", { PHINGOO_DEBUG: "", AI14ALL_DEBUG: "1" })).toBe(
+			"",
+		);
 	});
 
 	it("returns undefined when neither is set", () => {
