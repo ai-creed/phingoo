@@ -1,0 +1,279 @@
+import { join } from "node:path";
+import { deleteDisposable, isDisposable } from "./folder-classification";
+import type { MigrationFs } from "./migration-fs";
+import {
+	acquireMigrationLock,
+	type LockDeps,
+	type LockOwner,
+	lockPath,
+	lockWedgedMessage,
+	releaseMigrationLock,
+} from "./migration-lock";
+import {
+	isMigrated,
+	type MigrationMarker,
+	writeMarker,
+} from "./migration-marker";
+
+/** id = path relative to appData, or "stray:ai-14all". */
+export type MigrationNotice = { id: string; message: string };
+
+export type MigrationDeps = {
+	fs: MigrationFs;
+	self: LockOwner;
+	now: () => Date;
+	processStartTime: LockDeps["processStartTime"];
+	/** Must be fail-closed: return true when detection itself fails. */
+	isLegacyAppRunning: () => boolean;
+	log: (event: string, data?: Record<string, unknown>) => void;
+};
+
+export type MigrationOutcome =
+	| { kind: "proceed"; notices: MigrationNotice[] }
+	| {
+			kind: "quit";
+			reason: "legacy-app-running" | "locked" | "failed";
+			message: string | null;
+	  };
+
+export const MESSAGES = {
+	legacyRunning: "Quit ai-14all, then open Phingoo again",
+	lockWedged: lockWedgedMessage,
+	failed: (dataFolder: string): string =>
+		`Phingoo couldn't finish moving your data. It is safe in ${dataFolder}. Close any program using it and open Phingoo again.`,
+} as const;
+
+const OUTER_SET_ASIDE_PREFIX = "Phingoo-before-migration-";
+const INNER_SET_ASIDE_PREFIX = "phingoo-before-migration-";
+const PAIRING_FILES = ["identity.enc", "paired-device.enc", "push-token.enc"];
+
+type Paths = { old: string; new: string; staging: string };
+
+function pathsFor(appData: string): Paths {
+	return {
+		old: join(appData, "ai-14all"),
+		new: join(appData, "Phingoo"),
+		staging: join(appData, "Phingoo.migrating"),
+	};
+}
+
+function pad(n: number): string {
+	return String(n).padStart(2, "0");
+}
+
+function timestamp(now: Date): string {
+	return (
+		`${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}` +
+		`-${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`
+	);
+}
+
+/** Free path `parent/prefix<yyyyMMdd-HHmmss>[-N]`; a dangling symlink counts as taken. */
+export function setAsideName(
+	fs: MigrationFs,
+	parent: string,
+	prefix: string,
+	now: Date,
+): string {
+	const base = join(parent, `${prefix}${timestamp(now)}`);
+	const taken = (p: string): boolean => fs.exists(p) || fs.isSymlink(p);
+	if (!taken(base)) return base;
+	for (let n = 2; ; n += 1) {
+		const candidate = `${base}-${n}`;
+		if (!taken(candidate)) return candidate;
+	}
+}
+
+export function runLegacyMigration(
+	appData: string,
+	deps: MigrationDeps,
+): MigrationOutcome {
+	const { fs, log } = deps;
+	const paths = pathsFor(appData);
+	const lockDeps: LockDeps = {
+		fs,
+		self: deps.self,
+		processStartTime: deps.processStartTime,
+	};
+
+	let lock: ReturnType<typeof acquireMigrationLock>;
+	try {
+		lock = acquireMigrationLock(appData, lockDeps);
+	} catch (error) {
+		log("migration.lock-error", { error: errorText(error) });
+		safeRelease(appData, lockDeps, log);
+		return failed(fs, paths);
+	}
+	log("migration.lock", { result: lock });
+	if (lock === "held-by-other") {
+		return { kind: "quit", reason: "locked", message: null };
+	}
+	if (lock === "wedged") {
+		return {
+			kind: "quit",
+			reason: "locked",
+			message: MESSAGES.lockWedged(lockPath(appData)),
+		};
+	}
+
+	try {
+		return decide(appData, paths, deps);
+	} catch (error) {
+		// Fail closed: nothing is deleted or moved on this path.
+		log("migration.failed", { error: errorText(error) });
+		return failed(fs, paths);
+	} finally {
+		safeRelease(appData, lockDeps, log);
+	}
+}
+
+function decide(
+	appData: string,
+	paths: Paths,
+	deps: MigrationDeps,
+): MigrationOutcome {
+	const { fs, log } = deps;
+
+	if (fs.exists(paths.staging)) {
+		log("migration.rule1-resume", { staging: paths.staging });
+		finishFromStaging(appData, paths, deps, "ai-14all");
+		return proceed();
+	}
+
+	if (isMigrated(fs, paths.new)) {
+		log("migration.rule2-migrated");
+		return proceed();
+	}
+
+	if (!isDisposable(fs, paths.old)) {
+		if (deps.isLegacyAppRunning()) {
+			log("migration.rule3-legacy-running");
+			return {
+				kind: "quit",
+				reason: "legacy-app-running",
+				message: MESSAGES.legacyRunning,
+			};
+		}
+		log("migration.rule3-migrate-old");
+		// A non-directory `old` cannot be staged; stop before touching anything.
+		if (!fs.isDirectory(paths.old)) throw new Error("old is not a directory");
+		clearNew(appData, paths, deps);
+		log("migration.stepA", { from: paths.old });
+		fs.rename(paths.old, paths.staging);
+		finishFromStaging(appData, paths, deps, "ai-14all");
+		return proceed();
+	}
+
+	if (fs.exists(join(paths.new, "ai-14all"))) {
+		log("migration.rule4-inner-only");
+		log("migration.stepA", { from: paths.new });
+		fs.rename(paths.new, paths.staging);
+		finishFromStaging(appData, paths, deps, "phingoo-inner");
+		return proceed();
+	}
+
+	log("migration.rule5-fresh", { oldExists: fs.exists(paths.old) });
+	if (fs.exists(paths.old)) deleteDisposable(fs, paths.old);
+	const inner = join(paths.new, "phingoo");
+	fs.mkdirp(inner);
+	writeMarker(fs, inner, marker(null, deps.now()));
+	return proceed();
+}
+
+/** Steps B, C, D. Each is idempotent so a resumed run repeats them safely. */
+function finishFromStaging(
+	appData: string,
+	paths: Paths,
+	deps: MigrationDeps,
+	from: NonNullable<MigrationMarker["from"]>,
+): void {
+	const { fs, log } = deps;
+	const legacyInner = join(paths.staging, "ai-14all");
+	const inner = join(paths.staging, "phingoo");
+
+	// B
+	if (fs.exists(legacyInner)) {
+		if (fs.exists(inner)) {
+			const aside = setAsideName(
+				fs,
+				paths.staging,
+				INNER_SET_ASIDE_PREFIX,
+				deps.now(),
+			);
+			log("migration.stepB-set-aside", { to: aside });
+			fs.rename(inner, aside);
+		}
+		log("migration.stepB");
+		fs.rename(legacyInner, inner);
+	}
+
+	// C
+	log("migration.stepC");
+	for (const name of PAIRING_FILES) {
+		fs.unlinkIfExists(join(inner, "xbp", name));
+	}
+
+	// D
+	clearNew(appData, paths, deps);
+	fs.mkdirp(inner);
+	writeMarker(fs, inner, marker(from, deps.now()));
+	log("migration.stepD-publish", { from });
+	fs.rename(paths.staging, paths.new);
+}
+
+/** Deletes a disposable `new`, or sets a populated one aside; never merges. */
+function clearNew(appData: string, paths: Paths, deps: MigrationDeps): void {
+	const { fs, log } = deps;
+	if (!fs.exists(paths.new)) return;
+	if (isDisposable(fs, paths.new)) {
+		log("migration.delete-disposable-new");
+		deleteDisposable(fs, paths.new);
+		return;
+	}
+	const aside = setAsideName(fs, appData, OUTER_SET_ASIDE_PREFIX, deps.now());
+	log("migration.set-aside-new", { to: aside });
+	fs.rename(paths.new, aside);
+}
+
+function marker(from: MigrationMarker["from"], now: Date): MigrationMarker {
+	return { from, completedAt: now.toISOString(), noticesShown: [] };
+}
+
+function proceed(): MigrationOutcome {
+	return { kind: "proceed", notices: [] };
+}
+
+function failed(fs: MigrationFs, paths: Paths): MigrationOutcome {
+	return {
+		kind: "quit",
+		reason: "failed",
+		message: MESSAGES.failed(dataFolder(fs, paths)),
+	};
+}
+
+/** The folder that now holds the data: staging after A, old before it. */
+function dataFolder(fs: MigrationFs, paths: Paths): string {
+	try {
+		if (fs.exists(paths.staging)) return paths.staging;
+		if (fs.exists(paths.old)) return paths.old;
+		return paths.new;
+	} catch {
+		return paths.old;
+	}
+}
+
+function safeRelease(
+	appData: string,
+	lockDeps: LockDeps,
+	log: MigrationDeps["log"],
+): void {
+	try {
+		releaseMigrationLock(appData, lockDeps);
+	} catch (error) {
+		log("migration.lock-release-error", { error: errorText(error) });
+	}
+}
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}

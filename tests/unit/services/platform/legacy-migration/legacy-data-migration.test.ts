@@ -1,0 +1,395 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+	MESSAGES,
+	type MigrationDeps,
+	runLegacyMigration,
+	setAsideName,
+} from "../../../../../services/platform/legacy-migration/legacy-data-migration";
+import {
+	type MigrationFs,
+	nodeMigrationFs,
+} from "../../../../../services/platform/legacy-migration/migration-fs";
+import { lockPath } from "../../../../../services/platform/legacy-migration/migration-lock";
+import { snapshotTree } from "./helpers/tree";
+
+const NOW = new Date("2026-12-06T10:00:00Z");
+const TS = "20261206-100000";
+const COMPLETED_AT = NOW.toISOString();
+const DEV_SETTINGS = JSON.stringify({ s: "dev" });
+const DEV_STATE = JSON.stringify({ ws: "dev" });
+
+function makeAppData(): string {
+	return mkdtempSync(join(tmpdir(), "legacy-migration-"));
+}
+
+function deps(overrides: Partial<MigrationDeps> = {}): MigrationDeps {
+	return {
+		fs: nodeMigrationFs,
+		self: { pid: 1, startTime: "T1" },
+		now: () => NOW,
+		processStartTime: () => null,
+		isLegacyAppRunning: () => false,
+		log: () => {},
+		...overrides,
+	};
+}
+
+function put(path: string, content: string): void {
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, content);
+}
+
+/** Seeds a populated user-data folder (old or new layout, inner `ai-14all/`). */
+function seedUserData(dir: string, tag: string): void {
+	put(join(dir, "workspace-state.json"), `{"ws":"${tag}"}`);
+	put(join(dir, "settings.json"), `{"s":"${tag}"}`);
+	put(join(dir, "ai-14all", "xbp", "identity.enc"), `id-${tag}`);
+	put(join(dir, "ai-14all", "xbp", "paired-device.enc"), `pd-${tag}`);
+	put(join(dir, "ai-14all", "xbp", "push-token.enc"), `pt-${tag}`);
+	put(join(dir, "ai-14all", "xbp", "audit.jsonl"), `audit-${tag}`);
+	put(join(dir, "ai-14all", "mcp-port"), "4242");
+}
+
+function marker(from: "ai-14all" | "phingoo-inner" | null): string {
+	return JSON.stringify({ from, completedAt: COMPLETED_AT, noticesShown: [] });
+}
+
+/** Expected published tree for seedUserData(tag) under `Phingoo/`. */
+function publishedTree(
+	tag: string,
+	from: "ai-14all" | "phingoo-inner",
+): Record<string, string> {
+	return {
+		Phingoo: "<dir>",
+		"Phingoo/phingoo": "<dir>",
+		"Phingoo/phingoo/legacy-migration.json": marker(from),
+		"Phingoo/phingoo/mcp-port": "4242",
+		"Phingoo/phingoo/xbp": "<dir>",
+		"Phingoo/phingoo/xbp/audit.jsonl": `audit-${tag}`,
+		"Phingoo/settings.json": `{"s":"${tag}"}`,
+		"Phingoo/workspace-state.json": `{"ws":"${tag}"}`,
+	};
+}
+
+/** Prefixes every key of `tree` with `prefix/`. */
+function under(
+	prefix: string,
+	tree: Record<string, string>,
+): Record<string, string> {
+	const out: Record<string, string> = { [prefix]: "<dir>" };
+	for (const [k, v] of Object.entries(tree)) out[`${prefix}/${k}`] = v;
+	return out;
+}
+
+const PROCEED = { kind: "proceed", notices: [] };
+
+describe("runLegacyMigration", () => {
+	it("fresh install writes a from:null marker", () => {
+		const a = makeAppData();
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			Phingoo: "<dir>",
+			"Phingoo/phingoo": "<dir>",
+			"Phingoo/phingoo/legacy-migration.json": marker(null),
+		});
+	});
+
+	it("moves a populated old folder, drops pairing files, keeps audit", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual(publishedTree("old", "ai-14all"));
+	});
+
+	it("deletes a disposable new folder before migrating", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(join(a, "Phingoo", "Cache", "data_0"), "cache");
+		put(join(a, "Phingoo", "Preferences"), "{}");
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual(publishedTree("old", "ai-14all"));
+	});
+
+	it("treats unmarked data (insights, usage ledger) in old as user data", () => {
+		const a = makeAppData();
+		put(join(a, "ai-14all", "insights", "insights.db"), "db");
+		put(join(a, "ai-14all", "usage-ledger.jsonl"), "ledger");
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			Phingoo: "<dir>",
+			"Phingoo/insights": "<dir>",
+			"Phingoo/insights/insights.db": "db",
+			"Phingoo/phingoo": "<dir>",
+			"Phingoo/phingoo/legacy-migration.json": marker("ai-14all"),
+			"Phingoo/usage-ledger.jsonl": "ledger",
+		});
+	});
+
+	it("sets aside a new folder that holds only unmarked data", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(join(a, "Phingoo", "insights", "insights.db"), "db");
+		put(join(a, "Phingoo", "usage-ledger.jsonl"), "ledger");
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			...publishedTree("old", "ai-14all"),
+			[`Phingoo-before-migration-${TS}`]: "<dir>",
+			[`Phingoo-before-migration-${TS}/insights`]: "<dir>",
+			[`Phingoo-before-migration-${TS}/insights/insights.db`]: "db",
+			[`Phingoo-before-migration-${TS}/usage-ledger.jsonl`]: "ledger",
+		});
+	});
+
+	it("dev-then-packaged: sets aside dev data intact and publishes old data", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(join(a, "Phingoo", "settings.json"), DEV_SETTINGS);
+		put(join(a, "Phingoo", "workspace-state.json"), DEV_STATE);
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			...publishedTree("old", "ai-14all"),
+			[`Phingoo-before-migration-${TS}`]: "<dir>",
+			[`Phingoo-before-migration-${TS}/settings.json`]: DEV_SETTINGS,
+			[`Phingoo-before-migration-${TS}/workspace-state.json`]: DEV_STATE,
+		});
+	});
+
+	it("inner-only: migrates new/ai-14all to new/phingoo", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo"), "inner");
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual(publishedTree("inner", "phingoo-inner"));
+	});
+
+	it("inner both: keeps an existing inner phingoo/ as a set-aside sibling", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(join(a, "ai-14all", "phingoo", "mcp-port", "x"), "prior");
+		put(join(a, "ai-14all", "phingoo", "xbp", "identity.enc"), "prior-id");
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		const inner = `Phingoo/phingoo-before-migration-${TS}`;
+		expect(snapshotTree(a)).toEqual({
+			...publishedTree("old", "ai-14all"),
+			[inner]: "<dir>",
+			[`${inner}/mcp-port`]: "<dir>",
+			[`${inner}/mcp-port/x`]: "prior",
+			[`${inner}/xbp`]: "<dir>",
+			[`${inner}/xbp/identity.enc`]: "prior-id",
+		});
+	});
+
+	it("suffixes the set-aside name when the timestamped name is taken", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(join(a, `Phingoo-before-migration-${TS}`, "earlier"), "earlier");
+		put(join(a, "Phingoo", "settings.json"), DEV_SETTINGS);
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			...publishedTree("old", "ai-14all"),
+			[`Phingoo-before-migration-${TS}`]: "<dir>",
+			[`Phingoo-before-migration-${TS}/earlier`]: "earlier",
+			[`Phingoo-before-migration-${TS}-2`]: "<dir>",
+			[`Phingoo-before-migration-${TS}-2/settings.json`]: DEV_SETTINGS,
+		});
+	});
+
+	it("quits untouched while ai-14all is running", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(join(a, "Phingoo", "settings.json"), DEV_SETTINGS);
+		const before = snapshotTree(a);
+		expect(
+			runLegacyMigration(a, deps({ isLegacyAppRunning: () => true })),
+		).toEqual({
+			kind: "quit",
+			reason: "legacy-app-running",
+			message: "Quit ai-14all, then open Phingoo again",
+		});
+		expect(snapshotTree(a)).toEqual(before);
+	});
+
+	it("fails closed naming old when rename(old, staging) throws", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		const before = snapshotTree(a);
+		const fs: MigrationFs = {
+			...nodeMigrationFs,
+			rename(from, to) {
+				if (from === join(a, "ai-14all")) {
+					throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+				}
+				nodeMigrationFs.rename(from, to);
+			},
+		};
+		const old = join(a, "ai-14all");
+		expect(runLegacyMigration(a, deps({ fs }))).toEqual({
+			kind: "quit",
+			reason: "failed",
+			message: `Phingoo couldn't finish moving your data. It is safe in ${old}. Close any program using it and open Phingoo again.`,
+		});
+		expect(MESSAGES.failed(old)).toContain(old);
+		expect(snapshotTree(a)).toEqual(before);
+	});
+
+	it("fails closed naming staging when a step after A throws", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		const staging = join(a, "Phingoo.migrating");
+		const fs: MigrationFs = {
+			...nodeMigrationFs,
+			writeFileAtomic() {
+				throw new Error("EIO");
+			},
+		};
+		expect(runLegacyMigration(a, deps({ fs }))).toEqual({
+			kind: "quit",
+			reason: "failed",
+			message: MESSAGES.failed(staging),
+		});
+		const tree = snapshotTree(a);
+		expect(tree["Phingoo.migrating/workspace-state.json"]).toBe('{"ws":"old"}');
+		expect(tree["Phingoo.migrating/phingoo/xbp/audit.jsonl"]).toBe("audit-old");
+		expect(tree[lockPath(a).slice(a.length + 1)]).toBeUndefined();
+	});
+
+	it("fails closed before step A when old is a file, not a folder", () => {
+		const a = makeAppData();
+		put(join(a, "ai-14all"), "not a folder");
+		const before = snapshotTree(a);
+		expect(runLegacyMigration(a, deps())).toEqual({
+			kind: "quit",
+			reason: "failed",
+			message: MESSAGES.failed(join(a, "ai-14all")),
+		});
+		expect(snapshotTree(a)).toEqual(before);
+	});
+
+	it("fails closed when acquiring the lock throws", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		const before = snapshotTree(a);
+		const fs: MigrationFs = {
+			...nodeMigrationFs,
+			createExclusive() {
+				throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+			},
+		};
+		expect(runLegacyMigration(a, deps({ fs }))).toEqual({
+			kind: "quit",
+			reason: "failed",
+			message: MESSAGES.failed(join(a, "ai-14all")),
+		});
+		expect(snapshotTree(a)).toEqual(before);
+	});
+
+	it("quits silently when a live owner holds the lock", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(lockPath(a), JSON.stringify({ pid: 2, startTime: "T2" }));
+		const before = snapshotTree(a);
+		expect(
+			runLegacyMigration(
+				a,
+				deps({ processStartTime: (pid) => (pid === 2 ? "T2" : null) }),
+			),
+		).toEqual({ kind: "quit", reason: "locked", message: null });
+		expect(snapshotTree(a)).toEqual(before);
+	});
+
+	it("breaks a dead owner's lock and migrates", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(lockPath(a), JSON.stringify({ pid: 2, startTime: "T2" }));
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual(publishedTree("old", "ai-14all"));
+	});
+
+	it("quits with the wedged message on an unparseable lock", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		put(lockPath(a), "not json");
+		const before = snapshotTree(a);
+		expect(runLegacyMigration(a, deps())).toEqual({
+			kind: "quit",
+			reason: "locked",
+			message: MESSAGES.lockWedged(lockPath(a)),
+		});
+		expect(MESSAGES.lockWedged(lockPath(a))).toContain(lockPath(a));
+		expect(snapshotTree(a)).toEqual(before);
+	});
+
+	it("leaves an already migrated folder and its pairing files alone", () => {
+		const a = makeAppData();
+		put(join(a, "Phingoo", "phingoo", "legacy-migration.json"), marker(null));
+		put(join(a, "Phingoo", "phingoo", "xbp", "identity.enc"), "new-id");
+		put(join(a, "Phingoo", "phingoo", "xbp", "paired-device.enc"), "new-pd");
+		put(join(a, "Phingoo", "phingoo", "xbp", "push-token.enc"), "new-pt");
+		const before = snapshotTree(a);
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual(before);
+	});
+
+	it("deletes a disposable-only old folder and writes a fresh marker", () => {
+		const a = makeAppData();
+		put(join(a, "ai-14all", ".DS_Store"), "x");
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			Phingoo: "<dir>",
+			"Phingoo/phingoo": "<dir>",
+			"Phingoo/phingoo/legacy-migration.json": marker(null),
+		});
+	});
+
+	it("resumes from staging and sets aside a populated new folder (rule 1)", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo.migrating"), "old");
+		put(join(a, "Phingoo", "settings.json"), DEV_SETTINGS);
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			...publishedTree("old", "ai-14all"),
+			...under(`Phingoo-before-migration-${TS}`, {
+				"settings.json": DEV_SETTINGS,
+			}),
+		});
+	});
+
+	it("resumes after B already ran and rewrites the marker as ai-14all", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo.migrating"), "inner");
+		const staging = join(a, "Phingoo.migrating");
+		nodeMigrationFs.rename(join(staging, "ai-14all"), join(staging, "phingoo"));
+		put(
+			join(staging, "phingoo", "legacy-migration.json"),
+			marker("phingoo-inner"),
+		);
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual(publishedTree("inner", "ai-14all"));
+		expect(
+			JSON.parse(
+				readFileSync(
+					join(a, "Phingoo", "phingoo", "legacy-migration.json"),
+					"utf8",
+				),
+			).from,
+		).toBe("ai-14all");
+	});
+});
+
+describe("setAsideName", () => {
+	it("formats the UTC timestamp and suffixes -2, -3 while taken", () => {
+		const a = makeAppData();
+		const p = "Phingoo-before-migration-";
+		expect(setAsideName(nodeMigrationFs, a, p, NOW)).toBe(join(a, `${p}${TS}`));
+		mkdirSync(join(a, `${p}${TS}`));
+		expect(setAsideName(nodeMigrationFs, a, p, NOW)).toBe(
+			join(a, `${p}${TS}-2`),
+		);
+		writeFileSync(join(a, `${p}${TS}-2`), "");
+		expect(setAsideName(nodeMigrationFs, a, p, NOW)).toBe(
+			join(a, `${p}${TS}-3`),
+		);
+	});
+});
