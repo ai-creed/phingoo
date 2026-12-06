@@ -66,6 +66,7 @@ async function launch(extraEnv: Record<string, string> = {}): Promise<void> {
 			...stub.env,
 			...extraEnv,
 			AI14ALL_USER_DATA_PATH: stub.userDataDir,
+			AI14ALL_E2E: "1",
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });

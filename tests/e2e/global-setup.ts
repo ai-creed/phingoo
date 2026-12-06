@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createRunTmpdir } from "../global-tmpdir";
+import { dropInheritedUserDataPath } from "./fixtures/user-data-env";
 
 /**
  * The Electron app loads `better-sqlite3` at Electron's native ABI, but the
@@ -10,6 +11,7 @@ import { createRunTmpdir } from "../global-tmpdir";
  * hook; `global-teardown.ts` restores the host ABI so `pnpm test` keeps working.
  */
 export default function globalSetup(): void {
+	dropInheritedUserDataPath(process.env);
 	// The run's own temp folder; global-teardown.ts deletes it.
 	createRunTmpdir();
 	execFileSync(

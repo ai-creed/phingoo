@@ -2,15 +2,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { dropInheritedUserDataPath } from "../../e2e/fixtures/user-data-env.js";
 
 // Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md. An e2e
-// launch whose env does not isolate userData writes into the developer's real
-// settings and insights store. Every `<x>.launch({ env: {...} })` call must set
-// AI14ALL_E2E: "1" (main then picks a temp userData) or its own
-// AI14ALL_USER_DATA_PATH, after the last spread so nothing spread later can
-// override it.
+// launch that can reach the developer's real userData writes into their real
+// settings and insights store. The guard fails closed: every `<x>.launch()`
+// call must pass an object literal with no spread, whose `env` is an object
+// literal ending, after every spread, in `AI14ALL_E2E: "1"`. With that flag
+// main uses the launch's own non-empty AI14ALL_USER_DATA_PATH or a fresh temp
+// folder (electron/main/e2e-user-data.ts), and global-setup removes any
+// AI14ALL_USER_DATA_PATH the runner inherited, so `...process.env` cannot
+// carry the real path in.
 const E2E_DIR = resolve("tests/e2e");
-const ISOLATING = new Set(["AI14ALL_E2E", "AI14ALL_USER_DATA_PATH"]);
 
 function propName(p: ts.ObjectLiteralElementLike): string | null {
 	if (!("name" in p) || !p.name) return null;
@@ -18,19 +21,13 @@ function propName(p: ts.ObjectLiteralElementLike): string | null {
 	return null;
 }
 
-/** True when the last isolating property follows every spread in `env`. */
+/** True when `AI14ALL_E2E: "1"` is the final word on the flag in `env`. */
 function envIsolates(env: ts.Expression): boolean {
 	if (!ts.isObjectLiteralExpression(env)) return false;
 	let isolated = false;
 	for (const p of env.properties) {
-		if (ts.isSpreadAssignment(p)) {
-			isolated = false;
-			continue;
-		}
-		const name = propName(p);
-		if (name === null || !ISOLATING.has(name)) continue;
-		if (name === "AI14ALL_USER_DATA_PATH") isolated = true;
-		else
+		if (ts.isSpreadAssignment(p)) isolated = false;
+		else if (propName(p) === "AI14ALL_E2E")
 			isolated =
 				ts.isPropertyAssignment(p) &&
 				ts.isStringLiteral(p.initializer) &&
@@ -39,7 +36,19 @@ function envIsolates(env: ts.Expression): boolean {
 	return isolated;
 }
 
-/** `line:col` of every `.launch(...)` call in `source` that does not isolate userData. */
+/** True when `opts` is a spread-free literal whose single `env` isolates. */
+function optionsIsolate(opts: ts.Expression | undefined): boolean {
+	if (!opts || !ts.isObjectLiteralExpression(opts)) return false;
+	// A spread could replace `env`; a shorthand or method hides its value.
+	if (!opts.properties.every(ts.isPropertyAssignment)) return false;
+	const envs = opts.properties.filter((p) => propName(p) === "env");
+	return (
+		envs.length === 1 &&
+		envIsolates((envs[0] as ts.PropertyAssignment).initializer)
+	);
+}
+
+/** `line:col` of every `.launch(...)` call in `source` that may use real userData. */
 function unisolatedLaunches(source: string, fileName = "x.ts"): string[] {
 	const sf = ts.createSourceFile(
 		fileName,
@@ -52,22 +61,13 @@ function unisolatedLaunches(source: string, fileName = "x.ts"): string[] {
 		if (
 			ts.isCallExpression(node) &&
 			ts.isPropertyAccessExpression(node.expression) &&
-			node.expression.name.text === "launch"
+			node.expression.name.text === "launch" &&
+			!optionsIsolate(node.arguments[0])
 		) {
-			const [opts] = node.arguments;
-			const env =
-				opts && ts.isObjectLiteralExpression(opts)
-					? opts.properties.find(
-							(p): p is ts.PropertyAssignment =>
-								ts.isPropertyAssignment(p) && propName(p) === "env",
-						)
-					: undefined;
-			if (!env || !envIsolates(env.initializer)) {
-				const { line, character } = sf.getLineAndCharacterOfPosition(
-					node.getStart(sf),
-				);
-				bad.push(`${line + 1}:${character + 1}`);
-			}
+			const { line, character } = sf.getLineAndCharacterOfPosition(
+				node.getStart(sf),
+			);
+			bad.push(`${line + 1}:${character + 1}`);
 		}
 		ts.forEachChild(node, visit);
 	};
@@ -87,13 +87,15 @@ describe("unisolatedLaunches", () => {
 	const launch = (env: string) =>
 		`await electron.launch({ args: ["out/main/index.js"], env: ${env} });`;
 
-	it("accepts the e2e flag or an explicit userData path after the spreads", () => {
+	it('accepts AI14ALL_E2E: "1" after every spread, with or without a path', () => {
 		expect(
 			unisolatedLaunches(launch('{ ...process.env, AI14ALL_E2E: "1" }')),
 		).toEqual([]);
 		expect(
 			unisolatedLaunches(
-				launch("{ ...process.env, ...a.env, AI14ALL_USER_DATA_PATH: dir }"),
+				launch(
+					'{ ...process.env, ...a.env, AI14ALL_USER_DATA_PATH: dir, AI14ALL_E2E: "1" }',
+				),
 			),
 		).toEqual([]);
 	});
@@ -103,28 +105,57 @@ describe("unisolatedLaunches", () => {
 			"1:1",
 		]);
 		expect(unisolatedLaunches("electron.launch(opts);")).toEqual(["1:1"]);
+		expect(unisolatedLaunches("electron.launch();")).toEqual(["1:1"]);
 		expect(unisolatedLaunches(launch("env"))).toHaveLength(1);
 		expect(
 			unisolatedLaunches(launch("{ ...process.env, ...stub.env }")),
 		).toHaveLength(1);
 	});
 
-	it("rejects an isolating property that a later spread can override", () => {
+	it("rejects a userData path without the flag, empty or undefined included", () => {
+		for (const path of ["dir", '""', "undefined"]) {
+			expect(
+				unisolatedLaunches(
+					launch(`{ ...process.env, AI14ALL_USER_DATA_PATH: ${path} }`),
+				),
+			).toHaveLength(1);
+		}
+	});
+
+	it("rejects a flag that a later env spread can override", () => {
 		expect(
 			unisolatedLaunches(launch('{ AI14ALL_E2E: "1", ...process.env }')),
 		).toHaveLength(1);
 	});
 
-	it('rejects AI14ALL_E2E set to anything but "1"', () => {
+	it("rejects an options spread, shorthand env or a second env property", () => {
+		const env = '{ ...process.env, AI14ALL_E2E: "1" }';
 		expect(
-			unisolatedLaunches(launch("{ ...process.env, AI14ALL_E2E: flag }")),
+			unisolatedLaunches(`electron.launch({ env: ${env}, ...opts });`),
 		).toHaveLength(1);
+		expect(
+			unisolatedLaunches(`electron.launch({ ...opts, env: ${env} });`),
+		).toHaveLength(1);
+		expect(unisolatedLaunches("electron.launch({ env });")).toHaveLength(1);
+		expect(
+			unisolatedLaunches(
+				`electron.launch({ env: ${env}, env: { ...process.env } });`,
+			),
+		).toHaveLength(1);
+	});
+
+	it('rejects AI14ALL_E2E set to anything but "1"', () => {
+		for (const value of ["flag", '"0"', '""', "undefined"]) {
+			expect(
+				unisolatedLaunches(launch(`{ ...process.env, AI14ALL_E2E: ${value} }`)),
+			).toHaveLength(1);
+		}
 	});
 
 	it("checks each launch, not the file: a comment or sibling launch does not count", () => {
 		const source = [
-			"// AI14ALL_USER_DATA_PATH is set below",
-			launch("{ ...process.env, AI14ALL_USER_DATA_PATH: dir }"),
+			'// AI14ALL_E2E: "1" is set below',
+			launch('{ ...process.env, AI14ALL_E2E: "1" }'),
 			launch("{ ...process.env, AI14ALL_E2E_PICK_PATH: repo }"),
 		].join("\n");
 		expect(unisolatedLaunches(source)).toEqual(["3:7"]);
@@ -139,5 +170,16 @@ describe("e2e launch isolation", () => {
 			),
 		);
 		expect(leaking).toEqual([]);
+	});
+});
+
+describe("e2e global setup", () => {
+	it("drops a userData path the runner inherited from the shell", () => {
+		const env: NodeJS.ProcessEnv = {
+			AI14ALL_USER_DATA_PATH: "/Users/me/Library/Application Support/ai-14all",
+			PATH: "/bin",
+		};
+		dropInheritedUserDataPath(env);
+		expect(env).toEqual({ PATH: "/bin" });
 	});
 });
