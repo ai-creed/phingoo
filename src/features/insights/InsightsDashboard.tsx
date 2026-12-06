@@ -12,6 +12,7 @@
 // with the transcribed prototype selectors, but the JSX conditionals are
 // authoritative. View switching (overview vs workspaces) is likewise
 // component-owned conditional rendering (Task 11 carry-note).
+import { PRODUCT_NAME } from "../../../shared/constants/brand";
 import type React from "react";
 import { useInsightsDashboardData } from "./useInsightsDashboardData.js";
 import type { RangeKey } from "./bucketEdges.js";
@@ -69,7 +70,7 @@ export function InsightsDashboard({
 		>
 			{host === "window" && (
 				<div className="idb-titlebar">
-					<span className="tb-title">ai-14all — insights</span>
+					<span className="tb-title">{`${PRODUCT_NAME} — insights`}</span>
 					<button
 						type="button"
 						className="tb-btn"
