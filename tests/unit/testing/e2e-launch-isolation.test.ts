@@ -7,8 +7,9 @@ import { dropInheritedUserDataPath } from "../../e2e/fixtures/user-data-env.js";
 // Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md. An e2e
 // launch that can reach the developer's real userData writes into their real
 // settings and insights store. The guard fails closed: every `<x>.launch()`
-// call must pass an object literal with no spread, whose `env` is an object
-// literal ending, after every spread, in `AI14ALL_E2E: "1"`. With that flag
+// call must pass an object literal with no spread or runtime-computed key,
+// whose `env` is an object literal ending, after every spread or
+// runtime-computed key, in `AI14ALL_E2E: "1"`. With that flag
 // main uses the launch's own non-empty AI14ALL_USER_DATA_PATH or a fresh temp
 // folder (electron/main/e2e-user-data.ts), and global-setup removes any
 // AI14ALL_USER_DATA_PATH the runner inherited, so `...process.env` cannot
@@ -18,10 +19,24 @@ import { dropInheritedUserDataPath } from "../../e2e/fixtures/user-data-env.js";
 // it (tests/unit/electron/e2e-user-data.test.ts).
 const E2E_DIR = resolve("tests/e2e");
 
-function propName(p: ts.ObjectLiteralElementLike): string | null {
+/** A computed key whose value only exists at runtime: it may name any property. */
+const UNKNOWN_KEY = Symbol("unknown key");
+
+function propName(
+	p: ts.ObjectLiteralElementLike,
+): string | typeof UNKNOWN_KEY | null {
 	if (!("name" in p) || !p.name) return null;
-	if (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) return p.name.text;
-	return null;
+	const name = ts.isComputedPropertyName(p.name) ? p.name.expression : p.name;
+	if (
+		ts.isIdentifier(name) ||
+		ts.isStringLiteral(name) ||
+		ts.isNoSubstitutionTemplateLiteral(name) ||
+		ts.isNumericLiteral(name)
+	) {
+		// `[x]` reads the variable x, not the name "x".
+		return ts.isIdentifier(name) && name !== p.name ? UNKNOWN_KEY : name.text;
+	}
+	return ts.isComputedPropertyName(p.name) ? UNKNOWN_KEY : null;
 }
 
 /** True when `AI14ALL_E2E: "1"` is the final word on the flag in `env`. */
@@ -29,8 +44,9 @@ function envIsolates(env: ts.Expression): boolean {
 	if (!ts.isObjectLiteralExpression(env)) return false;
 	let isolated = false;
 	for (const p of env.properties) {
-		if (ts.isSpreadAssignment(p)) isolated = false;
-		else if (propName(p) === "AI14ALL_E2E")
+		const name = ts.isSpreadAssignment(p) ? UNKNOWN_KEY : propName(p);
+		if (name === UNKNOWN_KEY) isolated = false;
+		else if (name === "AI14ALL_E2E")
 			isolated =
 				ts.isPropertyAssignment(p) &&
 				ts.isStringLiteral(p.initializer) &&
@@ -42,8 +58,10 @@ function envIsolates(env: ts.Expression): boolean {
 /** True when `opts` is a spread-free literal whose single `env` isolates. */
 function optionsIsolate(opts: ts.Expression | undefined): boolean {
 	if (!opts || !ts.isObjectLiteralExpression(opts)) return false;
-	// A spread could replace `env`; a shorthand or method hides its value.
+	// A spread or computed key could replace `env`; a shorthand or method hides
+	// its value.
 	if (!opts.properties.every(ts.isPropertyAssignment)) return false;
+	if (opts.properties.some((p) => propName(p) === UNKNOWN_KEY)) return false;
 	const envs = opts.properties.filter((p) => propName(p) === "env");
 	return (
 		envs.length === 1 &&
@@ -145,6 +163,46 @@ describe("unisolatedLaunches", () => {
 				`electron.launch({ env: ${env}, env: { ...process.env } });`,
 			),
 		).toHaveLength(1);
+	});
+
+	it("rejects a computed env key that may override the flag", () => {
+		for (const key of ["[key]", "[`AI14ALL_${x}`]", '["AI14ALL_E2E"]']) {
+			expect(
+				unisolatedLaunches(
+					launch(`{ ...process.env, AI14ALL_E2E: "1", ${key}: "0" }`),
+				),
+			).toHaveLength(1);
+		}
+	});
+
+	it("accepts a computed key that is a literal other than the flag", () => {
+		expect(
+			unisolatedLaunches(
+				launch('{ ...process.env, ["OTHER"]: "x", AI14ALL_E2E: "1" }'),
+			),
+		).toEqual([]);
+		expect(
+			unisolatedLaunches(
+				launch('{ ...process.env, AI14ALL_E2E: "1", ["OTHER"]: "x" }'),
+			),
+		).toEqual([]);
+	});
+
+	it("accepts a computed flag key that spells the flag as a literal", () => {
+		expect(
+			unisolatedLaunches(launch('{ ...process.env, ["AI14ALL_E2E"]: "1" }')),
+		).toEqual([]);
+	});
+
+	it("rejects a computed options key that may replace env", () => {
+		const env = '{ ...process.env, AI14ALL_E2E: "1" }';
+		for (const key of ["[k]", '["env"]']) {
+			expect(
+				unisolatedLaunches(
+					`electron.launch({ env: ${env}, ${key}: { ...process.env } });`,
+				),
+			).toHaveLength(1);
+		}
 	});
 
 	it('rejects AI14ALL_E2E set to anything but "1"', () => {
