@@ -348,6 +348,46 @@ describe("runLegacyMigration", () => {
 		});
 	});
 
+	it("keeps a disposable old folder while ai-14all runs and still proceeds (rule 5)", () => {
+		const a = makeAppData();
+		put(join(a, "ai-14all", ".DS_Store"), "x");
+		expect(
+			runLegacyMigration(a, deps({ isLegacyAppRunning: () => true })),
+		).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			"ai-14all": "<dir>",
+			"ai-14all/.DS_Store": "x",
+			Phingoo: "<dir>",
+			"Phingoo/phingoo": "<dir>",
+			"Phingoo/phingoo/legacy-migration.json": marker(null),
+		});
+	});
+
+	it("proceeds when deleting a disposable old folder fails (rule 5)", () => {
+		const a = makeAppData();
+		put(join(a, "ai-14all", ".DS_Store"), "x");
+		const oldDir = join(a, "ai-14all");
+		const fs: MigrationFs = {
+			...nodeMigrationFs,
+			unlinkIfExists: (path) => {
+				if (path.startsWith(oldDir)) throw new Error("EBUSY");
+				nodeMigrationFs.unlinkIfExists(path);
+			},
+		};
+		const events: string[] = [];
+		expect(
+			runLegacyMigration(a, deps({ fs, log: (e) => events.push(e) })),
+		).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual({
+			"ai-14all": "<dir>",
+			"ai-14all/.DS_Store": "x",
+			Phingoo: "<dir>",
+			"Phingoo/phingoo": "<dir>",
+			"Phingoo/phingoo/legacy-migration.json": marker(null),
+		});
+		expect(events).toContain("migration.rule5-delete-old-failed");
+	});
+
 	it("resumes from staging and sets aside a populated new folder (rule 1)", () => {
 		const a = makeAppData();
 		seedUserData(join(a, "Phingoo.migrating"), "old");

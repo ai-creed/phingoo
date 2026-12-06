@@ -177,12 +177,30 @@ function decide(
 	}
 
 	log("migration.rule5-fresh", { oldExists: fs.exists(paths.old) });
-	if (fs.exists(paths.old)) deleteDisposable(fs, paths.old);
+	if (fs.exists(paths.old)) deleteDisposableOldBestEffort(paths.old, deps);
 	if (isDanglingLink(fs, paths.new)) setAsideNew(appData, paths, deps);
 	const inner = join(paths.new, "phingoo");
 	fs.mkdirp(inner);
 	writeMarker(fs, inner, marker(null, deps.now()));
 	return proceed(appData, deps);
+}
+
+/**
+ * Rule 5 cleanup is best effort (fail-closed covers steps A–D only): a running
+ * ai-14all may recreate the folder, and a failed delete must not block launch.
+ */
+function deleteDisposableOldBestEffort(old: string, deps: MigrationDeps): void {
+	if (deps.isLegacyAppRunning()) {
+		deps.log("migration.rule5-keep-old-legacy-running");
+		return;
+	}
+	try {
+		deleteDisposable(deps.fs, old);
+	} catch (error) {
+		deps.log("migration.rule5-delete-old-failed", {
+			error: error instanceof Error ? error.message : String(error),
+		});
+	}
 }
 
 /** Steps B, C, D. Each is idempotent so a resumed run repeats them safely. */
