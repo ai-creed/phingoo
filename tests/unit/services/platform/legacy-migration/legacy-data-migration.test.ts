@@ -1,4 +1,5 @@
 import {
+	chmodSync,
 	lstatSync,
 	mkdirSync,
 	readFileSync,
@@ -29,6 +30,8 @@ import {
 import { snapshotTree } from "./helpers/tree";
 
 const COMPLETED_AT = NOW.toISOString();
+/** A real EACCES needs POSIX modes and a non-root user. */
+const canDenyAccess = process.platform !== "win32" && process.getuid?.() !== 0;
 const DEV_SETTINGS = JSON.stringify({ s: "dev" });
 const DEV_STATE = JSON.stringify({ ws: "dev" });
 
@@ -514,32 +517,37 @@ describe("staging provenance", () => {
 		expect(snapshotTree(a)).toEqual(before);
 	});
 
-	it("fails closed before publishing when an fs call errors during resume", () => {
-		const a = makeAppData();
-		seedUserData(join(a, "Phingoo.migrating-inner"), "inner");
-		const fs: MigrationFs = {
-			...nodeMigrationFs,
-			isDirectory(p) {
-				if (p.startsWith(join(a, "Phingoo.migrating-inner"))) {
-					throw Object.assign(new Error("EIO"), { code: "EIO" });
-				}
-				return nodeMigrationFs.isDirectory(p);
-			},
-			exists(p) {
-				if (p === join(a, "Phingoo.migrating-inner", "ai-14all")) {
-					throw Object.assign(new Error("EIO"), { code: "EIO" });
-				}
-				return nodeMigrationFs.exists(p);
-			},
-		};
-		const before = snapshotTree(a);
-		expect(runLegacyMigration(a, deps({ fs }))).toEqual({
-			kind: "quit",
-			reason: "failed",
-			message: MESSAGES.failed(join(a, "Phingoo.migrating-inner")),
-		});
-		expect(snapshotTree(a)).toEqual(before);
-	});
+	it.skipIf(!canDenyAccess)(
+		"fails closed, publishing nothing, when stat of the inner legacy folder errors",
+		() => {
+			const a = makeAppData();
+			const staging = join(a, "Phingoo.migrating-inner");
+			seedUserData(staging, "inner");
+			// staging/ai-14all resolves into a folder the user cannot search, so the
+			// real adapter's stat (which follows links) fails with EACCES while every
+			// other operation in staging still works. Treating that as "absent"
+			// would skip step B and publish without the inner data.
+			const locked = join(a, "locked");
+			nodeMigrationFs.mkdirp(locked);
+			nodeMigrationFs.rename(join(staging, "ai-14all"), join(locked, "inner"));
+			symlinkSync(join(locked, "inner"), join(staging, "ai-14all"));
+			const before = snapshotTree(a);
+			chmodSync(locked, 0o000);
+			let outcome;
+			try {
+				outcome = runLegacyMigration(a, deps());
+			} finally {
+				chmodSync(locked, 0o755);
+			}
+			expect(outcome).toEqual({
+				kind: "quit",
+				reason: "failed",
+				message: MESSAGES.failed(staging),
+			});
+			expect(snapshotTree(a)).toEqual(before);
+			expect(nodeMigrationFs.exists(join(a, "Phingoo"))).toBe(false);
+		},
+	);
 });
 
 describe("dangling Phingoo symlink", () => {

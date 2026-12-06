@@ -14,11 +14,11 @@ import {
 } from "node:fs";
 
 export interface MigrationFs {
-	/** Follows symlinks. */
+	/** Follows symlinks. False only when nothing is there; other errors throw. */
 	exists(p: string): boolean;
-	/** Follows symlinks. */
+	/** Follows symlinks. False when missing; other errors throw. */
 	isDirectory(p: string): boolean;
-	/** lstat-based: true only when `p` itself is a symlink; false when missing. */
+	/** lstat-based: true only when `p` itself is a symlink; false when missing; other errors throw. */
 	isSymlink(p: string): boolean;
 	readdir(p: string): string[];
 	readFile(p: string): string;
@@ -37,29 +37,29 @@ export interface MigrationFs {
 	mtimeMs(p: string): number;
 }
 
+/**
+ * Only "nothing there" reads as absent: ENOENT (missing, or a dangling link for
+ * stat) and ENOTDIR (a path component is a file). Any other error (EACCES, EIO,
+ * ELOOP…) is thrown so the migration fails closed instead of acting on a guess.
+ */
+function isAbsence(error: unknown): boolean {
+	const code = (error as NodeJS.ErrnoException | null)?.code;
+	return code === "ENOENT" || code === "ENOTDIR";
+}
+
+function probe<T>(read: () => T, absent: T): T {
+	try {
+		return read();
+	} catch (error) {
+		if (isAbsence(error)) return absent;
+		throw error;
+	}
+}
+
 export const nodeMigrationFs: MigrationFs = {
-	exists(p) {
-		try {
-			statSync(p);
-			return true;
-		} catch {
-			return false;
-		}
-	},
-	isDirectory(p) {
-		try {
-			return statSync(p).isDirectory();
-		} catch {
-			return false;
-		}
-	},
-	isSymlink(p) {
-		try {
-			return lstatSync(p).isSymbolicLink();
-		} catch {
-			return false;
-		}
-	},
+	exists: (p) => probe(() => (statSync(p), true), false),
+	isDirectory: (p) => probe(() => statSync(p).isDirectory(), false),
+	isSymlink: (p) => probe(() => lstatSync(p).isSymbolicLink(), false),
 	readdir: (p) => readdirSync(p),
 	readFile: (p) => readFileSync(p, "utf8"),
 	writeFileAtomic(p, data) {
