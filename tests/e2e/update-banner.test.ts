@@ -27,13 +27,13 @@ async function launch(extraEnv: Record<string, string>): Promise<Harness> {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
 			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
 			AI14ALL_WORKSPACE_STATE_PATH: join(
 				persistedStateDir,
 				"workspace-state.json",
 			),
 			...extraEnv,
+			AI14ALL_E2E: "1",
 		},
 	});
 	const page = await app.firstWindow({ timeout: 60_000 });

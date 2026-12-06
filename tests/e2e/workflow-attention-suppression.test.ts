@@ -61,7 +61,12 @@ function worktreeRow(name: RegExp) {
 async function launch(extraEnv: Record<string, string> = {}): Promise<void> {
 	app = await electron.launch({
 		args: ["out/main/index.js"],
-		env: { ...process.env, ...stub.env, ...extraEnv },
+		env: {
+			...process.env,
+			...stub.env,
+			...extraEnv,
+			AI14ALL_USER_DATA_PATH: stub.userDataDir,
+		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });
 }
