@@ -12,6 +12,22 @@ export type LockDeps = {
 
 export type LockResult = "acquired" | "held-by-other" | "wedged";
 
+const UNKNOWN_START_PREFIX = "unknown:";
+
+/**
+ * The start time a starter records for itself. A failed self-probe gets a
+ * unique "unknown:" marker, which other starters never compare against a real
+ * start time: such an owner counts as live until its pid is gone.
+ */
+export function ownerStartTime(
+	probed: string | null | "unknown",
+	nowMs: number,
+): string {
+	return probed === null || probed === "unknown"
+		? `${UNKNOWN_START_PREFIX}${nowMs}`
+		: probed;
+}
+
 export function lockPath(appData: string): string {
 	return join(appData, "Phingoo.migration.lock");
 }
@@ -66,6 +82,7 @@ function isAlive(deps: LockDeps, owner: LockOwner): boolean {
 	const start = deps.processStartTime(owner.pid);
 	if (start === null) return false;
 	if (start === "unknown") return true;
+	if (owner.startTime.startsWith(UNKNOWN_START_PREFIX)) return true;
 	return start === owner.startTime;
 }
 

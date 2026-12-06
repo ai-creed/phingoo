@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	acquireMigrationLock,
+	ownerStartTime,
 	releaseMigrationLock,
 	type LockDeps,
 	type LockOwner,
@@ -102,6 +103,30 @@ describe("acquireMigrationLock", () => {
 			),
 		).toBe("held-by-other");
 		expect(read(lockOf(a))).toEqual(OTHER);
+	});
+
+	it("keeps a live owner whose own start-time probe failed, even when a later probe succeeds", () => {
+		const a = makeAppData();
+		const unprobed: LockOwner = {
+			pid: OTHER.pid,
+			startTime: ownerStartTime("unknown", 1234),
+		};
+		put(lockOf(a), unprobed);
+		expect(
+			acquireMigrationLock(
+				a,
+				deps(() => "t-real-start"),
+			),
+		).toBe("held-by-other");
+		expect(read(lockOf(a))).toEqual(unprobed);
+		expect(existsSync(breakOf(a))).toBe(false);
+	});
+
+	it("breaks an unprobed owner's lock once its pid is gone", () => {
+		const a = makeAppData();
+		put(lockOf(a), { pid: OTHER.pid, startTime: ownerStartTime(null, 1234) });
+		expect(acquireMigrationLock(a, deps(dead))).toBe("acquired");
+		expect(read(lockOf(a))).toEqual(SELF);
 	});
 
 	it("reports wedged for an unparseable lock and never breaks it", () => {
@@ -235,6 +260,19 @@ describe("acquireMigrationLock", () => {
 		expect(results.B).toBe("held-by-other");
 		expect(read(lockOf(a))).toEqual(SELF);
 		expect(existsSync(breakOf(a))).toBe(false);
+	});
+});
+
+describe("ownerStartTime", () => {
+	it("keeps a probed start time", () => {
+		expect(ownerStartTime("Sun Dec  6 10:00:00 2026", 1)).toBe(
+			"Sun Dec  6 10:00:00 2026",
+		);
+	});
+
+	it("marks a failed or empty self-probe as unknown", () => {
+		expect(ownerStartTime("unknown", 42)).toBe("unknown:42");
+		expect(ownerStartTime(null, 42)).toBe("unknown:42");
 	});
 });
 

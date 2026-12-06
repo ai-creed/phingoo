@@ -12,6 +12,7 @@ import {
 	runLegacyMigration,
 } from "../../services/platform/legacy-migration/legacy-data-migration.js";
 import { nodeMigrationFs } from "../../services/platform/legacy-migration/migration-fs.js";
+import { ownerStartTime } from "../../services/platform/legacy-migration/migration-lock.js";
 import {
 	moveLegacyLogs,
 	removeLegacyCodeNavCache,
@@ -84,10 +85,7 @@ export function migrateLegacyDataAtStartup(input: {
 		fs: nodeMigrationFs,
 		self: {
 			pid: process.pid,
-			startTime:
-				startTime === null || startTime === "unknown"
-					? `unknown:${Date.now()}`
-					: startTime,
+			startTime: ownerStartTime(startTime, Date.now()),
 		},
 		now: () => new Date(),
 		processStartTime: (pid) => processStartTime(platform, pid, runCommand),
