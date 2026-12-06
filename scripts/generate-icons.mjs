@@ -12,21 +12,21 @@ import { tmpdir } from "node:os";
 
 // Source of truth for the brand mark: the imported 2D vector-style mark
 // (charcoal fill, transparent background). Everything below is derived from it:
-//   - ai-14all-icon.png / .icns : the app / window / dock icon — the mark on a
+//   - phingoo-icon.png / .icns : the app / window / dock icon — the mark on a
 //     light rounded tile (the OS icon is a single full-bleed tile).
-//   - ai-14all-mark-light.png   : a light-fill variant of the mark for dark
+//   - phingoo-mark-light.png   : a light-fill variant of the mark for dark
 //     backgrounds, produced by inverting the mark's greyscale while preserving
 //     the gold accent (a raster recolor — see the per-pixel pass below).
 // The dark (charcoal) variant used on light backgrounds is the source itself,
-// committed as assets/ai-14all-mark-dark.png.
+// committed as assets/phingoo-mark-dark.png.
 const markDarkPath = new URL(
-	"../assets/ai-14all-mark-dark.png",
+	"../assets/phingoo-mark-dark.png",
 	import.meta.url,
 );
-const iconPngPath = new URL("../assets/ai-14all-icon.png", import.meta.url);
-const icnsPath = new URL("../assets/ai-14all-icon.icns", import.meta.url);
+const iconPngPath = new URL("../assets/phingoo-icon.png", import.meta.url);
+const icnsPath = new URL("../assets/phingoo-icon.icns", import.meta.url);
 const markLightPath = new URL(
-	"../assets/ai-14all-mark-light.png",
+	"../assets/phingoo-mark-light.png",
 	import.meta.url,
 );
 
