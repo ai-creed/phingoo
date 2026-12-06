@@ -277,27 +277,63 @@ describe("GitService", () => {
 	});
 
 	describe("readOrCreateRepoId", () => {
-		it("reads ai14all.repoId from local git config when present", async () => {
-			execSync("git config --local ai14all.repoId repo-id-123", {
+		const gitConfig = (args: string): string =>
+			execSync(`git config --local ${args}`, {
 				cwd: repoPath,
-				stdio: "ignore",
-			});
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "ignore"],
+			}).trim();
+		const gitConfigExit = (args: string): number => {
+			try {
+				execSync(`git config --local ${args}`, {
+					cwd: repoPath,
+					stdio: "ignore",
+				});
+				return 0;
+			} catch (error) {
+				return (error as { status: number }).status;
+			}
+		};
+
+		it("returns phingoo.repoId unchanged and leaves ai14all.repoId untouched", async () => {
+			gitConfig("phingoo.repoId repo-id-123");
+			gitConfig("ai14all.repoId legacy-id");
 
 			const repoId = await service.readOrCreateRepoId(repoPath);
 			expect(repoId).toBe("repo-id-123");
+			expect(gitConfig("--get ai14all.repoId")).toBe("legacy-id");
 		});
 
-		it("creates and persists ai14all.repoId when missing", async () => {
+		it("migrates ai14all.repoId to phingoo.repoId keeping the value", async () => {
+			gitConfig("ai14all.repoId abc");
+
+			const repoId = await service.readOrCreateRepoId(repoPath);
+			expect(repoId).toBe("abc");
+			expect(gitConfig("--get phingoo.repoId")).toBe("abc");
+			expect(gitConfigExit("--get ai14all.repoId")).toBe(1);
+		});
+
+		it("creates and persists phingoo.repoId when neither key exists", async () => {
 			const repoId = await service.readOrCreateRepoId(repoPath);
 			expect(repoId).toMatch(
 				/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
 			);
+			expect(gitConfig("--get phingoo.repoId")).toBe(repoId);
+			expect(gitConfigExit("--get ai14all.repoId")).toBe(1);
+		});
 
-			const stored = execSync("git config --local --get ai14all.repoId", {
-				cwd: repoPath,
-				encoding: "utf8",
-			}).trim();
-			expect(stored).toBe(repoId);
+		it("keeps the legacy value and key when the phingoo.repoId write fails", async () => {
+			gitConfig("ai14all.repoId abc");
+			const lockPath = join(repoPath, ".git", "config.lock");
+			writeFileSync(lockPath, "");
+			expect(gitConfigExit("phingoo.repoId probe")).not.toBe(0);
+
+			const repoId = await service.readOrCreateRepoId(repoPath);
+			rmSync(lockPath);
+
+			expect(repoId).toBe("abc");
+			expect(gitConfig("--get ai14all.repoId")).toBe("abc");
+			expect(gitConfigExit("--get phingoo.repoId")).toBe(1);
 		});
 	});
 

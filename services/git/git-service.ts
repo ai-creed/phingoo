@@ -198,29 +198,68 @@ async function readWorkingTreeFile(absolutePath: string): Promise<string> {
 	}
 }
 
+type RepoIdRead =
+	| { kind: "found"; value: string }
+	| { kind: "absent" }
+	| { kind: "error" };
+
+async function readRepoIdKey(
+	worktreePath: string,
+	key: string,
+): Promise<RepoIdRead> {
+	try {
+		const stdout = await runGit(["config", "--local", "--get", key], {
+			cwd: worktreePath,
+			label: "config.get.repoId",
+			timeoutMs: 5_000,
+		});
+		const value = stdout.trim();
+		return value ? { kind: "found", value } : { kind: "absent" };
+	} catch (error) {
+		if (
+			error instanceof GitRunnerError &&
+			error.reason.kind === "command-failed" &&
+			error.reason.exitCode === 1
+		) {
+			return { kind: "absent" };
+		}
+		return { kind: "error" };
+	}
+}
+
 export class GitService {
 	async readOrCreateRepoId(worktreePath: string): Promise<string | null> {
-		try {
-			const stdout = await runGit(
-				["config", "--local", "--get", "ai14all.repoId"],
-				{ cwd: worktreePath, label: "config.get.repoId", timeoutMs: 5_000 },
-			);
-			const existing = stdout.trim();
-			if (existing) return existing;
-		} catch (error) {
-			if (error instanceof GitRunnerError) {
-				const reason = error.reason;
-				if (reason.kind !== "command-failed" || reason.exitCode !== 1) {
-					return null;
-				}
-			} else {
-				return null;
+		const current = await readRepoIdKey(worktreePath, "phingoo.repoId");
+		if (current.kind === "error") return null;
+		if (current.kind === "found") return current.value;
+
+		const legacy = await readRepoIdKey(worktreePath, "ai14all.repoId");
+		if (legacy.kind === "error") return null;
+		if (legacy.kind === "found") {
+			try {
+				await runGit(["config", "--local", "phingoo.repoId", legacy.value], {
+					cwd: worktreePath,
+					label: "config.set.repoId",
+					timeoutMs: 5_000,
+				});
+			} catch {
+				return legacy.value;
 			}
+			try {
+				await runGit(["config", "--local", "--unset", "ai14all.repoId"], {
+					cwd: worktreePath,
+					label: "config.unset.legacyRepoId",
+					timeoutMs: 5_000,
+				});
+			} catch {
+				// The value is already copied; a leftover legacy key is harmless.
+			}
+			return legacy.value;
 		}
 
 		const nextId = crypto.randomUUID();
 		try {
-			await runGit(["config", "--local", "ai14all.repoId", nextId], {
+			await runGit(["config", "--local", "phingoo.repoId", nextId], {
 				cwd: worktreePath,
 				label: "config.set.repoId",
 				timeoutMs: 5_000,
