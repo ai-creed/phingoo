@@ -356,3 +356,31 @@ test("memory-warnings.jsonl gets the open line", async () => {
 		)
 		.toBe(true);
 });
+
+// Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md. A short
+// launch against the same store (another instance, a test run) records only a
+// run-end marker; the live app's memory view must stay on its own run.
+test("memory view stays on the live run after a short launch quits", async () => {
+	await takeSamples(page, 2);
+
+	const short = await launch();
+	const shortPage = await short.firstWindow({ timeout: 60_000 });
+	await waitForMemoryStatus(shortPage);
+	await closeApp(short);
+
+	await page.click(".insights-entry-button");
+	await expect(dashboard()).toBeVisible();
+	await dashboard()
+		.getByRole("button", { name: "memory", exact: true })
+		.click();
+
+	await expect(memoryView()).toHaveClass(/state-live/, { timeout: 15_000 });
+	await expect(
+		memoryView().locator("svg.mem-chart path.total"),
+	).toHaveAttribute("d", /\S/);
+	const trigger = memoryView().locator(".mem-run > button");
+	await expect(trigger).toContainText("this run");
+	await trigger.click();
+	// The short launch has no samples, so it is not offered.
+	await expect(memoryView().getByRole("option")).toHaveCount(1);
+});
