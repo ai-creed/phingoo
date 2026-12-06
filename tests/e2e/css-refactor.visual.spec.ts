@@ -5,7 +5,7 @@ import {
 	type ElectronApplication,
 	type Page,
 } from "@playwright/test";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
@@ -385,6 +385,17 @@ test.describe.serial("workspace sidebar surface", () => {
 		const stateDir = realpathSync(
 			mkdtempSync(join(tmpdir(), "ofa-cssvis-ws-")),
 		);
+		// Own userData with the one-time insights notice already seen: the
+		// notice shifts the sidebar by a pixel and is not this surface's concern.
+		const userDataDir = join(stateDir, "user-data");
+		mkdirSync(userDataDir);
+		writeFileSync(
+			join(userDataDir, "settings.json"),
+			JSON.stringify({
+				version: 1,
+				usageTelemetry: { insights: { noticeShown: true } },
+			}),
+		);
 		app = await electron.launch({
 			args: ["out/main/index.js"],
 			env: {
@@ -392,6 +403,7 @@ test.describe.serial("workspace sidebar surface", () => {
 				AI14ALL_E2E: "1",
 				AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
 				AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+				AI14ALL_USER_DATA_PATH: userDataDir,
 			},
 		});
 		page = await app.firstWindow({ timeout: 60_000 });

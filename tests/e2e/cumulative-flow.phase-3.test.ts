@@ -130,11 +130,29 @@ test.describe.serial("Cumulative flow — Phase 3", () => {
 		// Restart slot 0 via its slot-header action; the slot stays occupied
 		// (restart replaces the terminal in place — PTY exit status is environment
 		// dependent and covered by unit tests, so we only assert the slot persists).
+		// The launch has its own userData, so the default terminalConfirm
+		// settings apply: restart and close each ask first.
 		await page.getByTestId("slot-restart-0").click();
+		await page
+			.getByRole("dialog", { name: "Restart shell?" })
+			.getByRole("button", { name: "Restart", exact: true })
+			.click();
 		await expect(page.getByTestId("slot-0")).toBeVisible({ timeout: 10_000 });
 
 		// Close slot 0 via the slot-header ✕; the occupied-slot count drops by one.
+		// Close asks only while the restarted shell is running (not restarting).
 		await page.getByTestId("slot-close-0").click();
+		const closeDialog = page.getByRole("dialog", { name: "Close shell?" });
+		if (
+			await closeDialog
+				.waitFor({ state: "visible", timeout: 3_000 })
+				.then(() => true)
+				.catch(() => false)
+		) {
+			await closeDialog
+				.getByRole("button", { name: "Close", exact: true })
+				.click();
+		}
 		await expect(termTabs).toHaveCount(countBefore - 1, { timeout: 10_000 });
 	});
 
