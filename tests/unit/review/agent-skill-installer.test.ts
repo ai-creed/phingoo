@@ -488,7 +488,7 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 	});
 
 	const ezioCfg = () => join(dir, "xdg", "ai-ezio");
-	const journalPath = () => join(dir, "ai-14all", "install-attempts.json");
+	const journalPath = () => join(dir, "phingoo", "install-attempts.json");
 	const skillsDir = (id: ProviderId) =>
 		id === "claude-code"
 			? join(dir, ".claude", "skills")
@@ -545,7 +545,7 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 	}
 
 	async function seedJournal(content: string) {
-		await mkdir(join(dir, "ai-14all"), { recursive: true });
+		await mkdir(join(dir, "phingoo"), { recursive: true });
 		await writeFile(journalPath(), content, "utf-8");
 	}
 
@@ -1132,7 +1132,7 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 					factory: fakeFactory({ "claude-code": provider }),
 				});
 				await giveCli(installer, "claude-code");
-				await lockDir(join(dir, "ai-14all"));
+				await lockDir(join(dir, "phingoo"));
 				const [res] = await installer.install(["claude-code"]);
 				expect(res.ok).toBe(false);
 				expect(res.message).toMatch(/EACCES/);

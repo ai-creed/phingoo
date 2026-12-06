@@ -142,7 +142,7 @@ test("registered resume handle drives manual, off, and auto modes across restart
 	// Client/StreamableHTTPClientTransport pattern as
 	// session-attention.spec.ts's connectMcpClient).
 	const port = Number(
-		(await readFile(join(userDataDir, "ai-14all", "mcp-port"), "utf8")).trim(),
+		(await readFile(join(userDataDir, "phingoo", "mcp-port"), "utf8")).trim(),
 	);
 	const client = new Client({ name: "e2e-resume", version: "1.0.0" });
 	await client.connect(

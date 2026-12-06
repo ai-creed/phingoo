@@ -7,7 +7,7 @@
  *   - `window.ai14all.terminals.sendInput(sessionId, data)` accessible via
  *     `page.evaluate()` — same approach used by cumulative-flow.phase-6.test.ts
  *   - MCP server (`report_session_status` tool) reachable at
- *     `http://127.0.0.1:<port>/mcp`; port read from `AI14ALL_USER_DATA_PATH/ai-14all/mcp-port`
+ *     `http://127.0.0.1:<port>/mcp`; port read from `AI14ALL_USER_DATA_PATH/phingoo/mcp-port`
  *   - No clock injection mechanism exists → stale-threshold tests are skipped
  *
  * Key data-attributes:
@@ -231,7 +231,7 @@ type McpReportResult = { ok?: boolean; error?: string };
 
 async function connectMcpClient(): Promise<Client> {
 	const portStr = await readFile(
-		join(userDataDir, "ai-14all", "mcp-port"),
+		join(userDataDir, "phingoo", "mcp-port"),
 		"utf8",
 	);
 	const url = `http://127.0.0.1:${portStr.trim()}/mcp`;

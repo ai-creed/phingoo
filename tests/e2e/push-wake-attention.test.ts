@@ -16,7 +16,7 @@
  * `readStatus()`, `connectPhoneTransport()`, and the pairing steps verbatim
  * from its "pty-input" test (QR offer -> SAS confirm -> paired). Combined with
  * tests/e2e/session-attention.spec.ts's MCP client (port file at
- * `<userData>/ai-14all/mcp-port`) and its report_session_status readiness-poll
+ * `<userData>/phingoo/mcp-port`) and its report_session_status readiness-poll
  * pattern -- extended here to retry through EVERY error code, including
  * `no_worktree` (this test always targets a worktree just loaded in
  * `beforeAll`, so an early failure is transient identity-discovery lag, not a
@@ -269,7 +269,7 @@ type McpReportResult = { ok?: boolean; error?: string };
 
 async function connectMcpClient(): Promise<Client> {
 	const portStr = await readFile(
-		join(userDataDir, "ai-14all", "mcp-port"),
+		join(userDataDir, "phingoo", "mcp-port"),
 		"utf8",
 	);
 	const url = `http://127.0.0.1:${portStr.trim()}/mcp`;

@@ -1028,7 +1028,7 @@ test.describe.serial("AgentSkillInstaller — failure persistence", () => {
 		await closeInstallModal(running.page);
 		await expect(banner(running.page)).toContainText(FAILED_ONE);
 		expect(
-			existsSync(join(e.userData, "ai-14all", "install-attempts.json")),
+			existsSync(join(e.userData, "phingoo", "install-attempts.json")),
 		).toBe(true);
 
 		// Relaunch on the same HOME and userData: the failure is remembered.

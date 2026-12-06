@@ -177,12 +177,12 @@ export class AgentSkillInstaller {
 
 	constructor(private readonly deps: Deps) {
 		this.overrideStore = new CliOverrideStore(
-			join(deps.userDataPath, "ai-14all", "cli-overrides.json"),
+			join(deps.userDataPath, "phingoo", "cli-overrides.json"),
 		);
 		this.attempts =
 			deps._attemptStore ??
 			new InstallAttemptStore(
-				join(deps.userDataPath, "ai-14all", "install-attempts.json"),
+				join(deps.userDataPath, "phingoo", "install-attempts.json"),
 			);
 		this.providerFactory =
 			deps._providerFactory ?? ((id, ctx) => this.createProvider(id, ctx));

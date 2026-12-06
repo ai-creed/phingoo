@@ -141,7 +141,7 @@ test.describe.serial("Review MCP server", () => {
 
 		// --- 3. Read the MCP port from the liveness file ---
 		const portStr = await readFile(
-			join(userDataDir, "ai-14all", "mcp-port"),
+			join(userDataDir, "phingoo", "mcp-port"),
 			"utf-8",
 		);
 		const port = parseInt(portStr.trim(), 10);

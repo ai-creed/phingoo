@@ -1,6 +1,7 @@
 import {
 	app,
 	autoUpdater as nativeAutoUpdater,
+	dialog,
 	ipcMain,
 	Menu,
 	powerMonitor,
@@ -114,14 +115,31 @@ import {
 import { createXbpPtyInputExecutor } from "../../services/xbp/xbp-pty-input-executor.js";
 import { PtyInputAuditLogger } from "../../services/diagnostics/pty-input-audit-logger.js";
 import { readEnv } from "../../shared/env/read-env.js";
+import { PRODUCT_NAME } from "../../shared/constants/brand.js";
+import {
+	migrateLegacyDataAtStartup,
+	showMigrationNotices,
+} from "./migrate-legacy-data.js";
 
-app.setName("ai-14all");
+app.setName(PRODUCT_NAME);
 
-if (process.env.AI14ALL_USER_DATA_PATH) {
-	app.setPath("userData", process.env.AI14ALL_USER_DATA_PATH);
+const logMigration = (event: string, data?: Record<string, unknown>) =>
+	console.log(`[migration] ${event}`, data ?? {});
+const migration = migrateLegacyDataAtStartup({
+	app,
+	env: process.env,
+	platform: process.platform,
+	homedir: homedir(),
+	log: logMigration,
+});
+if (migration.kind === "quit") {
+	if (migration.message) dialog.showErrorBox(PRODUCT_NAME, migration.message);
+	app.exit(0);
 }
 
 app.whenReady().then(async () => {
+	// app.exit() is not synchronous; never start the app after a failed migration.
+	if (migration.kind === "quit") return;
 	// macOS apps launched from Finder/Dock inherit only the bare GUI PATH
 	// (/usr/bin:/bin:...), so Homebrew/npm CLIs — and the `node` that their
 	// `#!/usr/bin/env node` shebangs need — are unreachable to execFile. That
@@ -169,6 +187,14 @@ app.whenReady().then(async () => {
 	});
 
 	const mainWindow = createMainWindow(shellEventLog);
+	void showMigrationNotices({
+		notices: migration.notices,
+		appData: migration.appData,
+		window: mainWindow,
+		dialog,
+		env: process.env,
+		log: logMigration,
+	});
 
 	// Tracks whether a quit is underway so hide-on-close and the close gate
 	// can tell "user pressed the red X" (hide) apart from "the app is
@@ -274,7 +300,7 @@ app.whenReady().then(async () => {
 	});
 	Menu.setApplicationMenu(buildApplicationMenu(mainWindow));
 	const workspaceRegistry = new WorkspaceRegistryService();
-	const reviewUserDir = join(app.getPath("userData"), "ai-14all");
+	const reviewUserDir = join(app.getPath("userData"), "phingoo");
 	const reviewCommentStore = new ReviewCommentStore(
 		join(reviewUserDir, "review-comments.json"),
 	);
@@ -668,7 +694,7 @@ app.whenReady().then(async () => {
 	// mainWindow/webContents references below are lazy + null-safe so this block is
 	// safe to run regardless of when the window is created.
 	const { settings: persistedSettings } = settingsService.readStateSync();
-	const xbpDir = join(app.getPath("userData"), "ai-14all", "xbp");
+	const xbpDir = join(app.getPath("userData"), "phingoo", "xbp");
 
 	// --- Arc B push-wake: token store, handlers, watcher (spec Deliverables 1-5)
 	const pushTokenStore = new XbpPushTokenStore({
