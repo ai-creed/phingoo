@@ -1,7 +1,13 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
 	createLedger,
 	createSession,
@@ -48,10 +54,14 @@ function buildFixture(fileCount: number, linesPerFile: number): string {
 }
 
 describe("usage backfill perf guard", () => {
+	let fixtureRoot: string | undefined;
+
 	it("chunked backfill over a large fixture stays within budget and yields the event loop", async () => {
 		const fileCount = 250;
 		const linesPerFile = 400; // 100k total lines; 80k are large non-usage lines
 		const root = buildFixture(fileCount, linesPerFile);
+		fixtureRoot = root;
+		onTestFinished(() => rmSync(root, { recursive: true, force: true }));
 		const files = listJsonlFiles(root);
 		const offsets: OffsetCache = new Map();
 		const ledger = createLedger();
@@ -81,5 +91,10 @@ describe("usage backfill perf guard", () => {
 		for (const buckets of ledger.days.values())
 			for (const t of buckets.values()) billable += t.billable;
 		expect(billable).toBe(fileCount * (linesPerFile / 5)); // each file: linesPerFile/5 usage lines of 1 token
+	});
+
+	it("removes its ~300 MB fixture from the temp folder afterwards", () => {
+		expect(fixtureRoot).toBeDefined();
+		expect(existsSync(fixtureRoot as string)).toBe(false);
 	});
 });
