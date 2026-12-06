@@ -12,7 +12,6 @@ import {
 import {
 	isMigrated,
 	type MigrationMarker,
-	readMarker,
 	writeMarker,
 } from "./migration-marker";
 import {
@@ -51,19 +50,28 @@ export const MESSAGES = {
 const OUTER_SET_ASIDE_PREFIX = "Phingoo-before-migration-";
 const INNER_SET_ASIDE_PREFIX = "phingoo-before-migration-";
 const PAIRING_FILES = ["identity.enc", "paired-device.enc", "push-token.enc"];
-/**
- * Written into the folder rule 4 is about to stage, so a resumed run (rule 1)
- * records the same provenance as an uninterrupted one. Removed before publish.
- */
-const SOURCE_FILE = ".phingoo-migration-source";
+type From = NonNullable<MigrationMarker["from"]>;
 
-type Paths = { old: string; new: string; staging: string };
+/**
+ * Staging folders. Provenance is carried by the staging folder's name, so step A
+ * stays one atomic rename, nothing is written into the user's tree, and a
+ * resumed run (rule 1) records the same `from` as an uninterrupted one.
+ */
+type Paths = {
+	old: string;
+	new: string;
+	/** Rule 3: `old` staged. */
+	staging: string;
+	/** Rule 4: `new` (holding an inner `ai-14all/`) staged. */
+	stagingInner: string;
+};
 
 function pathsFor(appData: string): Paths {
 	return {
 		old: join(appData, "ai-14all"),
 		new: join(appData, "Phingoo"),
 		staging: join(appData, "Phingoo.migrating"),
+		stagingInner: join(appData, "Phingoo.migrating-inner"),
 	};
 }
 
@@ -144,10 +152,17 @@ function decide(
 ): MigrationOutcome {
 	const { fs, log } = deps;
 
-	if (fs.exists(paths.staging)) {
-		const from = resumedSource(fs, paths.staging);
-		log("migration.rule1-resume", { staging: paths.staging, from });
-		finishFromStaging(appData, paths, deps, from);
+	const stagedOld = fs.exists(paths.staging);
+	const stagedInner = fs.exists(paths.stagingInner);
+	if (stagedOld && stagedInner) {
+		// Never merge or guess: only one migrator stages, so this is not ours.
+		throw new Error("both staging folders exist");
+	}
+	if (stagedOld || stagedInner) {
+		const from: From = stagedInner ? "phingoo-inner" : "ai-14all";
+		const staging = stagedInner ? paths.stagingInner : paths.staging;
+		log("migration.rule1-resume", { staging, from });
+		finishFromStaging(appData, paths, deps, staging, from);
 		return proceed(appData, deps);
 	}
 
@@ -171,16 +186,21 @@ function decide(
 		clearNew(appData, paths, deps);
 		log("migration.stepA", { from: paths.old });
 		fs.rename(paths.old, paths.staging);
-		finishFromStaging(appData, paths, deps, "ai-14all");
+		finishFromStaging(appData, paths, deps, paths.staging, "ai-14all");
 		return proceed(appData, deps);
 	}
 
 	if (fs.exists(join(paths.new, "ai-14all"))) {
 		log("migration.rule4-inner-only");
-		fs.writeFileAtomic(join(paths.new, SOURCE_FILE), "phingoo-inner");
 		log("migration.stepA", { from: paths.new });
-		fs.rename(paths.new, paths.staging);
-		finishFromStaging(appData, paths, deps, "phingoo-inner");
+		fs.rename(paths.new, paths.stagingInner);
+		finishFromStaging(
+			appData,
+			paths,
+			deps,
+			paths.stagingInner,
+			"phingoo-inner",
+		);
 		return proceed(appData, deps);
 	}
 
@@ -191,24 +211,6 @@ function decide(
 	fs.mkdirp(inner);
 	writeMarker(fs, inner, marker(null, deps.now()));
 	return proceed(appData, deps);
-}
-
-/**
- * Provenance of an interrupted run: the rule-4 source file, else a marker step D
- * already wrote (the source file is removed after it), else rule 3's old folder.
- */
-function resumedSource(
-	fs: MigrationFs,
-	staging: string,
-): NonNullable<MigrationMarker["from"]> {
-	try {
-		if (fs.readFile(join(staging, SOURCE_FILE)) === "phingoo-inner") {
-			return "phingoo-inner";
-		}
-	} catch {
-		// No source file: rule 3, or step D already removed it.
-	}
-	return readMarker(fs, join(staging, "phingoo")).from ?? "ai-14all";
 }
 
 /**
@@ -238,18 +240,19 @@ function finishFromStaging(
 	appData: string,
 	paths: Paths,
 	deps: MigrationDeps,
-	from: NonNullable<MigrationMarker["from"]>,
+	staging: string,
+	from: From,
 ): void {
 	const { fs, log } = deps;
-	const legacyInner = join(paths.staging, "ai-14all");
-	const inner = join(paths.staging, "phingoo");
+	const legacyInner = join(staging, "ai-14all");
+	const inner = join(staging, "phingoo");
 
 	// B
 	if (fs.exists(legacyInner)) {
 		if (fs.exists(inner)) {
 			const aside = setAsideName(
 				fs,
-				paths.staging,
+				staging,
 				INNER_SET_ASIDE_PREFIX,
 				deps.now(),
 			);
@@ -270,9 +273,8 @@ function finishFromStaging(
 	clearNew(appData, paths, deps);
 	fs.mkdirp(inner);
 	writeMarker(fs, inner, marker(from, deps.now()));
-	fs.unlinkIfExists(join(paths.staging, SOURCE_FILE));
 	log("migration.stepD-publish", { from });
-	fs.rename(paths.staging, paths.new);
+	fs.rename(staging, paths.new);
 }
 
 /**
@@ -338,6 +340,7 @@ function failed(fs: MigrationFs, paths: Paths): MigrationOutcome {
 function dataFolder(fs: MigrationFs, paths: Paths): string {
 	try {
 		if (fs.exists(paths.staging)) return paths.staging;
+		if (fs.exists(paths.stagingInner)) return paths.stagingInner;
 		if (fs.exists(paths.old)) return paths.old;
 		return paths.new;
 	} catch {

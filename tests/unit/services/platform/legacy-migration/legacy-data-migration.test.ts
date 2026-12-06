@@ -425,8 +425,8 @@ describe("runLegacyMigration", () => {
 
 	it("resumes after step D wrote the marker and keeps its provenance", () => {
 		const a = makeAppData();
-		seedUserData(join(a, "Phingoo.migrating"), "inner");
-		const staging = join(a, "Phingoo.migrating");
+		seedUserData(join(a, "Phingoo.migrating-inner"), "inner");
+		const staging = join(a, "Phingoo.migrating-inner");
 		nodeMigrationFs.rename(join(staging, "ai-14all"), join(staging, "phingoo"));
 		put(
 			join(staging, "phingoo", "legacy-migration.json"),
@@ -434,6 +434,111 @@ describe("runLegacyMigration", () => {
 		);
 		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
 		expect(snapshotTree(a)).toEqual(publishedTree("inner", "phingoo-inner"));
+	});
+});
+
+describe("staging provenance", () => {
+	/** Names a provenance file inside the source tree could have collided with. */
+	const LOOKALIKES = {
+		".phingoo-migration-source": "user-a",
+		".phingoo-migration-source.tmp": "user-b",
+		"Phingoo.migrating-inner": "user-c",
+	};
+
+	it("keeps user files that look like migration internals (rule 3)", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		for (const [name, v] of Object.entries(LOOKALIKES)) {
+			put(join(a, "ai-14all", name), v);
+		}
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		const expected = publishedTree("old", "ai-14all");
+		for (const [name, v] of Object.entries(LOOKALIKES)) {
+			expected[`Phingoo/${name}`] = v;
+		}
+		expect(snapshotTree(a)).toEqual(expected);
+	});
+
+	it("keeps user files that look like migration internals (rule 4)", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo"), "inner");
+		for (const [name, v] of Object.entries(LOOKALIKES)) {
+			put(join(a, "Phingoo", name), v);
+		}
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		const expected = publishedTree("inner", "phingoo-inner");
+		for (const [name, v] of Object.entries(LOOKALIKES)) {
+			expected[`Phingoo/${name}`] = v;
+		}
+		expect(snapshotTree(a)).toEqual(expected);
+	});
+
+	it("rule 4 stages under its own name and writes nothing into the source first", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo"), "inner");
+		const ops: string[] = [];
+		const fs: MigrationFs = {
+			...nodeMigrationFs,
+			writeFileAtomic(p, d) {
+				ops.push(`write ${p.slice(a.length + 1)}`);
+				nodeMigrationFs.writeFileAtomic(p, d);
+			},
+			rename(from, to) {
+				ops.push(
+					`rename ${from.slice(a.length + 1)} -> ${to.slice(a.length + 1)}`,
+				);
+				nodeMigrationFs.rename(from, to);
+			},
+		};
+		runLegacyMigration(a, deps({ fs }));
+		expect(ops[0]).toBe("rename Phingoo -> Phingoo.migrating-inner");
+	});
+
+	it("resumes an inner-only staging folder as phingoo-inner (rule 1)", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo.migrating-inner"), "inner");
+		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(snapshotTree(a)).toEqual(publishedTree("inner", "phingoo-inner"));
+	});
+
+	it("fails closed, touching nothing, when both staging folders exist", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo.migrating"), "old");
+		seedUserData(join(a, "Phingoo.migrating-inner"), "inner");
+		const before = snapshotTree(a);
+		expect(runLegacyMigration(a, deps())).toEqual({
+			kind: "quit",
+			reason: "failed",
+			message: MESSAGES.failed(join(a, "Phingoo.migrating")),
+		});
+		expect(snapshotTree(a)).toEqual(before);
+	});
+
+	it("fails closed before publishing when an fs call errors during resume", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo.migrating-inner"), "inner");
+		const fs: MigrationFs = {
+			...nodeMigrationFs,
+			isDirectory(p) {
+				if (p.startsWith(join(a, "Phingoo.migrating-inner"))) {
+					throw Object.assign(new Error("EIO"), { code: "EIO" });
+				}
+				return nodeMigrationFs.isDirectory(p);
+			},
+			exists(p) {
+				if (p === join(a, "Phingoo.migrating-inner", "ai-14all")) {
+					throw Object.assign(new Error("EIO"), { code: "EIO" });
+				}
+				return nodeMigrationFs.exists(p);
+			},
+		};
+		const before = snapshotTree(a);
+		expect(runLegacyMigration(a, deps({ fs }))).toEqual({
+			kind: "quit",
+			reason: "failed",
+			message: MESSAGES.failed(join(a, "Phingoo.migrating-inner")),
+		});
+		expect(snapshotTree(a)).toEqual(before);
 	});
 });
 

@@ -157,7 +157,11 @@ function reference(s: Scenario) {
 		outcome,
 		ops,
 		tree: snapshotTree(a),
-		publishIndex: ops.indexOf("rename Phingoo.migrating"),
+		publishIndex: ops.indexOf(
+			s.from === "phingoo-inner"
+				? "rename Phingoo.migrating-inner"
+				: "rename Phingoo.migrating",
+		),
 		/** Step A renames old (rule 3) or new (rule 4) to staging. */
 		stepAIndex: ops.indexOf(
 			s.from === "phingoo-inner" ? "rename Phingoo" : "rename ai-14all",
