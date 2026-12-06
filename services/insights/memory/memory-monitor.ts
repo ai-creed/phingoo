@@ -586,14 +586,19 @@ export function createMemoryMonitor(deps: {
 		}
 	}
 
-	/** Drops every run's rule state except the open run's (one statement at boot). */
-	function dropEndedCheckpoints(openRunId: string | null): void {
+	/**
+	 * Drops every run's rule state except the open runs' (one statement at boot):
+	 * this worker's run and any other process's still-unended run.
+	 */
+	function dropEndedCheckpoints(openRunIds: string[]): void {
+		const keep = ["", ...openRunIds.map(ruleStateKey)];
 		try {
 			db.prepare(
-				"DELETE FROM meta WHERE key LIKE 'memory_rule_state:%' AND key <> ?",
-			).run(openRunId === null ? "" : ruleStateKey(openRunId));
+				`DELETE FROM meta WHERE key LIKE 'memory_rule_state:%'
+					AND key NOT IN (${keep.map(() => "?").join(",")})`,
+			).run(...keep);
 		} catch (e) {
-			ruleStateWriteFailed(openRunId ?? "", e);
+			ruleStateWriteFailed(openRunIds[0] ?? "", e);
 		}
 	}
 
@@ -859,9 +864,13 @@ export function createMemoryMonitor(deps: {
 			deps.liveRunId !== undefined &&
 			runs.some((r) => r.appRunId === deps.liveRunId);
 		ended = new Set();
+		const foreignOpen: string[] = [];
 		for (const r of runs) {
 			if (ends.get(r.appRunId) === "open") {
-				if (liveListed && r.appRunId !== deps.liveRunId) continue;
+				if (liveListed && r.appRunId !== deps.liveRunId) {
+					foreignOpen.push(r.appRunId);
+					continue;
+				}
 				current = loadOpenRun(r.appRunId, r.firstTs, skipTs);
 				engine = createRuleEngine({ appRunId: r.appRunId });
 				restoreEngine(current, skipTs, false, current.unappliedFrom);
@@ -876,7 +885,7 @@ export function createMemoryMonitor(deps: {
 				);
 			finalizeEnded(r.appRunId, r.firstTs, endTs);
 		}
-		dropEndedCheckpoints(current?.id ?? null);
+		dropEndedCheckpoints(current ? [current.id, ...foreignOpen] : foreignOpen);
 		dirty = bootUnsaved;
 		postStatus();
 	}

@@ -978,4 +978,44 @@ describe("boot with a later launch against the same store", () => {
 	it("keeps the live run open and its findings unresolved", () => {
 		expect(bootWith("live")).toEqual(["open"]);
 	});
+
+	it("keeps another unended run's checkpoint when the live run is listed", () => {
+		const db = new Database(":memory:");
+		migrate(db);
+		const logsDir = mkdtempSync(join(tmpdir(), "mem-live-"));
+		dirs.push(logsDir);
+		const add = (eventId: string, runId: string, ts: number) =>
+			insertObservation(db, {
+				eventId,
+				kind: "app.memory",
+				source: "app",
+				origin: "app-managed",
+				tsPrecision: "exact",
+				eventTs: ts,
+				parserVersion: 1,
+				schemaVersion: 1,
+				ingestedAt: 0,
+				subjectId: null,
+				appRunId: runId,
+				payload: sampleFixture() as unknown as Record<string, unknown>,
+			});
+		add("l1", "live", T0);
+		add("o1", "other", T0 + HOUR);
+		const put = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)");
+		put.run("memory_rule_state:other", "{}");
+		put.run("memory_rule_state:ended-run", "{}");
+		createMemoryMonitor({
+			db,
+			logsDir,
+			now: () => T0 + 2 * HOUR,
+			runFootprint: async () => ({ ok: true, results: [] }),
+			post: () => {},
+			liveRunId: "live",
+		}).boot();
+		const keys = db
+			.prepare("SELECT key FROM meta WHERE key LIKE 'memory_rule_state:%'")
+			.all() as { key: string }[];
+		expect(keys.map((k) => k.key)).toContain("memory_rule_state:other");
+		expect(keys.map((k) => k.key)).not.toContain("memory_rule_state:ended-run");
+	});
 });
