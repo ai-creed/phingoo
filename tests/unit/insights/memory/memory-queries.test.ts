@@ -719,6 +719,21 @@ describe("memoryRuns", () => {
 		]);
 	});
 
+	it("falls back to the newest sampled run while the live run has no samples", () => {
+		sample("run-older", NOW - 2 * DAY);
+		marker("run-end", "run-older", NOW - 2 * DAY + 60_000);
+		sample("run-newer", NOW - DAY);
+		marker("run-end", "run-newer", NOW - DAY + 60_000);
+		marker("run-end", "run-short", NOW - HOUR);
+
+		expect(
+			memoryRuns(db, NOW, "run-live").map((r) => [r.appRunId, r.live]),
+		).toEqual([
+			["run-newer", false],
+			["run-older", false],
+		]);
+	});
+
 	it("still marks a crashed run whose successor quit before sampling", () => {
 		sample("run-crashed", NOW - DAY);
 		sample("run-crashed", NOW - DAY + 30_000);
