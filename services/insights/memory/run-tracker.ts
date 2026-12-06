@@ -91,8 +91,7 @@ export function runEndsFor(
 			continue;
 		}
 		const superseded =
-			run.appRunId !== liveRunId &&
-			runs.some((r) => r.firstTs > run.firstTs);
+			run.appRunId !== liveRunId && runs.some((r) => r.firstTs > run.firstTs);
 		out.set(run.appRunId, superseded ? "crashed" : "open");
 	}
 	return out;

@@ -23,7 +23,9 @@ function withLocalImports(file: string, seen = new Set<string>()): string {
 	const text = readFileSync(file, "utf8");
 	const imports = [...text.matchAll(/from\s+"(\.{1,2}\/[^"]+)"/g)].map((m) => {
 		const target = resolve(dirname(file), m[1]!);
-		return target.endsWith(".ts") ? target : `${target.replace(/\.js$/, "")}.ts`;
+		return target.endsWith(".ts")
+			? target
+			: `${target.replace(/\.js$/, "")}.ts`;
 	});
 	return [
 		text,
@@ -41,7 +43,10 @@ describe("e2e launch isolation", () => {
 	it("every e2e file that launches the app isolates its userData", () => {
 		const leaking = specFiles(E2E_DIR).filter((file) => {
 			const text = readFileSync(file, "utf8");
-			return /electron\.launch\(/.test(text) && !ISOLATED.test(withLocalImports(file));
+			return (
+				/electron\.launch\(/.test(text) &&
+				!ISOLATED.test(withLocalImports(file))
+			);
 		});
 		expect(leaking).toEqual([]);
 	});

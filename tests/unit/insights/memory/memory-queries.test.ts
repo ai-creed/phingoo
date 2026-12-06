@@ -195,9 +195,9 @@ describe("memorySeries", () => {
 		sample("run-live", NOW - 3 * HOUR);
 		sample("run-live", NOW - 2 * HOUR - 60_000);
 		marker("run-end", "run-short", NOW - HOUR);
-		expect(
-			memorySeries(db, "run-live", "1h", NOW, "run-live").points,
-		).toEqual([]);
+		expect(memorySeries(db, "run-live", "1h", NOW, "run-live").points).toEqual(
+			[],
+		);
 	});
 
 	it("gives each point its awake uptime, excluding suspended time", () => {
