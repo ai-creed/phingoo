@@ -47,10 +47,10 @@ export function processStartTime(
 				: run("ps", ["-o", "lstart=", "-p", String(pid)]);
 		return out.trim() === "" ? null : out.trim();
 	} catch (error) {
-		const { status, stdout } = error as { status?: number; stdout?: unknown };
-		if (status !== 1) return "unknown";
-		if (platform !== "win32") return null;
-		// Defence in depth: PowerShell exiting 1 with no output means no process.
-		return String(stdout ?? "").trim() === "" ? null : "unknown";
+		// On win32 a missing pid exits 0 with no output, so any failure is real.
+		if (platform !== "win32" && (error as { status?: number }).status === 1) {
+			return null;
+		}
+		return "unknown";
 	}
 }

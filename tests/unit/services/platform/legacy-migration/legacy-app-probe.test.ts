@@ -103,22 +103,16 @@ describe("processStartTime", () => {
 			],
 		]);
 	});
-	it("win32: empty output with exit 0 is null", () => {
+	it("win32: missing process (exit 0, empty output) is null", () => {
 		expect(processStartTime("win32", 7, returning("\r\n"))).toBeNull();
 	});
-	it("win32: missing process (exit status 1, empty stdout) is null", () => {
-		expect(processStartTime("win32", 7, failing(1))).toBeNull();
+	it("win32: any failure, including exit status 1, is unknown", () => {
+		expect(processStartTime("win32", 7, failing(1))).toBe("unknown");
 		const withEmptyStdout = () => {
 			throw Object.assign(new Error("boom"), { status: 1, stdout: "\r\n" });
 		};
-		expect(processStartTime("win32", 7, withEmptyStdout)).toBeNull();
-	});
-	it("win32: other failures are unknown", () => {
+		expect(processStartTime("win32", 7, withEmptyStdout)).toBe("unknown");
 		expect(processStartTime("win32", 7, failing(2))).toBe("unknown");
 		expect(processStartTime("win32", 7, failing())).toBe("unknown");
-		const withOutput = () => {
-			throw Object.assign(new Error("boom"), { status: 1, stdout: "oops" });
-		};
-		expect(processStartTime("win32", 7, withOutput)).toBe("unknown");
 	});
 });
