@@ -78,16 +78,26 @@ describe("bundled skill ids and shipped content", () => {
 		]);
 	});
 
-	it("ships renamed skills at version 1.0.0 with the new env var", async () => {
+	it("ships renamed skills at their pinned versions with the new env var", async () => {
 		const skills = await loadBundledSkills(repoRoot);
 		expect(skills.map((s) => s.id)).toEqual([...BUNDLED_SKILL_IDS]);
+		const expectedVersions: Record<string, string> = {
+			"phingoo-fix-review": "1.0.1",
+			"phingoo-session-status": "1.0.0",
+		};
 		for (const skill of skills) {
 			expect(skill.content).toMatch(new RegExp(`^name: ${skill.id}$`, "m"));
-			expect(skill.content).toMatch(/^version: 1\.0\.0$/m);
+			expect(skill.content).toMatch(
+				new RegExp(
+					`^version: ${expectedVersions[skill.id]!.replace(/\./g, "\\.")}$`,
+					"m",
+				),
+			);
 			expect(skill.content).not.toContain("AI14ALL_TERMINAL_SESSION_ID");
 		}
 		const fix = skills.find((s) => s.id === "phingoo-fix-review")!;
-		expect(fix.content).toContain("ai-14all/ai-14all/mcp-port");
+		expect(fix.content).toContain("<userData>/phingoo/mcp-port");
+		expect(fix.content).not.toContain("ai-14all/ai-14all/mcp-port");
 		const status = skills.find((s) => s.id === "phingoo-session-status")!;
 		expect(status.content).toContain("PHINGOO_TERMINAL_SESSION_ID");
 	});
