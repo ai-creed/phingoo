@@ -14,7 +14,10 @@ describe("faultFs", () => {
 		fs.mkdirp(join(root, "b"));
 		expect(() => fs.exists(root)).toThrow("simulated crash");
 		expect(() => fs.mkdirp(join(root, "c"))).toThrow("simulated crash");
-		expect(fs.ops).toEqual([`mkdirp ${join(root, "a")}`, `mkdirp ${join(root, "b")}`]);
+		expect(fs.ops).toEqual([
+			`mkdirp ${join(root, "a")}`,
+			`mkdirp ${join(root, "b")}`,
+		]);
 	});
 
 	it("never dies without dieAfter", () => {

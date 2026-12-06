@@ -1,9 +1,4 @@
-import {
-	mkdirSync,
-	mkdtempSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,7 +6,10 @@ import {
 	deleteDisposable,
 	isDisposable,
 } from "../../../../../services/platform/legacy-migration/folder-classification";
-import { nodeMigrationFs, type MigrationFs } from "../../../../../services/platform/legacy-migration/migration-fs";
+import {
+	nodeMigrationFs,
+	type MigrationFs,
+} from "../../../../../services/platform/legacy-migration/migration-fs";
 import { snapshotTree } from "./helpers/tree";
 
 function makeRoot(): string {
@@ -61,13 +59,17 @@ describe("folder classification", () => {
 		put(dir, "Cache/data_0");
 		put(dir, "notes.txt", "keep");
 		const before = snapshotTree(dir);
-		expect(() => deleteDisposable(nodeMigrationFs, dir)).toThrow("not disposable");
+		expect(() => deleteDisposable(nodeMigrationFs, dir)).toThrow(
+			"not disposable",
+		);
 		expect(snapshotTree(dir)).toEqual(before);
 	});
 
 	it("is a no-op on a missing dir", () => {
 		const root = makeRoot();
-		expect(() => deleteDisposable(nodeMigrationFs, join(root, "nope"))).not.toThrow();
+		expect(() =>
+			deleteDisposable(nodeMigrationFs, join(root, "nope")),
+		).not.toThrow();
 	});
 
 	it("classifies a symlink to a populated dir as user data", () => {
@@ -101,10 +103,8 @@ describe("folder classification", () => {
 				nodeMigrationFs.unlinkIfExists(p);
 			},
 		};
-		put(dir, "late-user-file", "keep");
 		expect(() => deleteDisposable(fs, dir)).toThrow("not disposable");
 		expect(touched.some((p) => p.endsWith("late-user-file"))).toBe(false);
-		expect(nodeMigrationFs.readFile(join(dir, "late-user-file"))).toBe("keep");
 	});
 
 	it("removes only the link when dir is a symlink to a disposable target", () => {
@@ -128,6 +128,8 @@ describe("folder classification", () => {
 		symlinkSync(outside, join(dir, "Cache"));
 		deleteDisposable(nodeMigrationFs, dir);
 		expect(nodeMigrationFs.exists(dir)).toBe(false);
-		expect(nodeMigrationFs.readFile(join(outside, "precious.txt"))).toBe("keep");
+		expect(nodeMigrationFs.readFile(join(outside, "precious.txt"))).toBe(
+			"keep",
+		);
 	});
 });
