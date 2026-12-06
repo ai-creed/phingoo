@@ -113,12 +113,12 @@ import {
 } from "../../shared/models/persisted-settings.js";
 import { createXbpPtyInputExecutor } from "../../services/xbp/xbp-pty-input-executor.js";
 import { PtyInputAuditLogger } from "../../services/diagnostics/pty-input-audit-logger.js";
+import { userDataOverride } from "./e2e-user-data.js";
 
 app.setName("ai-14all");
 
-if (process.env.AI14ALL_USER_DATA_PATH) {
-	app.setPath("userData", process.env.AI14ALL_USER_DATA_PATH);
-}
+const userDataPath = userDataOverride(process.env);
+if (userDataPath) app.setPath("userData", userDataPath);
 
 app.whenReady().then(async () => {
 	// macOS apps launched from Finder/Dock inherit only the bare GUI PATH
