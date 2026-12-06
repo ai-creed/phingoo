@@ -190,6 +190,21 @@ describe("memorySeries", () => {
 		]);
 	});
 
+	// Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md. The
+	// live run's id is the 5th argument the fix adds; the cast keeps tsc green
+	// until then.
+	it("anchors short ranges of the live run to now despite a later launch", () => {
+		const seriesLive = memorySeries as unknown as (
+			...args: [...Parameters<typeof memorySeries>, liveRunId: string]
+		) => ReturnType<typeof memorySeries>;
+		sample("run-live", NOW - 3 * HOUR);
+		sample("run-live", NOW - 2 * HOUR - 60_000);
+		marker("run-end", "run-short", NOW - HOUR);
+		expect(
+			seriesLive(db, "run-live", "1h", NOW, "run-live").points,
+		).toEqual([]);
+	});
+
 	it("gives each point its awake uptime, excluding suspended time", () => {
 		const T0 = NOW - 14 * HOUR;
 		sample(RUN, T0);
@@ -676,6 +691,24 @@ describe("memoryRuns", () => {
 		marker("run-end", "run-short", NOW - 2 * HOUR);
 
 		expect(memoryRuns(db, NOW).map((r) => r.appRunId)).toEqual(["run-live"]);
+	});
+
+	// The live run's id is the 3rd argument the fix adds; cast as above.
+	it("reports the live run as open despite a later launch", () => {
+		const runsLive = memoryRuns as unknown as (
+			...args: [...Parameters<typeof memoryRuns>, liveRunId: string]
+		) => ReturnType<typeof memoryRuns>;
+		sample("run-live", NOW - DAY);
+		sample("run-live", NOW - 60_000);
+		marker("run-end", "run-short", NOW - HOUR);
+		const live = runsLive(db, NOW, "run-live").find(
+			(r) => r.appRunId === "run-live",
+		);
+		expect(live).toMatchObject({
+			appRunId: "run-live",
+			end: "open",
+			endedAt: null,
+		});
 	});
 
 	it("keeps a run whose raw samples were thinned into aggregates", () => {
