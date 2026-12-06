@@ -24,20 +24,31 @@ function shownIds(appData: string, fs: MigrationFs): Set<string> {
 	return new Set(readMarker(fs, innerDir(appData)).noticesShown);
 }
 
-/** Set-aside folders whose notice has not been acknowledged yet. */
+/**
+ * Set-aside folders whose notice has not been acknowledged yet. Each location
+ * is scanned on its own, so a failure in one never drops the other's notices.
+ */
 export function collectPendingNotices(
 	appData: string,
 	fs: MigrationFs,
+	log?: MigrationDeps["log"],
 ): MigrationNotice[] {
 	const shown = shownIds(appData, fs);
 	const found: MigrationNotice[] = [];
 	const scan = (dir: string, relDir: string, prefix: string): void => {
-		if (!fs.isDirectory(dir)) return;
-		for (const name of [...fs.readdir(dir)].sort()) {
-			if (!name.startsWith(prefix)) continue;
-			const id = relDir === "" ? name : `${relDir}/${name}`;
-			if (shown.has(id)) continue;
-			found.push({ id, message: setAsideMessage(join(dir, name)) });
+		try {
+			if (!fs.isDirectory(dir)) return;
+			for (const name of [...fs.readdir(dir)].sort()) {
+				if (!name.startsWith(prefix)) continue;
+				const id = relDir === "" ? name : `${relDir}/${name}`;
+				if (shown.has(id)) continue;
+				found.push({ id, message: setAsideMessage(join(dir, name)) });
+			}
+		} catch (error) {
+			log?.("migration.notices-scan-error", {
+				dir,
+				error: error instanceof Error ? error.message : String(error),
+			});
 		}
 	};
 	scan(appData, "", OUTER_PREFIX);

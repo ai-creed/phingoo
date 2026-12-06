@@ -269,7 +269,7 @@ function marker(from: MigrationMarker["from"], now: Date): MigrationMarker {
 function proceed(appData: string, deps: MigrationDeps): MigrationOutcome {
 	const notices: MigrationNotice[] = [];
 	try {
-		notices.push(...collectPendingNotices(appData, deps.fs));
+		notices.push(...collectPendingNotices(appData, deps.fs, deps.log));
 		notices.push(...applyStrayLegacyRule(appData, deps));
 	} catch (error) {
 		deps.log("migration.notices-error", { error: errorText(error) });

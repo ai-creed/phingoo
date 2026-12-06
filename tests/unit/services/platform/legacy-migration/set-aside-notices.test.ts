@@ -2,7 +2,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runLegacyMigration } from "../../../../../services/platform/legacy-migration/legacy-data-migration";
-import { nodeMigrationFs } from "../../../../../services/platform/legacy-migration/migration-fs";
+import {
+	type MigrationFs,
+	nodeMigrationFs,
+} from "../../../../../services/platform/legacy-migration/migration-fs";
 import {
 	acknowledgeNotices,
 	collectPendingNotices,
@@ -128,6 +131,35 @@ describe("set-aside notices", () => {
 		);
 		expect(outcome).toEqual({ kind: "proceed", notices: [] });
 		expect(existsSync(join(a, "ai-14all", "Cache", "data_0"))).toBe(true);
+	});
+
+	it("keeps outer notices when scanning the inner location throws", () => {
+		const a = makeAppData();
+		const aside = outerSetAside(a);
+		runLegacyMigration(a, deps());
+		const fs: MigrationFs = {
+			...nodeMigrationFs,
+			readdir(p) {
+				if (p === join(a, "Phingoo")) throw new Error("EIO");
+				return nodeMigrationFs.readdir(p);
+			},
+		};
+		const logs: string[] = [];
+		expect(collectPendingNotices(a, fs, (e) => logs.push(e))).toEqual([
+			{
+				id: `Phingoo-before-migration-${TS}`,
+				message: `Phingoo loaded your ai-14all data. The Phingoo data that was here before is kept in ${aside}.`,
+			},
+		]);
+		expect(logs).toEqual(["migration.notices-scan-error"]);
+		expect(collectPendingNotices(a, fs)).toHaveLength(1);
+		const runLogs: string[] = [];
+		const outcome = runLegacyMigration(
+			a,
+			deps({ fs, log: (e) => runLogs.push(e) }),
+		);
+		expect(outcome.kind === "proceed" && outcome.notices).toHaveLength(1);
+		expect(runLogs).toContain("migration.notices-scan-error");
 	});
 
 	it("never changes kind when the stray rule throws, and keeps earlier notices", () => {
