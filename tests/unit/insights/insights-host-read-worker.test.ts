@@ -111,6 +111,18 @@ describe("InsightsHost read-only worker", () => {
 		await expect(p).resolves.toEqual({ ok: true, data: ["r"] });
 	});
 
+	it("stamps the live run id on a read-worker memory query", () => {
+		const { host, procs } = setup();
+		host.setAppRunId("live-1");
+		void host.memoryQuery({ name: "memoryRuns" });
+		const read = procs[0];
+		read.emit("spawn");
+		const q = postedTo(read).find((m) => m.kind === "query");
+		expect(q).toMatchObject({
+			query: { name: "memoryRuns", liveRunId: "live-1" },
+		});
+	});
+
 	it("reuses the read worker within 30 s and kills it after 30 s idle", async () => {
 		vi.useFakeTimers();
 		const { host, procs } = setup();

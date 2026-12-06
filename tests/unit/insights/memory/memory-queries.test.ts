@@ -190,18 +190,13 @@ describe("memorySeries", () => {
 		]);
 	});
 
-	// Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md. The
-	// live run's id is the 5th argument the fix adds; the cast keeps tsc green
-	// until then.
+	// Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md
 	it("anchors short ranges of the live run to now despite a later launch", () => {
-		const seriesLive = memorySeries as unknown as (
-			...args: [...Parameters<typeof memorySeries>, liveRunId: string]
-		) => ReturnType<typeof memorySeries>;
 		sample("run-live", NOW - 3 * HOUR);
 		sample("run-live", NOW - 2 * HOUR - 60_000);
 		marker("run-end", "run-short", NOW - HOUR);
 		expect(
-			seriesLive(db, "run-live", "1h", NOW, "run-live").points,
+			memorySeries(db, "run-live", "1h", NOW, "run-live").points,
 		).toEqual([]);
 	});
 
@@ -661,6 +656,7 @@ describe("memoryRuns", () => {
 				awakeMs: 0,
 				peakTotal: GB + 300_000_000,
 				findings: { critical: 1, warning: 1, notice: 0 },
+				live: false,
 			},
 			{
 				appRunId: "run-a",
@@ -670,6 +666,7 @@ describe("memoryRuns", () => {
 				awakeMs: 30_000,
 				peakTotal: 450_000_000,
 				findings: { critical: 0, warning: 0, notice: 0 },
+				live: false,
 			},
 			{
 				appRunId: "run-q",
@@ -679,6 +676,7 @@ describe("memoryRuns", () => {
 				awakeMs: HOUR,
 				peakTotal: 450_000_000,
 				findings: { critical: 0, warning: 0, notice: 0 },
+				live: false,
 			},
 		]);
 	});
@@ -693,15 +691,11 @@ describe("memoryRuns", () => {
 		expect(memoryRuns(db, NOW).map((r) => r.appRunId)).toEqual(["run-live"]);
 	});
 
-	// The live run's id is the 3rd argument the fix adds; cast as above.
 	it("reports the live run as open despite a later launch", () => {
-		const runsLive = memoryRuns as unknown as (
-			...args: [...Parameters<typeof memoryRuns>, liveRunId: string]
-		) => ReturnType<typeof memoryRuns>;
 		sample("run-live", NOW - DAY);
 		sample("run-live", NOW - 60_000);
 		marker("run-end", "run-short", NOW - HOUR);
-		const live = runsLive(db, NOW, "run-live").find(
+		const live = memoryRuns(db, NOW, "run-live").find(
 			(r) => r.appRunId === "run-live",
 		);
 		expect(live).toMatchObject({
@@ -709,6 +703,30 @@ describe("memoryRuns", () => {
 			end: "open",
 			endedAt: null,
 		});
+	});
+
+	it("lists the live run first, ahead of a newer launch with samples", () => {
+		sample("run-live", NOW - DAY);
+		sample("run-live", NOW - 60_000);
+		sample("run-other", NOW - HOUR);
+		marker("run-end", "run-other", NOW - HOUR + 60_000);
+
+		expect(
+			memoryRuns(db, NOW, "run-live").map((r) => [r.appRunId, r.live]),
+		).toEqual([
+			["run-live", true],
+			["run-other", false],
+		]);
+	});
+
+	it("still marks a crashed run whose successor quit before sampling", () => {
+		sample("run-crashed", NOW - DAY);
+		sample("run-crashed", NOW - DAY + 30_000);
+		marker("run-end", "run-short", NOW - HOUR);
+
+		expect(memoryRuns(db, NOW, "run-live")).toMatchObject([
+			{ appRunId: "run-crashed", end: "crashed" },
+		]);
 	});
 
 	it("keeps a run whose raw samples were thinned into aggregates", () => {
@@ -949,5 +967,31 @@ describe("memoryTypical", () => {
 			{ hour: 0, p25: 1.5 * GB, p75: 2.5 * GB, runs: 3 },
 			null,
 		]);
+	});
+
+	it("keeps the live run out of the baseline when viewing an earlier run", () => {
+		const run = (id: string, start: number, gb: number, quit: boolean) => {
+			sample(id, start);
+			for (let k = 0; k < 6; k++) {
+				sample(id, start + (k + 1) * 600_000);
+				insert(
+					"app.memory.window",
+					id,
+					start + (k + 1) * 600_000,
+					windowRow(k * 600_000, gb * GB),
+				);
+			}
+			if (quit) marker("run-end", id, start + HOUR);
+		};
+		run("prior-1", NOW - 20 * HOUR, 1, true);
+		run("prior-2", NOW - 10 * HOUR, 2, true);
+		run("run-live", NOW - 3 * HOUR, 3, false);
+		marker("run-end", "run-short", NOW - HOUR);
+
+		// Without the live id the unended live run reads as crashed and joins.
+		expect(memoryTypical(db, "run-viewed", [0])).toEqual([
+			{ hour: 0, p25: 1.5 * GB, p75: 2.5 * GB, runs: 3 },
+		]);
+		expect(memoryTypical(db, "run-viewed", [0], "run-live")).toEqual([null]);
 	});
 });

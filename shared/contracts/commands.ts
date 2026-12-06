@@ -484,6 +484,8 @@ export interface InsightsMemoryRun {
 	awakeMs: number;
 	peakTotal: number;
 	findings: { critical: number; warning: number; notice: number };
+	/** The run of the app process showing the view; listed first when present. */
+	live: boolean;
 }
 
 export interface InsightsMemoryPoint {

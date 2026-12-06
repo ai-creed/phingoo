@@ -18,6 +18,7 @@ function run(
 		awakeMs: 2.5 * 3_600_000,
 		peakTotal: 1,
 		findings: { critical: 0, warning: 0, notice: 0 },
+		live: end === "open",
 	};
 }
 

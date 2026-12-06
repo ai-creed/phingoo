@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { markerObservation } from "../../../../services/insights/memory/assemble-sample.js";
-import { listFindings } from "../../../../services/insights/memory/findings-store.js";
+import {
+	listFindings,
+	upsertFinding,
+} from "../../../../services/insights/memory/findings-store.js";
 import { createMemoryMonitor } from "../../../../services/insights/memory/memory-monitor.js";
 import type {
 	AppMemory,
@@ -913,5 +916,66 @@ describe("createMemoryMonitor — boot fallback before thinning", () => {
 		w.monitor.hourly();
 		expect(lateMin(w)).toBe(1_000_000);
 		expect(rawCount(w)).toBe(0);
+	});
+});
+
+// Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md
+describe("boot with a later launch against the same store", () => {
+	function bootWith(liveRunId: string | undefined) {
+		const db = new Database(":memory:");
+		migrate(db);
+		const logsDir = mkdtempSync(join(tmpdir(), "mem-live-"));
+		dirs.push(logsDir);
+		const row = (eventId: string, runId: string, ts: number, kind: string) =>
+			insertObservation(db, {
+				eventId,
+				kind,
+				source: "app",
+				origin: "app-managed",
+				tsPrecision: "exact",
+				eventTs: ts,
+				parserVersion: 1,
+				schemaVersion: 1,
+				ingestedAt: 0,
+				subjectId: null,
+				appRunId: runId,
+				payload:
+					kind === "app.memory"
+						? (sampleFixture() as unknown as Record<string, unknown>)
+						: { v: 1 },
+			});
+		row("l1", "live", T0, "app.memory");
+		row("l2", "live", T0 + S, "app.memory");
+		upsertFinding(db, {
+			findingId: "f-live",
+			appRunId: "live",
+			rule: "orphan-terminal",
+			process: "main",
+			subject: "term-1",
+			severity: "warning",
+			state: "open",
+			firstSeen: T0,
+			lastSeen: T0 + S,
+			acknowledgedAt: null,
+			evidence: {},
+		});
+		row("s1", "short", T0 + HOUR, "app.memory.run-end");
+		createMemoryMonitor({
+			db,
+			logsDir,
+			now: () => T0 + 2 * HOUR,
+			runFootprint: async () => ({ ok: true, results: [] }),
+			post: () => {},
+			liveRunId,
+		}).boot();
+		return listFindings(db, "live").map((f) => f.state);
+	}
+
+	it("finalizes an unended run superseded by a later launch", () => {
+		expect(bootWith(undefined)).toEqual(["resolved"]);
+	});
+
+	it("keeps the live run open and its findings unresolved", () => {
+		expect(bootWith("live")).toEqual(["open"]);
 	});
 });

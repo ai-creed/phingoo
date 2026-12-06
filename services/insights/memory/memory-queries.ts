@@ -35,6 +35,8 @@ export interface MemoryRunSummary {
 	awakeMs: number;
 	peakTotal: number;
 	findings: { critical: number; warning: number; notice: number };
+	/** The run of the process answering the query. */
+	live: boolean;
 }
 
 export interface MemoryPoint {
@@ -389,28 +391,40 @@ function typicalWindows(db: Database.Database, runId: string): TypicalWindow[] {
 		.all(runId) as TypicalWindow[];
 }
 
-function summaryEnds(summaries: RunSummaryScan[]): Map<string, RunEnd> {
+/**
+ * Classifies every stored run, sample-less launches included: a launch that
+ * quit before its first sample still marks earlier unended runs as crashed.
+ */
+function summaryEnds(
+	summaries: RunSummaryScan[],
+	liveRunId: string | undefined,
+): Map<string, RunEnd> {
 	return runEndsFor(
 		summaries.map((s) => ({
 			appRunId: s.appRunId,
 			firstTs: s.firstTs,
 			hasRunEnd: s.runEndTs !== null,
 		})),
+		liveRunId,
 	);
 }
 
 /**
- * Every run with stored memory observations, newest launch first. An open
- * run's `awakeMs` ends at its last stored event; `nowMs` is not used.
+ * Every run with at least one memory sample (raw or aggregated), the live run
+ * first, then newest launch first. A launch that quit before its first sample
+ * is left out. An open run's `awakeMs` ends at its last stored event; `nowMs`
+ * is not used.
  */
 export function memoryRuns(
 	db: Database.Database,
 	_nowMs: number,
+	liveRunId?: string,
 ): MemoryRunSummary[] {
 	const summaries = cachedRuns(db).map((c) => c.summary);
-	const ends = summaryEnds(summaries);
+	const ends = summaryEnds(summaries, liveRunId);
 	const counts = findingCounts(db);
 	return summaries
+		.filter((s) => s.lastSampleTs !== null)
 		.map((s): MemoryRunSummary => {
 			const end = ends.get(s.appRunId) ?? "open";
 			const endedAt =
@@ -431,9 +445,12 @@ export function memoryRuns(
 					warning: 0,
 					notice: 0,
 				},
+				live: s.appRunId === liveRunId,
 			};
 		})
-		.sort((a, b) => b.launchedAt - a.launchedAt);
+		.sort(
+			(a, b) => Number(b.live) - Number(a.live) || b.launchedAt - a.launchedAt,
+		);
 }
 
 function label(measured: boolean): ValueLabel {
@@ -620,8 +637,12 @@ function rangeAnchor(
 	db: Database.Database,
 	scan: RunScan,
 	nowMs: number,
+	liveRunId: string | undefined,
 ): number {
-	const ends = summaryEnds(cachedRuns(db).map((c) => c.summary));
+	const ends = summaryEnds(
+		cachedRuns(db).map((c) => c.summary),
+		liveRunId,
+	);
 	if ((ends.get(scan.appRunId) ?? "open") === "open") return nowMs;
 	return Math.max(scan.lastSampleTs ?? scan.firstTs, scan.runEndTs ?? 0);
 }
@@ -632,6 +653,7 @@ export function memorySeries(
 	runId: string,
 	range: "1h" | "24h" | "run",
 	nowMs: number,
+	liveRunId?: string,
 ): MemorySeries {
 	const [scan] = scanRuns(db, runId);
 	if (!scan) {
@@ -642,7 +664,7 @@ export function memorySeries(
 			runGrowth: { terminals: 0, notAttributed: 0 },
 		};
 	}
-	const anchor = rangeAnchor(db, scan, nowMs);
+	const anchor = rangeAnchor(db, scan, nowMs, liveRunId);
 	const from =
 		range === "run" ? -Infinity : anchor - (range === "1h" ? 1 : 24) * HOUR_MS;
 	const inRange = (e: Entry) =>
@@ -690,9 +712,13 @@ export function memoryTypical(
 	db: Database.Database,
 	currentRunId: string,
 	hours: number[],
+	liveRunId?: string,
 ): Array<MemoryTypicalBand | null> {
 	const entries = cachedRuns(db);
-	const ends = summaryEnds(entries.map((c) => c.summary));
+	const ends = summaryEnds(
+		entries.map((c) => c.summary),
+		liveRunId,
+	);
 	const runs: RunWindows[] = [];
 	for (const c of entries) {
 		const { appRunId, firstTs, awakeMs } = c.summary;

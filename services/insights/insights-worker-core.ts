@@ -99,13 +99,24 @@ export function createInsightsWorkerCore(deps: WorkerCoreDeps) {
 	function memoryQuery(query: MemoryQuery, now: number): unknown {
 		switch (query.name) {
 			case "memoryRuns":
-				return memoryRuns(deps.db, now);
+				return memoryRuns(deps.db, now, query.liveRunId);
 			case "memorySeries":
-				return memorySeries(deps.db, query.runId, query.range, now);
+				return memorySeries(
+					deps.db,
+					query.runId,
+					query.range,
+					now,
+					query.liveRunId,
+				);
 			case "memoryFindings":
 				return memoryFindings(deps.db, query.runId);
 			case "memoryTypical":
-				return memoryTypical(deps.db, query.runId, query.hours);
+				return memoryTypical(
+					deps.db,
+					query.runId,
+					query.hours,
+					query.liveRunId,
+				);
 		}
 	}
 

@@ -715,6 +715,31 @@ describe("memory monitor integration", () => {
 		expect(results[3]?.result).toEqual([null, null]);
 	});
 
+	it("passes the query's live run id to the memory reads", () => {
+		const { db, posted, core } = memoryCore(stubMemory());
+		const insertRow = (o: ObservationInput) => insertObservation(db, o);
+		insertRow(memoryObs("a1", T0 - 2 * HOUR));
+		insertRow(memoryObs("a2", T0 - 60_000));
+		insertRow({
+			...memoryObs("b1", T0 - HOUR),
+			kind: "app.memory.run-end",
+			appRunId: "run-B",
+			payload: { v: 1 },
+		});
+		core.handleMessage({
+			kind: "query",
+			requestId: "mq-live",
+			query: { name: "memoryRuns", liveRunId: "run-A" },
+		});
+		const result = posted.find(
+			(m): m is Extract<InsightsWorkerToMain, { kind: "memoryResult" }> =>
+				m.kind === "memoryResult" && m.requestId === "mq-live",
+		)?.result;
+		expect(result).toMatchObject([
+			{ appRunId: "run-A", end: "open", live: true },
+		]);
+	});
+
 	it("a failing memory query posts a correlated queryError", () => {
 		const { db, posted, core } = memoryCore(stubMemory());
 		db.close();

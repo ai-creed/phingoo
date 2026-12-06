@@ -74,6 +74,29 @@ describe("InsightsHost memory surface", () => {
 		expect(cfg).toMatchObject({ config: { mode: "capture" } });
 	});
 
+	it("stamps the live run id on every memory query", () => {
+		const { host, proc, posted } = setup();
+		host.setAppRunId("live-1");
+		host.setEnabled(true);
+		proc.emit("spawn");
+		void host.memoryQuery({ name: "memoryRuns" });
+		void host.memoryQuery({ name: "memoryTypical", runId: "r", hours: [0] });
+		const qs = posted().filter((m) => m.kind === "query");
+		expect(qs.map((q) => (q as { query: unknown }).query)).toEqual([
+			{ name: "memoryRuns", liveRunId: "live-1" },
+			{ name: "memoryTypical", runId: "r", hours: [0], liveRunId: "live-1" },
+		]);
+	});
+
+	it("config carries the live run id for the memory monitor", () => {
+		const { host, proc, posted } = setup();
+		host.setAppRunId("live-1");
+		host.setEnabled(true);
+		proc.emit("spawn");
+		const cfg = posted().find((m) => m.kind === "config");
+		expect(cfg).toMatchObject({ config: { liveRunId: "live-1" } });
+	});
+
 	it("correlates memory queries by m-<n> request id", async () => {
 		const { host, proc, posted, reply } = setup();
 		host.setEnabled(true);

@@ -110,4 +110,25 @@ describe("runEndsFor", () => {
 		expect(ends.get("b")).toBe("quit");
 		expect(ends.get("c")).toBe("open");
 	});
+
+	it("keeps the live run open when a later launch exists", () => {
+		const ends = runEndsFor(
+			[
+				{ appRunId: "live", firstTs: 100, hasRunEnd: false },
+				{ appRunId: "short", firstTs: 200, hasRunEnd: true },
+				{ appRunId: "old", firstTs: 50, hasRunEnd: false },
+			],
+			"live",
+		);
+		expect(ends.get("live")).toBe("open");
+		expect(ends.get("old")).toBe("crashed");
+	});
+
+	it("reports the live run as quit once it wrote its run-end", () => {
+		const ends = runEndsFor(
+			[{ appRunId: "live", firstTs: 100, hasRunEnd: true }],
+			"live",
+		);
+		expect(ends.get("live")).toBe("quit");
+	});
 });

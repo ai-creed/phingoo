@@ -74,8 +74,15 @@ export function createRunTracker(_appRunId: string): {
 	};
 }
 
+/**
+ * A run without a run-end is crashed once a later launch exists, else open.
+ * `liveRunId` is the asking process's own run: it is still running, so a later
+ * launch against the same store (a second instance, a short test launch) does
+ * not supersede it.
+ */
 export function runEndsFor(
 	runs: Array<{ appRunId: string; firstTs: number; hasRunEnd: boolean }>,
+	liveRunId?: string,
 ): Map<string, "quit" | "crashed" | "open"> {
 	const out = new Map<string, "quit" | "crashed" | "open">();
 	for (const run of runs) {
@@ -83,7 +90,9 @@ export function runEndsFor(
 			out.set(run.appRunId, "quit");
 			continue;
 		}
-		const superseded = runs.some((r) => r.firstTs > run.firstTs);
+		const superseded =
+			run.appRunId !== liveRunId &&
+			runs.some((r) => r.firstTs > run.firstTs);
 		out.set(run.appRunId, superseded ? "crashed" : "open");
 	}
 	return out;

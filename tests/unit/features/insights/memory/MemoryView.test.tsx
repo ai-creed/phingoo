@@ -81,6 +81,7 @@ const run: InsightsMemoryRun = {
 	awakeMs: 3 * H,
 	peakTotal: 900 * MB,
 	findings: { critical: 0, warning: 1, notice: 0 },
+	live: true,
 };
 
 function data(overrides: Partial<MemoryViewData> = {}): MemoryViewData {

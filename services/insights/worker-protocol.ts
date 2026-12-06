@@ -11,6 +11,11 @@ export interface InsightsWorkerConfig {
 	 * migrate, DB opened readonly.
 	 */
 	mode: "capture" | "read-only";
+	/**
+	 * The launching process's own run. Run-end classification never treats it
+	 * as superseded by a later launch against the same store.
+	 */
+	liveRunId?: string;
 }
 
 /** A `monitor` line for the memory warning log, raised outside the worker. */
@@ -54,10 +59,20 @@ export type InsightsQuery =
 	| { name: "appTime"; range: { fromMs: number; toMs: number } }
 	| { name: "appTimeSeries"; bucketEdgesMs: number[] }
 	| { name: "coverageAnchors" }
-	| { name: "memoryRuns" }
-	| { name: "memorySeries"; runId: string; range: "1h" | "24h" | "run" }
-	| { name: "memoryFindings"; runId: string }
-	| { name: "memoryTypical"; runId: string; hours: number[] };
+	| { name: "memoryRuns"; liveRunId?: string }
+	| {
+			name: "memorySeries";
+			runId: string;
+			range: "1h" | "24h" | "run";
+			liveRunId?: string;
+	  }
+	| { name: "memoryFindings"; runId: string; liveRunId?: string }
+	| {
+			name: "memoryTypical";
+			runId: string;
+			hours: number[];
+			liveRunId?: string;
+	  };
 
 export type MainToInsightsWorker =
 	| { kind: "config"; config: InsightsWorkerConfig }

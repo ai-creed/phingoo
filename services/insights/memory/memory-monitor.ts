@@ -196,6 +196,8 @@ export function createMemoryMonitor(deps: {
 	runFootprint: typeof runFootprint;
 	post(msg: Extract<InsightsWorkerToMain, { kind: "memoryStatus" }>): void;
 	readOnly?: boolean;
+	/** This process's run: a later launch against the same store never ends it. */
+	liveRunId?: string;
 }) {
 	const { db } = deps;
 	const log = new MemoryWarningLog({ logsDir: deps.logsDir });
@@ -849,10 +851,17 @@ export function createMemoryMonitor(deps: {
 		}[];
 		const ends = runEndsFor(
 			runs.map((r) => ({ ...r, hasRunEnd: r.runEndTs !== null })),
+			deps.liveRunId,
 		);
+		// The live run is the one this worker monitors; any other unended run is
+		// another process's and is neither adopted nor finalized here.
+		const liveListed =
+			deps.liveRunId !== undefined &&
+			runs.some((r) => r.appRunId === deps.liveRunId);
 		ended = new Set();
 		for (const r of runs) {
 			if (ends.get(r.appRunId) === "open") {
+				if (liveListed && r.appRunId !== deps.liveRunId) continue;
 				current = loadOpenRun(r.appRunId, r.firstTs, skipTs);
 				engine = createRuleEngine({ appRunId: r.appRunId });
 				restoreEngine(current, skipTs, false, current.unappliedFrom);

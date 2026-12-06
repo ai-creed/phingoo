@@ -132,6 +132,7 @@ function boot(config: InsightsWorkerConfig): void {
 			now: () => Date.now(),
 			runFootprint,
 			post: (m) => parentPort.postMessage(m),
+			liveRunId: config.liveRunId,
 		}),
 	});
 	core.tick();

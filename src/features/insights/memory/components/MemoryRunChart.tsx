@@ -507,7 +507,7 @@ function RunPicker({
 	if (runs.length === 0) return null;
 
 	const triggerText = run
-		? run.end === "open"
+		? run.live
 			? `this run · since ${formatTime(run.launchedAt)} · ${formatLength(runLength(run))}`
 			: `${formatLaunch(run.launchedAt)} · ${formatLength(runLength(run))}`
 		: "pick a run";
@@ -554,7 +554,7 @@ function RunPicker({
 								}}
 							>
 								<span>
-									{r.end === "open" ? "this run · " : ""}
+									{r.live ? "this run · " : ""}
 									{formatLaunch(r.launchedAt)}
 								</span>
 								<span>{formatLength(runLength(r))}</span>

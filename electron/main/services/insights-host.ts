@@ -256,6 +256,7 @@ export class InsightsHost {
 			whisperDbPath: this.opts.whisperDbPath,
 			pollIntervalMs: this.opts.pollIntervalMs,
 			mode: "capture",
+			liveRunId: this.appRunId || undefined,
 		};
 	}
 
@@ -718,7 +719,9 @@ export class InsightsHost {
 				() => settle({ ok: false, reason: "timeout" }),
 				QUERY_TIMEOUT_MS,
 			);
-			const msg: MainToInsightsWorker = { kind: "query", requestId, query: q };
+			// Every memory read classifies runs; this process's run is never "crashed".
+			const query = this.appRunId ? { ...q, liveRunId: this.appRunId } : q;
+			const msg: MainToInsightsWorker = { kind: "query", requestId, query };
 			if (viaReadWorker) {
 				this.readRequests.add(requestId);
 				this.postToReadWorker(msg);

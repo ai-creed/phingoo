@@ -64,6 +64,7 @@ function run(
 		awakeMs: 28 * H,
 		peakTotal: 1210 * MB,
 		findings: { critical: 0, warning: 0, notice: 0 },
+		live: false,
 		...overrides,
 	};
 }
@@ -80,6 +81,7 @@ const runs = [
 	run("run-now", LAUNCH, {
 		endedAt: null,
 		end: "open",
+		live: true,
 		peakTotal: 900 * MB,
 		findings: { critical: 1, warning: 1, notice: 0 },
 	}),
@@ -293,6 +295,23 @@ describe("MemoryRunChart", () => {
 		expect(container.querySelector(".mem-tip")?.textContent).toContain(
 			"app total · measured",
 		);
+	});
+
+	// Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md
+	it("labels only the live run as this run, not another unended run", () => {
+		renderChart({
+			runs: [
+				run("run-other", LAUNCH + H, { endedAt: null, end: "open" }),
+				...runs,
+			],
+			runId: "run-other",
+		});
+		const trigger = screen.getByRole("button", { expanded: false });
+		expect(trigger.textContent).not.toContain("this run");
+		fireEvent.click(trigger);
+		const labels = screen.getAllByRole("option").map((o) => o.textContent);
+		expect(labels.filter((t) => t?.includes("this run"))).toHaveLength(1);
+		expect(labels[1]).toContain("this run");
 	});
 
 	it("shows the empty message but keeps the run picker when there are no points", () => {
