@@ -858,16 +858,16 @@ export function createMemoryMonitor(deps: {
 			runs.map((r) => ({ ...r, hasRunEnd: r.runEndTs !== null })),
 			deps.liveRunId,
 		);
-		// The live run is the one this worker monitors; any other unended run is
-		// another process's and is neither adopted nor finalized here.
-		const liveListed =
-			deps.liveRunId !== undefined &&
-			runs.some((r) => r.appRunId === deps.liveRunId);
+		// With a live id, this worker monitors only its own run. Any other unended
+		// run belongs to another process still running, or to one that crashed:
+		// it is neither adopted (adopting would end it on this run's first
+		// observation) nor finalized here, and its checkpoint is kept. A crashed
+		// run is finalized by a later boot, once a newer run supersedes it.
 		ended = new Set();
 		const foreignOpen: string[] = [];
 		for (const r of runs) {
 			if (ends.get(r.appRunId) === "open") {
-				if (liveListed && r.appRunId !== deps.liveRunId) {
+				if (deps.liveRunId !== undefined && r.appRunId !== deps.liveRunId) {
 					foreignOpen.push(r.appRunId);
 					continue;
 				}

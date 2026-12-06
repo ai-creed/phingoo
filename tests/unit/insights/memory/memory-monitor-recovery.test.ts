@@ -1018,4 +1018,93 @@ describe("boot with a later launch against the same store", () => {
 		expect(keys.map((k) => k.key)).toContain("memory_rule_state:other");
 		expect(keys.map((k) => k.key)).not.toContain("memory_rule_state:ended-run");
 	});
+	// The reported workflow: a short second launch boots before its first
+	// sample, so its own run is not yet listed, then quits (run-end) or samples.
+	function shortLaunch(then: "run-end" | "sample") {
+		const db = new Database(":memory:");
+		migrate(db);
+		const logsDir = mkdtempSync(join(tmpdir(), "mem-live-"));
+		dirs.push(logsDir);
+		const obs = (
+			eventId: string,
+			runId: string,
+			ts: number,
+			kind: string,
+		): ObservationInput => ({
+			eventId,
+			kind,
+			source: "app",
+			origin: "app-managed",
+			tsPrecision: "exact",
+			eventTs: ts,
+			parserVersion: 1,
+			schemaVersion: 1,
+			ingestedAt: 0,
+			subjectId: null,
+			appRunId: runId,
+			payload:
+				kind === "app.memory"
+					? (sampleFixture() as unknown as Record<string, unknown>)
+					: { v: 1 },
+		});
+		insertObservation(db, obs("o1", "other", T0, "app.memory"));
+		insertObservation(db, obs("o2", "other", T0 + S, "app.memory"));
+		upsertFinding(db, {
+			findingId: "f-other",
+			appRunId: "other",
+			rule: "orphan-terminal",
+			process: "main",
+			subject: "term-1",
+			severity: "warning",
+			state: "open",
+			firstSeen: T0,
+			lastSeen: T0 + S,
+			acknowledgedAt: null,
+			evidence: {},
+		});
+		db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(
+			"memory_rule_state:other",
+			"{}",
+		);
+		const clock = { now: T0 + HOUR };
+		const monitor = createMemoryMonitor({
+			db,
+			logsDir,
+			now: () => clock.now,
+			runFootprint: async () => ({ ok: true, results: [] }),
+			post: () => {},
+			liveRunId: "short",
+		});
+		monitor.boot();
+		deliver(
+			{ db, logsDir, clock, monitor },
+			obs(
+				"s1",
+				"short",
+				T0 + HOUR,
+				then === "run-end" ? "app.memory.run-end" : "app.memory",
+			),
+		);
+		const keys = (
+			db
+				.prepare("SELECT key FROM meta WHERE key LIKE 'memory_rule_state:%'")
+				.all() as { key: string }[]
+		).map((k) => k.key);
+		return {
+			findings: listFindings(db, "other").map((f) => f.state),
+			keys,
+		};
+	}
+
+	it("a short launch that quits before sampling leaves another open run intact", () => {
+		const { findings, keys } = shortLaunch("run-end");
+		expect(findings).toEqual(["open"]);
+		expect(keys).toContain("memory_rule_state:other");
+	});
+
+	it("a short launch's first sample leaves another open run intact", () => {
+		const { findings, keys } = shortLaunch("sample");
+		expect(findings).toEqual(["open"]);
+		expect(keys).toContain("memory_rule_state:other");
+	});
 });
