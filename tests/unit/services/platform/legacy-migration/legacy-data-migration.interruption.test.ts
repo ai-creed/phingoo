@@ -15,7 +15,6 @@ import { faultFs } from "./helpers/fault-fs";
 import {
 	deps,
 	makeAppData,
-	NOW,
 	putAll,
 	TS,
 	userDataFiles,
@@ -179,19 +178,9 @@ describe.each(SCENARIOS)("interruption matrix: $name", (s) => {
 		expect(JSON.parse(ref.tree[MARKER]).from).toBe(s.from);
 	});
 
-	/** Rule 1 cannot tell old from new and records from:"ai-14all". */
-	function expectedTree(k: number): Record<string, string> {
-		if (k <= ref.stepAIndex) return ref.tree;
-		const marker = { from: "ai-14all", completedAt: NOW.toISOString() };
-		return {
-			...ref.tree,
-			[MARKER]: JSON.stringify({ ...marker, noticesShown: [] }),
-		};
-	}
-
-	function assertRecovered(a: string, k: number, outcome: MigrationOutcome) {
+	function assertRecovered(a: string, outcome: MigrationOutcome) {
 		const tree = snapshotTree(a);
-		expect(tree).toEqual(expectedTree(k));
+		expect(tree).toEqual(ref.tree);
 		for (const [rel, content] of Object.entries({ ...s.seed, ...s.late })) {
 			if (rel.endsWith(".enc")) continue;
 			expect(tree[migratedPath(s, rel)], rel).toBe(content);
@@ -223,7 +212,7 @@ describe.each(SCENARIOS)("interruption matrix: $name", (s) => {
 		expect(crashed.kind).toBe("quit");
 		const outcome = rerun(a, base, 2);
 		expect(outcome.kind).toBe("proceed");
-		assertRecovered(a, k, outcome);
+		assertRecovered(a, outcome);
 		assertAcknowledged(a, base, outcome);
 	});
 
@@ -235,7 +224,7 @@ describe.each(SCENARIOS)("interruption matrix: $name", (s) => {
 		);
 		expect(crashed).toEqual({ kind: "proceed", notices: [] });
 		const outcome = rerun(a, base, 2);
-		assertRecovered(a, 0, outcome);
+		assertRecovered(a, outcome);
 		assertAcknowledged(a, base, outcome);
 	});
 });

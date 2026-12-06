@@ -423,7 +423,7 @@ describe("runLegacyMigration", () => {
 		});
 	});
 
-	it("resumes after B already ran and rewrites the marker as ai-14all", () => {
+	it("resumes after step D wrote the marker and keeps its provenance", () => {
 		const a = makeAppData();
 		seedUserData(join(a, "Phingoo.migrating"), "inner");
 		const staging = join(a, "Phingoo.migrating");
@@ -433,15 +433,7 @@ describe("runLegacyMigration", () => {
 			marker("phingoo-inner"),
 		);
 		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
-		expect(snapshotTree(a)).toEqual(publishedTree("inner", "ai-14all"));
-		expect(
-			JSON.parse(
-				readFileSync(
-					join(a, "Phingoo", "phingoo", "legacy-migration.json"),
-					"utf8",
-				),
-			).from,
-		).toBe("ai-14all");
+		expect(snapshotTree(a)).toEqual(publishedTree("inner", "phingoo-inner"));
 	});
 });
 

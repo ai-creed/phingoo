@@ -12,6 +12,7 @@ import {
 import {
 	isMigrated,
 	type MigrationMarker,
+	readMarker,
 	writeMarker,
 } from "./migration-marker";
 import {
@@ -50,6 +51,11 @@ export const MESSAGES = {
 const OUTER_SET_ASIDE_PREFIX = "Phingoo-before-migration-";
 const INNER_SET_ASIDE_PREFIX = "phingoo-before-migration-";
 const PAIRING_FILES = ["identity.enc", "paired-device.enc", "push-token.enc"];
+/**
+ * Written into the folder rule 4 is about to stage, so a resumed run (rule 1)
+ * records the same provenance as an uninterrupted one. Removed before publish.
+ */
+const SOURCE_FILE = ".phingoo-migration-source";
 
 type Paths = { old: string; new: string; staging: string };
 
@@ -139,8 +145,9 @@ function decide(
 	const { fs, log } = deps;
 
 	if (fs.exists(paths.staging)) {
-		log("migration.rule1-resume", { staging: paths.staging });
-		finishFromStaging(appData, paths, deps, "ai-14all");
+		const from = resumedSource(fs, paths.staging);
+		log("migration.rule1-resume", { staging: paths.staging, from });
+		finishFromStaging(appData, paths, deps, from);
 		return proceed(appData, deps);
 	}
 
@@ -170,6 +177,7 @@ function decide(
 
 	if (fs.exists(join(paths.new, "ai-14all"))) {
 		log("migration.rule4-inner-only");
+		fs.writeFileAtomic(join(paths.new, SOURCE_FILE), "phingoo-inner");
 		log("migration.stepA", { from: paths.new });
 		fs.rename(paths.new, paths.staging);
 		finishFromStaging(appData, paths, deps, "phingoo-inner");
@@ -183,6 +191,24 @@ function decide(
 	fs.mkdirp(inner);
 	writeMarker(fs, inner, marker(null, deps.now()));
 	return proceed(appData, deps);
+}
+
+/**
+ * Provenance of an interrupted run: the rule-4 source file, else a marker step D
+ * already wrote (the source file is removed after it), else rule 3's old folder.
+ */
+function resumedSource(
+	fs: MigrationFs,
+	staging: string,
+): NonNullable<MigrationMarker["from"]> {
+	try {
+		if (fs.readFile(join(staging, SOURCE_FILE)) === "phingoo-inner") {
+			return "phingoo-inner";
+		}
+	} catch {
+		// No source file: rule 3, or step D already removed it.
+	}
+	return readMarker(fs, join(staging, "phingoo")).from ?? "ai-14all";
 }
 
 /**
@@ -244,6 +270,7 @@ function finishFromStaging(
 	clearNew(appData, paths, deps);
 	fs.mkdirp(inner);
 	writeMarker(fs, inner, marker(from, deps.now()));
+	fs.unlinkIfExists(join(paths.staging, SOURCE_FILE));
 	log("migration.stepD-publish", { from });
 	fs.rename(paths.staging, paths.new);
 }
