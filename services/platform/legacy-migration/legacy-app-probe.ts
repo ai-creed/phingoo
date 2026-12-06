@@ -42,14 +42,15 @@ export function processStartTime(
 				? run("powershell", [
 						"-NoProfile",
 						"-Command",
-						`(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).StartTime.ToUniversalTime().ToString('o')`,
+						`$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p) { $p.StartTime.ToUniversalTime().ToString('o') }`,
 					])
 				: run("ps", ["-o", "lstart=", "-p", String(pid)]);
 		return out.trim() === "" ? null : out.trim();
 	} catch (error) {
-		if (platform !== "win32" && (error as { status?: number }).status === 1) {
-			return null;
-		}
-		return "unknown";
+		const { status, stdout } = error as { status?: number; stdout?: unknown };
+		if (status !== 1) return "unknown";
+		if (platform !== "win32") return null;
+		// Defence in depth: PowerShell exiting 1 with no output means no process.
+		return String(stdout ?? "").trim() === "" ? null : "unknown";
 	}
 }

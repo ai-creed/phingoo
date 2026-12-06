@@ -99,12 +99,26 @@ describe("processStartTime", () => {
 			[
 				"-NoProfile",
 				"-Command",
-				"(Get-Process -Id 7 -ErrorAction SilentlyContinue).StartTime.ToUniversalTime().ToString('o')",
+				"$p = Get-Process -Id 7 -ErrorAction SilentlyContinue; if ($p) { $p.StartTime.ToUniversalTime().ToString('o') }",
 			],
 		]);
 	});
-	it("win32: empty output is null; failure is unknown", () => {
+	it("win32: empty output with exit 0 is null", () => {
 		expect(processStartTime("win32", 7, returning("\r\n"))).toBeNull();
-		expect(processStartTime("win32", 7, failing(1))).toBe("unknown");
+	});
+	it("win32: missing process (exit status 1, empty stdout) is null", () => {
+		expect(processStartTime("win32", 7, failing(1))).toBeNull();
+		const withEmptyStdout = () => {
+			throw Object.assign(new Error("boom"), { status: 1, stdout: "\r\n" });
+		};
+		expect(processStartTime("win32", 7, withEmptyStdout)).toBeNull();
+	});
+	it("win32: other failures are unknown", () => {
+		expect(processStartTime("win32", 7, failing(2))).toBe("unknown");
+		expect(processStartTime("win32", 7, failing())).toBe("unknown");
+		const withOutput = () => {
+			throw Object.assign(new Error("boom"), { status: 1, stdout: "oops" });
+		};
+		expect(processStartTime("win32", 7, withOutput)).toBe("unknown");
 	});
 });
