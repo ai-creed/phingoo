@@ -1,7 +1,7 @@
 ---
 name: phingoo-fix-review
 description: Use when the user says "fix review", "fix pending review", or asks to act on review comments authored in the Phingoo desktop app — fetching pending comments for the current worktree over MCP, applying each fix, and marking them addressed.
-version: 1.0.0
+version: 1.0.1
 ---
 
 # phingoo-fix-review
@@ -29,10 +29,10 @@ sanctioned interface to review state; it exposes two tools:
 
 ## Preconditions
 
-- The Phingoo desktop app is running: `<userData>/ai-14all/ai-14all/mcp-port`
+- The Phingoo desktop app is running: `<userData>/phingoo/mcp-port`
   exists. (`<userData>` is the OS-conventional Electron userData dir:
-  `~/Library/Application Support/ai-14all/` on macOS, `%APPDATA%\\ai-14all\\`
-  on Windows, `~/.config/ai-14all/` on Linux.) If the file is missing, tell
+  `~/Library/Application Support/Phingoo/` on macOS, `%APPDATA%\\Phingoo\\`
+  on Windows, `~/.config/Phingoo/` on Linux.) If the file is missing, tell
   the user "Phingoo is not running; please launch the app and try again,"
   and stop.
 - The `phingoo` MCP server is registered in the current session.
