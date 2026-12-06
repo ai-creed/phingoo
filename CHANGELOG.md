@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Approved permissions must be re-approved.** Permissions you previously approved for `mcp__ai-14all__*` tools do not carry over; approve them again as `mcp__phingoo__*`. ezio tool-policy rules for `ai-14all__*` tools are carried over to `phingoo__*`.
 - **Legacy skills are replaced.** Hand-edited copies of the old `ai-14all-*` skills are replaced on update. Files you added to the old `ai-14all-*` skill folders are kept.
 - **ai-14all is now Phingoo.** The app, its installer and its data folder are renamed. Your existing data is moved automatically on first launch.
+- **macOS asks for permissions again.** Phingoo is a new app identity, so macOS asks again for the permissions you granted ai-14all (for example folder access).
+- **Delete the old ai-14all app.** After you confirm your data is in Phingoo, delete the old ai-14all app. Opening it again creates a new, empty ai-14all data folder, which Phingoo ignores.
+- **Windows keeps the old install.** On Windows, the old ai-14all install stays until you uninstall it from Settings › Apps.
 - **One-time phone re-pair.** The paired phone link is not carried over; pair your phone again once.
 - **Environment variables renamed.** Settings now use `PHINGOO_*` names (for example `PHINGOO_DEBUG`). The old `AI14ALL_*` names still work as a fallback when the new one is not set.
 - **Old Keychain item.** The old `ai-14all Safe Storage` Keychain item is no longer used and can be deleted in Keychain Access.
