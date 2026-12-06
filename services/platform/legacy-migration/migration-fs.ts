@@ -1,4 +1,5 @@
 import {
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -15,6 +16,8 @@ export interface MigrationFs {
 	exists(p: string): boolean;
 	/** Follows symlinks. */
 	isDirectory(p: string): boolean;
+	/** lstat-based: true only when `p` itself is a symlink; false when missing. */
+	isSymlink(p: string): boolean;
 	readdir(p: string): string[];
 	readFile(p: string): string;
 	/** Writes a temp file, then renames it into place. */
@@ -44,6 +47,13 @@ export const nodeMigrationFs: MigrationFs = {
 	isDirectory(p) {
 		try {
 			return statSync(p).isDirectory();
+		} catch {
+			return false;
+		}
+	},
+	isSymlink(p) {
+		try {
+			return lstatSync(p).isSymbolicLink();
 		} catch {
 			return false;
 		}

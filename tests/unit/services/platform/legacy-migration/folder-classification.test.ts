@@ -11,7 +11,7 @@ import {
 	deleteDisposable,
 	isDisposable,
 } from "../../../../../services/platform/legacy-migration/folder-classification";
-import { nodeMigrationFs } from "../../../../../services/platform/legacy-migration/migration-fs";
+import { nodeMigrationFs, type MigrationFs } from "../../../../../services/platform/legacy-migration/migration-fs";
 import { snapshotTree } from "./helpers/tree";
 
 function makeRoot(): string {
@@ -47,7 +47,7 @@ describe("folder classification", () => {
 	it("keeps unknown data: insights db, usage ledger, mixed", () => {
 		const root = makeRoot();
 		put(root, "a/insights/insights.db");
-		put(root, "b/usage-ledger.jsonl");
+		put(root, "b/usage-ledger.json");
 		put(root, "c/Cache/data_0");
 		put(root, "c/notes.txt");
 		for (const name of ["a", "b", "c"]) {
@@ -77,5 +77,57 @@ describe("folder classification", () => {
 		const link = join(root, "ai-14all");
 		symlinkSync(target, link);
 		expect(isDisposable(nodeMigrationFs, link)).toBe(false);
+	});
+
+	it("re-checks the allowlist at delete time", () => {
+		const root = makeRoot();
+		const dir = join(root, "d");
+		put(dir, "Cache/data_0");
+		let reads = 0;
+		const touched: string[] = [];
+		const fs: MigrationFs = {
+			...nodeMigrationFs,
+			readdir: (p) => {
+				reads += 1;
+				const names = nodeMigrationFs.readdir(p);
+				return reads >= 2 ? [...names, "late-user-file"] : names;
+			},
+			rmTree: (p) => {
+				touched.push(p);
+				nodeMigrationFs.rmTree(p);
+			},
+			unlinkIfExists: (p) => {
+				touched.push(p);
+				nodeMigrationFs.unlinkIfExists(p);
+			},
+		};
+		put(dir, "late-user-file", "keep");
+		expect(() => deleteDisposable(fs, dir)).toThrow("not disposable");
+		expect(touched.some((p) => p.endsWith("late-user-file"))).toBe(false);
+		expect(nodeMigrationFs.readFile(join(dir, "late-user-file"))).toBe("keep");
+	});
+
+	it("removes only the link when dir is a symlink to a disposable target", () => {
+		const root = makeRoot();
+		const target = join(root, "target");
+		put(target, "Cache/data_0");
+		const link = join(root, "ai-14all");
+		symlinkSync(target, link);
+		deleteDisposable(nodeMigrationFs, link);
+		expect(nodeMigrationFs.isSymlink(link)).toBe(false);
+		expect(nodeMigrationFs.exists(link)).toBe(false);
+		expect(nodeMigrationFs.exists(join(target, "Cache/data_0"))).toBe(true);
+	});
+
+	it("removes an allowlisted symlink entry as a link, keeping its target", () => {
+		const root = makeRoot();
+		const outside = join(root, "outside");
+		put(outside, "precious.txt", "keep");
+		const dir = join(root, "d");
+		mkdirSync(dir);
+		symlinkSync(outside, join(dir, "Cache"));
+		deleteDisposable(nodeMigrationFs, dir);
+		expect(nodeMigrationFs.exists(dir)).toBe(false);
+		expect(nodeMigrationFs.readFile(join(outside, "precious.txt"))).toBe("keep");
 	});
 });

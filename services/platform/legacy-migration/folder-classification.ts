@@ -40,10 +40,19 @@ export function deleteDisposable(fs: MigrationFs, dir: string): void {
 	if (!isDisposable(fs, dir)) {
 		throw new Error("not disposable");
 	}
+	// A symlinked dir is removed as a link; its target is never touched.
+	if (fs.isSymlink(dir)) {
+		fs.unlinkIfExists(dir);
+		return;
+	}
 	if (!fs.exists(dir)) return;
 	for (const entry of fs.readdir(dir)) {
+		// Re-check: an entry may have appeared since isDisposable ran.
+		if (!DISPOSABLE_ENTRIES.has(entry)) {
+			throw new Error("not disposable");
+		}
 		const path = join(dir, entry);
-		if (fs.isDirectory(path)) {
+		if (!fs.isSymlink(path) && fs.isDirectory(path)) {
 			fs.rmTree(path);
 		} else {
 			fs.unlinkIfExists(path);
