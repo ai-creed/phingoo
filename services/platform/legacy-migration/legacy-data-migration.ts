@@ -178,6 +178,7 @@ function decide(
 
 	log("migration.rule5-fresh", { oldExists: fs.exists(paths.old) });
 	if (fs.exists(paths.old)) deleteDisposable(fs, paths.old);
+	if (isDanglingLink(fs, paths.new)) setAsideNew(appData, paths, deps);
 	const inner = join(paths.new, "phingoo");
 	fs.mkdirp(inner);
 	writeMarker(fs, inner, marker(null, deps.now()));
@@ -225,18 +226,39 @@ function finishFromStaging(
 	fs.rename(paths.staging, paths.new);
 }
 
-/** Deletes a disposable `new`, or sets a populated one aside; never merges. */
+/**
+ * Deletes a disposable `new`, or sets a populated one aside; never merges. A
+ * dangling symlink counts as user data: only the link is moved aside.
+ */
 function clearNew(appData: string, paths: Paths, deps: MigrationDeps): void {
 	const { fs, log } = deps;
+	if (isDanglingLink(fs, paths.new)) {
+		setAsideNew(appData, paths, deps);
+		return;
+	}
 	if (!fs.exists(paths.new)) return;
 	if (isDisposable(fs, paths.new)) {
 		log("migration.delete-disposable-new");
 		deleteDisposable(fs, paths.new);
 		return;
 	}
-	const aside = setAsideName(fs, appData, OUTER_SET_ASIDE_PREFIX, deps.now());
-	log("migration.set-aside-new", { to: aside });
-	fs.rename(paths.new, aside);
+	setAsideNew(appData, paths, deps);
+}
+
+function setAsideNew(appData: string, paths: Paths, deps: MigrationDeps): void {
+	const aside = setAsideName(
+		deps.fs,
+		appData,
+		OUTER_SET_ASIDE_PREFIX,
+		deps.now(),
+	);
+	deps.log("migration.set-aside-new", { to: aside });
+	deps.fs.rename(paths.new, aside);
+}
+
+/** `exists` follows links, so a dangling link reads as missing yet blocks rename/mkdir. */
+function isDanglingLink(fs: MigrationFs, p: string): boolean {
+	return fs.isSymlink(p) && !fs.exists(p);
 }
 
 function marker(from: MigrationMarker["from"], now: Date): MigrationMarker {

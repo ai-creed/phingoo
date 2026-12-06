@@ -1,10 +1,15 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import {
+	lstatSync,
+	mkdirSync,
+	readFileSync,
+	readlinkSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	MESSAGES,
-	type MigrationDeps,
 	runLegacyMigration,
 	setAsideName,
 } from "../../../../../services/platform/legacy-migration/legacy-data-migration";
@@ -13,45 +18,19 @@ import {
 	nodeMigrationFs,
 } from "../../../../../services/platform/legacy-migration/migration-fs";
 import { lockPath } from "../../../../../services/platform/legacy-migration/migration-lock";
+import {
+	deps,
+	makeAppData,
+	NOW,
+	put,
+	seedUserData,
+	TS,
+} from "./helpers/fixtures";
 import { snapshotTree } from "./helpers/tree";
 
-const NOW = new Date("2026-12-06T10:00:00Z");
-const TS = "20261206-100000";
 const COMPLETED_AT = NOW.toISOString();
 const DEV_SETTINGS = JSON.stringify({ s: "dev" });
 const DEV_STATE = JSON.stringify({ ws: "dev" });
-
-function makeAppData(): string {
-	return mkdtempSync(join(tmpdir(), "legacy-migration-"));
-}
-
-function deps(overrides: Partial<MigrationDeps> = {}): MigrationDeps {
-	return {
-		fs: nodeMigrationFs,
-		self: { pid: 1, startTime: "T1" },
-		now: () => NOW,
-		processStartTime: () => null,
-		isLegacyAppRunning: () => false,
-		log: () => {},
-		...overrides,
-	};
-}
-
-function put(path: string, content: string): void {
-	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, content);
-}
-
-/** Seeds a populated user-data folder (old or new layout, inner `ai-14all/`). */
-function seedUserData(dir: string, tag: string): void {
-	put(join(dir, "workspace-state.json"), `{"ws":"${tag}"}`);
-	put(join(dir, "settings.json"), `{"s":"${tag}"}`);
-	put(join(dir, "ai-14all", "xbp", "identity.enc"), `id-${tag}`);
-	put(join(dir, "ai-14all", "xbp", "paired-device.enc"), `pd-${tag}`);
-	put(join(dir, "ai-14all", "xbp", "push-token.enc"), `pt-${tag}`);
-	put(join(dir, "ai-14all", "xbp", "audit.jsonl"), `audit-${tag}`);
-	put(join(dir, "ai-14all", "mcp-port"), "4242");
-}
 
 function marker(from: "ai-14all" | "phingoo-inner" | null): string {
 	return JSON.stringify({ from, completedAt: COMPLETED_AT, noticesShown: [] });
@@ -403,6 +382,50 @@ describe("runLegacyMigration", () => {
 				),
 			).from,
 		).toBe("ai-14all");
+	});
+});
+
+describe("dangling Phingoo symlink", () => {
+	const aside = `Phingoo-before-migration-${TS}`;
+
+	function danglingNew(a: string): string {
+		const target = join(a, "gone-target");
+		symlinkSync(target, join(a, "Phingoo"));
+		return target;
+	}
+
+	it("sets the link aside and publishes old data (rule 3)", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "ai-14all"), "old");
+		const target = danglingNew(a);
+		expect(runLegacyMigration(a, deps())).toEqual(proceedWith(a, aside));
+		expect(lstatSync(join(a, aside)).isSymbolicLink()).toBe(true);
+		expect(readlinkSync(join(a, aside))).toBe(target);
+		const tree = snapshotTree(join(a, "Phingoo"));
+		expect(under("Phingoo", tree)).toEqual(publishedTree("old", "ai-14all"));
+	});
+
+	it("sets the link aside when it appears before publish (step D)", () => {
+		const a = makeAppData();
+		seedUserData(join(a, "Phingoo.migrating"), "old");
+		danglingNew(a);
+		expect(runLegacyMigration(a, deps())).toEqual(proceedWith(a, aside));
+		expect(lstatSync(join(a, aside)).isSymbolicLink()).toBe(true);
+		const tree = snapshotTree(join(a, "Phingoo"));
+		expect(under("Phingoo", tree)).toEqual(publishedTree("old", "ai-14all"));
+	});
+
+	it("sets the link aside on a fresh install (rule 5)", () => {
+		const a = makeAppData();
+		danglingNew(a);
+		expect(runLegacyMigration(a, deps())).toEqual(proceedWith(a, aside));
+		expect(lstatSync(join(a, aside)).isSymbolicLink()).toBe(true);
+		expect(
+			readFileSync(
+				join(a, "Phingoo", "phingoo", "legacy-migration.json"),
+				"utf8",
+			),
+		).toBe(marker(null));
 	});
 });
 

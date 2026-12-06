@@ -1,41 +1,13 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-	type MigrationDeps,
-	runLegacyMigration,
-} from "../../../../../services/platform/legacy-migration/legacy-data-migration";
+import { runLegacyMigration } from "../../../../../services/platform/legacy-migration/legacy-data-migration";
 import { nodeMigrationFs } from "../../../../../services/platform/legacy-migration/migration-fs";
 import {
 	acknowledgeNotices,
 	collectPendingNotices,
 } from "../../../../../services/platform/legacy-migration/set-aside-notices";
-
-const NOW = new Date("2026-12-06T10:00:00Z");
-const TS = "20261206-100000";
-
-function makeAppData(): string {
-	return mkdtempSync(join(tmpdir(), "set-aside-notices-"));
-}
-
-function deps(overrides: Partial<MigrationDeps> = {}): MigrationDeps {
-	return {
-		fs: nodeMigrationFs,
-		self: { pid: 1, startTime: "T1" },
-		now: () => NOW,
-		processStartTime: () => null,
-		isLegacyAppRunning: () => false,
-		log: () => {},
-		...overrides,
-	};
-}
-
-function put(path: string, content: string): void {
-	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, content);
-}
+import { deps, makeAppData, put, TS } from "./helpers/fixtures";
 
 function outerSetAside(a: string): string {
 	put(join(a, "ai-14all", "workspace-state.json"), "old");
