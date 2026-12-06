@@ -32,6 +32,10 @@ mac:
   icon: assets/phingoo-icon.icns
   hardenedRuntime: true
   gatekeeperAssess: false
+  # Explicit lowercase names: productName is now `Phingoo`, whose default artifact
+  # names (`Phingoo-<ver>-<arch>-mac.zip`) would break release.yml's `phingoo-<ver>-*`
+  # sed patterns. `${name}` is the lowercase package name.
+  artifactName: ${name}-${version}-${arch}-mac.${ext}
   notarize: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
@@ -50,6 +54,9 @@ mac:
       arch:
         - arm64
         - universal
+dmg:
+  # Same reason as mac.artifactName above: keep the lowercase `phingoo-<ver>-<arch>.dmg`.
+  artifactName: ${name}-${version}-${arch}.${ext}
 win:
   # Phase 2: NSIS installer (per-user, one-click) + portable zip fallback, both
   # unsigned. No explicit arch — overridden per build by the CLI flag
