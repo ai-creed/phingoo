@@ -6,17 +6,19 @@ import { dropInheritedUserDataPath } from "../../e2e/fixtures/user-data-env.js";
 
 // Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md. An e2e
 // launch that can reach the developer's real userData writes into their real
-// settings and insights store. The guard fails closed: every `<x>.launch()`
-// call must pass an object literal with no spread or runtime-computed key,
-// whose `env` is an object literal ending, after every spread or
-// runtime-computed key, in `AI14ALL_E2E: "1"`. With that flag
-// main uses the launch's own non-empty AI14ALL_USER_DATA_PATH or a fresh temp
+// settings and insights store. The guard fails closed: every launch call
+// (`x.launch()`, `x["launch"]()`, or a runtime-computed member of the
+// Playwright Electron launcher) must pass an object literal with no spread or
+// runtime-computed key, whose `env` is an object literal ending, after every
+// spread or runtime-computed key, in `AI14ALL_E2E: "1"`. With that flag main
+// uses the launch's own non-empty AI14ALL_USER_DATA_PATH or a fresh temp
 // folder (electron/main/e2e-user-data.ts), and global-setup removes any
 // AI14ALL_USER_DATA_PATH the runner inherited, so `...process.env` cannot
 // carry the real path in. A path whose value only exists at runtime (a fixture
 // spread, a computed string) is checked at the launch boundary instead: main
 // exits rather than start an e2e launch on the real userData folder or inside
-// it (tests/unit/electron/e2e-user-data.test.ts).
+// it (tests/unit/electron/e2e-user-data.test.ts). Any other reference to
+// `launch` (an alias, `.call`, a destructured binding) is refused outright.
 const E2E_DIR = resolve("tests/e2e");
 
 /** A computed key whose value only exists at runtime: it may name any property. */
@@ -69,7 +71,47 @@ function optionsIsolate(opts: ts.Expression | undefined): boolean {
 	);
 }
 
-/** `line:col` of every `.launch(...)` call in `source` that may use real userData. */
+/** `(x)` and `((x))` are `x`. */
+function unparen(node: ts.Expression): ts.Expression {
+	return ts.isParenthesizedExpression(node) ? unparen(node.expression) : node;
+}
+
+/** The text of a literal key or member argument, else null. */
+function literalText(node: ts.Node): string | null {
+	return ts.isStringLiteral(node) ||
+		ts.isNoSubstitutionTemplateLiteral(node) ||
+		ts.isNumericLiteral(node)
+		? node.text
+		: null;
+}
+
+/**
+ * The member a `.x` or `[x]` access reads; UNKNOWN_KEY when `[x]` is only
+ * known at runtime (it may be `launch`); null for any other node.
+ */
+function memberName(node: ts.Node): string | typeof UNKNOWN_KEY | null {
+	if (ts.isPropertyAccessExpression(node)) return node.name.text;
+	if (ts.isElementAccessExpression(node))
+		return literalText(node.argumentExpression) ?? UNKNOWN_KEY;
+	return null;
+}
+
+/** The key a destructuring element reads: `{ launch }`, `{ ["launch"]: x }`. */
+function bindingKey(el: ts.BindingElement): string | typeof UNKNOWN_KEY | null {
+	const key = el.propertyName ?? el.name;
+	if (ts.isIdentifier(key)) return key.text;
+	if (ts.isComputedPropertyName(key))
+		return literalText(key.expression) ?? UNKNOWN_KEY;
+	return literalText(key);
+}
+
+/**
+ * `line:col` of every launch in `source` that may use real userData: a call
+ * through `launch` (dotted, bracketed, or a runtime-computed member that may
+ * be `launch`) whose options do not isolate, and any other reference to
+ * `launch` (an alias, `.call`, a destructured binding), whose eventual call
+ * the guard cannot check.
+ */
 function unisolatedLaunches(source: string, fileName = "x.ts"): string[] {
 	const sf = ts.createSourceFile(
 		fileName,
@@ -78,17 +120,54 @@ function unisolatedLaunches(source: string, fileName = "x.ts"): string[] {
 		true,
 	);
 	const bad: string[] = [];
+	const flag = (node: ts.Node): void => {
+		const { line, character } = sf.getLineAndCharacterOfPosition(
+			node.getStart(sf),
+		);
+		bad.push(`${line + 1}:${character + 1}`);
+	};
+	// Names bound to Playwright's Electron launcher: `_electron` and whatever
+	// it is imported as. A runtime-computed member of one may be `launch`; one
+	// of any other object (`openSurface[surface]()`) is an ordinary call.
+	const launchers = new Set(["electron", "_electron"]);
+	for (const st of sf.statements) {
+		const named = ts.isImportDeclaration(st)
+			? st.importClause?.namedBindings
+			: undefined;
+		if (named && ts.isNamedImports(named))
+			for (const el of named.elements)
+				if ((el.propertyName ?? el.name).text === "_electron")
+					launchers.add(el.name.text);
+	}
+	const isLauncher = (node: ts.Expression): boolean => {
+		const e = unparen(node);
+		return (
+			(ts.isIdentifier(e) && launchers.has(e.text)) ||
+			memberName(e) === "_electron"
+		);
+	};
+	// Callees already checked through their call.
+	const checked = new Set<ts.Node>();
 	const visit = (node: ts.Node): void => {
-		if (
-			ts.isCallExpression(node) &&
-			ts.isPropertyAccessExpression(node.expression) &&
-			node.expression.name.text === "launch" &&
-			!optionsIsolate(node.arguments[0])
+		if (ts.isCallExpression(node)) {
+			const callee = unparen(node.expression);
+			const name = memberName(callee);
+			if (
+				name === "launch" ||
+				(name === UNKNOWN_KEY &&
+					isLauncher((callee as ts.ElementAccessExpression).expression))
+			) {
+				checked.add(callee);
+				if (!optionsIsolate(node.arguments[0])) flag(node);
+			}
+		} else if (memberName(node) === "launch" && !checked.has(node)) {
+			flag(node);
+		} else if (
+			ts.isBindingElement(node) &&
+			ts.isObjectBindingPattern(node.parent) &&
+			bindingKey(node) === "launch"
 		) {
-			const { line, character } = sf.getLineAndCharacterOfPosition(
-				node.getStart(sf),
-			);
-			bad.push(`${line + 1}:${character + 1}`);
+			flag(node);
 		}
 		ts.forEachChild(node, visit);
 	};
@@ -210,6 +289,48 @@ describe("unisolatedLaunches", () => {
 			expect(
 				unisolatedLaunches(launch(`{ ...process.env, AI14ALL_E2E: ${value} }`)),
 			).toHaveLength(1);
+		}
+	});
+
+	it("checks a bracket-form launch call like a dotted one", () => {
+		const env = '{ ...process.env, AI14ALL_E2E: "1" }';
+		for (const callee of ['electron["launch"]', "electron[`launch`]"]) {
+			expect(
+				unisolatedLaunches(`${callee}({ args: ["out/main/index.js"] });`),
+			).toEqual(["1:1"]);
+			expect(unisolatedLaunches(`${callee}({ env: ${env} });`)).toEqual([]);
+		}
+	});
+
+	it("checks a call through a runtime-computed member as a possible launch", () => {
+		const env = '{ ...process.env, AI14ALL_E2E: "1" }';
+		expect(unisolatedLaunches("electron[method]({ args: [] });")).toEqual([
+			"1:1",
+		]);
+		expect(unisolatedLaunches(`electron[method]({ env: ${env} });`)).toEqual(
+			[],
+		);
+		// Whatever the launcher is imported as.
+		expect(
+			unisolatedLaunches(
+				'import { _electron as app } from "@playwright/test";\napp[method]({ args: [] });',
+			),
+		).toEqual(["2:1"]);
+		// A literal member that is not `launch`, or a computed member of an
+		// object that is not the launcher, is an ordinary call.
+		expect(unisolatedLaunches('page["click"]("x");')).toEqual([]);
+		expect(unisolatedLaunches("await openSurface[surface]();")).toEqual([]);
+	});
+
+	it("rejects launch reached without a direct, checkable call", () => {
+		for (const source of [
+			"const start = electron.launch;",
+			'const start = electron["launch"];',
+			"electron.launch.call(electron, opts);",
+			"const { launch } = electron;",
+			'const { ["launch"]: start } = electron;',
+		]) {
+			expect(unisolatedLaunches(source)).toHaveLength(1);
 		}
 	});
 
