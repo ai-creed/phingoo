@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createRunTmpdir } from "../global-tmpdir";
+import { disableMacWindowRestoration } from "./fixtures/mac-window-restoration";
 
 /**
  * The Electron app loads `better-sqlite3` at Electron's native ABI, but the
@@ -9,26 +10,6 @@ import { createRunTmpdir } from "../global-tmpdir";
  * code-nav throws `CortexIndexNotReadyError`. Mirrors the `pretest:e2e` npm
  * hook; `global-teardown.ts` restores the host ABI so `pnpm test` keeps working.
  */
-/**
- * Every dev Electron.app shares the `com.github.Electron` bundle id, so apps
- * killed by tests (this suite's or another project's) build one crash history.
- * macOS then shows a modal "reopen windows?" alert from window restoration
- * (`NSPersistentUIRestorer promptToIgnorePersistentStateWithCrashHistory`)
- * before launch finishes; `ready` never fires and `firstWindow` times out.
- * Turning restoration off for the dev bundle removes the alert. Phingoo's
- * packaged bundle id is never touched.
- */
-function disableMacWindowRestoration(): void {
-	if (process.platform !== "darwin") return;
-	execFileSync("defaults", [
-		"write",
-		"com.github.Electron",
-		"ApplePersistenceIgnoreState",
-		"-bool",
-		"YES",
-	]);
-}
-
 export default function globalSetup(): void {
 	// The run's own temp folder; global-teardown.ts deletes it.
 	createRunTmpdir();
