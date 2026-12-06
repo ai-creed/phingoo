@@ -14,6 +14,10 @@ import {
 	type MigrationMarker,
 	writeMarker,
 } from "./migration-marker";
+import {
+	applyStrayLegacyRule,
+	collectPendingNotices,
+} from "./set-aside-notices";
 
 /** id = path relative to appData, or "stray:ai-14all". */
 export type MigrationNotice = { id: string; message: string };
@@ -137,12 +141,12 @@ function decide(
 	if (fs.exists(paths.staging)) {
 		log("migration.rule1-resume", { staging: paths.staging });
 		finishFromStaging(appData, paths, deps, "ai-14all");
-		return proceed();
+		return proceed(appData, deps);
 	}
 
 	if (isMigrated(fs, paths.new)) {
 		log("migration.rule2-migrated");
-		return proceed();
+		return proceed(appData, deps);
 	}
 
 	if (!isDisposable(fs, paths.old)) {
@@ -161,7 +165,7 @@ function decide(
 		log("migration.stepA", { from: paths.old });
 		fs.rename(paths.old, paths.staging);
 		finishFromStaging(appData, paths, deps, "ai-14all");
-		return proceed();
+		return proceed(appData, deps);
 	}
 
 	if (fs.exists(join(paths.new, "ai-14all"))) {
@@ -169,7 +173,7 @@ function decide(
 		log("migration.stepA", { from: paths.new });
 		fs.rename(paths.new, paths.staging);
 		finishFromStaging(appData, paths, deps, "phingoo-inner");
-		return proceed();
+		return proceed(appData, deps);
 	}
 
 	log("migration.rule5-fresh", { oldExists: fs.exists(paths.old) });
@@ -177,7 +181,7 @@ function decide(
 	const inner = join(paths.new, "phingoo");
 	fs.mkdirp(inner);
 	writeMarker(fs, inner, marker(null, deps.now()));
-	return proceed();
+	return proceed(appData, deps);
 }
 
 /** Steps B, C, D. Each is idempotent so a resumed run repeats them safely. */
@@ -239,8 +243,16 @@ function marker(from: MigrationMarker["from"], now: Date): MigrationMarker {
 	return { from, completedAt: now.toISOString(), noticesShown: [] };
 }
 
-function proceed(): MigrationOutcome {
-	return { kind: "proceed", notices: [] };
+/** Step E and the stray rule; their errors never change the outcome. */
+function proceed(appData: string, deps: MigrationDeps): MigrationOutcome {
+	const notices: MigrationNotice[] = [];
+	try {
+		notices.push(...collectPendingNotices(appData, deps.fs));
+		notices.push(...applyStrayLegacyRule(appData, deps));
+	} catch (error) {
+		deps.log("migration.notices-error", { error: errorText(error) });
+	}
+	return { kind: "proceed", notices };
 }
 
 function failed(fs: MigrationFs, paths: Paths): MigrationOutcome {

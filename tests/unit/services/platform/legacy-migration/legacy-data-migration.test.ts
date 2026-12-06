@@ -86,6 +86,20 @@ function under(
 
 const PROCEED = { kind: "proceed", notices: [] };
 
+/** Expected proceed outcome carrying set-aside notices for the given ids. */
+function proceedWith(
+	appData: string,
+	...ids: string[]
+): { kind: "proceed"; notices: { id: string; message: string }[] } {
+	return {
+		kind: "proceed",
+		notices: ids.map((id) => ({
+			id,
+			message: `Phingoo loaded your ai-14all data. The Phingoo data that was here before is kept in ${join(appData, id)}.`,
+		})),
+	};
+}
+
 describe("runLegacyMigration", () => {
 	it("fresh install writes a from:null marker", () => {
 		const a = makeAppData();
@@ -133,7 +147,9 @@ describe("runLegacyMigration", () => {
 		seedUserData(join(a, "ai-14all"), "old");
 		put(join(a, "Phingoo", "insights", "insights.db"), "db");
 		put(join(a, "Phingoo", "usage-ledger.jsonl"), "ledger");
-		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(runLegacyMigration(a, deps())).toEqual(
+			proceedWith(a, `Phingoo-before-migration-${TS}`),
+		);
 		expect(snapshotTree(a)).toEqual({
 			...publishedTree("old", "ai-14all"),
 			[`Phingoo-before-migration-${TS}`]: "<dir>",
@@ -148,7 +164,9 @@ describe("runLegacyMigration", () => {
 		seedUserData(join(a, "ai-14all"), "old");
 		put(join(a, "Phingoo", "settings.json"), DEV_SETTINGS);
 		put(join(a, "Phingoo", "workspace-state.json"), DEV_STATE);
-		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(runLegacyMigration(a, deps())).toEqual(
+			proceedWith(a, `Phingoo-before-migration-${TS}`),
+		);
 		expect(snapshotTree(a)).toEqual({
 			...publishedTree("old", "ai-14all"),
 			[`Phingoo-before-migration-${TS}`]: "<dir>",
@@ -169,7 +187,9 @@ describe("runLegacyMigration", () => {
 		seedUserData(join(a, "ai-14all"), "old");
 		put(join(a, "ai-14all", "phingoo", "mcp-port", "x"), "prior");
 		put(join(a, "ai-14all", "phingoo", "xbp", "identity.enc"), "prior-id");
-		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(runLegacyMigration(a, deps())).toEqual(
+			proceedWith(a, `Phingoo/phingoo-before-migration-${TS}`),
+		);
 		const inner = `Phingoo/phingoo-before-migration-${TS}`;
 		expect(snapshotTree(a)).toEqual({
 			...publishedTree("old", "ai-14all"),
@@ -186,7 +206,13 @@ describe("runLegacyMigration", () => {
 		seedUserData(join(a, "ai-14all"), "old");
 		put(join(a, `Phingoo-before-migration-${TS}`, "earlier"), "earlier");
 		put(join(a, "Phingoo", "settings.json"), DEV_SETTINGS);
-		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(runLegacyMigration(a, deps())).toEqual(
+			proceedWith(
+				a,
+				`Phingoo-before-migration-${TS}`,
+				`Phingoo-before-migration-${TS}-2`,
+			),
+		);
 		expect(snapshotTree(a)).toEqual({
 			...publishedTree("old", "ai-14all"),
 			[`Phingoo-before-migration-${TS}`]: "<dir>",
@@ -347,7 +373,9 @@ describe("runLegacyMigration", () => {
 		const a = makeAppData();
 		seedUserData(join(a, "Phingoo.migrating"), "old");
 		put(join(a, "Phingoo", "settings.json"), DEV_SETTINGS);
-		expect(runLegacyMigration(a, deps())).toEqual(PROCEED);
+		expect(runLegacyMigration(a, deps())).toEqual(
+			proceedWith(a, `Phingoo-before-migration-${TS}`),
+		);
 		expect(snapshotTree(a)).toEqual({
 			...publishedTree("old", "ai-14all"),
 			...under(`Phingoo-before-migration-${TS}`, {
