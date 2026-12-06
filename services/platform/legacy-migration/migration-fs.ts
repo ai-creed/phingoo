@@ -1,4 +1,6 @@
+import { randomBytes } from "node:crypto";
 import {
+	linkSync,
 	lstatSync,
 	mkdirSync,
 	readdirSync,
@@ -66,7 +68,18 @@ export const nodeMigrationFs: MigrationFs = {
 		renameSync(tmp, p);
 	},
 	createExclusive(p, data) {
-		writeFileSync(p, data, { flag: "wx" });
+		// Hard-link a fully written temp file so a reader never sees an empty `p`.
+		const tmp = `${p}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+		try {
+			writeFileSync(tmp, data);
+			linkSync(tmp, p);
+		} finally {
+			try {
+				unlinkSync(tmp);
+			} catch {
+				// tmp already gone
+			}
+		}
 	},
 	mkdirp(p) {
 		mkdirSync(p, { recursive: true });

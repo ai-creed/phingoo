@@ -87,12 +87,14 @@ export function acquireMigrationLock(
 	for (let attempt = 0; attempt < 2; attempt += 1) {
 		try {
 			fs.createExclusive(lock, payload);
-			return "acquired";
 		} catch (error) {
 			if (!isEexist(error)) throw error;
+			owner = readOwner(fs, lock);
+			if (owner !== "missing") break;
+			continue;
 		}
-		owner = readOwner(fs, lock);
-		if (owner !== "missing") break;
+		cleanStaleBreakLock(deps, breakLock);
+		return "acquired";
 	}
 	if (owner === "missing") return "held-by-other";
 	if (owner === null) return "wedged";
@@ -108,21 +110,34 @@ export function acquireMigrationLock(
 		return "wedged";
 	}
 
-	const current = readOwner(fs, lock);
-	if (current === "missing" || current === null || !sameOwner(current, owner)) {
-		fs.unlinkIfExists(breakLock);
-		return "held-by-other";
-	}
-	fs.unlinkIfExists(lock);
 	try {
-		fs.createExclusive(lock, payload);
-	} catch (error) {
-		if (!isEexist(error)) throw error;
+		const current = readOwner(fs, lock);
+		if (
+			current === "missing" ||
+			current === null ||
+			!sameOwner(current, owner)
+		) {
+			return "held-by-other";
+		}
+		fs.unlinkIfExists(lock);
+		try {
+			fs.createExclusive(lock, payload);
+		} catch (error) {
+			if (!isEexist(error)) throw error;
+			return "held-by-other";
+		}
+		return "acquired";
+	} finally {
 		fs.unlinkIfExists(breakLock);
-		return "held-by-other";
 	}
-	fs.unlinkIfExists(breakLock);
-	return "acquired";
+}
+
+/** Safe once we hold the main lock: a live breaker re-verifies against the dead owner. */
+function cleanStaleBreakLock(deps: LockDeps, breakLock: string): void {
+	const breaker = readOwner(deps.fs, breakLock);
+	if (breaker === "missing") return;
+	if (breaker === null || !isAlive(deps, breaker))
+		deps.fs.unlinkIfExists(breakLock);
 }
 
 export function releaseMigrationLock(appData: string, deps: LockDeps): void {

@@ -123,6 +123,7 @@ describe("acquireMigrationLock", () => {
 		put(breakOf(a), OTHER);
 		expect(acquireMigrationLock(a, deps(dead))).toBe("wedged");
 		expect(read(lockOf(a))).toEqual(OTHER);
+		expect(read(breakOf(a))).toEqual(OTHER);
 	});
 
 	it("reports held-by-other when the break-lock owner is alive", () => {
@@ -135,6 +136,7 @@ describe("acquireMigrationLock", () => {
 				deps((pid) => (pid === OTHER.pid ? OTHER.startTime : null)),
 			),
 		).toBe("held-by-other");
+		expect(read(breakOf(a))).toEqual(OTHER);
 	});
 
 	it("returns held-by-other when re-verify sees a different owner, without unlinking", () => {
@@ -173,6 +175,40 @@ describe("acquireMigrationLock", () => {
 		};
 		expect(acquireMigrationLock(a, deps(dead, SELF, flaky))).toBe("acquired");
 		expect(read(lockOf(a))).toEqual(SELF);
+	});
+
+	it("removes the break-lock when a step after taking it throws", () => {
+		const a = makeAppData();
+		put(lockOf(a), OTHER);
+		let lockCreates = 0;
+		const failing: MigrationFs = {
+			...nodeMigrationFs,
+			createExclusive(p, data) {
+				if (p === lockOf(a) && (lockCreates += 1) === 2) {
+					throw Object.assign(new Error("io"), { code: "EIO" });
+				}
+				nodeMigrationFs.createExclusive(p, data);
+			},
+		};
+		// first createExclusive(lock) hits EEXIST (count 1); the re-create is count 2
+		expect(() => acquireMigrationLock(a, deps(dead, SELF, failing))).toThrow(
+			"io",
+		);
+		expect(existsSync(breakOf(a))).toBe(false);
+	});
+
+	it("cleans a dead-owner break-lock after acquiring a free lock", () => {
+		const a = makeAppData();
+		put(breakOf(a), OTHER);
+		expect(acquireMigrationLock(a, deps(dead))).toBe("acquired");
+		expect(existsSync(breakOf(a))).toBe(false);
+	});
+
+	it("leaves a live-owner break-lock after acquiring a free lock", () => {
+		const a = makeAppData();
+		put(breakOf(a), OTHER);
+		expect(acquireMigrationLock(a, deps(aliveAsOther))).toBe("acquired");
+		expect(read(breakOf(a))).toEqual(OTHER);
 	});
 
 	it("lets exactly one of two competing starters win a dead lock", () => {
