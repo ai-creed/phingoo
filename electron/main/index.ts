@@ -113,6 +113,7 @@ import {
 } from "../../shared/models/persisted-settings.js";
 import { createXbpPtyInputExecutor } from "../../services/xbp/xbp-pty-input-executor.js";
 import { PtyInputAuditLogger } from "../../services/diagnostics/pty-input-audit-logger.js";
+import { readEnv } from "../../shared/env/read-env.js";
 
 app.setName("ai-14all");
 
@@ -132,7 +133,7 @@ app.whenReady().then(async () => {
 		isPackaged: app.isPackaged,
 	});
 
-	const debugMode = process.env.AI14ALL_DEBUG;
+	const debugMode = readEnv("DEBUG");
 	const shellEventLogMode =
 		debugMode === "full"
 			? ("full" as const)
@@ -147,9 +148,9 @@ app.whenReady().then(async () => {
 	});
 
 	// Agent-attention diagnostics logger. Opt-in only via the
-	// AI14ALL_AGENT_ATTENTION_LOG env var, mirroring the AI14ALL_DEBUG pattern
+	// PHINGOO_AGENT_ATTENTION_LOG env var, mirroring the PHINGOO_DEBUG pattern
 	// used for the shell-event log above. Default is `off` (nothing written).
-	const agentAttentionEnv = process.env.AI14ALL_AGENT_ATTENTION_LOG;
+	const agentAttentionEnv = readEnv("AGENT_ATTENTION_LOG");
 	const agentAttentionLogMode: AgentAttentionLogMode =
 		agentAttentionEnv === "full"
 			? "full"
@@ -201,9 +202,9 @@ app.whenReady().then(async () => {
 
 	// Shared with SettingsService below: its legacy seed source must read the SAME
 	// resolved workspace-state file WorkspacePersistenceService uses — including
-	// the AI14ALL_WORKSPACE_STATE_PATH env seam e2e tests rely on.
+	// the PHINGOO_WORKSPACE_STATE_PATH env seam e2e tests rely on.
 	const workspaceStatePath =
-		process.env.AI14ALL_WORKSPACE_STATE_PATH ??
+		readEnv("WORKSPACE_STATE_PATH") ??
 		join(app.getPath("userData"), "workspace-state.json");
 	const workspacePersistence = new WorkspacePersistenceService(
 		workspaceStatePath,
@@ -321,7 +322,8 @@ app.whenReady().then(async () => {
 	});
 
 	const whisperStateRoot =
-		process.env.AI14ALL_WHISPER_STATE_ROOT ?? join(homedir(), ".ai-whisper");
+		readEnv("WHISPER_STATE_ROOT") ?? join(homedir(), ".ai-whisper");
+	const whisperPollMsEnv = readEnv("WHISPER_POLL_MS");
 
 	// Insights capture (spec §7): a gated utilityProcess that mines whisper run
 	// history into a local insights DB and forwards a one-time first-capture
@@ -407,10 +409,10 @@ app.whenReady().then(async () => {
 		// NaN/empty guard: a malformed value must fall back to the driver
 		// default, not become setInterval(NaN) or setInterval(0).
 		pollIntervalMs:
-			process.env.AI14ALL_WHISPER_POLL_MS &&
-			Number.isFinite(Number(process.env.AI14ALL_WHISPER_POLL_MS)) &&
-			Number(process.env.AI14ALL_WHISPER_POLL_MS) > 0
-				? Number(process.env.AI14ALL_WHISPER_POLL_MS)
+			whisperPollMsEnv &&
+			Number.isFinite(Number(whisperPollMsEnv)) &&
+			Number(whisperPollMsEnv) > 0
+				? Number(whisperPollMsEnv)
 				: undefined,
 		// Re-snapshot the lens when the known-worktree set changes so a collab in
 		// a just-loaded worktree appears immediately. The resolver self-heals on a
@@ -744,7 +746,7 @@ app.whenReady().then(async () => {
 			clearToken: () => pushTokenStore.clear(),
 			// E2E seam (child spec §1): main-process fetch is invisible to
 			// Playwright routing, so the override must live here.
-			endpoint: process.env.AI14ALL_PUSH_WAKE_ENDPOINT || undefined,
+			endpoint: readEnv("PUSH_WAKE_ENDPOINT") || undefined,
 		}).send,
 		audit: (entry) => pushWakeAudit.append(entry),
 	});
