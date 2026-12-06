@@ -111,7 +111,7 @@ export class CortexRefreshController {
 					stdio: ["ignore", "pipe", "pipe"],
 					// Keep the CLI on the same cache directory we read sidecars and
 					// stores from (cortex honors AI_CORTEX_CACHE_HOME), so an overridden
-					// AI14ALL_CORTEX_CACHE_ROOT (e2e) never writes into the real cache.
+					// PHINGOO_CORTEX_CACHE_ROOT (e2e) never writes into the real cache.
 					env: { ...process.env, AI_CORTEX_CACHE_HOME: this.d.cortexCacheRoot },
 				});
 				let stderr = "";
