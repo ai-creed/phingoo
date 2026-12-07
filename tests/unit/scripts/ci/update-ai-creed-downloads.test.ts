@@ -94,4 +94,14 @@ describe("release.yml site publish", () => {
 			"phingoo-${{ steps.resolve.outputs.version }}-x64-Setup.exe",
 		);
 	});
+
+	it("refreshes manifest digests after signing and before the rewrite", () => {
+		const refresh = index("Refresh manifest digests from the signed artifacts");
+		expect(refresh).toBeGreaterThan(index("Verify signature & notarization"));
+		expect(refresh).toBeGreaterThan(index("Sign + notarize + staple DMG"));
+		expect(refresh).toBeLessThan(index("Rewrite manifest to published form"));
+		expect(steps[refresh].run).toBe(
+			"pnpm exec tsx scripts/refresh-manifest-digests.ts release/latest-mac.yml",
+		);
+	});
 });

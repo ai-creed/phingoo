@@ -177,6 +177,14 @@ jobs:
           done < <(find release -maxdepth 1 -name '*.dmg')
           if [ "$dmg_count" -eq 0 ]; then echo "no .dmg found in release/"; exit 1; fi
 
+      - name: Refresh manifest digests from the signed artifacts
+        # latest-mac.yml was written during packaging, before the DMGs were
+        # signed, notarized and stapled (which changes their bytes). Recompute
+        # every files[] sha512/size, and the top-level sha512, from the final
+        # files so both the GitHub and the website manifest match the downloads.
+        shell: bash
+        run: pnpm exec tsx scripts/refresh-manifest-digests.ts release/latest-mac.yml
+
       - name: Pre-rewrite validation
         shell: bash
         run: |
