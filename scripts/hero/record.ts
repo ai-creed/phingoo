@@ -1340,9 +1340,9 @@ async function main(): Promise<void> {
 			env: {
 				...process.env,
 				AI14ALL_E2E: "1",
-				AI14ALL_USER_DATA_PATH: world.userDataDir,
-				AI14ALL_WORKSPACE_STATE_PATH: world.workspaceStatePath,
-				AI14ALL_FAKE_AGENT_CLIS: "claude,codex,ezio",
+				PHINGOO_USER_DATA_PATH: world.userDataDir,
+				PHINGOO_WORKSPACE_STATE_PATH: world.workspaceStatePath,
+				PHINGOO_FAKE_AGENT_CLIS: "claude,codex,ezio",
 				HERO_MARKS_PATH: world.marksPath,
 				HERO_GATE_DIR: world.gateDir,
 				PATH: `${world.stubBinDir}:${process.env.PATH}`,

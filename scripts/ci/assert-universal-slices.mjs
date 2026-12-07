@@ -231,7 +231,7 @@ export function assertUniversalSlices({
 
 function main() {
 	const releaseDir = process.argv[2] || "release";
-	const productFilename = process.argv[3] || "ai-14all";
+	const productFilename = process.argv[3] || "Phingoo";
 	const { checked } = assertUniversalSlices({ releaseDir, productFilename });
 	process.stdout.write(`slice gate passed for: ${checked.join(", ")}\n`);
 }

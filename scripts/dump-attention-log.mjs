@@ -3,9 +3,10 @@
  * diag:attention — read-only inspection CLI for the agent-attention
  * diagnostic JSONL log written by services/diagnostics/agent-attention-logger.ts.
  *
- * The logger is OFF by default (opt-in via AI14ALL_AGENT_ATTENTION_LOG), so the
- * log directory and files may not exist yet. A missing log directory is treated
- * as "0 events" (exit 0, note on stderr) rather than a hard error, so that
+ * The logger is OFF by default (opt-in via PHINGOO_AGENT_ATTENTION_LOG; the
+ * legacy AI14ALL_AGENT_ATTENTION_LOG is still read), so the log directory
+ * and files may not exist yet. A missing log directory is treated as
+ * "0 events" (exit 0, note on stderr) rather than a hard error, so that
  * piping into `jq` or scripted use does not fail just because logging has not
  * been enabled for the evaluation yet.
  *
@@ -67,16 +68,16 @@ export function logsDir(
 	env = process.env,
 ) {
 	if (plat === "darwin") {
-		return join(home, "Library/Logs/ai-14all");
+		return join(home, "Library/Logs/Phingoo");
 	}
 	if (plat === "win32") {
 		// Electron's app.getPath("logs") on Windows is <userData>/logs, and
 		// userData is %APPDATA% (Roaming), NOT %LOCALAPPDATA% (Local). The
-		// app-name segment is "ai-14all" (app.setName in electron/main), the
+		// app-name segment is "Phingoo" (app.setName in electron/main), the
 		// same segment the darwin/linux branches use.
-		return join(env.APPDATA ?? "", "ai-14all/logs");
+		return join(env.APPDATA ?? "", "Phingoo/logs");
 	}
-	return join(home, ".config/ai-14all/logs");
+	return join(home, ".config/Phingoo/logs");
 }
 
 /**

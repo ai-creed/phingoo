@@ -121,6 +121,43 @@ describe("cleanupHome", () => {
 });
 
 describe("migrateLegacyDataAtStartup", () => {
+	describe("refuses seam paths on the real data", () => {
+		it.each([
+			["the real appData", { AI14ALL_E2E_APPDATA_PATH: "/real/appData" }],
+			["a folder inside it", { AI14ALL_E2E_APPDATA_PATH: "/real/appData/x" }],
+			[
+				"a two-dot-named folder inside it",
+				{ AI14ALL_E2E_APPDATA_PATH: "/real/appData/..foo" },
+			],
+			[
+				"the real appData with a trailing slash",
+				{ AI14ALL_E2E_APPDATA_PATH: "/real/appData/" },
+			],
+			["the real home", { ...SEAM, AI14ALL_E2E_HOME_PATH: "/real/home" }],
+		])("%s", (_label, extra) => {
+			const { app, setPath, setAppLogsPath } = fakeApp(false);
+			expect(() =>
+				migrateLegacyDataAtStartup({
+					app,
+					env: { ...SEAM, ...extra },
+					platform: "darwin",
+					homedir: "/real/home",
+					log: () => {},
+				}),
+			).toThrow(/e2e launch refused/);
+			expect(setPath).not.toHaveBeenCalled();
+			expect(setAppLogsPath).not.toHaveBeenCalled();
+			expect(mockRun).not.toHaveBeenCalled();
+			expect(moveLegacyLogs).not.toHaveBeenCalled();
+			expect(removeLegacyCodeNavCache).not.toHaveBeenCalled();
+		});
+
+		it("accepts a seam home inside the real home (it is not the home)", () => {
+			start({ ...SEAM, AI14ALL_E2E_HOME_PATH: "/real/home/tmp/h" }, false);
+			expect(mockRun).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	it("under the seam redirects appData and userData before migrating", () => {
 		const { outcome, setPath } = start(SEAM, false);
 		expect(setPath.mock.calls).toEqual([

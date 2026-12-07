@@ -3,7 +3,7 @@
 Runbook for regenerating the ai-creed homepage hero video from this repo.
 Design spec: `docs/superpowers/specs/2026-07-30-hero-video-pipeline-design.md`.
 
-The pipeline runs a fixture-driven recording of ai-14all in e2e mode (staged
+The pipeline runs a fixture-driven recording of Phingoo in e2e mode (staged
 demo repo, stub agent CLIs, a scripted storyboard), records the result, then
 crops and encodes it into the clip ai-creed actually ships. It is **local-only**
 — never wired into CI, same as the visual-baseline suite.
@@ -47,7 +47,7 @@ Before a master is accepted, review it against the spec's binding checklist
 (design spec §9):
 
 - Transcripts show only generic, plausible agent work (reading files, test
-  output, a commit) — no invented ai-14all features, no secrets, no real
+  output, a commit) — no invented Phingoo features, no secrets, no real
   file paths.
 - Nothing identifies the machine that recorded it. Every terminal pane is
   driven by typing a one-word PATH shim (`claude`/`codex`/`ezio`,

@@ -7,10 +7,10 @@ import type { UpdaterLike } from "../../../electron/main/services/update-service
 
 const PUBLISHED = `version: 0.1.1
 releaseDate: '2026-05-01T12:00:00.000Z'
-path: https://github.com/ai-creed/ai-14all/releases/download/v0.1.1/ai-14all-0.1.1-arm64.dmg
+path: https://github.com/ai-creed/phingoo/releases/download/v0.1.1/phingoo-0.1.1-arm64.dmg
 sha512: ZG1nLXNoYQ==
 files:
-  - url: https://github.com/ai-creed/ai-14all/releases/download/v0.1.1/ai-14all-0.1.1-arm64.dmg
+  - url: https://github.com/ai-creed/phingoo/releases/download/v0.1.1/phingoo-0.1.1-arm64.dmg
     sha512: ZG1nLXNoYQ==
     size: 1000
 `;
@@ -25,7 +25,7 @@ describe("decideUpdateAction", () => {
 		if (result.kind !== "notify") return;
 		expect(result.info.version).toBe("0.1.1");
 		expect(result.info.url).toBe(
-			"https://github.com/ai-creed/ai-14all/releases/download/v0.1.1/ai-14all-0.1.1-arm64.dmg",
+			"https://github.com/ai-creed/phingoo/releases/download/v0.1.1/phingoo-0.1.1-arm64.dmg",
 		);
 	});
 

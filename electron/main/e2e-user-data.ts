@@ -1,20 +1,46 @@
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve, isAbsolute } from "node:path";
+import {
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+	sep,
+} from "node:path";
 import { readEnv } from "../../shared/env/read-env.js";
 
-/** Resolves links where the path exists; a missing path is compared as given. */
-function realpathOrSelf(path: string): string {
-	try {
-		return realpathSync(path);
-	} catch {
-		return resolve(path);
+/**
+ * Where a path really lands: links are resolved in its deepest existing
+ * ancestor and the missing tail is appended, so a not-yet-created child under
+ * a link is compared at the link's target.
+ */
+export function realLocation(
+	path: string,
+	realpath: (path: string) => string = realpathSync,
+): string {
+	const tail: string[] = [];
+	let current = resolve(path);
+	for (;;) {
+		try {
+			return join(realpath(current), ...tail);
+		} catch {
+			const parent = dirname(current);
+			if (parent === current) return resolve(path);
+			tail.unshift(basename(current));
+			current = parent;
+		}
 	}
 }
 
-function isWithin(path: string, root: string): boolean {
+export function isWithin(path: string, root: string): boolean {
 	const rel = relative(root, path);
-	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+	if (rel === "") return true;
+	if (isAbsolute(rel)) return false;
+	// Outside only when the first segment is exactly "..": a child named
+	// "..foo" is still inside.
+	return rel !== ".." && !rel.startsWith(`..${sep}`);
 }
 
 /**
@@ -40,10 +66,8 @@ export function userDataOverride(
 	const e2e = env.AI14ALL_E2E === "1";
 	const explicit = readEnv("USER_DATA_PATH", env);
 	if (explicit && e2e && real) {
-		const toReal = real.realpath ?? realpathOrSelf;
-		if (
-			isWithin(resolve(toReal(explicit)), resolve(toReal(real.defaultUserData)))
-		) {
+		const where = (p: string) => realLocation(p, real.realpath);
+		if (isWithin(where(explicit), where(real.defaultUserData))) {
 			throw new Error(
 				`e2e launch refused: userData path ${explicit} is the real userData folder`,
 			);

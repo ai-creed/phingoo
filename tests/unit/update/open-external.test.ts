@@ -5,7 +5,7 @@ describe("isAllowedExternalUrl", () => {
 	it("accepts URLs on the canonical download host", () => {
 		expect(
 			isAllowedExternalUrl(
-				"https://github.com/ai-creed/ai-14all/releases/download/v0.1.0/foo.dmg",
+				"https://github.com/ai-creed/phingoo/releases/download/v0.1.0/foo.dmg",
 			),
 		).toBe(true);
 	});

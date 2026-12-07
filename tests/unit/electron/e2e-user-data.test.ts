@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { userDataOverride } from "../../../electron/main/e2e-user-data.js";
 
@@ -69,6 +72,11 @@ describe("userDataOverride", () => {
 			).toThrow(/real userData/);
 		});
 
+		it("refuses a child whose name starts with two dots", () => {
+			expect(() => check(`${REAL}/..foo`)).toThrow(/real userData/);
+			expect(() => check(`${REAL}/..`)).not.toThrow();
+		});
+
 		it("accepts a sibling folder that only shares a name prefix", () => {
 			expect(check(`${REAL}-e2e`)).toBe(`${REAL}-e2e`);
 		});
@@ -82,4 +90,72 @@ describe("userDataOverride", () => {
 			).toBe(REAL);
 		});
 	});
+
+	describe.skipIf(process.platform === "win32")(
+		"with a real symlink to the real userData",
+		() => {
+			it("refuses a missing child under the link, and creates nothing", () => {
+				const root = mkdtempSync(join(tmpdir(), "e2e-userdata-link-"));
+				try {
+					const real = join(root, "real-userdata");
+					mkdirSync(real);
+					const link = join(root, "link");
+					symlinkSync(real, link);
+					const makeTemp = vi.fn(() => "/tmp/unused");
+					expect(() =>
+						userDataOverride(
+							{
+								AI14ALL_E2E: "1",
+								AI14ALL_USER_DATA_PATH: join(link, "missing", "child"),
+							},
+							makeTemp,
+							{ defaultUserData: real },
+						),
+					).toThrow(/real userData/);
+					expect(makeTemp).not.toHaveBeenCalled();
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			});
+
+			it("refuses a real child named with two leading dots", () => {
+				const root = mkdtempSync(join(tmpdir(), "e2e-userdata-dots-"));
+				try {
+					const real = join(root, "real-userdata");
+					mkdirSync(join(real, "..foo"), { recursive: true });
+					expect(() =>
+						userDataOverride(
+							{ AI14ALL_E2E: "1", AI14ALL_USER_DATA_PATH: join(real, "..foo") },
+							() => "/tmp/unused",
+							{ defaultUserData: real },
+						),
+					).toThrow(/real userData/);
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			});
+
+			it("accepts a missing child under a link to somewhere else", () => {
+				const root = mkdtempSync(join(tmpdir(), "e2e-userdata-link-"));
+				try {
+					const real = join(root, "real-userdata");
+					const other = join(root, "other");
+					mkdirSync(real);
+					mkdirSync(other);
+					const link = join(root, "link");
+					symlinkSync(other, link);
+					const path = join(link, "missing");
+					expect(
+						userDataOverride(
+							{ AI14ALL_E2E: "1", AI14ALL_USER_DATA_PATH: path },
+							() => "/tmp/unused",
+							{ defaultUserData: real },
+						),
+					).toBe(path);
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			});
+		},
+	);
 });

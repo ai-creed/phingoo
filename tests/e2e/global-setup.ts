@@ -1,7 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { createRunTmpdir } from "../global-tmpdir";
 import { disableMacWindowRestoration } from "./fixtures/mac-window-restoration";
-import { dropInheritedUserDataPath } from "./fixtures/user-data-env";
+import {
+	dropInheritedE2eSeam,
+	dropInheritedUserDataPath,
+} from "./fixtures/user-data-env";
 
 /**
  * The Electron app loads `better-sqlite3` at Electron's native ABI, but the
@@ -13,6 +16,7 @@ import { dropInheritedUserDataPath } from "./fixtures/user-data-env";
  */
 export default function globalSetup(): void {
 	dropInheritedUserDataPath(process.env);
+	dropInheritedE2eSeam(process.env);
 	// The run's own temp folder; global-teardown.ts deletes it.
 	createRunTmpdir();
 	disableMacWindowRestoration();

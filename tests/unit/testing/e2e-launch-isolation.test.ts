@@ -2,7 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { dropInheritedUserDataPath } from "../../e2e/fixtures/user-data-env.js";
+import {
+	dropInheritedE2eSeam,
+	dropInheritedUserDataPath,
+} from "../../e2e/fixtures/user-data-env.js";
 
 // Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md. An e2e
 // launch that can reach the developer's real userData writes into their real
@@ -364,5 +367,18 @@ describe("e2e global setup", () => {
 		};
 		dropInheritedUserDataPath(env);
 		expect(env).toEqual({ PATH: "/bin" });
+	});
+
+	it("drops migration seam paths the runner inherited from the shell", () => {
+		const env: NodeJS.ProcessEnv = {
+			AI14ALL_E2E_APPDATA_PATH: "/Users/me/Library/Application Support",
+			AI14ALL_E2E_HOME_PATH: "/Users/me",
+			AI14ALL_E2E_LEGACY_RUNNING: "1",
+			AI14ALL_E2E_AUTO_ACK_NOTICES: "1",
+			AI14ALL_E2E_PICK_PATH: "/repo",
+			PATH: "/bin",
+		};
+		dropInheritedE2eSeam(env);
+		expect(env).toEqual({ AI14ALL_E2E_PICK_PATH: "/repo", PATH: "/bin" });
 	});
 });

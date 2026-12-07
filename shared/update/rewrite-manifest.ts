@@ -1,6 +1,6 @@
 import { dump as dumpYaml, load as parseYaml } from "js-yaml";
 
-const BASE = "https://github.com/ai-creed/ai-14all/releases/download";
+const BASE = "https://github.com/ai-creed/phingoo/releases/download";
 
 interface EmittedFile {
 	url: string;

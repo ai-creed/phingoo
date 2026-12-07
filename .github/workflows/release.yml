@@ -17,7 +17,8 @@ on:
 jobs:
   release:
     runs-on: macos-15
-    timeout-minutes: 45
+    # Build (~45 min ceiling) plus up to 40 min waiting for the Windows installer.
+    timeout-minutes: 90
     permissions:
       contents: write
     steps:
@@ -116,7 +117,7 @@ jobs:
 
       - name: Assert universal + arm64 CPU slices
         shell: bash
-        run: node scripts/ci/assert-universal-slices.mjs release ai-14all
+        run: node scripts/ci/assert-universal-slices.mjs release Phingoo
 
       - name: Sign + notarize + staple DMG
         shell: bash
@@ -176,6 +177,14 @@ jobs:
           done < <(find release -maxdepth 1 -name '*.dmg')
           if [ "$dmg_count" -eq 0 ]; then echo "no .dmg found in release/"; exit 1; fi
 
+      - name: Refresh manifest digests from the signed artifacts
+        # latest-mac.yml was written during packaging, before the DMGs were
+        # signed, notarized and stapled (which changes their bytes). Recompute
+        # every files[] sha512/size, and the top-level sha512, from the final
+        # files so both the GitHub and the website manifest match the downloads.
+        shell: bash
+        run: pnpm exec tsx scripts/refresh-manifest-digests.ts release/latest-mac.yml
+
       - name: Pre-rewrite validation
         shell: bash
         run: |
@@ -198,13 +207,47 @@ jobs:
       - name: Post-rewrite validation
         shell: bash
         run: |
-          grep -q "https://github.com/ai-creed/ai-14all/releases/download/v${{ steps.resolve.outputs.version }}/" release/latest-mac.published.yml
+          grep -q "https://github.com/ai-creed/phingoo/releases/download/v${{ steps.resolve.outputs.version }}/" release/latest-mac.published.yml
 
-      - name: Publish manifest to ai-creed
+      - name: Create or refresh GitHub Release
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The Windows jobs may create this Release first; the script treats a
+          # failed create as fine once the Release exists, then uploads.
+          bash scripts/ci/release-create-upload.sh "v${{ steps.resolve.outputs.version }}" \
+            release/*.dmg release/*.zip release/latest-mac.yml
+
+      - name: Wait for the Windows installer on the Release
+        # The site links the Windows installer too, and its deploy runs
+        # check:downloads (every asset must resolve). release-windows.yml uploads
+        # it from its own run on the same tag, so wait for it before touching
+        # the site rather than deploying a page with a dead link.
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v${{ steps.resolve.outputs.version }}"
+          exe="phingoo-${{ steps.resolve.outputs.version }}-x64-Setup.exe"
+          for _ in $(seq 1 80); do
+            if gh release view "$tag" --json assets -q '.assets[].name' | grep -qx "$exe"; then
+              echo "found $exe"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::$exe not on $tag after 40 minutes; the site was not updated. Rerun this job once release-windows has uploaded it."
+          exit 1
+
+      - name: Publish manifest and downloads to ai-creed
         # Only on a real tagged release (event_name == 'push'). A workflow_dispatch
         # smoke/dry-run must NOT mutate the live ai-creed site or publish a manifest
-        # that points at GitHub Release assets a dispatch run never creates (the
-        # "Create or refresh GitHub Release" step below is likewise push-only).
+        # that points at GitHub Release assets a dispatch run never creates. Runs
+        # after the Release has every asset the site links, so the site's deploy
+        # check (asset HEAD + latest tag) passes.
         if: github.event_name == 'push'
         shell: bash
         env:
@@ -219,38 +262,10 @@ jobs:
           git clone git@github.com:ai-creed/ai-creed.git "$RUNNER_TEMP/ai-creed"
           cd "$RUNNER_TEMP/ai-creed"
           git pull --rebase origin master
-          cp "$GITHUB_WORKSPACE/release/latest-mac.published.yml" "$RUNNER_TEMP/ai-creed/public/ai-14all/latest-mac.yml"
+          cp "$GITHUB_WORKSPACE/release/latest-mac.published.yml" public/phingoo/latest-mac.yml
           target="${{ steps.resolve.outputs.version }}"
-          mdx="src/content/projects/ai-14all.mdx"
-          # Idempotently expose the universal dmg as the default macOS download
-          # (arm64 becomes the secondary "native" link) and drop the stale
-          # "no Intel macOS" copy. Runs BEFORE the version-bump sed so this first
-          # universal release atomically updates the page when the universal dmg
-          # becomes downloadable; a no-op on releases where it is already applied.
-          node "$GITHUB_WORKSPACE/scripts/ci/ensure-ai-creed-universal-download.mjs" "$mdx"
-          sed -i.bak -E \
-            -e "s|ai-14all-[0-9]+\.[0-9]+\.[0-9]+-universal\.dmg|ai-14all-${target}-universal.dmg|g" \
-            -e "s|ai-14all-[0-9]+\.[0-9]+\.[0-9]+-arm64\.dmg|ai-14all-${target}-arm64.dmg|g" \
-            -e "s|ai-14all-[0-9]+\.[0-9]+\.[0-9]+-x64-Setup\.exe|ai-14all-${target}-x64-Setup.exe|g" \
-            -e "s|releases/download/v[0-9]+\.[0-9]+\.[0-9]+/|releases/download/v${target}/|g" \
-            -e "s|\*\*v[0-9]+\.[0-9]+\.[0-9]+\*\*|**v${target}**|g" \
-            "$mdx"
-          rm "$mdx.bak"
-          git add public/ai-14all/latest-mac.yml "$mdx"
-          git commit -m "chore(releases): ai-14all v${{ steps.resolve.outputs.version }}"
+          # The site's download version and asset names live only in this module.
+          node "$GITHUB_WORKSPACE/scripts/ci/update-ai-creed-downloads.mjs" src/data/ai14all-downloads.ts "$target"
+          git add public/phingoo/latest-mac.yml src/data/ai14all-downloads.ts
+          git commit -m "chore(releases): phingoo v${{ steps.resolve.outputs.version }}"
           git push origin master
-
-      - name: Create or refresh GitHub Release
-        if: github.event_name == 'push'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          tag="v${{ steps.resolve.outputs.version }}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" release/*.dmg release/*.zip release/latest-mac.yml --clobber
-          else
-            gh release create "$tag" release/*.dmg release/*.zip release/latest-mac.yml \
-              --title "$tag" \
-              --notes "See CHANGELOG.md for release notes."
-          fi

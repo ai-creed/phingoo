@@ -115,7 +115,7 @@ jobs:
       - name: Upload build artifact (inspectable; smoke-run dry-run)
         uses: actions/upload-artifact@v4
         with:
-          name: ai-14all-win-${{ matrix.arch }}
+          name: phingoo-win-${{ matrix.arch }}
           path: |
             release/*-Setup.exe
             release/*-Setup.exe.blockmap
@@ -129,10 +129,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="${{ steps.resolve.outputs.tag }}"
-          # Idempotent + concurrency-safe across the two Windows matrix jobs and
-          # the mac release job: create the Release if absent (|| true swallows
-          # "already exists"), then upload only this arch's named files with
-          # --clobber. The globs never match mac assets or latest-mac.yml.
-          gh release create "$tag" --title "$tag" --notes "See CHANGELOG.md for release notes." || true
-          gh release upload "$tag" ${{ matrix.uploadGlob }} --clobber
+          # Concurrency-safe across the two Windows matrix jobs and the mac
+          # release job: whichever creates the Release first wins, the others
+          # upload to it. Uploads only this arch's named files with --clobber;
+          # the globs never match mac assets or latest-mac.yml.
+          bash scripts/ci/release-create-upload.sh "${{ steps.resolve.outputs.tag }}" ${{ matrix.uploadGlob }}
