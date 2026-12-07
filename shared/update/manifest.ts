@@ -20,7 +20,7 @@ export type ParseResult =
 	| { ok: false; reason: string };
 
 const DOWNLOAD_HOST_PREFIX =
-	"https://github.com/ai-creed/ai-14all/releases/download/";
+	"https://github.com/ai-creed/phingoo/releases/download/";
 
 export function parseManifest(raw: string): ParseResult {
 	let doc: unknown;

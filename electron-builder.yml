@@ -80,4 +80,4 @@ nsis:
 publish:
   provider: github
   owner: ai-creed
-  repo: ai-14all
+  repo: phingoo
