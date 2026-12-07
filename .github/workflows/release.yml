@@ -17,7 +17,8 @@ on:
 jobs:
   release:
     runs-on: macos-15
-    timeout-minutes: 45
+    # Build (~45 min ceiling) plus up to 40 min waiting for the Windows installer.
+    timeout-minutes: 90
     permissions:
       contents: write
     steps:
@@ -200,46 +201,6 @@ jobs:
         run: |
           grep -q "https://github.com/ai-creed/phingoo/releases/download/v${{ steps.resolve.outputs.version }}/" release/latest-mac.published.yml
 
-      - name: Publish manifest to ai-creed
-        # Only on a real tagged release (event_name == 'push'). A workflow_dispatch
-        # smoke/dry-run must NOT mutate the live ai-creed site or publish a manifest
-        # that points at GitHub Release assets a dispatch run never creates (the
-        # "Create or refresh GitHub Release" step below is likewise push-only).
-        if: github.event_name == 'push'
-        shell: bash
-        env:
-          DEPLOY_KEY: ${{ secrets.AI_CREED_DEPLOY_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          echo "$DEPLOY_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan github.com >> ~/.ssh/known_hosts
-          git config --global user.email "release-bot@ai-creed.dev"
-          git config --global user.name "ai-creed release bot"
-          git clone git@github.com:ai-creed/ai-creed.git "$RUNNER_TEMP/ai-creed"
-          cd "$RUNNER_TEMP/ai-creed"
-          git pull --rebase origin master
-          cp "$GITHUB_WORKSPACE/release/latest-mac.published.yml" "$RUNNER_TEMP/ai-creed/public/phingoo/latest-mac.yml"
-          target="${{ steps.resolve.outputs.version }}"
-          mdx="src/content/projects/phingoo.mdx"
-          # Idempotently expose the universal dmg as the default macOS download
-          # (arm64 becomes the secondary "native" link) and drop the stale
-          # "no Intel macOS" copy. Runs BEFORE the version-bump sed so this first
-          # universal release atomically updates the page when the universal dmg
-          # becomes downloadable; a no-op on releases where it is already applied.
-          node "$GITHUB_WORKSPACE/scripts/ci/ensure-ai-creed-universal-download.mjs" "$mdx"
-          sed -i.bak -E \
-            -e "s|phingoo-[0-9]+\.[0-9]+\.[0-9]+-universal\.dmg|phingoo-${target}-universal.dmg|g" \
-            -e "s|phingoo-[0-9]+\.[0-9]+\.[0-9]+-arm64\.dmg|phingoo-${target}-arm64.dmg|g" \
-            -e "s|phingoo-[0-9]+\.[0-9]+\.[0-9]+-x64-Setup\.exe|phingoo-${target}-x64-Setup.exe|g" \
-            -e "s|releases/download/v[0-9]+\.[0-9]+\.[0-9]+/|releases/download/v${target}/|g" \
-            -e "s|\*\*v[0-9]+\.[0-9]+\.[0-9]+\*\*|**v${target}**|g" \
-            "$mdx"
-          rm "$mdx.bak"
-          git add public/phingoo/latest-mac.yml "$mdx"
-          git commit -m "chore(releases): phingoo v${{ steps.resolve.outputs.version }}"
-          git push origin master
-
       - name: Create or refresh GitHub Release
         if: github.event_name == 'push'
         shell: bash
@@ -254,3 +215,53 @@ jobs:
               --title "$tag" \
               --notes "See CHANGELOG.md for release notes."
           fi
+
+      - name: Wait for the Windows installer on the Release
+        # The site links the Windows installer too, and its deploy runs
+        # check:downloads (every asset must resolve). release-windows.yml uploads
+        # it from its own run on the same tag, so wait for it before touching
+        # the site rather than deploying a page with a dead link.
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v${{ steps.resolve.outputs.version }}"
+          exe="phingoo-${{ steps.resolve.outputs.version }}-x64-Setup.exe"
+          for _ in $(seq 1 80); do
+            if gh release view "$tag" --json assets -q '.assets[].name' | grep -qx "$exe"; then
+              echo "found $exe"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::$exe not on $tag after 40 minutes; the site was not updated. Rerun this job once release-windows has uploaded it."
+          exit 1
+
+      - name: Publish manifest and downloads to ai-creed
+        # Only on a real tagged release (event_name == 'push'). A workflow_dispatch
+        # smoke/dry-run must NOT mutate the live ai-creed site or publish a manifest
+        # that points at GitHub Release assets a dispatch run never creates. Runs
+        # after the Release has every asset the site links, so the site's deploy
+        # check (asset HEAD + latest tag) passes.
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.AI_CREED_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$DEPLOY_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          git config --global user.email "release-bot@ai-creed.dev"
+          git config --global user.name "ai-creed release bot"
+          git clone git@github.com:ai-creed/ai-creed.git "$RUNNER_TEMP/ai-creed"
+          cd "$RUNNER_TEMP/ai-creed"
+          git pull --rebase origin master
+          cp "$GITHUB_WORKSPACE/release/latest-mac.published.yml" public/phingoo/latest-mac.yml
+          target="${{ steps.resolve.outputs.version }}"
+          # The site's download version and asset names live only in this module.
+          node "$GITHUB_WORKSPACE/scripts/ci/update-ai-creed-downloads.mjs" src/data/ai14all-downloads.ts "$target"
+          git add public/phingoo/latest-mac.yml src/data/ai14all-downloads.ts
+          git commit -m "chore(releases): phingoo v${{ steps.resolve.outputs.version }}"
+          git push origin master
