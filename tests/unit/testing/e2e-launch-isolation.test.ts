@@ -359,6 +359,7 @@ describe("e2e global setup", () => {
 	it("drops a userData path the runner inherited from the shell", () => {
 		const env: NodeJS.ProcessEnv = {
 			AI14ALL_USER_DATA_PATH: "/Users/me/Library/Application Support/ai-14all",
+			PHINGOO_USER_DATA_PATH: "/Users/me/Library/Application Support/Phingoo",
 			PATH: "/bin",
 		};
 		dropInheritedUserDataPath(env);

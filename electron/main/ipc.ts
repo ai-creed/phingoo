@@ -118,6 +118,7 @@ import {
 import { CortexStoreWatcher } from "../code-nav/watch/cortex-store-watcher.js";
 import { registerCodeNavIpc } from "../code-nav/ipc/register.js";
 import type { WorktreeKeys } from "../code-nav/cortex-index-service.js";
+import { readEnv } from "../../shared/env/read-env.js";
 import type { TerminalEventHandlers } from "../../services/terminals/terminal-service.js";
 import type {
 	TerminalOutputEvent,
@@ -931,11 +932,11 @@ export function registerIpcHandlers(
 	// code-nav: IPC + watcher + refresh pipeline
 	// ---------------------------------------------------------------------------
 	const cortexCacheRoot =
-		process.env.AI14ALL_CORTEX_CACHE_ROOT ??
+		readEnv("CORTEX_CACHE_ROOT") ??
 		join(homedir(), ".cache", "ai-cortex", "v1");
 	const codeNavCacheRoot =
-		process.env.AI14ALL_CODE_NAV_CACHE_ROOT ??
-		join(homedir(), ".cache", "ai-14all", "code-nav");
+		readEnv("CODE_NAV_CACHE_ROOT") ??
+		join(homedir(), ".cache", "phingoo", "code-nav");
 	const cortexIndex = new CortexIndexService({
 		cacheRoot: codeNavCacheRoot,
 	});

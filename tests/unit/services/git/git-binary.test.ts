@@ -27,6 +27,20 @@ describe("getGitBinaryPath", () => {
 		expect(getGitBinaryPath()).toBe("/custom/git");
 	});
 
+	it("prefers PHINGOO_GIT_PATH over AI14ALL_GIT_PATH", async () => {
+		const getGitBinaryPath = await freshGetGitBinaryPath();
+		expect(
+			getGitBinaryPath({
+				env: { PHINGOO_GIT_PATH: "/p", AI14ALL_GIT_PATH: "/a" },
+			}),
+		).toBe("/p");
+	});
+
+	it("falls back to AI14ALL_GIT_PATH when PHINGOO_GIT_PATH is unset", async () => {
+		const getGitBinaryPath = await freshGetGitBinaryPath();
+		expect(getGitBinaryPath({ env: { AI14ALL_GIT_PATH: "/a" } })).toBe("/a");
+	});
+
 	it("returns /usr/bin/git on macOS when it exists", async () => {
 		vi.stubEnv("AI14ALL_GIT_PATH", "");
 		vi.stubEnv("VITEST_PLATFORM", "darwin");

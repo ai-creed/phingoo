@@ -85,7 +85,7 @@ jobs:
       - name: Upload win-${{ matrix.arch }} artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ai-14all-win-${{ matrix.arch }}
+          name: phingoo-win-${{ matrix.arch }}
           path: |
             release/*-Setup.exe
             release/*-Setup.exe.blockmap

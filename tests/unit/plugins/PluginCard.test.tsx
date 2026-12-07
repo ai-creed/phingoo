@@ -123,7 +123,7 @@ describe("PluginCard", () => {
 					status: {
 						state: "incompatible",
 						found: "db schema 7",
-						required: "db schema 6 (update ai-14all)",
+						required: "db schema 6 (update Phingoo)",
 					},
 				}}
 				onToggle={vi.fn()}
@@ -132,7 +132,7 @@ describe("PluginCard", () => {
 			/>,
 		);
 		expect(
-			screen.getByText(/db schema 6 \(update ai-14all\)/),
+			screen.getByText(/db schema 6 \(update Phingoo\)/),
 		).toBeInTheDocument();
 		fireEvent.click(screen.getByRole("button", { name: /re-probe/i }));
 		expect(onReprobe).toHaveBeenCalled();

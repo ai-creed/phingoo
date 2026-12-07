@@ -1,5 +1,5 @@
-appId: dev.ai14all.desktop
-productName: ai-14all
+appId: dev.phingoo.desktop
+productName: Phingoo
 afterPack: ./scripts/electron-builder-after-pack.mjs
 # Compile native deps (better-sqlite3, node-pty) from source against Electron's
 # headers. Under Node 24, electron-builder's prebuilt-based rebuild fetches a
@@ -29,9 +29,13 @@ extraResources:
 asarUnpack:
   - node_modules/node-pty/**
 mac:
-  icon: assets/ai-14all-icon.icns
+  icon: assets/phingoo-icon.icns
   hardenedRuntime: true
   gatekeeperAssess: false
+  # Explicit lowercase names: productName is now `Phingoo`, whose default artifact
+  # names (`Phingoo-<ver>-<arch>-mac.zip`) would break release.yml's `phingoo-<ver>-*`
+  # sed patterns. `${name}` is the lowercase package name.
+  artifactName: ${name}-${version}-${arch}-mac.${ext}
   notarize: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
@@ -50,6 +54,9 @@ mac:
       arch:
         - arm64
         - universal
+dmg:
+  # Same reason as mac.artifactName above: keep the lowercase `phingoo-<ver>-<arch>.dmg`.
+  artifactName: ${name}-${version}-${arch}.${ext}
 win:
   # Phase 2: NSIS installer (per-user, one-click) + portable zip fallback, both
   # unsigned. No explicit arch — overridden per build by the CLI flag
@@ -61,9 +68,9 @@ win:
 nsis:
   oneClick: true
   perMachine: false
-  # Explicit artifactName so the x64 installer is `ai-14all-<ver>-x64-Setup.exe`
+  # Explicit artifactName so the x64 installer is `phingoo-<ver>-x64-Setup.exe`
   # (matches the uploaded release asset name). electron-builder's NSIS default is
-  # `${productName} Setup ${version}.${ext}` -> `ai-14all Setup 0.9.3.exe`, whose
+  # `${productName} Setup ${version}.${ext}` -> `Phingoo Setup 0.9.3.exe`, whose
   # space and missing arch segment are URL-awkward and collide across arches in a
   # single Release. A custom name is safe for electron-updater: the client
   # resolves the installer + `.blockmap` names from `latest.yml`, which

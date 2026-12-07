@@ -120,7 +120,7 @@ describe("probeWhisper", () => {
 		});
 	});
 
-	it("maps a too-new db schema to incompatible (update ai-14all)", async () => {
+	it("maps a too-new db schema to incompatible (update Phingoo)", async () => {
 		const report = JSON.stringify({
 			...JSON.parse(GOOD_ENV),
 			dbSchemaVersion: 9,
@@ -133,7 +133,7 @@ describe("probeWhisper", () => {
 		expect(result).toEqual({
 			kind: "incompatible",
 			found: "db schema 9",
-			required: "db schema 8 (update ai-14all)",
+			required: "db schema 8 (update Phingoo)",
 		});
 	});
 

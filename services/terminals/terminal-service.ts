@@ -16,6 +16,7 @@ import { resolveDefaultShell } from "../platform/default-shell.js";
 import { PtyMirror } from "../pty-inspect/pty-mirror.js";
 import { OutputBatcher } from "./output-batcher.js";
 import { PtyCaptureTee } from "./pty-capture-tee.js";
+import { readEnv } from "../../shared/env/read-env.js";
 
 /**
  * Narrow view of the agent-attention logger the terminal service needs — just
@@ -37,9 +38,7 @@ export type TerminalMirrorsHook = {
 	onExit(terminalSessionId: string): void;
 };
 
-const OUTPUT_BATCH_WINDOW_MS = Number(
-	process.env.AI14ALL_TERMINAL_BATCH_MS ?? 16,
-);
+const OUTPUT_BATCH_WINDOW_MS = Number(readEnv("TERMINAL_BATCH_MS") ?? 16);
 
 // ---------------------------------------------------------------------------
 // Types

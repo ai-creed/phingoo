@@ -87,7 +87,7 @@ test("registers, snapshots, and emits an attentionRequired event when a session 
 	// 2) Drive the main worktree to "waiting" via the real MCP tool — exactly as a
 	// coding agent would. The MCP port is in the app's liveness file.
 	const port = readFileSync(
-		join(userDataDir, "ai-14all", "mcp-port"),
+		join(userDataDir, "phingoo", "mcp-port"),
 		"utf8",
 	).trim();
 	const client = new Client({ name: "e2e-samantha", version: "1.0.0" });
@@ -310,7 +310,7 @@ test("a forgotten registration: fresh register, the next PATCH succeeds, health 
 	// session-state change through the real MCP tool — the same mechanism a coding
 	// agent uses. The forced PATCH 404s, so the driver re-registers and re-PATCHes.
 	const port = readFileSync(
-		join(userDataDir, "ai-14all", "mcp-port"),
+		join(userDataDir, "phingoo", "mcp-port"),
 		"utf8",
 	).trim();
 	const client = new Client({ name: "e2e-samantha-404", version: "1.0.0" });

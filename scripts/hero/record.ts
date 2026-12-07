@@ -426,7 +426,7 @@ type McpReportArgs = {
 type McpReportResult = { ok?: boolean; error?: string; worktreeId?: string };
 
 async function readMcpPort(userDataDir: string): Promise<string> {
-	const portPath = join(userDataDir, "ai-14all", "mcp-port");
+	const portPath = join(userDataDir, "phingoo", "mcp-port");
 	const deadline = Date.now() + 30_000;
 	for (;;) {
 		if (existsSync(portPath)) {

@@ -8,7 +8,7 @@ export function createMainWindow(
 	shellEventLog?: ShellEventLogService,
 ): BrowserWindow {
 	const iconPath = fileURLToPath(
-		new URL("../../assets/ai-14all-icon.png", import.meta.url),
+		new URL("../../assets/phingoo-icon.png", import.meta.url),
 	);
 	const appIcon = nativeImage.createFromPath(iconPath);
 

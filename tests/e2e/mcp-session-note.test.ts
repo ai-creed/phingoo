@@ -66,7 +66,7 @@ test.describe("mcp session note", () => {
 
 		// 1. Read the MCP port from the isolated userData dir set in beforeAll
 		const portStr = await readFile(
-			join(userDataDir, "ai-14all", "mcp-port"),
+			join(userDataDir, "phingoo", "mcp-port"),
 			"utf8",
 		);
 		const url = `http://127.0.0.1:${portStr.trim()}/mcp`;

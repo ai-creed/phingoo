@@ -14,6 +14,19 @@ describe("userDataOverride", () => {
 		expect(makeTemp).not.toHaveBeenCalled();
 	});
 
+	it("uses an explicit PHINGOO_USER_DATA_PATH ahead of the legacy name", () => {
+		expect(
+			userDataOverride(
+				{
+					PHINGOO_USER_DATA_PATH: "/x/new",
+					AI14ALL_USER_DATA_PATH: "/x/old",
+					AI14ALL_E2E: "1",
+				},
+				() => "/tmp/unused",
+			),
+		).toBe("/x/new");
+	});
+
 	it("gives an e2e launch with no explicit path a fresh temp folder", () => {
 		expect(userDataOverride({ AI14ALL_E2E: "1" }, () => "/tmp/e2e-1")).toBe(
 			"/tmp/e2e-1",
@@ -44,6 +57,16 @@ describe("userDataOverride", () => {
 		it("refuses a folder inside it and a link that resolves to it", () => {
 			expect(() => check(`${REAL}/insights`)).toThrow(/real userData/);
 			expect(() => check("/link-to-real")).toThrow(/real userData/);
+		});
+
+		it("refuses the real folder given under the new PHINGOO_ name", () => {
+			expect(() =>
+				userDataOverride(
+					{ AI14ALL_E2E: "1", PHINGOO_USER_DATA_PATH: REAL },
+					() => "/tmp/unused",
+					{ defaultUserData: REAL, realpath: resolveReal },
+				),
+			).toThrow(/real userData/);
 		});
 
 		it("accepts a sibling folder that only shares a name prefix", () => {

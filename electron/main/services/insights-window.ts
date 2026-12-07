@@ -28,6 +28,7 @@
 // `out/renderer/dashboard.html`) before committing.
 import { BrowserWindow } from "electron";
 import { fileURLToPath } from "node:url";
+import { PRODUCT_NAME } from "../../../shared/constants/brand.js";
 import { installNavigationGuard } from "./navigation-guard.js";
 
 export function createInsightsWindowService(
@@ -65,7 +66,7 @@ export function createInsightsWindowService(
 		win = new BrowserWindow({
 			width: size?.width ?? 1120,
 			height: size?.height ?? 720,
-			title: "ai-14all — insights",
+			title: `${PRODUCT_NAME} — insights`,
 			show: !process.env.AI14ALL_E2E,
 			webPreferences: {
 				preload: fileURLToPath(

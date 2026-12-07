@@ -260,14 +260,14 @@ async function addInlineCommentDoubleClick(commentText: string) {
 /**
  * Reads the on-disk review-comments store directly — the same file the app's
  * main process persists to on every create/update/delete/restore
- * (`<userData>/ai-14all/review-comments.json`, written by
+ * (`<userData>/phingoo/review-comments.json`, written by
  * services/review/review-comment-store.ts). Used to assert real persisted
  * state (id/status identity across delete+undo; dedupe counts) rather than
  * relying solely on the renderer's in-memory view.
  */
 async function readPersistedComments(): Promise<ReviewComment[]> {
 	const raw = await readFile(
-		join(userDataDir, "ai-14all", "review-comments.json"),
+		join(userDataDir, "phingoo", "review-comments.json"),
 		"utf-8",
 	);
 	const json = JSON.parse(raw) as {

@@ -4,7 +4,7 @@
 
 <!-- tracked-in: #9 -->
 
-ai-14all does not ship an Intel-Mac build. If you are on Intel hardware, the build will not run.
+Phingoo does not ship an Intel-Mac build. If you are on Intel hardware, the build will not run.
 
 Tracking: [#9](https://github.com/ai-creed/ai-14all/issues/9).
 
@@ -18,4 +18,4 @@ Code navigation (Cmd+T symbol search, go-to-definition, and peek) is backed by a
 
 <!-- tracked-in: n/a — documentation only -->
 
-Local logs are written to `~/Library/Logs/ai-14all/` (Electron default). If something breaks, share that directory — no network telemetry is collected.
+Local logs are written to `~/Library/Logs/Phingoo/` (Electron default). If something breaks, share that directory — no network telemetry is collected.
