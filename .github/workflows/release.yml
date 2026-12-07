@@ -116,7 +116,7 @@ jobs:
 
       - name: Assert universal + arm64 CPU slices
         shell: bash
-        run: node scripts/ci/assert-universal-slices.mjs release ai-14all
+        run: node scripts/ci/assert-universal-slices.mjs release Phingoo
 
       - name: Sign + notarize + staple DMG
         shell: bash
@@ -198,7 +198,7 @@ jobs:
       - name: Post-rewrite validation
         shell: bash
         run: |
-          grep -q "https://github.com/ai-creed/ai-14all/releases/download/v${{ steps.resolve.outputs.version }}/" release/latest-mac.published.yml
+          grep -q "https://github.com/ai-creed/phingoo/releases/download/v${{ steps.resolve.outputs.version }}/" release/latest-mac.published.yml
 
       - name: Publish manifest to ai-creed
         # Only on a real tagged release (event_name == 'push'). A workflow_dispatch
@@ -219,9 +219,9 @@ jobs:
           git clone git@github.com:ai-creed/ai-creed.git "$RUNNER_TEMP/ai-creed"
           cd "$RUNNER_TEMP/ai-creed"
           git pull --rebase origin master
-          cp "$GITHUB_WORKSPACE/release/latest-mac.published.yml" "$RUNNER_TEMP/ai-creed/public/ai-14all/latest-mac.yml"
+          cp "$GITHUB_WORKSPACE/release/latest-mac.published.yml" "$RUNNER_TEMP/ai-creed/public/phingoo/latest-mac.yml"
           target="${{ steps.resolve.outputs.version }}"
-          mdx="src/content/projects/ai-14all.mdx"
+          mdx="src/content/projects/phingoo.mdx"
           # Idempotently expose the universal dmg as the default macOS download
           # (arm64 becomes the secondary "native" link) and drop the stale
           # "no Intel macOS" copy. Runs BEFORE the version-bump sed so this first
@@ -229,15 +229,15 @@ jobs:
           # becomes downloadable; a no-op on releases where it is already applied.
           node "$GITHUB_WORKSPACE/scripts/ci/ensure-ai-creed-universal-download.mjs" "$mdx"
           sed -i.bak -E \
-            -e "s|ai-14all-[0-9]+\.[0-9]+\.[0-9]+-universal\.dmg|ai-14all-${target}-universal.dmg|g" \
-            -e "s|ai-14all-[0-9]+\.[0-9]+\.[0-9]+-arm64\.dmg|ai-14all-${target}-arm64.dmg|g" \
-            -e "s|ai-14all-[0-9]+\.[0-9]+\.[0-9]+-x64-Setup\.exe|ai-14all-${target}-x64-Setup.exe|g" \
+            -e "s|phingoo-[0-9]+\.[0-9]+\.[0-9]+-universal\.dmg|phingoo-${target}-universal.dmg|g" \
+            -e "s|phingoo-[0-9]+\.[0-9]+\.[0-9]+-arm64\.dmg|phingoo-${target}-arm64.dmg|g" \
+            -e "s|phingoo-[0-9]+\.[0-9]+\.[0-9]+-x64-Setup\.exe|phingoo-${target}-x64-Setup.exe|g" \
             -e "s|releases/download/v[0-9]+\.[0-9]+\.[0-9]+/|releases/download/v${target}/|g" \
             -e "s|\*\*v[0-9]+\.[0-9]+\.[0-9]+\*\*|**v${target}**|g" \
             "$mdx"
           rm "$mdx.bak"
-          git add public/ai-14all/latest-mac.yml "$mdx"
-          git commit -m "chore(releases): ai-14all v${{ steps.resolve.outputs.version }}"
+          git add public/phingoo/latest-mac.yml "$mdx"
+          git commit -m "chore(releases): phingoo v${{ steps.resolve.outputs.version }}"
           git push origin master
 
       - name: Create or refresh GitHub Release
