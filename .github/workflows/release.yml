@@ -215,14 +215,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="v${{ steps.resolve.outputs.version }}"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" release/*.dmg release/*.zip release/latest-mac.yml --clobber
-          else
-            gh release create "$tag" release/*.dmg release/*.zip release/latest-mac.yml \
-              --title "$tag" \
-              --notes "See CHANGELOG.md for release notes."
-          fi
+          # The Windows jobs may create this Release first; the script treats a
+          # failed create as fine once the Release exists, then uploads.
+          bash scripts/ci/release-create-upload.sh "v${{ steps.resolve.outputs.version }}" \
+            release/*.dmg release/*.zip release/latest-mac.yml
 
       - name: Wait for the Windows installer on the Release
         # The site links the Windows installer too, and its deploy runs

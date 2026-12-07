@@ -104,4 +104,26 @@ describe("release.yml site publish", () => {
 			"pnpm exec tsx scripts/refresh-manifest-digests.ts release/latest-mac.yml",
 		);
 	});
+
+	it("creates or joins the Release through the race-safe script", () => {
+		const create = steps[index("Create or refresh GitHub Release")];
+		expect(create.run).toContain("bash scripts/ci/release-create-upload.sh");
+		expect(create.run).not.toMatch(/gh release (create|view)/);
+	});
+});
+
+describe("release-windows.yml upload", () => {
+	it("creates or joins the Release through the race-safe script", () => {
+		const workflow = parseYaml(
+			readFileSync(".github/workflows/release-windows.yml", "utf8"),
+		) as { jobs: Record<string, { steps: Step[] }> };
+		const runs = Object.values(workflow.jobs)
+			.flatMap((j) => j.steps)
+			.map((s) => s.run ?? "")
+			.filter((r) => r.includes("release"));
+		expect(runs.join("\n")).not.toMatch(/gh release create/);
+		expect(
+			runs.some((r) => r.includes("scripts/ci/release-create-upload.sh")),
+		).toBe(true);
+	});
 });
