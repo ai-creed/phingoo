@@ -1,9 +1,9 @@
 # Phingoo
 
-_Formerly **ai-14all**. Release files, the download manifest and links below still use the old name while the rename rolls out._
+_Formerly **ai-14all**. Install Phingoo once by hand; your workspaces, sessions and settings move over on first launch._
 
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg)](./LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/ai-creed/ai-14all?display_name=tag)](https://github.com/ai-creed/ai-14all/releases)
+[![Latest release](https://img.shields.io/github/v/release/ai-creed/phingoo?display_name=tag)](https://github.com/ai-creed/phingoo/releases)
 [![macOS arm64](https://img.shields.io/badge/macOS-arm64-informational)](#install)
 
 Phingoo is a mission-control desktop app for running AI coding agents in parallel across Git worktrees. Every session is pinned to its own worktree, branch, and terminal, so you can fan a task out to Claude, Codex, and more at once — each isolated in its own checkout — see at a glance which agent needs you, and review their diffs inline without leaving for a full IDE.
@@ -36,7 +36,7 @@ A live session view: the worktree rail and per-agent attention on the left, the
 terminal-first main column, and on-demand review without leaving the window.
 Click the still to learn more on the project page.
 
-[![Phingoo session view](./assets/hero.png)](https://ai-creed.dev/projects/ai-14all/)
+[![Phingoo session view](./assets/hero.png)](https://ai-creed.dev/projects/phingoo/)
 
 ## Who this is for
 
@@ -55,16 +55,16 @@ It is **not** for:
 
 ## Install
 
-macOS on Apple Silicon. Download the latest signed, notarized DMG from the [releases page](https://github.com/ai-creed/ai-14all/releases/latest), drag the app into `/Applications`, and open it — no Gatekeeper workaround needed.
+macOS on Apple Silicon. Download the latest signed, notarized DMG from the [releases page](https://github.com/ai-creed/phingoo/releases/latest), drag the app into `/Applications`, and open it — no Gatekeeper workaround needed.
 
 The app checks for updates on launch. When a newer stable version is published it **downloads in the background** and prompts you to **Restart now / Later** — choosing Later installs it on your next quit.
 
 ### Optional: verify the download
 
-The release manifest at [ai-creed.dev/ai-14all/latest-mac.yml](https://ai-creed.dev/ai-14all/latest-mac.yml) lists the sha512 of every shipped artifact. Compare it against your local download:
+The release manifest at [ai-creed.dev/phingoo/latest-mac.yml](https://ai-creed.dev/phingoo/latest-mac.yml) lists the sha512 of every shipped artifact. Compare it against your local download:
 
 ```sh
-shasum -a 512 ai-14all-*-arm64.dmg | awk '{print $1}' | xxd -r -p | base64
+shasum -a 512 phingoo-*-arm64.dmg | awk '{print $1}' | xxd -r -p | base64
 ```
 
 This produces the same base64-encoded digest that appears in `latest-mac.yml` under the matching `files[].sha512` field. If they differ, the download is corrupt or tampered.
@@ -91,7 +91,7 @@ Claude and Codex are detected and badged today; any agent CLI runs in a session.
 - [Changelog](./CHANGELOG.md) — release-by-release history.
 - [Known issues](./KNOWN-ISSUES.md) — current limitations and workarounds.
 - [Signing runbook](./docs/signing-runbook.md) — how signed/notarized builds are produced, locally and in CI.
-- [Project page](https://ai-creed.dev/projects/ai-14all/) — overview and demo.
+- [Project page](https://ai-creed.dev/projects/phingoo/) — overview and demo.
 
 ## Workspace commands
 
