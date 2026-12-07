@@ -20,11 +20,36 @@ import {
 import { acknowledgeNotices } from "../../services/platform/legacy-migration/set-aside-notices.js";
 import { PRODUCT_NAME } from "../../shared/constants/brand.js";
 import { readEnv } from "../../shared/env/read-env.js";
+import { isWithin, realLocation } from "./e2e-user-data.js";
 
 type Log = MigrationDeps["log"];
 
 function seamAppData(env: NodeJS.ProcessEnv): string | undefined {
 	return env.AI14ALL_E2E === "1" ? env.AI14ALL_E2E_APPDATA_PATH : undefined;
+}
+
+/**
+ * The seam moves data under its appData and cleans logs/cache under its home,
+ * so it must never name the real ones. Refused: a seam appData that is the
+ * real appData or inside it (it could reach the real userData), and a seam home
+ * that is the real home. Links are resolved, missing tails included.
+ */
+function assertSeamOffRealData(
+	env: NodeJS.ProcessEnv,
+	seam: string,
+	real: { appData: string; home: string },
+): void {
+	if (isWithin(realLocation(seam), realLocation(real.appData))) {
+		throw new Error(
+			`e2e launch refused: migration appData ${seam} is the real appData folder or inside it`,
+		);
+	}
+	const home = env.AI14ALL_E2E_HOME_PATH;
+	if (home && realLocation(home) === realLocation(real.home)) {
+		throw new Error(
+			`e2e launch refused: migration home ${home} is the real home folder`,
+		);
+	}
 }
 
 function runCommand(cmd: string, args: string[]): string {
@@ -52,6 +77,7 @@ export function cleanupHome(input: {
 /**
  * Runs before `app.whenReady()`: migration only applies to a packaged app with
  * no userData override, or under the e2e seam, which redirects appData first.
+ * Throws, before touching anything, when the seam names the real appData or home.
  */
 export function migrateLegacyDataAtStartup(input: {
 	app: Pick<App, "isPackaged" | "getPath" | "setPath" | "setAppLogsPath">;
@@ -63,6 +89,10 @@ export function migrateLegacyDataAtStartup(input: {
 	const { app, env, platform, log } = input;
 	const seam = seamAppData(env);
 	if (seam) {
+		assertSeamOffRealData(env, seam, {
+			appData: app.getPath("appData"),
+			home: input.homedir,
+		});
 		app.setPath("appData", seam);
 		app.setPath("userData", join(seam, PRODUCT_NAME));
 		// Electron creates the logs folder on first use; keep it off the real home.

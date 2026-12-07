@@ -141,13 +141,20 @@ if (userDataPath) app.setPath("userData", userDataPath);
 // appData and userData, and an unpackaged launch never migrates.
 const logMigration = (event: string, data?: Record<string, unknown>) =>
 	console.log(`[migration] ${event}`, data ?? {});
-const migration = migrateLegacyDataAtStartup({
-	app,
-	env: process.env,
-	platform: process.platform,
-	homedir: homedir(),
-	log: logMigration,
-});
+let migration: ReturnType<typeof migrateLegacyDataAtStartup>;
+try {
+	migration = migrateLegacyDataAtStartup({
+		app,
+		env: process.env,
+		platform: process.platform,
+		homedir: homedir(),
+		log: logMigration,
+	});
+} catch (e) {
+	// A refused e2e seam: exit before anything is moved or written.
+	console.error(e instanceof Error ? e.message : e);
+	process.exit(1);
+}
 if (migration.kind === "quit") {
 	if (migration.message) dialog.showErrorBox(PRODUCT_NAME, migration.message);
 	app.exit(0);
