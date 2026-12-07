@@ -126,6 +126,10 @@ describe("migrateLegacyDataAtStartup", () => {
 			["the real appData", { AI14ALL_E2E_APPDATA_PATH: "/real/appData" }],
 			["a folder inside it", { AI14ALL_E2E_APPDATA_PATH: "/real/appData/x" }],
 			[
+				"a two-dot-named folder inside it",
+				{ AI14ALL_E2E_APPDATA_PATH: "/real/appData/..foo" },
+			],
+			[
 				"the real appData with a trailing slash",
 				{ AI14ALL_E2E_APPDATA_PATH: "/real/appData/" },
 			],

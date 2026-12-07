@@ -7,6 +7,7 @@ import {
 	join,
 	relative,
 	resolve,
+	sep,
 } from "node:path";
 import { readEnv } from "../../shared/env/read-env.js";
 
@@ -35,7 +36,11 @@ export function realLocation(
 
 export function isWithin(path: string, root: string): boolean {
 	const rel = relative(root, path);
-	return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+	if (rel === "") return true;
+	if (isAbsolute(rel)) return false;
+	// Outside only when the first segment is exactly "..": a child named
+	// "..foo" is still inside.
+	return rel !== ".." && !rel.startsWith(`..${sep}`);
 }
 
 /**

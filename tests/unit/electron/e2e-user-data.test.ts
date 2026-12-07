@@ -72,6 +72,11 @@ describe("userDataOverride", () => {
 			).toThrow(/real userData/);
 		});
 
+		it("refuses a child whose name starts with two dots", () => {
+			expect(() => check(`${REAL}/..foo`)).toThrow(/real userData/);
+			expect(() => check(`${REAL}/..`)).not.toThrow();
+		});
+
 		it("accepts a sibling folder that only shares a name prefix", () => {
 			expect(check(`${REAL}-e2e`)).toBe(`${REAL}-e2e`);
 		});
@@ -108,6 +113,23 @@ describe("userDataOverride", () => {
 						),
 					).toThrow(/real userData/);
 					expect(makeTemp).not.toHaveBeenCalled();
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			});
+
+			it("refuses a real child named with two leading dots", () => {
+				const root = mkdtempSync(join(tmpdir(), "e2e-userdata-dots-"));
+				try {
+					const real = join(root, "real-userdata");
+					mkdirSync(join(real, "..foo"), { recursive: true });
+					expect(() =>
+						userDataOverride(
+							{ AI14ALL_E2E: "1", AI14ALL_USER_DATA_PATH: join(real, "..foo") },
+							() => "/tmp/unused",
+							{ defaultUserData: real },
+						),
+					).toThrow(/real userData/);
 				} finally {
 					rmSync(root, { recursive: true, force: true });
 				}
