@@ -183,7 +183,7 @@ describe("push-wake sender", () => {
 	});
 
 	it("title constant is the exact banner string (em dash U+2014)", () => {
-		expect(PUSH_WAKE_TITLE).toBe("Xavier — something needs you");
+		expect(PUSH_WAKE_TITLE).toBe("Phingoo — something needs you");
 	});
 
 	it("honors the endpoint override seam", async () => {

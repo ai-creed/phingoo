@@ -3,7 +3,7 @@ export const EXPO_PUSH_ENDPOINT = "https://exp.host/--/api/v2/push/send";
 // MUST mirror GENERIC_BANNER (ai-xavier apps/phone/src/push/push-banner.ts)
 // and BannerPolicy.generic (apps/phone/native/nse/BannerPolicy.swift)
 // string-for-string — same rule as the phrase table. Em dash U+2014.
-export const PUSH_WAKE_TITLE = "Xavier — something needs you";
+export const PUSH_WAKE_TITLE = "Phingoo — something needs you";
 
 export type PushSendOutcome =
 	| "sent"

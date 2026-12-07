@@ -397,7 +397,7 @@ test("push-wake attention: waiting fires exactly one banner ping; a live authent
 		await expect.poll(() => pushBodies.length, { timeout: 30_000 }).toBe(1);
 		expect(pushBodies[0]).toEqual({
 			to: "ExponentPushToken[e2e-push-wake]",
-			title: "Xavier — something needs you",
+			title: "Phingoo — something needs you",
 			mutableContent: true,
 			sound: "default",
 		});
