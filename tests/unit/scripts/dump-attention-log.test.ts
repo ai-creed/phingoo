@@ -76,20 +76,20 @@ describe("logsDir", () => {
 			APPDATA: "C:\\Users\\u\\AppData\\Roaming",
 			LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local",
 		});
-		expect(dir).toBe(join("C:\\Users\\u\\AppData\\Roaming", "ai-14all/logs"));
+		expect(dir).toBe(join("C:\\Users\\u\\AppData\\Roaming", "Phingoo/logs"));
 		expect(dir).toContain("Roaming");
 		expect(dir).not.toContain("Local");
 	});
 
-	it("uses the ai-14all segment under ~/Library/Logs on darwin", () => {
+	it("uses the Phingoo segment under ~/Library/Logs on darwin", () => {
 		expect(logsDir("darwin", "/Users/u", {})).toBe(
-			join("/Users/u", "Library/Logs/ai-14all"),
+			join("/Users/u", "Library/Logs/Phingoo"),
 		);
 	});
 
-	it("uses ~/.config/ai-14all/logs on linux", () => {
+	it("uses ~/.config/Phingoo/logs on linux", () => {
 		expect(logsDir("linux", "/home/u", {})).toBe(
-			join("/home/u", ".config/ai-14all/logs"),
+			join("/home/u", ".config/Phingoo/logs"),
 		);
 	});
 });
