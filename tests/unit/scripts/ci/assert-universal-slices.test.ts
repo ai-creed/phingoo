@@ -38,7 +38,7 @@ function makeEnv({
 	};
 }
 
-const PRODUCT = "ai-14all";
+const PRODUCT = "Phingoo";
 
 // Build the standard packaged-app file/dir layout for one arch's .app, given
 // the slice strings for each binary. Returns { dirs, files, lipo } fragments.

@@ -13,29 +13,29 @@ describe("listDmgs", () => {
 		// The universal+arm64 build produces TWO dmgs; both must be signed,
 		// notarized, and stapled — selecting only one would ship one unsigned.
 		const entries = [
-			"ai-14all-0.11.1-arm64.dmg",
-			"ai-14all-0.11.1-arm64.dmg.blockmap",
-			"ai-14all-0.11.1-arm64-mac.zip",
-			"ai-14all-0.11.1-universal.dmg",
-			"ai-14all-0.11.1-universal.dmg.blockmap",
-			"ai-14all-0.11.1-universal-mac.zip",
+			"phingoo-0.11.1-arm64.dmg",
+			"phingoo-0.11.1-arm64.dmg.blockmap",
+			"phingoo-0.11.1-arm64-mac.zip",
+			"phingoo-0.11.1-universal.dmg",
+			"phingoo-0.11.1-universal.dmg.blockmap",
+			"phingoo-0.11.1-universal-mac.zip",
 			"latest-mac.yml",
 		];
 		expect(listDmgs(entries, "release")).toEqual([
-			"release/ai-14all-0.11.1-arm64.dmg",
-			"release/ai-14all-0.11.1-universal.dmg",
+			"release/phingoo-0.11.1-arm64.dmg",
+			"release/phingoo-0.11.1-universal.dmg",
 		]);
 	});
 
 	it("returns the single .dmg when only one is present (back-compat)", () => {
 		const entries = [
-			"ai-14all-0.7.1-arm64.dmg",
-			"ai-14all-0.7.1-arm64.dmg.blockmap",
-			"ai-14all-0.7.1-arm64-mac.zip",
+			"phingoo-0.7.1-arm64.dmg",
+			"phingoo-0.7.1-arm64.dmg.blockmap",
+			"phingoo-0.7.1-arm64-mac.zip",
 			"latest-mac.yml",
 		];
 		expect(listDmgs(entries, "release")).toEqual([
-			"release/ai-14all-0.7.1-arm64.dmg",
+			"release/phingoo-0.7.1-arm64.dmg",
 		]);
 	});
 

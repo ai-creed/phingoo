@@ -1,25 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { transformAiCreedMdx } from "../../../../scripts/ci/ensure-ai-creed-universal-download.mjs";
 
-const BASE = "https://github.com/ai-creed/ai-14all/releases/download/v0.11.1";
+const BASE = "https://github.com/ai-creed/phingoo/releases/download/v0.11.1";
 
-// A faithful subset of the live ai-creed src/content/projects/ai-14all.mdx in
+// A faithful subset of the live ai-creed src/content/projects/phingoo.mdx in
 // its pre-universal (arm64-only) shape.
 const STALE = `---
-name: "ai-14all"
+name: "Phingoo"
 status: "stable"
-download: "${BASE}/ai-14all-0.11.1-arm64.dmg"
-downloadWindows: "${BASE}/ai-14all-0.11.1-x64-Setup.exe"
+download: "${BASE}/phingoo-0.11.1-arm64.dmg"
+downloadWindows: "${BASE}/phingoo-0.11.1-x64-Setup.exe"
 ---
 
 ## download
 
 Latest stable release: **v0.11.1**
 
-- **macOS** (Apple Silicon) — [ai-14all-0.11.1-arm64.dmg](${BASE}/ai-14all-0.11.1-arm64.dmg) — signed + notarized; opens normally.
-- **Windows** (x64) — [ai-14all-0.11.1-x64-Setup.exe](${BASE}/ai-14all-0.11.1-x64-Setup.exe) — unsigned; SmartScreen may warn on first run → **More info → Run anyway**.
+- **macOS** (Apple Silicon) — [phingoo-0.11.1-arm64.dmg](${BASE}/phingoo-0.11.1-arm64.dmg) — signed + notarized; opens normally.
+- **Windows** (x64) — [phingoo-0.11.1-x64-Setup.exe](${BASE}/phingoo-0.11.1-x64-Setup.exe) — unsigned; SmartScreen may warn on first run → **More info → Run anyway**.
 
-> Both builds auto-update in the background on launch, prompting **Restart now / Later**. Windows on arm64 is a manual zip from the [releases page](https://github.com/ai-creed/ai-14all/releases/latest); no Intel macOS or Linux artifacts yet.
+> Both builds auto-update in the background on launch, prompting **Restart now / Later**. Windows on arm64 is a manual zip from the [releases page](https://github.com/ai-creed/phingoo/releases/latest); no Intel macOS or Linux artifacts yet.
 
 ## requirements
 
@@ -35,7 +35,7 @@ describe("transformAiCreedMdx", () => {
 	it("promotes the universal dmg to the default frontmatter download", () => {
 		const out = transformAiCreedMdx(STALE);
 		expect(out).toMatch(
-			/download: "https:\/\/[^"]*\/ai-14all-0\.11\.1-universal\.dmg"/,
+			/download: "https:\/\/[^"]*\/phingoo-0\.11\.1-universal\.dmg"/,
 		);
 		expect(out).not.toMatch(/download: "https:\/\/[^"]*-arm64\.dmg"/);
 	});
@@ -43,10 +43,10 @@ describe("transformAiCreedMdx", () => {
 	it("exposes universal (default) and arm64 (secondary native) macOS bullets", () => {
 		const out = transformAiCreedMdx(STALE);
 		expect(out).toContain(
-			`- **macOS** (Universal — Intel + Apple Silicon) — [ai-14all-0.11.1-universal.dmg](${BASE}/ai-14all-0.11.1-universal.dmg) — signed + notarized; runs on any Mac.`,
+			`- **macOS** (Universal — Intel + Apple Silicon) — [phingoo-0.11.1-universal.dmg](${BASE}/phingoo-0.11.1-universal.dmg) — signed + notarized; runs on any Mac.`,
 		);
 		expect(out).toContain(
-			`- **macOS** (Apple Silicon, native) — [ai-14all-0.11.1-arm64.dmg](${BASE}/ai-14all-0.11.1-arm64.dmg) — slimmer native download for Apple Silicon.`,
+			`- **macOS** (Apple Silicon, native) — [phingoo-0.11.1-arm64.dmg](${BASE}/phingoo-0.11.1-arm64.dmg) — slimmer native download for Apple Silicon.`,
 		);
 		// Universal is listed first (the default), arm64 second.
 		expect(out.indexOf("(Apple Silicon, native)")).toBeGreaterThan(
@@ -54,7 +54,7 @@ describe("transformAiCreedMdx", () => {
 		);
 		// The original single Apple-Silicon bullet is gone.
 		expect(out).not.toContain(
-			"- **macOS** (Apple Silicon) — [ai-14all-0.11.1-arm64.dmg]",
+			"- **macOS** (Apple Silicon) — [phingoo-0.11.1-arm64.dmg]",
 		);
 	});
 
@@ -78,12 +78,12 @@ describe("transformAiCreedMdx", () => {
 	it("preserves unrelated content (Windows download, frontmatter)", () => {
 		const out = transformAiCreedMdx(STALE);
 		expect(out).toContain(
-			`- **Windows** (x64) — [ai-14all-0.11.1-x64-Setup.exe](${BASE}/ai-14all-0.11.1-x64-Setup.exe)`,
+			`- **Windows** (x64) — [phingoo-0.11.1-x64-Setup.exe](${BASE}/phingoo-0.11.1-x64-Setup.exe)`,
 		);
 		expect(out).toContain(
-			`downloadWindows: "${BASE}/ai-14all-0.11.1-x64-Setup.exe"`,
+			`downloadWindows: "${BASE}/phingoo-0.11.1-x64-Setup.exe"`,
 		);
-		expect(out).toContain('name: "ai-14all"');
+		expect(out).toContain('name: "Phingoo"');
 	});
 
 	it("is idempotent — a second pass changes nothing", () => {

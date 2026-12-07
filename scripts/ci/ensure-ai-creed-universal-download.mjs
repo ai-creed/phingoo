@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Idempotently update the ai-creed public download page
-// (src/content/projects/ai-14all.mdx) so the macOS download exposes the
+// (src/content/projects/phingoo.mdx) so the macOS download exposes the
 // UNIVERSAL dmg as the default and the arm64 dmg as a secondary "Apple Silicon
 // (native)" link, and drop the stale "no Intel macOS" copy.
 //
@@ -21,8 +21,8 @@ export function transformAiCreedMdx(raw) {
 
 	// 1. Frontmatter default download → universal dmg (runs on every Mac).
 	out = out.replace(
-		/^(download: "https:\/\/[^"]*\/)ai-14all-([0-9.]+)-arm64\.dmg"/m,
-		'$1ai-14all-$2-universal.dmg"',
+		/^(download: "https:\/\/[^"]*\/)phingoo-([0-9.]+)-arm64\.dmg"/m,
+		'$1phingoo-$2-universal.dmg"',
 	);
 
 	// 2. Split the single Apple-Silicon macOS bullet into universal (default) +
@@ -30,10 +30,10 @@ export function transformAiCreedMdx(raw) {
 	//    are tied with a backreference. Matches only the original single-arm64
 	//    bullet, so it is a no-op once already split.
 	out = out.replace(
-		/^- \*\*macOS\*\* \(Apple Silicon\) — \[ai-14all-([0-9.]+)-arm64\.dmg\]\((https:\/\/[^)]*\/)ai-14all-\1-arm64\.dmg\) — signed \+ notarized; opens normally\.$/m,
+		/^- \*\*macOS\*\* \(Apple Silicon\) — \[phingoo-([0-9.]+)-arm64\.dmg\]\((https:\/\/[^)]*\/)phingoo-\1-arm64\.dmg\) — signed \+ notarized; opens normally\.$/m,
 		(_match, ver, base) =>
-			`- **macOS** (Universal — Intel + Apple Silicon) — [ai-14all-${ver}-universal.dmg](${base}ai-14all-${ver}-universal.dmg) — signed + notarized; runs on any Mac.\n` +
-			`- **macOS** (Apple Silicon, native) — [ai-14all-${ver}-arm64.dmg](${base}ai-14all-${ver}-arm64.dmg) — slimmer native download for Apple Silicon.`,
+			`- **macOS** (Universal — Intel + Apple Silicon) — [phingoo-${ver}-universal.dmg](${base}phingoo-${ver}-universal.dmg) — signed + notarized; runs on any Mac.\n` +
+			`- **macOS** (Apple Silicon, native) — [phingoo-${ver}-arm64.dmg](${base}phingoo-${ver}-arm64.dmg) — slimmer native download for Apple Silicon.`,
 	);
 
 	// 3. Drop the "Intel macOS" clause wherever it appears (the download
@@ -63,7 +63,7 @@ function main() {
 	const file = process.argv[2];
 	if (!file) {
 		console.error(
-			"usage: node scripts/ci/ensure-ai-creed-universal-download.mjs <ai-14all.mdx>",
+			"usage: node scripts/ci/ensure-ai-creed-universal-download.mjs <phingoo.mdx>",
 		);
 		process.exit(2);
 	}

@@ -86,7 +86,7 @@ export function main(argv = process.argv.slice(2)) {
 	run("git", ["tag", "-a", `v${target}`, "-m", `Release v${target}`]);
 	run("git", ["push", "--follow-tags"]);
 	process.stdout.write(
-		`cut v${target}. CI: https://github.com/ai-creed/ai-14all/actions\n`,
+		`cut v${target}. CI: https://github.com/ai-creed/phingoo/actions\n`,
 	);
 	process.stdout.write(
 		"If CI fails, roll back with: git push origin :refs/tags/v" +
