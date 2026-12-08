@@ -1,24 +1,34 @@
 # Changelog
 
-All notable changes to ai-14all are documented in this file.
+All notable changes to Phingoo (formerly ai-14all) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] – 2026-12-08
+
+ai-14all is now Phingoo. The app, its installer, its data folder and its agent tools all carry the new name, and your existing data moves over by itself the first time you open Phingoo. Install Phingoo by hand from the downloads page: an ai-14all install cannot update itself into Phingoo. Pair your phone again once. This release also fixes the Insights memory view, which could open on an empty run instead of the one you were using.
+
 ### Changed
 
-- **Agents now see Phingoo names.** The agent tools are now `mcp__phingoo__*` and the bundled skills are `phingoo-fix-review` and `phingoo-session-status`. The terminal session id is exposed as `PHINGOO_TERMINAL_SESSION_ID`; `AI14ALL_TERMINAL_SESSION_ID` is still set alongside it for now.
-- **One-click reconnect.** If you have the old setup, a banner ("ai-14all is now Phingoo — reconnect …") appears, and one click on Update replaces the old tools and skills. A reconnect that does not finish shows a retry banner that survives restarts.
-- **Approved permissions must be re-approved.** Permissions you previously approved for `mcp__ai-14all__*` tools do not carry over; approve them again as `mcp__phingoo__*`. ezio tool-policy rules for `ai-14all__*` tools are carried over to `phingoo__*`.
-- **Legacy skills are replaced.** Hand-edited copies of the old `ai-14all-*` skills are replaced on update. Files you added to the old `ai-14all-*` skill folders are kept.
 - **ai-14all is now Phingoo.** The app, its installer and its data folder are renamed. Your existing data is moved automatically on first launch.
 - **macOS asks for permissions again.** Phingoo is a new app identity, so macOS asks again for the permissions you granted ai-14all (for example folder access).
 - **Delete the old ai-14all app.** After you confirm your data is in Phingoo, delete the old ai-14all app. Opening it again creates a new, empty ai-14all data folder, which Phingoo ignores.
 - **Windows keeps the old install.** On Windows, the old ai-14all install stays until you uninstall it from Settings › Apps.
 - **One-time phone re-pair.** The paired phone link is not carried over; pair your phone again once.
-- **Environment variables renamed.** Settings now use `PHINGOO_*` names (for example `PHINGOO_DEBUG`). The old `AI14ALL_*` names still work as a fallback when the new one is not set.
 - **Old Keychain item.** The old `ai-14all Safe Storage` Keychain item is no longer used and can be deleted in Keychain Access.
+- **Environment variables renamed.** Settings now use `PHINGOO_*` names (for example `PHINGOO_DEBUG`). The old `AI14ALL_*` names still work as a fallback when the new one is not set.
+- **Agents now see Phingoo names.** The agent tools are now `mcp__phingoo__*` and the bundled skills are `phingoo-fix-review` and `phingoo-session-status`. The terminal session id is exposed as `PHINGOO_TERMINAL_SESSION_ID`; `AI14ALL_TERMINAL_SESSION_ID` is still set alongside it for now.
+- **One-click reconnect.** If you have the old setup, a banner ("ai-14all is now Phingoo — reconnect …") appears, and one click on Update replaces the old tools and skills. A reconnect that does not finish shows a retry banner that survives restarts.
+- **Approved permissions must be re-approved.** Permissions you previously approved for `mcp__ai-14all__*` tools do not carry over; approve them again as `mcp__phingoo__*`. ezio tool-policy rules for `ai-14all__*` tools are carried over to `phingoo__*`.
+- **Legacy skills are replaced.** Hand-edited copies of the old `ai-14all-*` skills are replaced on update. Files you added to the old `ai-14all-*` skill folders are kept.
+
+### Fixed
+
+- **The memory view opens on the run you are using.** Insights › Dashboard › memory could open on a short, empty run and show "no memory samples yet" while capture was working. It now opens on the running app's own run, and runs that never recorded a sample are no longer listed.
+- **Two running copies of the app no longer disturb each other's memory findings.** A second copy of the app starting or quitting no longer ends or takes over the first one's memory run.
+- **The usage chip's chart is visible again.** The small chart beside the usage chip had shrunk to nothing in 1.11.0; it is back at its full width.
 
 ## [1.11.0] – 2026-12-04
 
