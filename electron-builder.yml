@@ -65,6 +65,9 @@ win:
     - target: nsis
     - target: zip
   # icon still omitted — Electron's default icon is used (signing + icon deferred).
+  # Same reason as mac.artifactName above: keep the zips lowercase, and say the
+  # arch on x64 too (the default drops it there). nsis sets its own name below.
+  artifactName: ${name}-${version}-${arch}-win.${ext}
 nsis:
   oneClick: true
   perMachine: false

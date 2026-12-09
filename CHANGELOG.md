@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The one-time usage insights notice now says Phingoo. In 2.0.0 it still said ai-14all.
+- The Windows zip downloads are now named `phingoo-<version>-<arch>-win.zip`, in lowercase like every other download, and the x64 zip now says `x64`. In 2.0.0 they were `Phingoo-<version>-arm64-win.zip` and `Phingoo-<version>-win.zip`.
+- The known-issues page links to the renamed GitHub repository.
+
 ## [2.0.0] – 2026-12-08
 
 ai-14all is now Phingoo. The app, its installer, its data folder and its agent tools all carry the new name, and your existing data moves over by itself the first time you open Phingoo. Install Phingoo by hand from the downloads page: an ai-14all install cannot update itself into Phingoo. Pair your phone again once. This release also fixes the Insights memory view, which could open on an empty run instead of the one you were using.

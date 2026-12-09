@@ -6,7 +6,7 @@
 
 Phingoo does not ship an Intel-Mac build. If you are on Intel hardware, the build will not run.
 
-Tracking: [#9](https://github.com/ai-creed/ai-14all/issues/9).
+Tracking: [#9](https://github.com/ai-creed/phingoo/issues/9).
 
 ## Symbol search & go-to-definition need an ai-cortex index
 

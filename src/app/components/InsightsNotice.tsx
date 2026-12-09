@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PRODUCT_NAME } from "../../../shared/constants/brand";
 
 /**
  * One-time first-capture notice (spec §7.4): shown once when the main
@@ -43,7 +44,9 @@ export function InsightsNotice({
 
 	return (
 		<div role="status" className="insights-notice">
-			<span>ai-14all now records local, content-free usage insights.</span>
+			<span>
+				{PRODUCT_NAME} now records local, content-free usage insights.
+			</span>
 			<button
 				type="button"
 				onClick={() => {
