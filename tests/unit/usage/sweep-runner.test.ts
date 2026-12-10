@@ -149,6 +149,47 @@ describe("createSweepRunner", () => {
 		expect(h.reloads()).toBe(1);
 	});
 
+	it("after a failed reload, the next run reloads BEFORE sweeping and sweeps once", async () => {
+		const order: string[] = [];
+		let live = stateWith(10);
+		let failSweep = true;
+		let reloadFails = true;
+		let sweeps = 0;
+		const runner = createSweepRunner({
+			getState: () => live,
+			setState: (s) => {
+				live = s;
+			},
+			runSweep: async (s) => {
+				order.push("sweep");
+				sweeps++;
+				ingestEvent(s.ledger, s.session, event(7), 0);
+				if (failSweep) throw new SweepFileError("/logs/a", new Error("boom"));
+			},
+			persist: () => void order.push("persist"),
+			reload: () => {
+				order.push("reload");
+				if (reloadFails) throw new Error("EACCES");
+				return stateWith(10);
+			},
+		});
+		await expect(runner.run()).rejects.toThrow("EACCES");
+		expect(sweeps).toBe(1);
+
+		// While the reload keeps failing: no sweep, no persist.
+		await expect(runner.run()).rejects.toThrow("EACCES");
+		await expect(runner.run()).rejects.toThrow("EACCES");
+		expect(sweeps).toBe(1);
+		expect(order).not.toContain("persist");
+
+		reloadFails = false;
+		failSweep = false;
+		order.length = 0;
+		await expect(runner.run()).resolves.toBe(true);
+		expect(order).toEqual(["reload", "sweep", "persist"]);
+		expect(total(live)).toBe(17); // reloaded 10 plus one sweep of 7
+	});
+
 	it("quarantines a file only after N CONSECUTIVE failures", async () => {
 		let fail = true;
 		const file = "/logs/poison.jsonl";

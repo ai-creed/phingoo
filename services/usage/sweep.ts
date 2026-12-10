@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, renameSync, statSync } from "node:fs";
 import { processInBatches } from "./batch.js";
 import { mergeCodexLimits, parseCodexRateLimits } from "./codex-source.js";
 import { readNewLines } from "./incremental-reader.js";
@@ -80,8 +80,10 @@ export class SweepFileError extends Error {
 // truncations are idempotent (the scanner subtracts a truncated active file's
 // contribution before re-reading). A SEALED-file truncation (contribution dropped)
 // cannot be reconciled in isolation, so it triggers the spec §4.3 safe recovery:
-// reset ALL state and rescan from byte 0. The rescan runs against cleared offsets,
-// so no further truncation can fire and the rebuilt ledger never double-counts.
+// reset all state except the retired agent's buckets and offset entries, and
+// rescan from byte 0. The rescan runs against cleared offsets (retired entries
+// are never rescanned), so no further truncation can fire and the rebuilt ledger
+// never double-counts.
 export async function sweepFiles(
 	state: SweepState,
 	drivers: readonly TelemetryDriver[],
@@ -154,13 +156,20 @@ export async function sweepFiles(
 }
 
 // Load the persisted combined state (ledger + offset cache). They are written as
-// ONE atomic file, so a successful load is always a consistent pair; a missing/
-// corrupt/old-format file returns a FRESH state so the next sweep rebuilds from
-// byte 0 (spec §4.3: the persisted ledger must never double-count, even across a
-// crash between writes — which is now impossible since there is a single atomic file).
+// ONE atomic file, so a successful load is always a consistent pair. A missing
+// file returns a FRESH state. A file that exists but cannot be used (bad JSON,
+// unknown version) is moved aside to `<path>.corrupt-<timestamp>` first, so the
+// next save cannot overwrite the only copy of the history it held; if that move
+// fails this throws. A read error other than a missing file also throws.
 export function loadPersistedState(statePath: string): SweepState {
 	const st = loadState(statePath);
-	if (!st) return createSweepState();
+	if (!st) {
+		if (existsSync(statePath)) {
+			const stamp = new Date().toISOString().replaceAll(":", "-");
+			renameSync(statePath, `${statePath}.corrupt-${stamp}`);
+		}
+		return createSweepState();
+	}
 	const state = createSweepState(st.offsets);
 	state.ledger = st.ledger;
 	state.codexLimits = st.codexLimits; // restore the Codex-limits gauge across restarts

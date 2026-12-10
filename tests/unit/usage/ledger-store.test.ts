@@ -35,6 +35,18 @@ const ev = (over: Partial<UsageEvent>): UsageEvent => ({
 	...over,
 });
 
+describe("loadState read errors", () => {
+	it("returns null for a missing file", () => {
+		const dir = mkdtempSync(join(tmpdir(), "ls-missing-"));
+		expect(loadState(join(dir, "nope.json"))).toBeNull();
+	});
+
+	it("throws when the path cannot be read (a directory)", () => {
+		const dir = mkdtempSync(join(tmpdir(), "ls-dir-"));
+		expect(() => loadState(dir)).toThrow(/EISDIR/);
+	});
+});
+
 describe("ledger-store", () => {
 	it("saveState -> loadState round-trips the ledger + offsets and writes the \\u0000 as an escape", () => {
 		const ledger = createLedger();

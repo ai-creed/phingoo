@@ -1,4 +1,7 @@
 import {
+	existsSync,
+	readdirSync,
+	readFileSync,
 	mkdirSync,
 	mkdtempSync,
 	truncateSync,
@@ -595,5 +598,63 @@ describe("persistSweepState", () => {
 		expect(loaded.offsets.get(claudePath)?.contribution).toBeUndefined();
 		expect(loaded.offsets.get(claudePath)?.offset).toBe(20);
 		expect(loaded.offsets.get(sealedHaxPath)).toEqual(sealedBefore);
+	});
+});
+
+describe("loadPersistedState unreadable content", () => {
+	const retiredKey = "/w\u0000ezio\u0000m";
+	function validLedger(version: number): string {
+		return JSON.stringify({
+			version,
+			days: {
+				"1700000000000": {
+					[retiredKey]: { input: 1, output: 0, billable: 100, raw: 1 },
+				},
+			},
+			offsets: {},
+			codexLimits: null,
+		});
+	}
+	function copies(dir: string): string[] {
+		return readdirSync(dir).filter((n) => n.includes(".corrupt-"));
+	}
+
+	it("moves broken JSON aside byte-identical and keeps it through a save", () => {
+		const dir = mkdtempSync(join(tmpdir(), "sweep-corrupt-"));
+		const path = join(dir, "usage-ledger.json");
+		const content = validLedger(3) + "{ broken";
+		writeFileSync(path, content);
+
+		const state = loadPersistedState(path);
+		expect(sumBillable(state)).toBe(0);
+		expect(existsSync(path)).toBe(false);
+		const [copy] = copies(dir);
+		expect(readFileSync(join(dir, copy!), "utf8")).toBe(content);
+
+		persistSweepState(path, state, 0);
+		expect(readFileSync(join(dir, copy!), "utf8")).toBe(content);
+	});
+
+	it("moves a version 4 file aside byte-identical and keeps it through a save", () => {
+		const dir = mkdtempSync(join(tmpdir(), "sweep-v4-"));
+		const path = join(dir, "usage-ledger.json");
+		const content = validLedger(4);
+		writeFileSync(path, content);
+
+		const state = loadPersistedState(path);
+		persistSweepState(path, state, 0);
+		const [copy] = copies(dir);
+		expect(readFileSync(join(dir, copy!), "utf8")).toBe(content);
+	});
+
+	it("leaves no copy for a missing file", () => {
+		const dir = mkdtempSync(join(tmpdir(), "sweep-missing-"));
+		loadPersistedState(join(dir, "usage-ledger.json"));
+		expect(copies(dir)).toEqual([]);
+	});
+
+	it("throws when the file cannot be read", () => {
+		const dir = mkdtempSync(join(tmpdir(), "sweep-eisdir-"));
+		expect(() => loadPersistedState(dir)).toThrow(/EISDIR/);
 	});
 });

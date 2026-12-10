@@ -58,11 +58,18 @@ export function createSweepRunner(deps: SweepRunnerDeps): SweepRunner {
 	const max = deps.maxFileFailures ?? DEFAULT_MAX_FILE_FAILURES;
 	const failures = new Map<string, number>();
 	const quarantined = new Set<string>();
+	// Set when the reload after a failed run itself failed: the in-memory state
+	// is half-applied, so it must be replaced before it is swept or saved.
+	let stale = false;
 
 	return {
 		isQuarantined: (file) => quarantined.has(file),
 		failureCount: (file) => failures.get(file) ?? 0,
 		async run(): Promise<boolean> {
+			if (stale) {
+				deps.setState(deps.reload()); // throws while the file stays unreadable
+				stale = false;
+			}
 			try {
 				await deps.runSweep(
 					deps.getState(),
@@ -88,7 +95,9 @@ export function createSweepRunner(deps: SweepRunnerDeps): SweepRunner {
 					}
 				}
 				deps.onError?.(err);
+				stale = true;
 				deps.setState(deps.reload());
+				stale = false;
 				return false;
 			}
 		},

@@ -137,11 +137,20 @@ export function loadState(path: string): {
 	offsets: OffsetCache;
 	codexLimits: ProviderRateLimits | null;
 } | null {
+	let text: string;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (err) {
+		// Only a missing file means "no state yet"; anything else (EACCES, EISDIR,
+		// EIO) must not look like an empty ledger, or the next save overwrites it.
+		if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw err;
+	}
 	let raw: unknown;
 	try {
-		raw = JSON.parse(readFileSync(path, "utf8"));
+		raw = JSON.parse(text);
 	} catch {
-		return null; // missing / corrupt → rebuild
+		return null; // not JSON → caller sets the file aside
 	}
 	const ledger = deserializeLedger(raw); // validates version 2 or 3 + days shape
 	if (!ledger) return null; // unknown version/malformed → rebuild
