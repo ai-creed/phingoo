@@ -83,7 +83,7 @@ describe("bundled skill ids and shipped content", () => {
 		expect(skills.map((s) => s.id)).toEqual([...BUNDLED_SKILL_IDS]);
 		const expectedVersions: Record<string, string> = {
 			"phingoo-fix-review": "1.0.1",
-			"phingoo-session-status": "1.0.0",
+			"phingoo-session-status": "1.0.1",
 		};
 		for (const skill of skills) {
 			expect(skill.content).toMatch(new RegExp(`^name: ${skill.id}$`, "m"));

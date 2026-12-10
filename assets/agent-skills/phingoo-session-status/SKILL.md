@@ -1,7 +1,7 @@
 ---
 name: phingoo-session-status
 description: Use this whenever working inside a Phingoo-managed worktree — at mission start, when blocked waiting on the user, on task completion or failure, on a mid-stream pivot, and once at session start to register for conversation resume — pushing lifecycle state to the Phingoo desktop app's sidebar via the report_session_status and register_agent_session MCP tools.
-version: 1.0.0
+version: 1.0.1
 ---
 
 # phingoo-session-status
@@ -48,7 +48,7 @@ For the one-time resume registration (step 6 of the procedure):
   unset, you are not running inside a Phingoo-managed terminal — skip the
   registration step silently, with no error and no message to the user.
 - For registration: your CLI must appear on the verified per-provider list
-  (Claude Code, Codex, Ezio). If it doesn't, do not register — an unverified
+  (Claude Code, Codex). If it doesn't, do not register — an unverified
   resume mechanism risks a `resumeCommand` that silently does the wrong thing
   (or nothing) when replayed.
 - The `register_agent_session` MCP tool must be available; if it's absent,
@@ -117,8 +117,7 @@ For the one-time resume registration (step 6 of the procedure):
    3. Call `register_agent_session({ worktreePath, terminalSessionId, provider, resumeCommand })`:
       - `worktreePath` — same value used in every push above.
       - `terminalSessionId` — the value read in step 1.
-      - `provider` — your CLI's binary name (e.g. `"claude"`, `"codex"`,
-        `"ezio"`).
+      - `provider` — your CLI's binary name (e.g. `"claude"`, `"codex"`).
       - `resumeCommand` — the complete command that reopens this exact
         conversation. Must contain **only** the characters
         `[A-Za-z0-9 ._/:=@-]` — no `$`, `;`, `|`, quotes, or other shell
@@ -146,10 +145,6 @@ For the one-time resume registration (step 6 of the procedure):
      environment variable was found for Codex, so this coarser cwd-scoped
      form is the verified option — do not invent a `codex resume <id>` form
      without one.
-   - **Ezio**: register `ezio --continue`. Confirmed via `ezio --help`:
-     `-c, --continue  Resume the most recent conversation in this
-     directory`. No session-id environment variable was found for Ezio
-     either, so use this cwd-scoped form.
    - **Any other CLI** (Cursor, Antigravity, or anything not listed above):
      do not register. Its resume mechanics have not been verified against
      this skill's character-allowlist and cwd/session-id semantics —
