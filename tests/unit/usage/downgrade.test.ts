@@ -95,7 +95,9 @@ describe("downgrade to 2.0.0", () => {
 
 		await newSweepAndSave(home, statePath);
 		writeFileSync(haxFile, haxLog(1));
-		const t = (Date.now() - 40 * DAY_MS) / 1000;
+		// Must differ from the mtime stored at save time: the scanner skips a file
+		// whose mtime is unchanged, whatever its size.
+		const t = (Date.now() - 39 * DAY_MS) / 1000;
 		utimesSync(haxFile, t, t);
 
 		const oldAgain = old.loadPersistedState(statePath);

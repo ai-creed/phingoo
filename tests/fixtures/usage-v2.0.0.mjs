@@ -1,4 +1,6 @@
 // Generated from git tag v2.0.0. Do not edit.
+// Built with esbuild 0.25.12. The path comments esbuild emitted were rewritten
+// to repo-relative paths after the build (they held a local temp directory).
 // Entry file (entry.ts, in an empty temp dir next to the extracted tag):
 //   export { loadPersistedState, sweepFiles } from "./services/usage/sweep.ts";
 //   export { saveState } from "./services/usage/ledger-store.ts";

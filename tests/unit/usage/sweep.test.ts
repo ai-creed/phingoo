@@ -586,6 +586,12 @@ describe("persistSweepState", () => {
 		});
 		state.offsets.set(claudePath, { offset: 20, mtime: stale, contribution });
 		state.offsets.set(sealedHaxPath, { offset: 30, mtime: stale });
+		const recentPath = "/h/.claude/projects/p/recent.jsonl";
+		state.offsets.set(recentPath, {
+			offset: 40,
+			mtime: now - 86_400_000,
+			contribution,
+		});
 		const haxBefore = structuredClone(state.offsets.get(haxPath));
 		const sealedBefore = structuredClone(state.offsets.get(sealedHaxPath));
 
@@ -598,6 +604,7 @@ describe("persistSweepState", () => {
 		expect(loaded.offsets.get(claudePath)?.contribution).toBeUndefined();
 		expect(loaded.offsets.get(claudePath)?.offset).toBe(20);
 		expect(loaded.offsets.get(sealedHaxPath)).toEqual(sealedBefore);
+		expect(loaded.offsets.get(recentPath)?.contribution).toEqual(contribution);
 	});
 });
 
