@@ -7,7 +7,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import type { BundledSkill } from "./skill-asset.js";
+import { LEGACY_SKILL_TMP_FILENAME, type BundledSkill } from "./skill-asset.js";
 
 /**
  * Guard decision / write outcome (spec §5.2 literals). "install" means the
@@ -124,6 +124,7 @@ export async function guardedWriteSkill(
 export async function removeInstalledSkill(dir: string): Promise<void> {
 	await rm(join(dir, SKILL_FILENAME), { force: true });
 	await rm(join(dir, TMP_FILENAME), { force: true });
+	await rm(join(dir, LEGACY_SKILL_TMP_FILENAME), { force: true });
 	try {
 		await rmdir(dir);
 	} catch (err) {

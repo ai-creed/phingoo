@@ -25,6 +25,9 @@ export const LEGACY_SKILL_IDS = [
 	"ai-14all-session-status",
 ] as const;
 
+// Temp file name written by pre-rename builds; only ever removed, never written.
+export const LEGACY_SKILL_TMP_FILENAME = "SKILL.md.ai-14all.tmp";
+
 // Tried in order. The canonical layout (electron-builder copies
 // `assets/agent-skills/**/*` into `Resources/assets/agent-skills/...`) is
 // first; the legacy unprefixed path is kept as a cheap fallback so the

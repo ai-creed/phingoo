@@ -183,6 +183,15 @@ describe("guardedWriteSkill / removeInstalledSkill", () => {
 		await expect(access(skillDir)).rejects.toBeTruthy();
 	});
 
+	it("removeInstalledSkill also removes a stray tmp file left by a pre-rename build", async () => {
+		const skillDir = join(dir, "my-skill");
+		await mkdir(skillDir, { recursive: true });
+		await writeFile(join(skillDir, "SKILL.md"), "x", "utf-8");
+		await writeFile(join(skillDir, "SKILL.md.ai-14all.tmp"), "t", "utf-8");
+		await removeInstalledSkill(skillDir);
+		await expect(access(skillDir)).rejects.toBeTruthy();
+	});
+
 	it("removeInstalledSkill succeeds when the dir is missing", async () => {
 		await expect(
 			removeInstalledSkill(join(dir, "never-existed")),
