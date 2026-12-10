@@ -432,8 +432,27 @@ test.describe.serial("usage telemetry — retired provider history", () => {
 		await pop.getByRole("button", { name: "All-time", exact: true }).click();
 		// The seeded 2.2M billable tokens are read as "other"; the unscanned
 		// record file's 8M must not add to it.
-		await expect(page.locator(".usage-prov--other")).toBeVisible();
+		const otherLabel = page.locator(".usage-prov--other");
+		await expect(otherLabel).toBeVisible();
 		await expect(page.locator(".usage-prov--ezio")).toHaveCount(0);
+		// The token is a muted grey, which the label would also inherit, so the
+		// parent is forced to red while measuring: the label only matches the
+		// probe when its own colour rule applies.
+		const [labelColor, probeColor] = await otherLabel.evaluate((el) => {
+			const parent = el.parentElement as HTMLElement;
+			parent.style.color = "rgb(255, 0, 0)";
+			const probe = document.createElement("span");
+			probe.style.color = "var(--provider-other)";
+			document.body.appendChild(probe);
+			const colors = [
+				getComputedStyle(el).color,
+				getComputedStyle(probe).color,
+			];
+			probe.remove();
+			parent.style.color = "";
+			return colors;
+		});
+		expect(labelColor).toBe(probeColor);
 		await expect(pop.locator(".usage-pop-total b")).toHaveText(/2\.2\s?M/);
 
 		await pop.getByRole("button", { name: "Week", exact: true }).click();

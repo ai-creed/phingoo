@@ -11,7 +11,8 @@ export type UsageProviderDisplay = {
 	brand: string;
 };
 
-// Series order for every usage view: registry order, then "other".
+// Order of stacked series and legends: registry order, then "other". Tables
+// and rows sort by tokens instead.
 export const USAGE_PROVIDER_DISPLAY: readonly UsageProviderDisplay[] = [
 	...AGENT_PROVIDERS.map((p) => ({
 		id: p.id,

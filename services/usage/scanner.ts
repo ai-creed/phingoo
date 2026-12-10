@@ -190,8 +190,8 @@ export function processJsonlFile(
 		if (r.event) {
 			// Stamp file mtime for file-mtime drivers AND for any event whose
 			// parser produced a falsy timestamp (a row missing a per-line
-			// timestamp) — so a 0/NaN never reaches the
-			// ledger and timestamp-less rows still bucket sanely.
+			// timestamp) — so a 0/NaN never reaches the ledger and timestamp-less
+			// rows still bucket sanely.
 			if (fileMtime || !r.event.timestampMs) r.event.timestampMs = ch.mtime;
 			staged.push(r.event);
 			recordContribution(

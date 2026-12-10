@@ -57,6 +57,8 @@ type ShimSpec = {
 const SHIMS: ShimSpec[] = [
 	{ command: "claude", transcript: "claude", title: "claude" },
 	{ command: "codex", transcript: "codex", title: "codex" },
+	// The badge comes from the window title: the app detects Cursor's command
+	// as `agent`, so the title must stay.
 	{ command: "cursor", transcript: "cursor", title: "cursor" },
 	{
 		command: WATCH_TESTS_COMMAND,

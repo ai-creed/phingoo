@@ -30,7 +30,7 @@ describe("TokenBurnChart", () => {
 	it("lists the providers that have usage in the legend", () => {
 		const { container } = render(
 			<TokenBurnChart
-				domain={{ mode: "day", edges: [0, DAY] } as never}
+				domain={{ mode: "day", edges: [0, DAY] }}
 				days={[{ dayStartMs: 0, tokens: { other: 3, codex: 1 } }]}
 				earliestDayMs={0}
 				usageDisabled={false}

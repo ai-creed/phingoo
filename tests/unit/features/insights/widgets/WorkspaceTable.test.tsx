@@ -1,14 +1,10 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { WorkspaceTable } from "../../../../../src/features/insights/widgets/WorkspaceTable.js";
+import { emptyRunCounts } from "../../../../../src/features/insights/runStatus.js";
 import type { WorkspaceRowVM } from "../../../../../src/features/insights/workspaceRows.js";
 
-const runs = {
-	completed: 0,
-	failed: 0,
-	cancelled: 0,
-	running: 0,
-} as unknown as WorkspaceRowVM["runs"];
+const runs = emptyRunCounts();
 
 describe("WorkspaceTable", () => {
 	it("colours the share of other usage with the neutral provider token", () => {

@@ -28,7 +28,8 @@ export const CORRUPT_DAY_KEY = 1782838800000; // 2026-06-30T17:00:00.000Z
 export const CORRUPT_BUCKET_KEY: BucketKey = `SMOKE-perEvent-test${BUCKET_SEP}${RETIRED_PROVIDER_ID}${BUCKET_SEP}gpt-5-codex`;
 
 // v2 -> v3: strip the corrupt bucket, drop the day entry if that leaves it
-// empty, and prune offsets under the retired record-store root (never scanned again). Idempotent: a no-op when absent.
+// empty, and prune offsets under the retired record-store root (never scanned
+// again). Idempotent: a no-op when absent.
 export function migrateStateV2toV3(
 	ledger: DailyLedger,
 	offsets: OffsetCache,
