@@ -23,7 +23,7 @@ function installBridge(overrides: { initialFirstRun?: boolean } = {}) {
 		settings: { ...DEFAULT_PERSISTED_SETTINGS, theme: "warm" },
 		firstRun: false,
 	});
-	(window as never as Record<string, unknown>).ai14all = {
+	(window as never as Record<string, unknown>).phingoo = {
 		settings: {
 			initial: { ...DEFAULT_PERSISTED_SETTINGS, theme: "warm" },
 			initialFirstRun: overrides.initialFirstRun ?? false,
@@ -88,7 +88,7 @@ describe("SettingsProvider optimistic update", () => {
 		write?: (patch: unknown) => Promise<unknown>;
 	}) {
 		const onSettingsChanged = vi.fn((_cb: (s: unknown) => void) => () => {});
-		(window as never as { ai14all: unknown }).ai14all = {
+		(window as never as { phingoo: unknown }).phingoo = {
 			settings: {
 				initial: DEFAULT_PERSISTED_SETTINGS,
 				initialFirstRun: false,

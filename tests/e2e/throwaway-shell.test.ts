@@ -89,8 +89,8 @@ async function typeInPopover(line: string): Promise<void> {
 /** Resolve the live workspace id (for the backend-session probe). */
 async function getWorkspaceId(): Promise<string> {
 	return page.evaluate(async (repoPath: string) => {
-		const ai = (window as unknown as { ai14all: typeof window.ai14all })
-			.ai14all;
+		const ai = (window as unknown as { phingoo: typeof window.phingoo })
+			.phingoo;
 		const ws = await ai.workspace.openRepository(repoPath);
 		return ws.id;
 	}, testRepo.repoPath);
@@ -99,8 +99,8 @@ async function getWorkspaceId(): Promise<string> {
 /** Count live backend PTY sessions for the workspace. */
 async function liveBackendSessionCount(workspaceId: string): Promise<number> {
 	return page.evaluate(async (wsId: string) => {
-		const ai = (window as unknown as { ai14all: typeof window.ai14all })
-			.ai14all;
+		const ai = (window as unknown as { phingoo: typeof window.phingoo })
+			.phingoo;
 		const sessions = await ai.terminals.list(wsId);
 		return sessions.length;
 	}, workspaceId);
@@ -149,7 +149,7 @@ test.beforeAll(async () => {
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });
-	await page.waitForFunction(() => "ai14all" in window, null, {
+	await page.waitForFunction(() => "phingoo" in window, null, {
 		timeout: 30_000,
 	});
 	await ensureWorkspaceLoaded();
@@ -163,9 +163,9 @@ test.beforeAll(async () => {
 	await page.evaluate(() =>
 		(
 			window as never as {
-				ai14all: { settings: { write: (p: unknown) => Promise<unknown> } };
+				phingoo: { settings: { write: (p: unknown) => Promise<unknown> } };
 			}
-		).ai14all.settings.write({
+		).phingoo.settings.write({
 			terminalConfirm: { restart: false, close: false },
 		}),
 	);

@@ -294,13 +294,13 @@ test.afterAll(async () => {
 });
 
 test.describe.serial("Code navigation MVP", () => {
-	test("preload exposes window.ai14all.codeNav surface", async () => {
+	test("preload exposes window.phingoo.codeNav surface", async () => {
 		const surface = await page.evaluate(() => {
 			const cn = (
 				window as unknown as {
-					ai14all?: { codeNav?: Record<string, unknown> };
+					phingoo?: { codeNav?: Record<string, unknown> };
 				}
-			).ai14all?.codeNav;
+			).phingoo?.codeNav;
 			if (!cn) return null;
 			return Object.keys(cn).sort();
 		});
@@ -327,13 +327,13 @@ test.describe.serial("Code navigation MVP", () => {
 			try {
 				await (
 					window as unknown as {
-						ai14all: {
+						phingoo: {
 							codeNav: {
 								findDefinitions(args: unknown): Promise<unknown>;
 							};
 						};
 					}
-				).ai14all.codeNav.findDefinitions({
+				).phingoo.codeNav.findDefinitions({
 					workspaceId: "ws1",
 					worktreeId: "wt1",
 					name: "foo",
@@ -386,7 +386,7 @@ test.describe.serial("Code navigation MVP", () => {
 						).__codeNavTestRef;
 						const rows = await (
 							window as unknown as {
-								ai14all: {
+								phingoo: {
 									codeNav: {
 										searchSymbols(
 											args: unknown,
@@ -394,7 +394,7 @@ test.describe.serial("Code navigation MVP", () => {
 									};
 								};
 							}
-						).ai14all.codeNav.searchSymbols({
+						).phingoo.codeNav.searchSymbols({
 							workspaceId: ref.workspaceId,
 							worktreeId: ref.worktreeId,
 							query: "pars",
@@ -648,11 +648,11 @@ test.describe.serial("Code navigation MVP", () => {
 			).__codeNavTestRef;
 			const api = (
 				window as unknown as {
-					ai14all?: {
+					phingoo?: {
 						codeNav?: { findDefinitions(a: unknown): Promise<unknown[]> };
 					};
 				}
-			).ai14all?.codeNav;
+			).phingoo?.codeNav;
 			if (!ref || !api) return 0;
 			const defs = await api.findDefinitions({
 				workspaceId: ref.workspaceId,
@@ -908,7 +908,7 @@ test.describe.serial("Code navigation MVP", () => {
 			).__codeNavTestRef;
 			const api = (
 				window as unknown as {
-					ai14all?: {
+					phingoo?: {
 						codeNav?: {
 							findDefinitions(
 								a: unknown,
@@ -916,7 +916,7 @@ test.describe.serial("Code navigation MVP", () => {
 						};
 					};
 				}
-			).ai14all?.codeNav;
+			).phingoo?.codeNav;
 			if (!ref || !api) return [];
 			return api.findDefinitions({
 				workspaceId: ref.workspaceId,
@@ -1155,7 +1155,7 @@ test.describe.serial("Code navigation MVP", () => {
 						).__codeNavTestRef;
 						const api = (
 							window as unknown as {
-								ai14all?: {
+								phingoo?: {
 									codeNav?: {
 										searchSymbols(
 											a: unknown,
@@ -1163,7 +1163,7 @@ test.describe.serial("Code navigation MVP", () => {
 									};
 								};
 							}
-						).ai14all?.codeNav;
+						).phingoo?.codeNav;
 						if (!ref || !api) return [];
 						const rows = await api.searchSymbols({
 							workspaceId: ref.workspaceId,
@@ -1184,13 +1184,13 @@ test.describe.serial("Code navigation MVP", () => {
 			).__codeNavTestRef;
 			const api = (
 				window as unknown as {
-					ai14all?: {
+					phingoo?: {
 						codeNav?: {
 							getWorktreeStatus(a: unknown): Promise<{ dirtyAtIndex: boolean }>;
 						};
 					};
 				}
-			).ai14all?.codeNav;
+			).phingoo?.codeNav;
 			if (!ref || !api) return null;
 			return api.getWorktreeStatus({
 				workspaceId: ref.workspaceId,

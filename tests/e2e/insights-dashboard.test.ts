@@ -321,7 +321,7 @@ test("AC2: detach → singleton window with LIVE pulled token data; reattach rev
 	// nothing about DOM/visual order identifies "the named workspace's row":
 	// the untracked row (which carries the seeded 12M tokens) sorts first.
 	const wsId = await page.evaluate(async () => {
-		const state = await window.ai14all.workspace.readRestoreState();
+		const state = await window.phingoo.workspace.readRestoreState();
 		return state.workspaces[0]?.workspaceId ?? null;
 	});
 	expect(wsId).not.toBeNull();

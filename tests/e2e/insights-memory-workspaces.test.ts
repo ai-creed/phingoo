@@ -75,8 +75,8 @@ type Snapshot = {
 /** One main sample, then the newest run's points, terminal rows and findings. */
 async function sampleAndRead(page: Page): Promise<Snapshot> {
 	return page.evaluate(async () => {
-		await window.ai14all.__insightsTest!.memorySample();
-		const memory = window.ai14all.insights.memory;
+		await window.phingoo.__insightsTest!.memorySample();
+		const memory = window.phingoo.insights.memory;
 		const runs = await memory.runs();
 		if (!runs.ok || runs.data.length === 0)
 			return { points: 0, terminals: [], findings: [] };

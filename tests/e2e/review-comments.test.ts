@@ -6,7 +6,7 @@
  *   - [data-testid^="minimap-dot-"] right-side comment minimap dots
  *   - Keyboard shortcut Meta+Shift+A to open draft at caret (installCommentKeyBindings)
  *
- * Preload guard: window.ai14all is injected via contextBridge (contextIsolation:true,
+ * Preload guard: window.phingoo is injected via contextBridge (contextIsolation:true,
  * sandbox:true). We waitForFunction after firstWindow() to ensure the bridge has
  * surfaced before any test interaction.
  */
@@ -50,10 +50,10 @@ async function launchRaw(firstWindowTimeout = 60_000) {
 		},
 	});
 	page = await app.firstWindow({ timeout: firstWindowTimeout });
-	// Ensure contextBridge has surfaced window.ai14all before any test interaction.
+	// Ensure contextBridge has surfaced window.phingoo before any test interaction.
 	// Under Playwright 1.59 + Electron 41 the preload runs but the bridge may not
 	// be visible in the renderer main context immediately after firstWindow().
-	await page.waitForFunction(() => "ai14all" in window, null, {
+	await page.waitForFunction(() => "phingoo" in window, null, {
 		timeout: 30_000,
 	});
 	page.setDefaultTimeout(60_000);

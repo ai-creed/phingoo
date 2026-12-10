@@ -11,7 +11,7 @@ export interface CodeNavHygieneProps {
 
 function hasBridge(): boolean {
 	return Boolean(
-		(window as unknown as { ai14all?: { codeNav?: unknown } }).ai14all?.codeNav,
+		(window as unknown as { phingoo?: { codeNav?: unknown } }).phingoo?.codeNav,
 	);
 }
 

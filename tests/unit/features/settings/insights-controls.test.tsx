@@ -22,7 +22,7 @@ describe("InsightsNotice", () => {
 		const ack = vi.fn();
 		const onOpenSettings = vi.fn();
 		let fire: () => void = () => {};
-		(window as unknown as { ai14all?: unknown }).ai14all = {
+		(window as unknown as { phingoo?: unknown }).phingoo = {
 			insights: {
 				ackNotice: ack,
 				onNotice: (cb: () => void) => {
@@ -47,7 +47,7 @@ describe("InsightsNotice", () => {
 
 	it("shows on mount via pull-on-mount recovery when checkNoticePending resolves true", async () => {
 		const onOpenSettings = vi.fn();
-		(window as unknown as { ai14all?: unknown }).ai14all = {
+		(window as unknown as { phingoo?: unknown }).phingoo = {
 			insights: {
 				// No onNotice push fires in this test — the notice must appear purely
 				// from the mount-time pull that recovers a boot-time push missed while
@@ -65,7 +65,7 @@ describe("InsightsNotice", () => {
 	it("stays hidden on mount when checkNoticePending resolves false (already acknowledged)", async () => {
 		const onOpenSettings = vi.fn();
 		const checkNoticePending = vi.fn(() => Promise.resolve(false));
-		(window as unknown as { ai14all?: unknown }).ai14all = {
+		(window as unknown as { phingoo?: unknown }).phingoo = {
 			insights: {
 				onNotice: () => () => {},
 				ackNotice: vi.fn(),
@@ -85,7 +85,7 @@ describe("InsightsSettingsControls", () => {
 	it("toggle persists the sub-preference via update(); delete calls deleteAll", () => {
 		update.mockClear();
 		const deleteAll = vi.fn();
-		(window as unknown as { ai14all?: unknown }).ai14all = {
+		(window as unknown as { phingoo?: unknown }).phingoo = {
 			insights: { deleteAll },
 		};
 		render(<InsightsSettingsControls />);

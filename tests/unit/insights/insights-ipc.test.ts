@@ -258,7 +258,7 @@ describe("insights seam guard + appTime query", () => {
 		expect(ipc.has(INSIGHTS_TEST_CHANNEL)).toBe(false);
 
 		// Renderer side: this is the EXACT call preload makes, so an unconditional
-		// exposure cannot pass. No flag ⇒ undefined ⇒ window.ai14all.__insightsTest
+		// exposure cannot pass. No flag ⇒ undefined ⇒ window.phingoo.__insightsTest
 		// is absent, and nothing is wired to ipcRenderer.
 		const invoke = vi.fn().mockResolvedValue({ ok: true });
 		expect(buildInsightsTestBridge({}, invoke)).toBeUndefined();

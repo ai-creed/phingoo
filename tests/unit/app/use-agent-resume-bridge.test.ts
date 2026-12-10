@@ -6,7 +6,7 @@ import type { AppWorkspacesState } from "../../../src/features/workspace/logic/a
 import type { AgentResumeBridgeRequest } from "../../../shared/contracts/agent-resume-bridge";
 
 beforeEach(() => {
-	delete (window as unknown as { ai14all?: unknown }).ai14all;
+	delete (window as unknown as { phingoo?: unknown }).phingoo;
 });
 
 type Bridge = {
@@ -23,7 +23,7 @@ function installBridge(): Bridge {
 		sendReady: vi.fn(),
 		sendGoodbye: vi.fn(),
 	};
-	(window as unknown as { ai14all: unknown }).ai14all = {
+	(window as unknown as { phingoo: unknown }).phingoo = {
 		events: {
 			onAgentResumeRequest: (h: (req: AgentResumeBridgeRequest) => void) => {
 				bridge.handler = h;
@@ -128,7 +128,7 @@ describe("useAgentResumeBridge", () => {
 	});
 
 	it("is a no-op (no ready) when the bridge is absent", () => {
-		(window as unknown as { ai14all: unknown }).ai14all = { events: {} };
+		(window as unknown as { phingoo: unknown }).phingoo = { events: {} };
 		const ref = refWith({ "proc-1": { terminalSessionId: "term-1" } });
 		const dispatchToWorkspace = vi.fn();
 

@@ -154,7 +154,7 @@ type PhoneBridgeStatus = {
 
 function readStatus(): Promise<PhoneBridgeStatus> {
 	return page.evaluate(() =>
-		window.ai14all.phoneBridge.status(),
+		window.phingoo.phoneBridge.status(),
 	) as Promise<PhoneBridgeStatus>;
 }
 

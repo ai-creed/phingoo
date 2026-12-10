@@ -87,8 +87,8 @@ async function sampleAndCount(
 	page: Page,
 ): Promise<{ points: number; terminals: number }> {
 	return page.evaluate(async () => {
-		await window.ai14all.__insightsTest!.memorySample();
-		const memory = window.ai14all.insights.memory;
+		await window.phingoo.__insightsTest!.memorySample();
+		const memory = window.phingoo.insights.memory;
 		const runs = await memory.runs();
 		if (!runs.ok || runs.data.length === 0) return { points: 0, terminals: 0 };
 		const series = await memory.series(runs.data[0].appRunId, "run");
@@ -127,7 +127,7 @@ async function waitForMemoryStatus(page: Page): Promise<void> {
 		.poll(
 			() =>
 				page.evaluate(async () => {
-					const s = await window.ai14all.insights.memory.getStatus();
+					const s = await window.phingoo.insights.memory.getStatus();
 					return s.captureOn && s.status !== null;
 				}),
 			{ timeout: 15_000, intervals: [250] },
@@ -137,7 +137,7 @@ async function waitForMemoryStatus(page: Page): Promise<void> {
 
 async function seedFinding(page: Page): Promise<void> {
 	const res = await page.evaluate(() =>
-		window.ai14all.__insightsTest!.seedMemoryFinding(),
+		window.phingoo.__insightsTest!.seedMemoryFinding(),
 	);
 	expect(res.ok).toBe(true);
 }
@@ -235,7 +235,7 @@ test("memory view renders with samples", async () => {
 	// footprint probe only applies to samples after it, so the first sample's
 	// GPU/helper values are approximate and the whole-run chart must say so.
 	const chartQuality = await page.evaluate(async () => {
-		const memory = window.ai14all.insights.memory;
+		const memory = window.phingoo.insights.memory;
 		const runs = await memory.runs();
 		if (!runs.ok) return null;
 		const series = await memory.series(runs.data[0].appRunId, "run");

@@ -24,7 +24,7 @@ beforeEach(() => {
 		...patch,
 	}));
 	api.settings.write.mockClear();
-	(window as never as Record<string, unknown>).ai14all = api;
+	(window as never as Record<string, unknown>).phingoo = api;
 });
 
 describe("Codex limit alerts setting", () => {

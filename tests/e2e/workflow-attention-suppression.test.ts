@@ -97,7 +97,7 @@ async function trySendInput(sessionId: string, data: string): Promise<boolean> {
 	return page.evaluate<boolean, { sid: string; data: string }>(
 		async ({ sid, data: payload }) => {
 			try {
-				await window.ai14all.terminals.sendInput(sid, payload);
+				await window.phingoo.terminals.sendInput(sid, payload);
 				return true;
 			} catch (err) {
 				if (

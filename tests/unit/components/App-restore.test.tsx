@@ -174,7 +174,7 @@ import type { RestorePreference } from "../../../shared/models/persisted-workspa
 function installSettingsBridge(
 	restorePreference: RestorePreference = "prompt",
 ) {
-	(window as unknown as { ai14all?: unknown }).ai14all = {
+	(window as unknown as { phingoo?: unknown }).phingoo = {
 		settings: {
 			initial: { ...DEFAULT_PERSISTED_SETTINGS, restorePreference },
 			initialFirstRun: false,

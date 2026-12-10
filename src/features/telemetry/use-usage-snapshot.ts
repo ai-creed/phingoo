@@ -4,7 +4,7 @@ import type { UsageSnapshot } from "../../../shared/models/usage.js";
 export function useUsageSnapshot(): UsageSnapshot | null {
 	const [snapshot, setSnapshot] = useState<UsageSnapshot | null>(null);
 	useEffect(() => {
-		const api = window.ai14all?.usage;
+		const api = window.phingoo?.usage;
 		if (!api) return;
 		return api.onSnapshot(setSnapshot);
 	}, []);

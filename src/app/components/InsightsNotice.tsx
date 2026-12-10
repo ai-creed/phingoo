@@ -17,18 +17,18 @@ export function InsightsNotice({
 }): React.ReactElement | null {
 	const [show, setShow] = useState(false);
 
-	// Optional chaining: some test harnesses stub a partial `window.ai14all`
+	// Optional chaining: some test harnesses stub a partial `window.phingoo`
 	// (e.g. only `settings`), and this effect must not throw on mount there —
-	// same defensive pattern as UsageStrip's `window.ai14all?.usage?.…`.
+	// same defensive pattern as UsageStrip's `window.phingoo?.usage?.…`.
 	useEffect(() => {
-		const insights = window.ai14all?.insights;
+		const insights = window.phingoo?.insights;
 		const off = insights?.onNotice(() => setShow(true));
 		// Pull-on-mount recovery: the boot-time `insights:notice` push fires while
 		// this component is unmounted (renderer still on the setup/restore screen),
 		// so it reaches no listener and is lost. Ask the main process whether the
 		// one-time notice is still pending and show it here if so — this is the
 		// normal fresh-install delivery path (§14.5, D4). `checkNoticePending?.()`
-		// stays optional-chained so partial `window.ai14all` stubs don't throw.
+		// stays optional-chained so partial `window.phingoo` stubs don't throw.
 		void insights?.checkNoticePending?.().then((pending) => {
 			if (pending) setShow(true);
 		});
@@ -38,7 +38,7 @@ export function InsightsNotice({
 	if (!show) return null;
 
 	const ackAndClose = () => {
-		void window.ai14all?.insights?.ackNotice();
+		void window.phingoo?.insights?.ackNotice();
 		setShow(false);
 	};
 

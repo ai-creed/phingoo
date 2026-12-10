@@ -42,7 +42,7 @@ describe("useWorktreeStatus", () => {
 	beforeEach(() => {
 		getWorktreeStatus.mockReset();
 		unavailableCb = undefined;
-		(window as unknown as { ai14all: unknown }).ai14all = { codeNav: {} };
+		(window as unknown as { phingoo: unknown }).phingoo = { codeNav: {} };
 	});
 
 	it("returns the disable-path status fetched from the client", async () => {

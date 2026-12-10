@@ -12,7 +12,7 @@ type PublishedRecord = {
  * Publishes every ProcessSession's (terminalSessionId, label, provider,
  * status, agentDetected) tuple to the main-process agent PTY catalog
  * whenever it changes, via `agentPtys.upsert` (the typed desktop-client
- * wrapper around `window.ai14all.agentPtys.upsert`).
+ * wrapper around `window.phingoo.agentPtys.upsert`).
  *
  * The previous-tuple ref map starts empty on every mount, so a renderer
  * reload republishes the full current set (spec §6.10) — there is no need

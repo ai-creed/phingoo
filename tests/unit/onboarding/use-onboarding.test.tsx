@@ -39,11 +39,11 @@ beforeEach(() => {
 	mountFirstAnchor();
 	readRestoreState.mockReset();
 	readRestoreState.mockResolvedValue(stateWith(0));
-	(window as unknown as { ai14all?: unknown }).ai14all = undefined;
+	(window as unknown as { phingoo?: unknown }).phingoo = undefined;
 });
 afterEach(() => {
 	document.body.innerHTML = "";
-	(window as unknown as { ai14all?: unknown }).ai14all = undefined;
+	(window as unknown as { phingoo?: unknown }).phingoo = undefined;
 });
 
 describe("useOnboarding — arm-then-show", () => {
@@ -188,7 +188,7 @@ describe("useOnboarding — coachmarks + replay", () => {
 
 	it("subscribes to the Help-menu replay bridge", async () => {
 		let handler: (() => void) | undefined;
-		(window as unknown as { ai14all?: unknown }).ai14all = {
+		(window as unknown as { phingoo?: unknown }).phingoo = {
 			events: {
 				onShowWelcomeTour: (h: () => void) => {
 					handler = h;

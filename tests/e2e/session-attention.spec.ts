@@ -4,7 +4,7 @@
  * Infrastructure summary (what exists):
  *   - Electron launched via `_electron as electron`, standard pattern
  *   - xterm interaction via `page.keyboard.type` + `page.locator(".xterm-helper-textarea")`
- *   - `window.ai14all.terminals.sendInput(sessionId, data)` accessible via
+ *   - `window.phingoo.terminals.sendInput(sessionId, data)` accessible via
  *     `page.evaluate()` — same approach used by cumulative-flow.phase-6.test.ts
  *   - MCP server (`report_session_status` tool) reachable at
  *     `http://127.0.0.1:<port>/mcp`; port read from `AI14ALL_USER_DATA_PATH/phingoo/mcp-port`
@@ -126,7 +126,7 @@ async function trySendInput(sessionId: string, data: string): Promise<boolean> {
 	return page.evaluate<boolean, { sid: string; data: string }>(
 		async ({ sid, data: payload }) => {
 			try {
-				await window.ai14all.terminals.sendInput(sid, payload);
+				await window.phingoo.terminals.sendInput(sid, payload);
 				return true;
 			} catch (err) {
 				if (
@@ -315,7 +315,7 @@ test.describe.serial("session attention v2", () => {
 		if (!terminalSessionId) {
 			test.skip(
 				true,
-				"No visible terminal session — window.ai14all sendInput unavailable",
+				"No visible terminal session — window.phingoo sendInput unavailable",
 			);
 			return;
 		}
@@ -328,7 +328,7 @@ test.describe.serial("session attention v2", () => {
 		// in this test are queued at the PTY and processed when the sleep
 		// ends, which still falls inside the test's 10s assertion window.
 		await page.evaluate(async (sid: string) => {
-			await window.ai14all.terminals.sendInput(
+			await window.phingoo.terminals.sendInput(
 				sid,
 				// OSC 0: set window/icon title to "claude"; hold it
 				"printf '\\033]0;claude\\007'; sleep 5\n",
@@ -350,7 +350,7 @@ test.describe.serial("session attention v2", () => {
 
 		// Step 3: send output that matches WAITING_PATTERNS
 		await page.evaluate(async (sid: string) => {
-			await window.ai14all.terminals.sendInput(
+			await window.phingoo.terminals.sendInput(
 				sid,
 				"printf 'Continue? [y/N]\\n'\n",
 			);
@@ -387,14 +387,14 @@ test.describe.serial("session attention v2", () => {
 		if (!terminalSessionId) {
 			test.skip(
 				true,
-				"No visible terminal session — window.ai14all sendInput unavailable",
+				"No visible terminal session — window.phingoo sendInput unavailable",
 			);
 			return;
 		}
 
 		// Ensure the process is labelled "claude" (may already be from test 1)
 		await page.evaluate(async (sid: string) => {
-			await window.ai14all.terminals.sendInput(
+			await window.phingoo.terminals.sendInput(
 				sid,
 				"printf '\\033]0;claude\\007'\n",
 			);
@@ -413,7 +413,7 @@ test.describe.serial("session attention v2", () => {
 
 		// Emit "implementation complete" — matches READY_PATTERNS
 		await page.evaluate(async (sid: string) => {
-			await window.ai14all.terminals.sendInput(
+			await window.phingoo.terminals.sendInput(
 				sid,
 				"printf 'implementation complete\\n'\n",
 			);
@@ -626,7 +626,7 @@ test.describe.serial("session attention v2", () => {
 
 		// Rename to "claude" so the process is an agent process
 		await page.evaluate(async (sid: string) => {
-			await window.ai14all.terminals.sendInput(
+			await window.phingoo.terminals.sendInput(
 				sid,
 				"printf '\\033]0;claude\\007'\n",
 			);
@@ -643,7 +643,7 @@ test.describe.serial("session attention v2", () => {
 		// Exit the shell with a non-zero code to trigger lifecycle "failed" reason.
 		// Use `exit 1` in the running shell.
 		await page.evaluate(async (sid: string) => {
-			await window.ai14all.terminals.sendInput(sid, "exit 1\n");
+			await window.phingoo.terminals.sendInput(sid, "exit 1\n");
 		}, terminalSessionId);
 
 		// Wait for the "Clear failed" button to appear in the sidebar

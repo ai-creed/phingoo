@@ -125,27 +125,27 @@ describe("useTheme", () => {
 
 	it("boots from settings.initial when the bridge is present", () => {
 		mockMatchMedia(false);
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			settings: { initial: { theme: "warm" }, write: vi.fn() },
 			events: {},
 		};
 		const { result } = renderHook(() => useTheme());
 		expect(result.current.mode).toBe("warm");
 		expect(document.documentElement.getAttribute("data-theme")).toBe("warm");
-		delete (window as unknown as { ai14all?: unknown }).ai14all;
+		delete (window as unknown as { phingoo?: unknown }).phingoo;
 	});
 
 	it("setTheme() writes the pick through the settings bridge", () => {
 		mockMatchMedia(false);
 		const write = vi.fn().mockResolvedValue(undefined);
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			settings: { write },
 			events: {},
 		};
 		const { result } = renderHook(() => useTheme());
 		act(() => result.current.setTheme("dark"));
 		expect(write).toHaveBeenCalledWith({ theme: "dark" });
-		delete (window as unknown as { ai14all?: unknown }).ai14all;
+		delete (window as unknown as { phingoo?: unknown }).phingoo;
 	});
 
 	it("routes application-menu theme picks through the write-through setTheme", () => {
@@ -153,7 +153,7 @@ describe("useTheme", () => {
 		const write = vi.fn().mockResolvedValue(undefined);
 		let menuHandler: ((mode: "light" | "dark" | "system") => void) | null =
 			null;
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			settings: { write },
 			events: {
 				onSetTheme: (h: (mode: "light" | "dark" | "system") => void) => {
@@ -168,13 +168,13 @@ describe("useTheme", () => {
 		act(() => menuHandler!("dark"));
 		expect(result.current.mode).toBe("dark");
 		expect(write).toHaveBeenCalledWith({ theme: "dark" });
-		delete (window as unknown as { ai14all?: unknown }).ai14all;
+		delete (window as unknown as { phingoo?: unknown }).phingoo;
 	});
 
 	it("converges when settings change elsewhere (onSettingsChanged)", () => {
 		mockMatchMedia(false);
 		let changedHandler: ((s: { theme: string }) => void) | null = null;
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			settings: { write: vi.fn() },
 			events: {
 				onSettingsChanged: (h: (s: { theme: string }) => void) => {
@@ -188,6 +188,6 @@ describe("useTheme", () => {
 		const { result } = renderHook(() => useTheme());
 		act(() => changedHandler!({ theme: "light" }));
 		expect(result.current.mode).toBe("light");
-		delete (window as unknown as { ai14all?: unknown }).ai14all;
+		delete (window as unknown as { phingoo?: unknown }).phingoo;
 	});
 });

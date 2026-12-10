@@ -5,7 +5,7 @@
  * fixture and the AI14ALL_USER_DATA_PATH / AI14ALL_WHISPER_STATE_ROOT env seams
  * (electron/main/index.ts:89,271), then verifies the three user-visible
  * behaviours the spec promises, all filesystem-observable and/or driven through
- * the real window.ai14all contract:
+ * the real window.phingoo contract:
  *
  *   1. Capture on consent, and consent-OFF stops it: a disabled relaunch never
  *      archives the extra workflow of an altered source.
@@ -25,7 +25,7 @@
  * boot-time notice therefore fires before any repository is loaded and reaches no
  * listener. The renderer recovers it via PULL-ON-MOUNT: when InsightsNotice mounts
  * on the loaded shell it asks the main process whether the one-time notice is
- * still pending (window.ai14all.insights.checkNoticePending → insights:noticePending
+ * still pending (window.phingoo.insights.checkNoticePending → insights:noticePending
  * → InsightsHost.isNoticePending) and shows it if so. The notice tests below load a
  * repo and assert the banner appears through this real fresh-install delivery path —
  * no artificial worker restart.
@@ -207,7 +207,7 @@ test("acknowledgement durably suppresses the notice across a relaunch (still ena
 	await expect
 		.poll(() =>
 			page.evaluate(() =>
-				window.ai14all.settings
+				window.phingoo.settings
 					.read()
 					.then((r) => r.settings.usageTelemetry.insights.noticeShown),
 			),
@@ -249,7 +249,7 @@ test("live Settings toggle stops capture against an altered source; delete-all r
 	await expect
 		.poll(() =>
 			page.evaluate(() =>
-				window.ai14all.settings
+				window.phingoo.settings
 					.read()
 					.then((r) => r.settings.usageTelemetry.insights.enabled),
 			),
@@ -279,7 +279,7 @@ test("live Settings toggle stops capture against an altered source; delete-all r
 });
 
 // (4) App-focus/idle collector (spec §4/§6/§7), driven through the real IPC path
-// via the bounded E2E seam (window.ai14all.__insightsTest). One continuous
+// via the bounded E2E seam (window.phingoo.__insightsTest). One continuous
 // session covers: durability within a single poll interval BEFORE any
 // blur/flush, no engaged-time inflation across a threshold-crossing poll, a
 // forced worker crash replayed through the REAL exit-handler re-fork + outbox
@@ -304,7 +304,7 @@ test("app-focus collector: durable within one poll, no engaged inflation, crash 
 			([t, a]) =>
 				(
 					window as unknown as {
-						ai14all: {
+						phingoo: {
 							__insightsTest: {
 								signal: (
 									x: string,
@@ -313,7 +313,7 @@ test("app-focus collector: durable within one poll, no engaged inflation, crash 
 							};
 						};
 					}
-				).ai14all.__insightsTest.signal(
+				).phingoo.__insightsTest.signal(
 					t as string,
 					a as Record<string, number>,
 				),
@@ -324,7 +324,7 @@ test("app-focus collector: durable within one poll, no engaged inflation, crash 
 			([f, t]) =>
 				(
 					window as unknown as {
-						ai14all: {
+						phingoo: {
 							insights: {
 								queryAppTime: (r: { fromMs: number; toMs: number }) => Promise<
 									| {
@@ -340,7 +340,7 @@ test("app-focus collector: durable within one poll, no engaged inflation, crash 
 							};
 						};
 					}
-				).ai14all.insights.queryAppTime({
+				).phingoo.insights.queryAppTime({
 					fromMs: f as number,
 					toMs: t as number,
 				}),
@@ -383,9 +383,9 @@ test("app-focus collector: durable within one poll, no engaged inflation, crash 
 	await page.evaluate(() =>
 		(
 			window as unknown as {
-				ai14all: { __insightsTest: { crashWorker: () => Promise<unknown> } };
+				phingoo: { __insightsTest: { crashWorker: () => Promise<unknown> } };
 			}
-		).ai14all.__insightsTest.crashWorker(),
+		).phingoo.__insightsTest.crashWorker(),
 	); // arm — nothing has died yet
 	await seam("idle", { atMs: t0 + 90_000, idleSeconds: 0 }); // kills, then buffers
 	await expect
@@ -413,9 +413,9 @@ test("app-focus collector: durable within one poll, no engaged inflation, crash 
 	await page.evaluate(() =>
 		(
 			window as unknown as {
-				ai14all: { insights: { deleteAll: () => Promise<void> } };
+				phingoo: { insights: { deleteAll: () => Promise<void> } };
 			}
-		).ai14all.insights.deleteAll(),
+		).phingoo.insights.deleteAll(),
 	);
 	await expect
 		.poll(async () => (await appTime(t0, t0 + 300_000)).focusedMs, {

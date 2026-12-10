@@ -59,7 +59,7 @@ async function seedLegacyData(appData: string, home: string): Promise<void> {
 	await page.getByRole("button", { name: "Load" }).click();
 	await expect(workspaceRow()).toBeVisible({ timeout: 15_000 });
 	await page.evaluate(() =>
-		window.ai14all.settings.write({ restorePreference: "alwaysRestore" }),
+		window.phingoo.settings.write({ restorePreference: "alwaysRestore" }),
 	);
 	await closeApp(app);
 	app = undefined;

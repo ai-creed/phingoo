@@ -1,6 +1,6 @@
 /**
  * E2E proof that settings written through the Settings dialog's backing API
- * (`window.ai14all.settings.write`) survive an app restart end-to-end: on
+ * (`window.phingoo.settings.write`) survive an app restart end-to-end: on
  * disk (settings.json under userData), in the synchronous boot value
  * (`settings.initial`), and in what the app actually renders (data-theme on
  * <html>, and the LIVE terminal font size the xterm instance applied).
@@ -82,7 +82,7 @@ test("theme and terminal font size survive an app restart (spec §7 e2e #3)", as
 	).toBeVisible({ timeout: 15_000 });
 
 	await page.evaluate(() =>
-		window.ai14all.settings.write({
+		window.phingoo.settings.write({
 			theme: "warm",
 			terminalFontSize: 16,
 			restorePreference: "alwaysRestore",
@@ -108,8 +108,8 @@ test("theme and terminal font size survive an app restart (spec §7 e2e #3)", as
 	await expect.poll(liveTerminalFontSize, { timeout: 30_000 }).toBe("16");
 
 	const boot = await page.evaluate(() => ({
-		theme: window.ai14all.settings.initial.theme,
-		fontSize: window.ai14all.settings.initial.terminalFontSize,
+		theme: window.phingoo.settings.initial.theme,
+		fontSize: window.phingoo.settings.initial.terminalFontSize,
 	}));
 	expect(boot).toEqual({ theme: "warm", fontSize: 16 });
 

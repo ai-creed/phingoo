@@ -65,7 +65,7 @@ function installApi(
 			...overrides,
 		},
 	};
-	(window as never as Record<string, unknown>).ai14all = {
+	(window as never as Record<string, unknown>).phingoo = {
 		settings: {
 			initial,
 			read: vi.fn().mockResolvedValue({ settings: initial, firstRun: false }),

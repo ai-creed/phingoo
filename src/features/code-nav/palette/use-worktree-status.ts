@@ -19,7 +19,7 @@ export function useWorktreeStatus(
 		}
 		let cancelled = false;
 		if (
-			!(window as unknown as { ai14all?: { codeNav?: unknown } }).ai14all
+			!(window as unknown as { phingoo?: { codeNav?: unknown } }).phingoo
 				?.codeNav
 		)
 			return;

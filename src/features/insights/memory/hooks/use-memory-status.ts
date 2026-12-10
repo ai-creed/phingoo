@@ -8,7 +8,7 @@ export function useMemoryStatus(): InsightsMemoryStatusSnapshot | null {
 	);
 
 	useEffect(() => {
-		const memory = window.ai14all?.insights?.memory;
+		const memory = window.phingoo?.insights?.memory;
 		if (!memory) return undefined;
 		let pushed = false;
 		let cancelled = false;

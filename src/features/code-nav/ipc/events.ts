@@ -6,7 +6,7 @@ let installed = false;
 function ensureInstalled() {
 	if (installed) return;
 	installed = true;
-	window.ai14all.codeNav.onWorktreeIndexRefreshed((e) => {
+	window.phingoo.codeNav.onWorktreeIndexRefreshed((e) => {
 		for (const l of listeners) l(e);
 	});
 }
@@ -29,7 +29,7 @@ let unavailableInstalled = false;
 function ensureUnavailableInstalled() {
 	if (unavailableInstalled) return;
 	unavailableInstalled = true;
-	window.ai14all.codeNav.onWorktreeUnavailable((e) => {
+	window.phingoo.codeNav.onWorktreeUnavailable((e) => {
 		for (const l of unavailableListeners) l(e);
 	});
 }
@@ -48,7 +48,7 @@ let availabilityInstalled = false;
 function ensureAvailabilityInstalled() {
 	if (availabilityInstalled) return;
 	availabilityInstalled = true;
-	window.ai14all.codeNav.onAvailabilityChanged(() => {
+	window.phingoo.codeNav.onAvailabilityChanged(() => {
 		for (const l of availabilityListeners) l();
 	});
 }

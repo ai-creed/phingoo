@@ -11,14 +11,14 @@ vi.mock("../../../src/components/settings/PhoneBridgeDialog", () => ({
 }));
 
 function seedPhoneBridge(enabled: boolean) {
-	(window as unknown as { ai14all?: unknown }).ai14all = {
+	(window as unknown as { phingoo?: unknown }).phingoo = {
 		settings: {
 			initial: { ...DEFAULT_PERSISTED_SETTINGS, phoneBridge: { enabled } },
 		},
 	};
 }
 afterEach(() => {
-	(window as unknown as { ai14all?: unknown }).ai14all = undefined;
+	(window as unknown as { phingoo?: unknown }).phingoo = undefined;
 });
 
 describe("PhoneBridgeDialogGate (settings-gated)", () => {

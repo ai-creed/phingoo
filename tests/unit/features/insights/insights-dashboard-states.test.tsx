@@ -27,7 +27,7 @@ interface StubApi {
 }
 
 function stubApi(overrides: Partial<StubApi> = {}) {
-	(window as unknown as { ai14all: unknown }).ai14all = {
+	(window as unknown as { phingoo: unknown }).phingoo = {
 		insights: {
 			coverageAnchors: vi.fn().mockResolvedValue({
 				ok: true,
@@ -70,7 +70,7 @@ describe("InsightsDashboard", () => {
 
 	it("error + retry: a query-failed read shows the error state; retry refetches and recovers", async () => {
 		stubApi();
-		const api = (window as unknown as { ai14all: StubApi }).ai14all;
+		const api = (window as unknown as { phingoo: StubApi }).phingoo;
 		api.insights.queryAppTimeSeries
 			.mockResolvedValueOnce({ ok: false, reason: "query-failed" })
 			.mockResolvedValue({
@@ -103,7 +103,7 @@ describe("InsightsDashboard", () => {
 	// the insights store was healthy throughout.
 	it("a USAGE read failure blames token usage, not the insights database", async () => {
 		stubApi();
-		const api = (window as unknown as { ai14all: StubApi }).ai14all;
+		const api = (window as unknown as { phingoo: StubApi }).phingoo;
 		api.usage.queryRange
 			.mockResolvedValueOnce({ ok: false, reason: "timeout" })
 			.mockResolvedValue({
@@ -143,7 +143,7 @@ describe("InsightsDashboard", () => {
 
 	it("usage disabled: quiet caption, NOT the error state and not zeros", async () => {
 		stubApi();
-		const api = (window as unknown as { ai14all: StubApi }).ai14all;
+		const api = (window as unknown as { phingoo: StubApi }).phingoo;
 		api.insights.coverageAnchors.mockResolvedValue({
 			ok: true,
 			data: {
@@ -163,7 +163,7 @@ describe("InsightsDashboard", () => {
 
 	it("live session (e): anchors non-null → NOT empty; tiles render", async () => {
 		stubApi();
-		const api = (window as unknown as { ai14all: StubApi }).ai14all;
+		const api = (window as unknown as { phingoo: StubApi }).phingoo;
 		const now = Date.now();
 		const since = now - 3 * 86_400_000;
 		api.insights.coverageAnchors.mockResolvedValue({
@@ -238,7 +238,7 @@ describe("InsightsDashboard", () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		vi.setSystemTime(new Date("2026-07-29T12:00:00"));
 		stubApi();
-		const api = (window as unknown as { ai14all: StubApi }).ai14all;
+		const api = (window as unknown as { phingoo: StubApi }).phingoo;
 		const now = Date.now();
 		api.insights.coverageAnchors.mockResolvedValue({
 			ok: true,
@@ -309,7 +309,7 @@ describe("InsightsDashboard", () => {
 
 	it("(h, rendered) tiles AND table render all five run classes and agree exactly", async () => {
 		stubApi();
-		const api = (window as unknown as { ai14all: StubApi }).ai14all;
+		const api = (window as unknown as { phingoo: StubApi }).phingoo;
 		const now = Date.now();
 		api.insights.coverageAnchors.mockResolvedValue({
 			ok: true,
@@ -393,7 +393,7 @@ describe("InsightsDashboard", () => {
 
 	it("stale-response guard: a superseded fetch cycle does not clobber the latest range's data", async () => {
 		stubApi();
-		const api = (window as unknown as { ai14all: StubApi }).ai14all;
+		const api = (window as unknown as { phingoo: StubApi }).phingoo;
 		// Non-null anchors so the dashboard reaches "live" (not "empty") status
 		// in both cycles — the empty state hides the runs zone entirely, which
 		// would make the DOM assertion below vacuous.
@@ -501,7 +501,7 @@ describe("InsightsDashboard", () => {
 		// not an assertion about performance. Raised again to 180s: GitHub's
 		// macos-15 runners measured 52-54s on a good run and 80s on a busy one.
 		stubApi();
-		const api = (window as unknown as { ai14all: StubApi }).ai14all;
+		const api = (window as unknown as { phingoo: StubApi }).phingoo;
 		const now = Date.now();
 		const ONE_DAY_MS = 86_400_000;
 		const DEEP_EARLIEST_MS = now - 174 * 365 * ONE_DAY_MS;

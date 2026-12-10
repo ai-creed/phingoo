@@ -30,7 +30,7 @@ describe("useMemoryStatus", () => {
 		push = null;
 		off.mockReset();
 		getStatus.mockReset();
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			insights: {
 				memory: {
 					getStatus,
@@ -44,7 +44,7 @@ describe("useMemoryStatus", () => {
 	});
 
 	afterEach(() => {
-		delete (window as unknown as { ai14all?: unknown }).ai14all;
+		delete (window as unknown as { phingoo?: unknown }).phingoo;
 	});
 
 	it("is null until pulled, then reflects the pull and later pushes", async () => {
@@ -60,7 +60,7 @@ describe("useMemoryStatus", () => {
 	});
 
 	it("stays null when the api is absent", () => {
-		delete (window as unknown as { ai14all?: unknown }).ai14all;
+		delete (window as unknown as { phingoo?: unknown }).phingoo;
 		const { result } = renderHook(() => useMemoryStatus());
 		expect(result.current).toBeNull();
 	});

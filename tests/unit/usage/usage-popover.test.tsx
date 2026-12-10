@@ -127,7 +127,7 @@ const snapshot: UsageSnapshot = {
 
 describe("UsagePopover", () => {
 	beforeEach(() => {
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			usage: { setChipRange: vi.fn(), setIncludeUntracked: vi.fn() },
 		};
 	});

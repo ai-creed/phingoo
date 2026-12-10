@@ -47,7 +47,7 @@ export function UsagePopover({
 	function toggleUntracked() {
 		const next = !includeUntracked;
 		setIncludeUntracked(next);
-		void window.ai14all?.usage?.setIncludeUntracked(next);
+		void window.phingoo?.usage?.setIncludeUntracked(next);
 	}
 
 	return (

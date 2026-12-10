@@ -1,4 +1,4 @@
-import type { Ai14AllDesktopApi } from "../../shared/contracts/commands";
+import type { PhingooDesktopApi } from "../../shared/contracts/commands";
 import {
 	OpenFileForEditResultSchema,
 	SaveFileResultSchema,
@@ -6,14 +6,14 @@ import {
 import type { ReviewCommentChangedEvent } from "../../shared/contracts/review-comments";
 
 /**
- * Typed wrapper around the preload bridge injected as `window.ai14all`.
+ * Typed wrapper around the preload bridge injected as `window.phingoo`.
  * React components should import from here rather than accessing window directly.
  */
-export function getDesktopClient(): Ai14AllDesktopApi {
-	return window.ai14all;
+export function getDesktopClient(): PhingooDesktopApi {
+	return window.phingoo;
 }
 
-export const repository: Ai14AllDesktopApi["repository"] = {
+export const repository: PhingooDesktopApi["repository"] = {
 	pickRoot: () => getDesktopClient().repository.pickRoot(),
 	listWorktrees: (workspaceId) =>
 		getDesktopClient().repository.listWorktrees(workspaceId),
@@ -38,7 +38,7 @@ export const repository: Ai14AllDesktopApi["repository"] = {
 		getDesktopClient().repository.refreshRemote(workspaceId),
 };
 
-export const terminals: Ai14AllDesktopApi["terminals"] = {
+export const terminals: PhingooDesktopApi["terminals"] = {
 	create: (workspaceId, worktreeId, cwd) =>
 		getDesktopClient().terminals.create(workspaceId, worktreeId, cwd),
 	list: (workspaceId) => getDesktopClient().terminals.list(workspaceId),
@@ -58,7 +58,7 @@ export const terminals: Ai14AllDesktopApi["terminals"] = {
 		getDesktopClient().terminals.getWatchState(sessionId),
 };
 
-export const agentPtys: Ai14AllDesktopApi["agentPtys"] = {
+export const agentPtys: PhingooDesktopApi["agentPtys"] = {
 	upsert: (msg) => getDesktopClient().agentPtys.upsert(msg),
 	remove: (worktreeId, agentId) =>
 		getDesktopClient().agentPtys.remove(worktreeId, agentId),
@@ -68,7 +68,7 @@ export const agentPtys: Ai14AllDesktopApi["agentPtys"] = {
 		getDesktopClient().agentPtys.rebindCancel(worktreeId, agentId),
 };
 
-export const files: Ai14AllDesktopApi["files"] = {
+export const files: PhingooDesktopApi["files"] = {
 	list: (workspaceId, worktreeId) =>
 		getDesktopClient().files.list(workspaceId, worktreeId),
 	listScoped: (workspaceId, worktreeId, relativeRoots) =>
@@ -94,7 +94,7 @@ export const files: Ai14AllDesktopApi["files"] = {
 	getPathForFile: (file) => getDesktopClient().files.getPathForFile(file),
 };
 
-export const git: Ai14AllDesktopApi["git"] = {
+export const git: PhingooDesktopApi["git"] = {
 	listChanges: (workspaceId, worktreeId) =>
 		getDesktopClient().git.listChanges(workspaceId, worktreeId),
 	readDiff: (workspaceId, worktreeId, relativePath) =>
@@ -120,7 +120,7 @@ export const git: Ai14AllDesktopApi["git"] = {
 		getDesktopClient().git.pushBranch(workspaceId, worktreeId, force),
 };
 
-export const workspace: Ai14AllDesktopApi["workspace"] = {
+export const workspace: PhingooDesktopApi["workspace"] = {
 	openRepository: (path) => getDesktopClient().workspace.openRepository(path),
 	readRestoreState: () => getDesktopClient().workspace.readRestoreState(),
 	writeRestoreState: (state) =>
@@ -129,7 +129,7 @@ export const workspace: Ai14AllDesktopApi["workspace"] = {
 		getDesktopClient().workspace.onOpenPicker(listener),
 };
 
-export const diagnostics: Ai14AllDesktopApi["diagnostics"] = {
+export const diagnostics: PhingooDesktopApi["diagnostics"] = {
 	logShellEvent: (event) => getDesktopClient().diagnostics.logShellEvent(event),
 	logAttentionEvent: (event) =>
 		getDesktopClient().diagnostics.logAttentionEvent(event),
@@ -137,7 +137,7 @@ export const diagnostics: Ai14AllDesktopApi["diagnostics"] = {
 		getDesktopClient().diagnostics.getAgentAttentionStatus(),
 };
 
-export const system: Ai14AllDesktopApi["system"] = {
+export const system: PhingooDesktopApi["system"] = {
 	onUpdateAvailable: (listener) =>
 		getDesktopClient().system.onUpdateAvailable(listener),
 	onUpdateDownloaded: (listener) =>
@@ -148,7 +148,7 @@ export const system: Ai14AllDesktopApi["system"] = {
 	openExternal: (url) => getDesktopClient().system.openExternal(url),
 };
 
-export const reviewComments: Ai14AllDesktopApi["reviewComments"] = {
+export const reviewComments: PhingooDesktopApi["reviewComments"] = {
 	list: (worktreeId) => getDesktopClient().reviewComments.list(worktreeId),
 	create: (input) => getDesktopClient().reviewComments.create(input),
 	markAddressed: (commentId) =>
@@ -166,7 +166,7 @@ export const reviewComments: Ai14AllDesktopApi["reviewComments"] = {
 		getDesktopClient().reviewComments.bulkRemoveAddressed(worktreeId, ids),
 };
 
-export const agentInstall: Ai14AllDesktopApi["agentInstall"] = {
+export const agentInstall: PhingooDesktopApi["agentInstall"] = {
 	listProviders: () => getDesktopClient().agentInstall.listProviders(),
 	install: (ids) => getDesktopClient().agentInstall.install(ids),
 	uninstall: (ids) => getDesktopClient().agentInstall.uninstall(ids),
@@ -175,14 +175,14 @@ export const agentInstall: Ai14AllDesktopApi["agentInstall"] = {
 		getDesktopClient().agentInstall.setCliOverride(id, path),
 };
 
-export const events: Ai14AllDesktopApi["events"] = {
+export const events: PhingooDesktopApi["events"] = {
 	onOpenInstallModal: (handler) =>
 		getDesktopClient().events.onOpenInstallModal(handler),
 	onSetTheme: (handler) => getDesktopClient().events.onSetTheme(handler),
 	onSettingsChanged: (cb) => getDesktopClient().events.onSettingsChanged(cb),
 };
 
-export const noteBridge: Ai14AllDesktopApi["noteBridge"] = {
+export const noteBridge: PhingooDesktopApi["noteBridge"] = {
 	onRequest: (handler) => getDesktopClient().noteBridge.onRequest(handler),
 	sendReply: (reply) => getDesktopClient().noteBridge.sendReply(reply),
 	sendReady: () => getDesktopClient().noteBridge.sendReady(),
@@ -193,13 +193,13 @@ export const noteBridge: Ai14AllDesktopApi["noteBridge"] = {
 // `setEditorDirty` and `confirmClose` are fire-and-forget IPC sends; the
 // dirty bit feeds main's close gate, and confirmClose resolves the renderer
 // reply to the `app:requestClose` event.
-export const app: Ai14AllDesktopApi["app"] = {
+export const app: PhingooDesktopApi["app"] = {
 	setEditorDirty: (args) => getDesktopClient().app.setEditorDirty(args),
 	confirmClose: (args) => getDesktopClient().app.confirmClose(args),
 	onRequestClose: (handler) => getDesktopClient().app.onRequestClose(handler),
 };
 
-export const agentAttentionBridge: Ai14AllDesktopApi["agentAttentionBridge"] = {
+export const agentAttentionBridge: PhingooDesktopApi["agentAttentionBridge"] = {
 	onRequest: (handler) =>
 		getDesktopClient().agentAttentionBridge.onRequest(handler),
 	sendReply: (reply) =>
@@ -208,7 +208,7 @@ export const agentAttentionBridge: Ai14AllDesktopApi["agentAttentionBridge"] = {
 	sendGoodbye: () => getDesktopClient().agentAttentionBridge.sendGoodbye(),
 };
 
-export const plugins: Ai14AllDesktopApi["plugins"] = {
+export const plugins: PhingooDesktopApi["plugins"] = {
 	list: () => getDesktopClient().plugins.list(),
 	setEnabled: (id, enabled) =>
 		getDesktopClient().plugins.setEnabled(id, enabled),

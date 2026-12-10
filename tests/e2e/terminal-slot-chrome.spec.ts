@@ -121,13 +121,13 @@ async function trySendInput(sessionId: string, data: string): Promise<boolean> {
 			try {
 				await (
 					window as never as {
-						ai14all: {
+						phingoo: {
 							terminals: {
 								sendInput: (id: string, d: string) => Promise<void>;
 							};
 						};
 					}
-				).ai14all.terminals.sendInput(args.sessionId, args.data);
+				).phingoo.terminals.sendInput(args.sessionId, args.data);
 				return true;
 			} catch {
 				return false;
@@ -348,11 +348,11 @@ test("TUI theme: 1px slot borders, 1px header-bottom, 2px stacked separator pres
 	await page.evaluate(() =>
 		(
 			window as never as {
-				ai14all: {
+				phingoo: {
 					settings: { write: (p: unknown) => Promise<unknown> };
 				};
 			}
-		).ai14all.settings.write({ theme: "tui" }),
+		).phingoo.settings.write({ theme: "tui" }),
 	);
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "tui");
 	const widths = await page.evaluate(() => {

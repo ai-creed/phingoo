@@ -1,7 +1,7 @@
 // AC5 regression: for the `today` range, the workspace table + cost/token
 // tile must derive from a SEPARATE, narrower usage.queryRange(tileWindow)
 // probe — not the 7-day domain probe the chart uses. Exercises the hook
-// directly (renderHook), stubbing window.ai14all so the two queryRange calls
+// directly (renderHook), stubbing window.phingoo so the two queryRange calls
 // (domain-window vs tile-window) can be told apart by their requested span
 // and return distinct, deliberately-mismatched data.
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -30,7 +30,7 @@ function isTileWindow(query: UsageRangeQuery): boolean {
 function stubApi() {
 	const now = Date.now();
 	const since = now - 3 * ONE_DAY_MS;
-	(window as unknown as { ai14all: unknown }).ai14all = {
+	(window as unknown as { phingoo: unknown }).phingoo = {
 		insights: {
 			coverageAnchors: vi.fn().mockResolvedValue({
 				ok: true,
@@ -217,7 +217,7 @@ describe("useInsightsDashboardData — `all` range: bounded domain probe (AC3)",
 		const EARLIEST_MS = now - 40 * ONE_DAY_MS; // >6 weeks back: a REAL all-range domain, well past the 7-day probe.
 		const calls: UsageRangeQuery[] = [];
 
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			insights: {
 				coverageAnchors: vi.fn().mockResolvedValue({
 					ok: true,
@@ -386,7 +386,7 @@ describe("useInsightsDashboardData — `all` range: bounded domain probe (AC3)",
 		const EARLIEST_MS = now - THIRTY_YEARS_MS;
 		const calls: UsageRangeQuery[] = [];
 
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			insights: {
 				coverageAnchors: vi.fn().mockResolvedValue({
 					ok: true,
@@ -548,7 +548,7 @@ describe("useInsightsDashboardData — `all` range: bounded domain probe (AC3)",
 		const RECENT_MS = now - 100 * ONE_DAY_MS;
 		const seriesCalls: number[][] = [];
 
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			insights: {
 				coverageAnchors: vi.fn().mockResolvedValue({
 					ok: true,

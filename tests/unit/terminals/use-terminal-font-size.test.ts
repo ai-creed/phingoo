@@ -12,7 +12,7 @@ import {
 
 beforeEach(() => {
 	localStorage.clear();
-	delete (window as unknown as { ai14all?: unknown }).ai14all;
+	delete (window as unknown as { phingoo?: unknown }).phingoo;
 });
 
 describe("clampFontSize", () => {
@@ -49,7 +49,7 @@ describe("useTerminalFontSize (hook boundary)", () => {
 	it("applies bridge events and exposes increase/decrease/reset", () => {
 		let bridgeHandler: ((a: FontSizeAction) => void) | null = null;
 		const write = vi.fn().mockResolvedValue(undefined);
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			settings: { write },
 			events: {
 				onAdjustTerminalFontSize: (h: (a: FontSizeAction) => void) => {
@@ -80,7 +80,7 @@ describe("useTerminalFontSize (hook boundary)", () => {
 	});
 
 	it("boots from settings.initial when the bridge is present", () => {
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			settings: { initial: { terminalFontSize: 18 }, write: vi.fn() },
 			events: {},
 		};
@@ -92,7 +92,7 @@ describe("useTerminalFontSize (hook boundary)", () => {
 	it("converges when settings change elsewhere (onSettingsChanged)", () => {
 		let changedHandler: ((s: { terminalFontSize: number }) => void) | null =
 			null;
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			settings: { write: vi.fn() },
 			events: {
 				onSettingsChanged: (h: (s: { terminalFontSize: number }) => void) => {

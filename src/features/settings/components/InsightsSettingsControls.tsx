@@ -39,7 +39,7 @@ export function InsightsSettingsControls(): React.ReactElement {
 				<button
 					type="button"
 					className="settings-dialog__danger"
-					onClick={() => void window.ai14all.insights.deleteAll()}
+					onClick={() => void window.phingoo.insights.deleteAll()}
 				>
 					Delete insights data
 				</button>

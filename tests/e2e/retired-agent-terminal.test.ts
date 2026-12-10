@@ -118,7 +118,7 @@ async function expectTyped(expected: string[], marker: string): Promise<void> {
 	);
 	const sessionId = await slotSessionId();
 	await page.evaluate(
-		([id, data]) => window.ai14all.terminals.sendInput(id!, data!),
+		([id, data]) => window.phingoo.terminals.sendInput(id!, data!),
 		[sessionId, `${marker}\n`],
 	);
 	await expect.poll(typedLines, { timeout: 15_000 }).toContain(marker);

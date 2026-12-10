@@ -48,7 +48,7 @@ export interface InsightsTestBridge {
  * no other logic — so a unit test of this function IS a test of the real
  * preload API construction (the preload module cannot be imported outside
  * Electron). Returning `undefined` is what makes
- * `window.ai14all.__insightsTest` absent in a production build.
+ * `window.phingoo.__insightsTest` absent in a production build.
  */
 export function buildInsightsTestBridge(
 	env: { AI14ALL_E2E?: string },

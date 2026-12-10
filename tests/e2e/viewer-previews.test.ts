@@ -84,7 +84,7 @@ test.beforeAll(async () => {
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });
-	await page.waitForFunction(() => "ai14all" in window, null, {
+	await page.waitForFunction(() => "phingoo" in window, null, {
 		timeout: 30_000,
 	});
 	page.setDefaultTimeout(60_000);

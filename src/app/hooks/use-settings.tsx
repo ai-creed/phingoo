@@ -8,7 +8,7 @@ import {
 	useState,
 	type ReactNode,
 } from "react";
-import type { Ai14AllDesktopApi } from "../../../shared/contracts/commands";
+import type { PhingooDesktopApi } from "../../../shared/contracts/commands";
 import {
 	DEFAULT_PERSISTED_SETTINGS,
 	type PersistedSettingsV1,
@@ -19,8 +19,8 @@ import {
 	STORAGE_KEY as TERMINAL_FONT_SIZE_STORAGE_KEY,
 } from "../../features/terminals/hooks/use-terminal-font-size";
 
-function bridge(): Ai14AllDesktopApi | undefined {
-	return window.ai14all as Ai14AllDesktopApi | undefined;
+function bridge(): PhingooDesktopApi | undefined {
+	return window.phingoo as PhingooDesktopApi | undefined;
 }
 
 /** Synchronous initial value — provided by the preload's sendSync read. */

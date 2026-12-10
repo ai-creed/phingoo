@@ -89,7 +89,7 @@ export function useMemoryViewData(): MemoryViewData {
 
 	useEffect(() => {
 		if (!snapshotKnown) return undefined;
-		const memory = window.ai14all?.insights?.memory;
+		const memory = window.phingoo?.insights?.memory;
 		if (!memory) {
 			setLoaded({ ...INITIAL, status: "error" });
 			return undefined;
@@ -160,7 +160,7 @@ export function useMemoryViewData(): MemoryViewData {
 
 	const ack = useCallback(
 		async (findingId: string): Promise<boolean> => {
-			const memory = window.ai14all?.insights?.memory;
+			const memory = window.phingoo?.insights?.memory;
 			if (!captureOn || !memory) return false;
 			try {
 				const res = await memory.ack(findingId);

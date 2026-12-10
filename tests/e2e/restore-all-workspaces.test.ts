@@ -26,7 +26,7 @@
  *    random UUID minted into `.git/config` (`ai14all.repoId`) the first time
  *    the repo is opened — NOT `workspace:<repoPath>`. `terminals.list` keys
  *    strictly on this canonical id, so it is resolved at runtime via
- *    `window.ai14all.workspace.openRepository(repoPath)` (idempotent/dedup'd
+ *    `window.phingoo.workspace.openRepository(repoPath)` (idempotent/dedup'd
  *    against the app's own earlier open — see
  *    services/workspace/workspace-registry-service.ts), reading its
  *    `.workspaceId` field (NOT `.id`, which the type does not have).
@@ -141,7 +141,7 @@ test("both workspaces hydrate on launch; terminals spawn on first visit only", a
 	// Resolve repo B's canonical (post-hydration) workspaceId.
 	const bId = await page.evaluate(
 		(repoPath) =>
-			window.ai14all.workspace
+			window.phingoo.workspace
 				.openRepository(repoPath)
 				.then((r) => r.workspaceId),
 		repoB.repoPath,
@@ -150,7 +150,7 @@ test("both workspaces hydrate on launch; terminals spawn on first visit only", a
 	// No PTY exists yet for repo B: terminals are lazy — every saved worktree
 	// session sits in the pending-restore map until the worktree is visited.
 	const before = await page.evaluate(
-		(id) => window.ai14all.terminals.list(id).then((l) => l.length),
+		(id) => window.phingoo.terminals.list(id).then((l) => l.length),
 		bId,
 	);
 	expect(before).toBe(0);
@@ -163,7 +163,7 @@ test("both workspaces hydrate on launch; terminals spawn on first visit only", a
 		.poll(
 			() =>
 				page.evaluate(
-					(id) => window.ai14all.terminals.list(id).then((l) => l.length),
+					(id) => window.phingoo.terminals.list(id).then((l) => l.length),
 					bId,
 				),
 			{ timeout: 30_000 },

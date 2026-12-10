@@ -5,14 +5,14 @@ import { DEFAULT_PERSISTED_SETTINGS } from "../../../shared/models/persisted-set
 import { PhoneBridgeEntryButton } from "../../../src/app/components/PhoneBridgeEntryButton";
 
 function seedPhoneBridge(enabled: boolean) {
-	(window as unknown as { ai14all?: unknown }).ai14all = {
+	(window as unknown as { phingoo?: unknown }).phingoo = {
 		settings: {
 			initial: { ...DEFAULT_PERSISTED_SETTINGS, phoneBridge: { enabled } },
 		},
 	};
 }
 afterEach(() => {
-	(window as unknown as { ai14all?: unknown }).ai14all = undefined;
+	(window as unknown as { phingoo?: unknown }).phingoo = undefined;
 });
 
 describe("PhoneBridgeEntryButton (settings-gated)", () => {

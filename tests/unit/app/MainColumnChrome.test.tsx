@@ -22,7 +22,7 @@ vi.mock("../../../src/app/components/PhoneBridgeEntryButton", () => ({
 
 function stubMemory(snapshot: InsightsMemoryStatusSnapshot) {
 	const getStatus = vi.fn().mockResolvedValue(snapshot);
-	(window as unknown as { ai14all: unknown }).ai14all = {
+	(window as unknown as { phingoo: unknown }).phingoo = {
 		insights: {
 			memory: {
 				getStatus,
@@ -81,7 +81,7 @@ function renderChrome(extra: { onOpenInsightsMemory?: () => void } = {}) {
 }
 
 afterEach(() => {
-	(window as unknown as { ai14all?: unknown }).ai14all = undefined;
+	(window as unknown as { phingoo?: unknown }).phingoo = undefined;
 });
 
 describe("MainColumnChrome insights chip memory badge", () => {

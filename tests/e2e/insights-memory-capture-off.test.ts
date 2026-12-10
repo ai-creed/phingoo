@@ -112,8 +112,8 @@ async function bootToMainShell(page: Page): Promise<void> {
  */
 async function sampleAndCount(page: Page): Promise<number> {
 	return page.evaluate(async () => {
-		await window.ai14all.__insightsTest!.memorySample();
-		const memory = window.ai14all.insights.memory;
+		await window.phingoo.__insightsTest!.memorySample();
+		const memory = window.phingoo.insights.memory;
 		const runs = await memory.runs();
 		if (!runs.ok || runs.data.length === 0) return 0;
 		const series = await memory.series(runs.data[0].appRunId, "run");
@@ -134,7 +134,7 @@ async function waitForMemoryStatus(page: Page): Promise<void> {
 		.poll(
 			() =>
 				page.evaluate(async () => {
-					const s = await window.ai14all.insights.memory.getStatus();
+					const s = await window.phingoo.insights.memory.getStatus();
 					return s.captureOn && s.status !== null;
 				}),
 			{ timeout: 15_000, intervals: [250] },
@@ -168,7 +168,7 @@ async function seedFindingAndWaitForOpen(page: Page): Promise<string> {
 	await takeSamples(page, 1);
 	await waitForMemoryStatus(page);
 	const res = await page.evaluate(() =>
-		window.ai14all.__insightsTest!.seedMemoryFinding(),
+		window.phingoo.__insightsTest!.seedMemoryFinding(),
 	);
 	expect(res.ok).toBe(true);
 	await expect
@@ -311,7 +311,7 @@ test("findings stay readable with capture off", async () => {
 	await expect
 		.poll(() =>
 			page.evaluate(async () => {
-				const s = await window.ai14all.insights.memory.getStatus();
+				const s = await window.phingoo.insights.memory.getStatus();
 				return s.captureOn;
 			}),
 		)
@@ -382,7 +382,7 @@ test("read-only worker never migrates or writes", async () => {
 	await expect
 		.poll(() =>
 			page.evaluate(async () => {
-				const s = await window.ai14all.insights.memory.getStatus();
+				const s = await window.phingoo.insights.memory.getStatus();
 				return s.captureOn;
 			}),
 		)

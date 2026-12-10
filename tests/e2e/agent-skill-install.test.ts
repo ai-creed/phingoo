@@ -2,7 +2,7 @@
  * E2E tests for AgentSkillInstaller.
  *
  * Historical note: this file was skipped for a Playwright+Electron preload
- * timing issue (`window.ai14all` not yet exposed at firstWindow()). The
+ * timing issue (`window.phingoo` not yet exposed at firstWindow()). The
  * active suites solved it with an explicit waitForFunction guard after
  * firstWindow() — see tests/e2e/review-comments.test.ts — which this file
  * now uses too.
@@ -142,7 +142,7 @@ test.describe.serial("AgentSkillInstaller — CLI-present path", () => {
 			},
 		});
 		page = await app.firstWindow({ timeout: 60_000 });
-		await page.waitForFunction(() => "ai14all" in window, null, {
+		await page.waitForFunction(() => "phingoo" in window, null, {
 			timeout: 30_000,
 		});
 		page.setDefaultTimeout(60_000);
@@ -173,10 +173,10 @@ test.describe.serial("AgentSkillInstaller — CLI-present path", () => {
 	test("install succeeds and SKILL.md is written", async () => {
 		test.setTimeout(120_000);
 
-		// Call install via window.ai14all.agentInstall
+		// Call install via window.phingoo.agentInstall
 		const { results } = await page.evaluate(async () => {
-			const ai = (window as unknown as { ai14all: typeof window.ai14all })
-				.ai14all;
+			const ai = (window as unknown as { phingoo: typeof window.phingoo })
+				.phingoo;
 			return ai.agentInstall.install(["claude-code", "codex"]);
 		});
 
@@ -293,7 +293,7 @@ test.describe.serial("AgentSkillInstaller — version-guard statuses", () => {
 			},
 		});
 		page = await app.firstWindow({ timeout: 60_000 });
-		await page.waitForFunction(() => "ai14all" in window, null, {
+		await page.waitForFunction(() => "phingoo" in window, null, {
 			timeout: 30_000,
 		});
 		page.setDefaultTimeout(60_000);
@@ -327,8 +327,8 @@ test.describe.serial("AgentSkillInstaller — version-guard statuses", () => {
 		for (const id of SKILL_IDS) seedInstalled(id, newerContent);
 
 		const { results } = await page.evaluate(async () => {
-			const ai = (window as unknown as { ai14all: typeof window.ai14all })
-				.ai14all;
+			const ai = (window as unknown as { phingoo: typeof window.phingoo })
+				.phingoo;
 			return ai.agentInstall.install(["claude-code"]);
 		});
 		const claude = results.find(
@@ -349,8 +349,8 @@ test.describe.serial("AgentSkillInstaller — version-guard statuses", () => {
 		);
 
 		const { results } = await page.evaluate(async () => {
-			const ai = (window as unknown as { ai14all: typeof window.ai14all })
-				.ai14all;
+			const ai = (window as unknown as { phingoo: typeof window.phingoo })
+				.phingoo;
 			return ai.agentInstall.install(["claude-code"]);
 		});
 		const claude = results.find(
@@ -468,7 +468,7 @@ test.describe.serial("AgentSkillInstaller — CLI-absent path", () => {
 			},
 		});
 		page = await app.firstWindow({ timeout: 60_000 });
-		await page.waitForFunction(() => "ai14all" in window, null, {
+		await page.waitForFunction(() => "phingoo" in window, null, {
 			timeout: 30_000,
 		});
 		page.setDefaultTimeout(60_000);
@@ -499,8 +499,8 @@ test.describe.serial("AgentSkillInstaller — CLI-absent path", () => {
 		test.setTimeout(60_000);
 
 		const { providers } = await page.evaluate(async () => {
-			const ai = (window as unknown as { ai14all: typeof window.ai14all })
-				.ai14all;
+			const ai = (window as unknown as { phingoo: typeof window.phingoo })
+				.phingoo;
 			return ai.agentInstall.listProviders();
 		});
 
@@ -522,8 +522,8 @@ test.describe.serial("AgentSkillInstaller — CLI-absent path", () => {
 		test.setTimeout(60_000);
 
 		const { results } = await page.evaluate(async () => {
-			const ai = (window as unknown as { ai14all: typeof window.ai14all })
-				.ai14all;
+			const ai = (window as unknown as { phingoo: typeof window.phingoo })
+				.phingoo;
 			return ai.agentInstall.install(["claude-code"]);
 		});
 
@@ -720,7 +720,7 @@ async function launchOn(env: Env, initScript?: string): Promise<Running> {
 	});
 	const page = await app.firstWindow({ timeout: 60_000 });
 	const ready = () =>
-		page.waitForFunction(() => "ai14all" in window, null, { timeout: 30_000 });
+		page.waitForFunction(() => "phingoo" in window, null, { timeout: 30_000 });
 	await ready();
 	page.setDefaultTimeout(60_000);
 	if (initScript) {
@@ -1018,15 +1018,15 @@ test.describe.serial("AgentSkillInstaller — fresh home", () => {
 		running = await launchOn(e);
 
 		const { providers } = await running.page.evaluate(async () => {
-			const ai = (window as unknown as { ai14all: typeof window.ai14all })
-				.ai14all;
+			const ai = (window as unknown as { phingoo: typeof window.phingoo })
+				.phingoo;
 			return ai.agentInstall.listProviders();
 		});
 		expect(providers.map((p) => p.id)).toEqual(["claude-code", "codex"]);
 
 		const { results } = await running.page.evaluate(async () => {
-			const ai = (window as unknown as { ai14all: typeof window.ai14all })
-				.ai14all;
+			const ai = (window as unknown as { phingoo: typeof window.phingoo })
+				.phingoo;
 			return ai.agentInstall.install(["claude-code", "codex"]);
 		});
 		for (const p of ["claude", "codex"] as const) {

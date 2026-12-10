@@ -1,5 +1,5 @@
 import { useCallback, useState, useEffect } from "react";
-import type { Ai14AllDesktopApi } from "../../shared/contracts/commands";
+import type { PhingooDesktopApi } from "../../shared/contracts/commands";
 import type { ThemeMode as PersistedThemeMode } from "../../shared/models/persisted-settings";
 import { initialSettings } from "../app/hooks/use-settings";
 
@@ -68,7 +68,7 @@ export function useTheme(): {
 
 	const setTheme = useCallback((next: ThemeMode) => {
 		setMode(next);
-		void (window.ai14all as Ai14AllDesktopApi | undefined)?.settings
+		void (window.phingoo as PhingooDesktopApi | undefined)?.settings
 			?.write({ theme: next })
 			.catch(() => {});
 	}, []);
@@ -77,14 +77,14 @@ export function useTheme(): {
 	// bridge); write-through so the pick persists. The bridge is absent in
 	// non-Electron contexts (e.g. unit tests).
 	useEffect(() => {
-		const bridge = (window.ai14all as Ai14AllDesktopApi | undefined)?.events;
+		const bridge = (window.phingoo as PhingooDesktopApi | undefined)?.events;
 		return bridge?.onSetTheme?.((next) => setTheme(next));
 	}, [setTheme]);
 
 	// Converge with settings changes written elsewhere (other windows, or this
 	// window's own write above echoed back) without re-writing.
 	useEffect(() => {
-		const bridge = (window.ai14all as Ai14AllDesktopApi | undefined)?.events;
+		const bridge = (window.phingoo as PhingooDesktopApi | undefined)?.events;
 		return bridge?.onSettingsChanged?.((s) => setMode(s.theme));
 	}, []);
 

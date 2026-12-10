@@ -25,7 +25,7 @@ interface ViewRequest {
 }
 let bufferedRequest: ViewRequest = { view: undefined, seq: 0 };
 const viewListeners = new Set<(request: ViewRequest) => void>();
-window.ai14all?.insights?.onShowView((view) => {
+window.phingoo?.insights?.onShowView((view) => {
 	// seq increments on every event so a repeat request for the same view
 	// still remounts the dashboard (key={seq}).
 	bufferedRequest = { view, seq: bufferedRequest.seq + 1 };
@@ -47,7 +47,7 @@ function DashboardRoot() {
 		void loadWorkspaceIndex().then(setWorkspaces);
 		// Plan decision 8: this window has no live state, so labels come from
 		// the persisted restore snapshots.
-		void window.ai14all.workspace
+		void window.phingoo.workspace
 			.readRestoreState()
 			.then((state) =>
 				setProcessSessions(
@@ -81,7 +81,7 @@ function DashboardRoot() {
 			initialView={request.view}
 			processLabels={processLabels}
 			workspaces={workspaces} // AC5: the detached host seeds the SAME registry rows as the overlay
-			onReattach={() => void window.ai14all.insights.reattach()}
+			onReattach={() => void window.phingoo.insights.reattach()}
 			onClose={() => window.close()}
 			onDetach={() => {}}
 			onOpenSettings={() => {}}

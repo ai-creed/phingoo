@@ -574,7 +574,7 @@ export interface PhoneBridgeStatus {
 
 // --- The API surface exposed to the renderer via the preload bridge ---
 
-export type Ai14AllDesktopApi = {
+export type PhingooDesktopApi = {
 	repository: {
 		pickRoot(): Promise<string | null>;
 		listWorktrees(workspaceId: string): Promise<Worktree[]>;

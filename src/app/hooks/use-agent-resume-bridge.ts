@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import type { MutableRefObject } from "react";
 import type { AgentResumeBridgeRequest } from "../../../shared/contracts/agent-resume-bridge";
 import type { AppWorkspacesState } from "../../features/workspace/logic/app-workspaces-state";
-import type { Ai14AllDesktopApi } from "../../../shared/contracts/commands";
+import type { PhingooDesktopApi } from "../../../shared/contracts/commands";
 
 type ResumeCommandAction = {
 	type: "session/setResumeCommand";
@@ -34,7 +34,7 @@ export function useAgentResumeBridge({
 	dispatchToWorkspace,
 }: Options): void {
 	useEffect(() => {
-		const events = (window.ai14all as Ai14AllDesktopApi | undefined)?.events;
+		const events = (window.phingoo as PhingooDesktopApi | undefined)?.events;
 		if (!events?.onAgentResumeRequest) return;
 		const dispose = events.onAgentResumeRequest(
 			(req: AgentResumeBridgeRequest) => {

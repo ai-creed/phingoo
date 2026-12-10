@@ -9,7 +9,7 @@ import { UsageChart } from "./UsageChart.js";
 import { UsagePopover } from "./UsagePopover.js";
 
 function setChipRange(range: "week" | "month"): void {
-	void window.ai14all?.usage?.setChipRange(range);
+	void window.phingoo?.usage?.setChipRange(range);
 }
 
 export function UsageStrip({

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
-	Ai14AllDesktopApi,
+	PhingooDesktopApi,
 	InsightsMemoryStatusSnapshot,
 	UpdateInfo,
 } from "../../shared/contracts/commands.js";
@@ -154,7 +154,7 @@ const initialSettingsResult = ipcRenderer.sendSync(SETTINGS_READ_SYNC) as {
 const initialSettings = initialSettingsResult?.settings as PersistedSettingsV1;
 const initialSettingsFirstRun = initialSettingsResult?.firstRun ?? false;
 
-const api: Ai14AllDesktopApi = {
+const api: PhingooDesktopApi = {
 	repository: {
 		pickRoot() {
 			return ipcRenderer.invoke("repository:pickRoot", {});
@@ -723,13 +723,13 @@ const api: Ai14AllDesktopApi = {
 	},
 	// The ENTIRE renderer-side seam: one call, no inline logic, so the unit test
 	// of `buildInsightsTestBridge` covers the real construction. Without the flag
-	// this is `undefined`, so `window.ai14all.__insightsTest` is absent.
+	// this is `undefined`, so `window.phingoo.__insightsTest` is absent.
 	__insightsTest: buildInsightsTestBridge(process.env, (channel, payload) =>
 		ipcRenderer.invoke(channel, payload),
 	),
 };
 
-contextBridge.exposeInMainWorld("ai14all", api);
+contextBridge.exposeInMainWorld("phingoo", api);
 
 // E2E-only test helper: invoke the e2e ingest IPC directly. Gated behind env
 // so the channel only exists in test builds; harmless otherwise.

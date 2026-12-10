@@ -67,7 +67,7 @@ describe("useMemoryViewData", () => {
 		memory.findings.mockResolvedValue({ ok: true, data: [finding] });
 		memory.typical.mockResolvedValue({ ok: true, data: [null] });
 		memory.ack.mockResolvedValue({ ok: true });
-		(window as unknown as { ai14all: unknown }).ai14all = {
+		(window as unknown as { phingoo: unknown }).phingoo = {
 			insights: { memory },
 		};
 	});

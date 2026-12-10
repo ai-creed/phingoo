@@ -12,7 +12,7 @@
  * getVisibleTerminalSessionId, closeApp) and
  * tests/e2e/settings-persistence.test.ts (seeding settings.json directly on
  * disk before each relaunch, since agentResume isn't driven through
- * window.ai14all.settings.write in this flow).
+ * window.phingoo.settings.write in this flow).
  *
  * `register_agent_session` takes `worktreePath` directly (resolved to a
  * worktreeId inside the MCP server) — no workspaceId lookup is needed on the

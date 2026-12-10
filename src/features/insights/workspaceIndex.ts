@@ -29,7 +29,7 @@ export async function loadWorkspaceIndex(): Promise<WorkspaceIndex> {
 	// side). No shape-guessing casts here: a thrown IPC failure is the ONLY
 	// fallback path — an empty index must never come from a mis-read shape.
 	try {
-		const state = await window.ai14all.workspace.readRestoreState();
+		const state = await window.phingoo.workspace.readRestoreState();
 		return workspaceIndexFromRestoreState(state);
 	} catch {
 		return [];

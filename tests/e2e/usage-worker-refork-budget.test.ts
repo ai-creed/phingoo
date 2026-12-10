@@ -92,11 +92,11 @@ test("an unpersistable ledger cannot re-arm the re-fork budget", async () => {
 		await page.evaluate(() =>
 			(
 				window as unknown as {
-					ai14all: {
+					phingoo: {
 						__insightsTest: { crashUsageWorker: () => Promise<unknown> };
 					};
 				}
-			).ai14all.__insightsTest.crashUsageWorker(),
+			).phingoo.__insightsTest.crashUsageWorker(),
 		);
 		await page.waitForTimeout(700);
 	}

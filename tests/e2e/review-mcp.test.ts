@@ -2,12 +2,12 @@
  * E2E tests for the Review MCP server (Task 31).
  *
  * SKIP REASON: All E2E tests in this project currently fail because
- * `window.ai14all` (injected via contextBridge in the Electron preload) is
+ * `window.phingoo` (injected via contextBridge in the Electron preload) is
  * never defined when Playwright launches the app. Root-cause analysis shows
  * that Playwright 1.59's loader.js patches `app.whenReady` / `app.emit` and
  * inserts itself via `-r loader` before `out/main/index.js`. This interacts
  * with Electron 41's sandboxed-preload execution: the preload runs but
- * `contextBridge.exposeInMainWorld` does not surface `window.ai14all` in the
+ * `contextBridge.exposeInMainWorld` does not surface `window.phingoo` in the
  * renderer's main execution context. The same failure is reproduced by running
  * `review-comments.test.ts` on this machine.
  *
@@ -94,8 +94,8 @@ test.describe.serial("Review MCP server", () => {
 		// We target the feature-a linked worktree (isMain === false).
 		const { workspaceId, worktreeId } = await page.evaluate(
 			async (repoPath: string) => {
-				const ai = (window as unknown as { ai14all: typeof window.ai14all })
-					.ai14all;
+				const ai = (window as unknown as { phingoo: typeof window.phingoo })
+					.phingoo;
 				const ws = await ai.workspace.openRepository(repoPath);
 				const worktrees = await ai.repository.listWorktrees(ws.id);
 				const linked = worktrees.find((wt: { isMain: boolean }) => !wt.isMain);
@@ -120,8 +120,8 @@ test.describe.serial("Review MCP server", () => {
 				source: "working-tree";
 				commitSha: null;
 			}) => {
-				const ai = (window as unknown as { ai14all: typeof window.ai14all })
-					.ai14all;
+				const ai = (window as unknown as { phingoo: typeof window.phingoo })
+					.phingoo;
 				return ai.reviewComments.create(input);
 			},
 			{

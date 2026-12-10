@@ -68,7 +68,7 @@ test("values saved under the old keys carry over, and a hints reset survives a r
 	// copied and the terminal still renders at the saved size after the
 	// upgrade launch.
 	await page.evaluate(() =>
-		window.ai14all.settings.write({ terminalFontSize: 15 }),
+		window.phingoo.settings.write({ terminalFontSize: 15 }),
 	);
 	await page.evaluate(() => {
 		localStorage.clear();

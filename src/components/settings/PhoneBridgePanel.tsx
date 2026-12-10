@@ -87,7 +87,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 	const inFlight = useRef(false);
 
 	useEffect(() => {
-		const bridge = window.ai14all.phoneBridge;
+		const bridge = window.phingoo.phoneBridge;
 		void bridge.status().then((s) => {
 			if (s) setStatus(s);
 		});
@@ -103,7 +103,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 	// PhoneBridgeStatus (the relay base URL is renderer-configured, unlike
 	// `status.relay` which is main-process-observed registration state).
 	useEffect(() => {
-		void window.ai14all.settings.read().then(({ settings }) => {
+		void window.phingoo.settings.read().then(({ settings }) => {
 			relayCommitted.current = settings.phoneBridge.relayBaseUrl;
 			setRelayDraft(settings.phoneBridge.relayBaseUrl);
 			if (!relaySeeded.current) {
@@ -164,7 +164,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 
 	function commitRelayDraft() {
 		if (relayDraft === relayCommitted.current) return;
-		window.ai14all.settings
+		window.phingoo.settings
 			.write({ phoneBridge: { relayBaseUrl: relayDraft ?? "" } })
 			.then((merged) => {
 				relayCommitted.current = merged.phoneBridge.relayBaseUrl;
@@ -196,7 +196,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 	function toggleCapability(cap: CapabilityRow) {
 		const patch = capabilityPatch(cap.key, !cap.armed);
 		void run(() =>
-			window.ai14all.settings.write({ phoneBridge: patch }).catch(() => {
+			window.phingoo.settings.write({ phoneBridge: patch }).catch(() => {
 				throw new Error(
 					`Could not save "${cap.label}" — the phone's access is unchanged.`,
 				);
@@ -204,7 +204,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 		);
 	}
 
-	const bridge = () => window.ai14all.phoneBridge;
+	const bridge = () => window.phingoo.phoneBridge;
 	const addrLabel =
 		status?.addr && status.port != null
 			? `${status.addr}:${status.port}`

@@ -70,7 +70,7 @@ function mountBridge(
 		})),
 		...settingsOverrides,
 	};
-	(window as unknown as { ai14all: unknown }).ai14all = {
+	(window as unknown as { phingoo: unknown }).phingoo = {
 		phoneBridge: api,
 		settings,
 		events: { onSettingsChanged: vi.fn().mockReturnValue(() => {}) },
@@ -92,13 +92,13 @@ function renderPanel() {
 function settingsWriteSpy() {
 	return (
 		window as unknown as {
-			ai14all: { settings: { write: ReturnType<typeof vi.fn> } };
+			phingoo: { settings: { write: ReturnType<typeof vi.fn> } };
 		}
-	).ai14all.settings.write;
+	).phingoo.settings.write;
 }
 
 afterEach(() => {
-	(window as unknown as { ai14all?: unknown }).ai14all = undefined;
+	(window as unknown as { phingoo?: unknown }).phingoo = undefined;
 });
 
 describe("PhoneBridgePanel state machine", () => {

@@ -17,7 +17,7 @@ export function useRendererMemoryReporter(
 		if (!enabled) return undefined;
 		const send = () => {
 			try {
-				const result = window.ai14all?.insights?.reportRendererMemory?.(
+				const result = window.phingoo?.insights?.reportRendererMemory?.(
 					getReportRef.current(),
 				);
 				void result?.catch(() => {});

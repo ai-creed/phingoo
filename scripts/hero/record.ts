@@ -298,7 +298,7 @@ async function sendInput(
 	data: string,
 ): Promise<void> {
 	await page.evaluate(
-		([sid, payload]) => window.ai14all.terminals.sendInput(sid, payload),
+		([sid, payload]) => window.phingoo.terminals.sendInput(sid, payload),
 		[sessionId, data] as const,
 	);
 }

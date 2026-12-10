@@ -163,7 +163,7 @@ type PhoneBridgeStatus = {
 
 function readStatus(): Promise<PhoneBridgeStatus> {
 	return page.evaluate(() =>
-		window.ai14all.phoneBridge.status(),
+		window.phingoo.phoneBridge.status(),
 	) as Promise<PhoneBridgeStatus>;
 }
 
@@ -360,8 +360,8 @@ test("pty-input: host disarm switch gates a paired phone's terminal input", asyn
 	// -- Register a REAL terminal as a live agent PTY (renderer-side, exactly
 	// how agent detection publishes it in production).
 	const target = await page.evaluate(async (repoPath: string) => {
-		const ai = (window as unknown as { ai14all: typeof window.ai14all })
-			.ai14all;
+		const ai = (window as unknown as { phingoo: typeof window.phingoo })
+			.phingoo;
 		const ws = await ai.workspace.openRepository(repoPath);
 		const worktrees = await ai.repository.listWorktrees(ws.workspaceId);
 		const wt =

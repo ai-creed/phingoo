@@ -19,7 +19,7 @@ async function loadFileSet(ref: {
 	const k = `${ref.workspaceId}/${ref.worktreeId}`;
 	const cached = fileSetCache.get(k);
 	if (cached && Date.now() - cached.at < TTL_MS) return cached.files;
-	const list: string[] = await window.ai14all.codeNav
+	const list: string[] = await window.phingoo.codeNav
 		.listFiles(ref)
 		.catch(() => []);
 	const set = new Set<string>(list);

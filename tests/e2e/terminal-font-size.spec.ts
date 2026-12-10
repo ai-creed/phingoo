@@ -29,7 +29,7 @@ async function clickFontMenu(id: string): Promise<void> {
 // the canonical store the same way the app does.
 function storedFontSize(): Promise<string | null> {
 	return page.evaluate(() =>
-		window.ai14all.settings
+		window.phingoo.settings
 			.read()
 			.then((s) => String(s.settings.terminalFontSize)),
 	);

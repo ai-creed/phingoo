@@ -333,7 +333,7 @@ type DebugWindow = Window & {
 		entries(): DebugEntry[];
 		holdAttach(on: boolean): void;
 	};
-	ai14all: {
+	phingoo: {
 		terminals: { sendInput(id: string, data: string): Promise<void> };
 	};
 };
@@ -371,7 +371,7 @@ const holdAttach = (on: boolean) =>
 const sendInput = (sessionId: string, data: string) =>
 	page.evaluate(
 		({ id, d }) =>
-			(window as unknown as DebugWindow).ai14all.terminals.sendInput(id, d),
+			(window as unknown as DebugWindow).phingoo.terminals.sendInput(id, d),
 		{ id: sessionId, d: data },
 	);
 

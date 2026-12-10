@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import type { Ai14AllDesktopApi } from "../../../../shared/contracts/commands";
+import type { PhingooDesktopApi } from "../../../../shared/contracts/commands";
 import { workspace } from "../../../lib/desktop-client";
 import { measureAnchor } from "../logic/measure-anchor";
 import {
@@ -174,7 +174,7 @@ export function useOnboarding(params: {
 	// Help-menu / shortcuts-overlay bridge. Optional-chained so non-Electron
 	// contexts (unit tests) need no stub.
 	useEffect(() => {
-		const bridge = (window.ai14all as Ai14AllDesktopApi | undefined)?.events;
+		const bridge = (window.phingoo as PhingooDesktopApi | undefined)?.events;
 		const offShow = bridge?.onShowWelcomeTour?.(replay);
 		const offReset = bridge?.onResetOnboardingHints?.(resetHints);
 		return () => {

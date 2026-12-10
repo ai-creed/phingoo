@@ -6,12 +6,12 @@ import { PRODUCT_NAME } from "../../../shared/constants/brand";
 
 afterEach(() => {
 	cleanup();
-	delete (window as { ai14all?: unknown }).ai14all;
+	delete (window as { phingoo?: unknown }).phingoo;
 });
 
 describe("InsightsNotice", () => {
 	it("names the product by its current name", async () => {
-		(window as { ai14all?: unknown }).ai14all = {
+		(window as { phingoo?: unknown }).phingoo = {
 			insights: {
 				onNotice: () => () => {},
 				checkNoticePending: () => Promise.resolve(true),

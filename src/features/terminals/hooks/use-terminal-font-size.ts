@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Ai14AllDesktopApi } from "../../../../shared/contracts/commands";
+import type { PhingooDesktopApi } from "../../../../shared/contracts/commands";
 import { initialSettings } from "../../../app/hooks/use-settings";
 
 // Exported so SettingsProvider's one-time legacy migration (use-settings.tsx)
@@ -77,7 +77,7 @@ export function useTerminalFontSize(): {
 		localFontSizeRef.current = next;
 		setFontSize(next);
 		pendingWritesRef.current += 1;
-		void (window.ai14all as Ai14AllDesktopApi | undefined)?.settings
+		void (window.phingoo as PhingooDesktopApi | undefined)?.settings
 			?.write({ terminalFontSize: next })
 			.catch(() => {})
 			.finally(() => {
@@ -86,7 +86,7 @@ export function useTerminalFontSize(): {
 	}, []);
 
 	useEffect(() => {
-		const bridge = (window.ai14all as Ai14AllDesktopApi | undefined)?.events;
+		const bridge = (window.phingoo as PhingooDesktopApi | undefined)?.events;
 		return bridge?.onAdjustTerminalFontSize?.(apply);
 	}, [apply]);
 
@@ -98,7 +98,7 @@ export function useTerminalFontSize(): {
 	// would then recompute from the rewound value and lose an increment.
 	// Once the last write settles, the final echo equals the local value.
 	useEffect(() => {
-		const bridge = (window.ai14all as Ai14AllDesktopApi | undefined)?.events;
+		const bridge = (window.phingoo as PhingooDesktopApi | undefined)?.events;
 		return bridge?.onSettingsChanged?.((s) => {
 			if (pendingWritesRef.current > 0) return;
 			localFontSizeRef.current = s.terminalFontSize;

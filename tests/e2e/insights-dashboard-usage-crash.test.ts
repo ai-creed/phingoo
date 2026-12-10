@@ -132,11 +132,11 @@ const crashUsageWorker = (p: Page): Promise<unknown> =>
 	p.evaluate(() =>
 		(
 			window as unknown as {
-				ai14all: {
+				phingoo: {
 					__insightsTest: { crashUsageWorker: () => Promise<unknown> };
 				};
 			}
-		).ai14all.__insightsTest.crashUsageWorker(),
+		).phingoo.__insightsTest.crashUsageWorker(),
 	);
 
 // Drive a real fetch cycle the way a user would: switch range and come back.

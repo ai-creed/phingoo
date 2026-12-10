@@ -48,7 +48,7 @@ test.beforeAll(async () => {
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });
-	await page.waitForFunction(() => "ai14all" in window, null, {
+	await page.waitForFunction(() => "phingoo" in window, null, {
 		timeout: 30_000,
 	});
 	await ensureWorkspaceLoaded();
@@ -61,9 +61,9 @@ test.beforeAll(async () => {
 	await page.evaluate(() =>
 		(
 			window as never as {
-				ai14all: { settings: { write: (p: unknown) => Promise<unknown> } };
+				phingoo: { settings: { write: (p: unknown) => Promise<unknown> } };
 			}
-		).ai14all.settings.write({
+		).phingoo.settings.write({
 			terminalConfirm: { restart: false, close: false },
 		}),
 	);

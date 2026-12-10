@@ -283,7 +283,7 @@ export function useInsightsDashboardData(
 		const my = ++generationRef.current;
 		const now = Date.now();
 		const currentRange = rangeRef.current;
-		const api = window.ai14all;
+		const api = window.phingoo;
 
 		// Step 1: anchors + a cheap, always-bounded usage probe, parallel
 		// (module doc, step 1). today/7d/30d probe their own (small,

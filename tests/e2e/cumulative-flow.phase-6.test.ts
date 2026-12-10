@@ -146,7 +146,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 			if (!terminalSessionId) {
 				throw new Error("Visible terminal session was not found.");
 			}
-			await window.ai14all.terminals.sendInput(
+			await window.phingoo.terminals.sendInput(
 				terminalSessionId,
 				"printf '\\033]0;codex\\007'; sleep 1\n",
 			);
@@ -204,7 +204,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 			const terminalSessionId = pane?.dataset.terminalSessionId;
 			if (!terminalSessionId)
 				throw new Error("Visible terminal session not found.");
-			await window.ai14all.terminals.sendInput(terminalSessionId, "\x0c");
+			await window.phingoo.terminals.sendInput(terminalSessionId, "\x0c");
 		});
 		await expect(visibleAccessTree).not.toContainText("phase-6-clear", {
 			timeout: 5_000,
@@ -293,7 +293,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 			const terminalSessionId = pane?.dataset.terminalSessionId;
 			if (!terminalSessionId)
 				throw new Error("Visible terminal session not found.");
-			await window.ai14all.terminals.sendInput(
+			await window.phingoo.terminals.sendInput(
 				terminalSessionId,
 				"printf 'compiled in 124ms\\n'\n",
 			);
@@ -325,7 +325,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 		await worktreeNav.getByRole("button", { name: /feature-a/i }).click();
 
 		await page.evaluate(async (terminalSessionId) => {
-			await window.ai14all.terminals.sendInput(
+			await window.phingoo.terminals.sendInput(
 				terminalSessionId,
 				"printf 'Continue? [y/N]\\n'\n",
 			);

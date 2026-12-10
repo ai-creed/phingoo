@@ -6,7 +6,7 @@ import { SettingsProvider } from "../../../src/app/hooks/use-settings";
 import { DEFAULT_PERSISTED_SETTINGS } from "../../../shared/models/persisted-settings";
 
 beforeEach(() => {
-	(window as never as Record<string, unknown>).ai14all = {
+	(window as never as Record<string, unknown>).phingoo = {
 		settings: {
 			initial: DEFAULT_PERSISTED_SETTINGS,
 			read: vi.fn().mockResolvedValue({
@@ -40,9 +40,9 @@ describe("SettingsDialog", () => {
 		);
 		const api = (
 			window as never as {
-				ai14all: { settings: { write: ReturnType<typeof vi.fn> } };
+				phingoo: { settings: { write: ReturnType<typeof vi.fn> } };
 			}
-		).ai14all;
+		).phingoo;
 		expect(api.settings.write).toHaveBeenCalledWith({ agentResume: "manual" });
 	});
 
@@ -59,9 +59,9 @@ describe("SettingsDialog", () => {
 
 		const api = (
 			window as never as {
-				ai14all: { settings: { write: ReturnType<typeof vi.fn> } };
+				phingoo: { settings: { write: ReturnType<typeof vi.fn> } };
 			}
-		).ai14all;
+		).phingoo;
 		// Writes the full merged usageTelemetry object (not a bare sub-patch), so
 		// SettingsService.writeState()'s deep-merge sees every field.
 		expect(api.settings.write).toHaveBeenCalledWith({
@@ -89,9 +89,9 @@ describe("SettingsDialog", () => {
 
 		const api = (
 			window as never as {
-				ai14all: { settings: { write: ReturnType<typeof vi.fn> } };
+				phingoo: { settings: { write: ReturnType<typeof vi.fn> } };
 			}
-		).ai14all;
+		).phingoo;
 		expect(api.settings.write).toHaveBeenCalledWith({
 			usageTelemetry: {
 				enabled: DEFAULT_PERSISTED_SETTINGS.usageTelemetry.enabled,
@@ -119,9 +119,9 @@ describe("SettingsDialog", () => {
 		await userEvent.click(restart);
 		const api = (
 			window as never as {
-				ai14all: { settings: { write: ReturnType<typeof vi.fn> } };
+				phingoo: { settings: { write: ReturnType<typeof vi.fn> } };
 			}
-		).ai14all;
+		).phingoo;
 		expect(api.settings.write).toHaveBeenCalledWith({
 			terminalConfirm: { restart: false },
 		});

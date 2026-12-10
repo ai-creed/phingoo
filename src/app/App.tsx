@@ -287,10 +287,10 @@ function AppContent() {
 	// window.open() from the renderer — design spec §2 decision 4), and the
 	// overlay unmounts immediately so it isn't showing behind the new window.
 	// Optional-chained: same defensive pattern as InsightsNotice's
-	// `window.ai14all?.insights?.…` — some test harnesses stub a partial
-	// `window.ai14all` and this must not throw there.
+	// `window.phingoo?.insights?.…` — some test harnesses stub a partial
+	// `window.phingoo` and this must not throw there.
 	const handleInsightsDetach = useCallback(() => {
-		void window.ai14all?.insights?.detach();
+		void window.phingoo?.insights?.detach();
 		closeInsights();
 	}, [closeInsights]);
 
@@ -299,7 +299,7 @@ function AppContent() {
 	// alike). Only an explicit reattach (payload.reattach) reopens the
 	// overlay — an OS-driven close must not (decision 3: chip state only).
 	useEffect(() => {
-		return window.ai14all?.insights?.onWindowClosed((payload) => {
+		return window.phingoo?.insights?.onWindowClosed((payload) => {
 			if (payload.reattach) openInsightsDashboard();
 		});
 	}, [openInsightsDashboard]);
@@ -307,7 +307,7 @@ function AppContent() {
 	const openInsightsMemory = useCallback(() => {
 		void (async () => {
 			try {
-				const result = await window.ai14all?.insights?.openMemory();
+				const result = await window.phingoo?.insights?.openMemory();
 				if (result?.target === "overlay") openInsightsMemoryView();
 			} catch {
 				// best-effort: the badge click must never throw into React

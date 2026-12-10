@@ -1,4 +1,4 @@
-import type { Ai14AllDesktopApi } from "../../../../shared/contracts/commands";
+import type { PhingooDesktopApi } from "../../../../shared/contracts/commands";
 import type {
 	NoteBridgeReply,
 	NoteBridgeRequest,
@@ -15,7 +15,7 @@ export type WorkspaceDispatch = (
 	action: WorkspaceAction,
 ) => void;
 
-export type NoteBridgeApi = Ai14AllDesktopApi["noteBridge"];
+export type NoteBridgeApi = PhingooDesktopApi["noteBridge"];
 
 export type InstallReceiverDeps = {
 	workspaces: WorkspaceLookup;

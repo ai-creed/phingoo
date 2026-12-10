@@ -39,9 +39,9 @@ test.beforeAll(async () => {
 	await page.evaluate(() =>
 		(
 			window as never as {
-				ai14all: { settings: { write: (p: unknown) => Promise<unknown> } };
+				phingoo: { settings: { write: (p: unknown) => Promise<unknown> } };
 			}
-		).ai14all.settings.write({
+		).phingoo.settings.write({
 			terminalConfirm: { restart: false, close: false },
 		}),
 	);
@@ -49,7 +49,7 @@ test.beforeAll(async () => {
 	// (confirming) settings and may have mounted after the write's change
 	// broadcast. Reload so the preload's initial settings read sees the write.
 	await page.reload();
-	await page.waitForFunction(() => "ai14all" in window, null, {
+	await page.waitForFunction(() => "phingoo" in window, null, {
 		timeout: 30_000,
 	});
 }, 90_000);

@@ -14,7 +14,7 @@ export function useSymbolSearch(ref: WorktreeRef | null, query: string) {
 		}
 		const id = setTimeout(async () => {
 			if (
-				!(window as unknown as { ai14all?: { codeNav?: unknown } }).ai14all
+				!(window as unknown as { phingoo?: { codeNav?: unknown } }).phingoo
 					?.codeNav
 			)
 				return;
