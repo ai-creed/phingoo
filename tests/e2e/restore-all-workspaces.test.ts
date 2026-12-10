@@ -23,8 +23,8 @@
  *    assigns once it re-opens the repo.
  *  - The backend's canonical workspaceId is `workspace:<repoId-uuid>`
  *    (electron/main/ipc.ts `workspace:openRepository`), where `repoId` is a
- *    random UUID minted into `.git/config` (`ai14all.repoId`) the first time
- *    the repo is opened — NOT `workspace:<repoPath>`. `terminals.list` keys
+ *    random UUID minted into `.git/config` (`phingoo.repoId`; a legacy
+ *    key is still read as a fallback) the first time the repo is opened — NOT `workspace:<repoPath>`. `terminals.list` keys
  *    strictly on this canonical id, so it is resolved at runtime via
  *    `window.phingoo.workspace.openRepository(repoPath)` (idempotent/dedup'd
  *    against the app's own earlier open — see

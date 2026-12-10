@@ -1,3 +1,6 @@
+// Side-effect import: must stay the first import. It copies saved interface
+// preferences to their current storage keys before any other module is
+// evaluated or reads them.
 import "./lib/run-legacy-storage-migration.js";
 // Side-effect import: install MonacoEnvironment.getWorker before any editor
 // mounts. Must precede anything that may load monaco-editor.
