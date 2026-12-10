@@ -8,6 +8,7 @@ import type {
 	WorkspaceSnapshot,
 } from "../../../shared/models/persisted-workspace-state";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
+import { isRetiredLaunchCommand } from "../../../shared/models/retired-provider";
 import type { Worktree } from "../../../shared/models/worktree";
 import {
 	repository as repositoryClient,
@@ -304,6 +305,12 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 							status: "running",
 							exitCode: null,
 						});
+
+						// A terminal saved for an agent that no longer exists reopens as
+						// a bare shell.
+						if (process.command && isRetiredLaunchCommand(process.command)) {
+							continue;
+						}
 
 						// Spec §5.5: re-validate at EVERY replay point, never trust a
 						// stored handle — it may predate a validation-rule change or have

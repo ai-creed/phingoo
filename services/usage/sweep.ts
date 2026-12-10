@@ -166,7 +166,11 @@ export function loadPersistedState(statePath: string): SweepState {
 	if (!st) {
 		if (existsSync(statePath)) {
 			const stamp = new Date().toISOString().replaceAll(":", "-");
-			renameSync(statePath, `${statePath}.corrupt-${stamp}`);
+			const aside = `${statePath}.corrupt-${stamp}`;
+			renameSync(statePath, aside);
+			console.error(
+				`[usage] saved usage file could not be used; moved it to ${aside} and started fresh`,
+			);
 		}
 		return createSweepState();
 	}

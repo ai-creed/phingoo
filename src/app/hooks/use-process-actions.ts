@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import type { MutableRefObject } from "react";
 import { commandSubmitKey } from "../../lib/command-submit-key";
 import { agentPtys } from "../../lib/desktop-client";
+import { isRetiredLaunchCommand } from "../../../shared/models/retired-provider";
 import type { ProcessSession } from "../../../shared/models/process-session";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
 import type { Worktree } from "../../../shared/models/worktree";
@@ -303,7 +304,7 @@ export function useProcessActions(options: Options): UseProcessActions {
 					exitCode: null,
 				});
 
-				if (process.command) {
+				if (process.command && !isRetiredLaunchCommand(process.command)) {
 					await sendInput(
 						terminal.id,
 						`${process.command}${commandSubmitKey()}`,

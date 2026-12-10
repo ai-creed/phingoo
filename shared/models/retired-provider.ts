@@ -13,6 +13,16 @@ export function toUsageProvider(raw: string): UsageProvider {
 		: "other";
 }
 
+// The exact commands the app itself stored for the retired agent. Anything
+// longer was typed by the user and is left alone.
+export function isRetiredLaunchCommand(command: string): boolean {
+	const trimmed = command.trim();
+	return (
+		trimmed === RETIRED_PROVIDER_ID ||
+		trimmed === `whisper collab mount ${RETIRED_PROVIDER_ID}`
+	);
+}
+
 export function isRetiredHaxPath(path: string): boolean {
 	return path.replaceAll("\\", "/").includes(RETIRED_HAX_ROOT);
 }

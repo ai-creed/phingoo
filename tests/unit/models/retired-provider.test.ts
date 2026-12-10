@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	isRetiredHaxPath,
+	isRetiredLaunchCommand,
 	toUsageProvider,
 } from "../../../shared/models/retired-provider.js";
 
@@ -21,5 +22,22 @@ describe("retired provider mapping", () => {
 			),
 		).toBe(true);
 		expect(isRetiredHaxPath("/home/me/.claude/projects/p/s.jsonl")).toBe(false);
+	});
+	it.each([
+		"ezio",
+		"whisper collab mount ezio",
+		"  ezio ",
+		" whisper collab mount ezio  ",
+	])("treats %j as a retired launch command", (command) => {
+		expect(isRetiredLaunchCommand(command)).toBe(true);
+	});
+	it.each([
+		"ezio --flag",
+		"cd x; ezio",
+		"claude",
+		"whisper collab mount claude",
+		"",
+	])("keeps %j as a normal launch command", (command) => {
+		expect(isRetiredLaunchCommand(command)).toBe(false);
 	});
 });

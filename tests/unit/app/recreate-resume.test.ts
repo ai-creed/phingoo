@@ -133,6 +133,7 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 		agentResume: AgentResumeMode;
 		resumeCommand?: string | null;
 		liveTerminal?: TerminalSession;
+		command?: string;
 	}) {
 		terminalsListMock.mockResolvedValueOnce(
 			input.liveTerminal ? [input.liveTerminal] : [],
@@ -141,6 +142,9 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 		const { result } = renderHook(() => useWorkspaceLifecycle(harness.options));
 		const snapshot = sessionWith({
 			resumeCommand: input.resumeCommand ?? null,
+			...(input.command === undefined
+				? {}
+				: { command: input.command, label: input.command }),
 		});
 		await result.current.recreatePersistedProcesses(
 			worktree,
@@ -240,6 +244,35 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 			expect.stringMatching(/^claude[\r\n]/),
 		);
 	});
+
+	describe.each(["ezio", "whisper collab mount ezio"])(
+		"saved terminal with command %j",
+		(command) => {
+			describe.each(["auto", "manual", "off"] as const)("%s", (agentResume) => {
+				it.each([null, "ezio --continue"])(
+					"reopens as a bare shell (resumeCommand %j)",
+					async (resumeCommand) => {
+						const harness = await recreate({
+							agentResume,
+							resumeCommand,
+							command,
+						});
+						expect(createSessionMock).toHaveBeenCalled();
+						expect(sendInputMock).not.toHaveBeenCalled();
+						expect(harness.dispatchLog).not.toContainEqual(
+							expect.objectContaining({ type: "session/setResumePending" }),
+						);
+						expect(harness.dispatchLog).toContainEqual(
+							expect.objectContaining({
+								type: "session/updateProcessStatus",
+								status: "running",
+							}),
+						);
+					},
+				);
+			});
+		},
+	);
 
 	it("adopt path never replays resumeCommand", async () => {
 		await recreate({

@@ -4,6 +4,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,27 +39,31 @@ function findHits(rootDir: string, dirs: string[]): string[] {
 describe("retired provider source scan", () => {
 	it("inspects every file, whatever its type or name", () => {
 		const root = mkdtempSync(join(tmpdir(), "scan-"));
-		mkdirSync(join(root, "services", "deep"), { recursive: true });
-		const put = (name: string, body: string | Buffer) =>
-			writeFileSync(join(root, "services", name), body);
-		put("schema.sql", "-- Ezio");
-		put("conf.yaml", "agent: ezio");
-		put("LICENSE", "EZIO");
-		put(".hidden", "ezio");
-		put(
-			"blob.bin",
-			Buffer.concat([Buffer.from([0xff, 0x00, 0xfe]), Buffer.from("ezio")]),
-		);
-		put("deep/my-ezio-file.txt", "");
-		put("clean.ts", "export {};");
-		expect(findHits(root, ["services"])).toEqual([
-			"services/.hidden",
-			"services/LICENSE",
-			"services/blob.bin",
-			"services/conf.yaml",
-			"services/deep/my-ezio-file.txt",
-			"services/schema.sql",
-		]);
+		try {
+			mkdirSync(join(root, "services", "deep"), { recursive: true });
+			const put = (name: string, body: string | Buffer) =>
+				writeFileSync(join(root, "services", name), body);
+			put("schema.sql", "-- Ezio");
+			put("conf.yaml", "agent: ezio");
+			put("LICENSE", "EZIO");
+			put(".hidden", "ezio");
+			put(
+				"blob.bin",
+				Buffer.concat([Buffer.from([0xff, 0x00, 0xfe]), Buffer.from("ezio")]),
+			);
+			put("deep/my-ezio-file.txt", "");
+			put("clean.ts", "export {};");
+			expect(findHits(root, ["services"])).toEqual([
+				"services/.hidden",
+				"services/LICENSE",
+				"services/blob.bin",
+				"services/conf.yaml",
+				"services/deep/my-ezio-file.txt",
+				"services/schema.sql",
+			]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it("finds the retired name only in its own module", () => {

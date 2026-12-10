@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createSweepState,
 	loadPersistedState,
@@ -631,11 +631,19 @@ describe("loadPersistedState unreadable content", () => {
 		const path = join(dir, "usage-ledger.json");
 		const content = validLedger(3) + "{ broken";
 		writeFileSync(path, content);
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
 		const state = loadPersistedState(path);
 		expect(sumBillable(state)).toBe(0);
 		expect(existsSync(path)).toBe(false);
 		const [copy] = copies(dir);
+		expect(errorSpy).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith(
+			expect.stringMatching(
+				new RegExp(`^\\[usage\\] .*${copy!.replaceAll(".", "\\.")}`),
+			),
+		);
+		errorSpy.mockRestore();
 		expect(readFileSync(join(dir, copy!), "utf8")).toBe(content);
 
 		persistSweepState(path, state, 0);
@@ -647,8 +655,10 @@ describe("loadPersistedState unreadable content", () => {
 		const path = join(dir, "usage-ledger.json");
 		const content = validLedger(4);
 		writeFileSync(path, content);
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
 		const state = loadPersistedState(path);
+		errorSpy.mockRestore();
 		persistSweepState(path, state, 0);
 		const [copy] = copies(dir);
 		expect(readFileSync(join(dir, copy!), "utf8")).toBe(content);

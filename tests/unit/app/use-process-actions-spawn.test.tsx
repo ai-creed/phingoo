@@ -6,6 +6,14 @@ vi.mock("../../../src/features/ui/toast/ToastProvider", () => ({
 	notifyToast: (msg: string) => notifyToast(msg),
 }));
 
+vi.mock("../../../src/lib/desktop-client", () => ({
+	agentPtys: {
+		rebindIntent: vi.fn().mockResolvedValue(undefined),
+		rebindCancel: vi.fn().mockResolvedValue(undefined),
+		remove: vi.fn().mockResolvedValue(undefined),
+	},
+}));
+
 import { useProcessActions } from "../../../src/app/hooks/use-process-actions";
 import type { ProcessSession } from "../../../shared/models/process-session";
 
@@ -71,6 +79,53 @@ describe("useProcessActions spawnAdHocProcess command recording", () => {
 		expect(session?.command).toBe("whisper skill install --force");
 		expect(session?.label).toBe("plugin install");
 		expect(sendInput).not.toHaveBeenCalled();
+	});
+});
+
+describe("useProcessActions restart", () => {
+	async function restart(command: string) {
+		const sendInput = vi.fn().mockResolvedValue(undefined);
+		const createSession = vi
+			.fn()
+			.mockResolvedValue({ id: "term-new", status: "running" });
+		const { options, dispatch } = makeOptions(
+			createSession as never,
+			sendInput,
+		);
+		options.workspaceState = {
+			commandPresets: [],
+			processSessionsById: {
+				"proc-1": { id: "proc-1", command, terminalSessionId: null },
+			},
+		} as never;
+		const { result } = renderHook(() => useProcessActions(options));
+		await act(async () => {
+			await result.current.handleRestartProcess("proc-1");
+		});
+		return { sendInput, createSession, dispatch };
+	}
+
+	it.each(["ezio", "whisper collab mount ezio"])(
+		"restarts a saved %j process as a bare shell",
+		async (command) => {
+			const { sendInput, createSession, dispatch } = await restart(command);
+			expect(createSession).toHaveBeenCalled();
+			expect(dispatch).toHaveBeenCalledWith(
+				expect.objectContaining({
+					type: "session/updateProcessStatus",
+					status: "running",
+				}),
+			);
+			expect(sendInput).not.toHaveBeenCalled();
+		},
+	);
+
+	it("still types the command of any other process", async () => {
+		const { sendInput } = await restart("claude");
+		expect(sendInput).toHaveBeenCalledWith(
+			"term-new",
+			expect.stringMatching(/^claude[\r\n]/),
+		);
 	});
 });
 
