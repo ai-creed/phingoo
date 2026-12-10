@@ -8,9 +8,10 @@
  * re-armed the host's budget and the five-exit ceiling never engaged: seven
  * consecutive kills produced seven replacements.
  *
- * Here `usage-ledger.json` is a DIRECTORY, so every atomic rename in saveState
- * fails and no worker can ever persist. Eight kills must therefore produce at
- * most five re-forks and then a give-up.
+ * Here `usage-ledger.json` is a valid version 3 file whose offsets hold a null
+ * entry. It loads, so the worker runs its sweep, but persistSweepState throws
+ * on that entry every time and no worker can ever persist. Eight kills must
+ * therefore produce exactly five re-forks and then a give-up.
  */
 import {
 	test,
@@ -19,13 +20,7 @@ import {
 	type ElectronApplication,
 	type Page,
 } from "@playwright/test";
-import {
-	mkdirSync,
-	mkdtempSync,
-	realpathSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
@@ -57,8 +52,17 @@ test("an unpersistable ledger cannot re-arm the re-fork budget", async () => {
 			},
 		}),
 	);
-	// A directory where the state file belongs: saveState can never succeed.
-	mkdirSync(join(userDataDir, "usage-ledger.json"), { recursive: true });
+	// Loads fine, but the null offset entry makes persistSweepState throw on
+	// every attempt, so the sweep runs and the persist never succeeds.
+	writeFileSync(
+		join(userDataDir, "usage-ledger.json"),
+		JSON.stringify({
+			version: 3,
+			days: {},
+			offsets: { "/unpersistable.jsonl": null },
+			codexLimits: null,
+		}),
+	);
 
 	const app: ElectronApplication = await electron.launch({
 		args: ["out/main/index.js"],
