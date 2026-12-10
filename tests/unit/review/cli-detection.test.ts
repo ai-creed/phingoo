@@ -121,10 +121,8 @@ describe("detectCliPath", () => {
 		expect(result).toEqual({ cliPath: probed, source: "shell" });
 	});
 
-	it("detects the ai-ezio binary from a fixed candidate when PATH misses", async () => {
-		// ezio's CLI is `ai-ezio`; detection must know its fixed install locations
-		// so the "Locate ezio CLI…" / auto-detect path works like claude/codex.
-		const path = join(home, ".local", "bin", "ai-ezio");
+	it("detects the codex binary from a fixed candidate when PATH misses", async () => {
+		const path = join(home, ".local", "bin", "codex");
 		const deps = defaultDeps(home);
 		deps.exec = vi.fn(async (file: string) => {
 			if (file === "which") throw new Error("not found");
@@ -134,7 +132,7 @@ describe("detectCliPath", () => {
 			if (p === path) return;
 			throw new Error("ENOENT");
 		};
-		const result = await detectCliPath("ai-ezio", deps);
+		const result = await detectCliPath("codex", deps);
 		expect(result).toEqual({ cliPath: path, source: "fixed" });
 	});
 

@@ -33,6 +33,23 @@ describe("CliOverrideStore", () => {
 		expect(await store.load()).toEqual({});
 	});
 
+	it("keeps the other providers' paths when the file names a removed provider", async () => {
+		await writeFile(
+			file,
+			JSON.stringify({ "claude-code": "/a", ezio: "/e", codex: null }),
+			"utf-8",
+		);
+		expect(await new CliOverrideStore(file).load()).toEqual({
+			"claude-code": "/a",
+			codex: null,
+		});
+	});
+
+	it("load returns empty object for a top-level array", async () => {
+		await writeFile(file, "[]", "utf-8");
+		expect(await new CliOverrideStore(file).load()).toEqual({});
+	});
+
 	it("set persists a path and load round-trips", async () => {
 		const store = new CliOverrideStore(file);
 		await store.set("claude-code", "/Users/x/.claude/local/claude");

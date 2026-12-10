@@ -37,16 +37,12 @@ describe("detectLegacyInstalled", () => {
 		return { kind, path };
 	}
 
-	async function detect(
-		registration: RegistrationSource,
-		legacyPolicyPrefix?: string,
-	) {
+	async function detect(registration: RegistrationSource) {
 		return detectLegacyInstalled({
 			skillsDir,
 			legacySkillIds: LEGACY_IDS,
 			legacyServerName: "ai-14all",
 			registration,
-			legacyPolicyPrefix,
 		});
 	}
 
@@ -81,35 +77,9 @@ describe("detectLegacyInstalled", () => {
 		expect(await detect(reg)).toBe(true);
 	});
 
-	it("detects an ezio mcpServers registration", async () => {
-		const reg = await config(
-			"ezio-mcp-json",
-			JSON.stringify({ mcpServers: { "ai-14all": {} } }),
-		);
-		expect(await detect(reg, "ai-14all__")).toBe(true);
-	});
-
-	it("detects an ezio toolPolicy key", async () => {
-		const reg = await config(
-			"ezio-mcp-json",
-			JSON.stringify({ toolPolicy: { "ai-14all__x": "deny" } }),
-		);
-		expect(await detect(reg, "ai-14all__")).toBe(true);
-	});
-
-	it("detects an ezio hostPrivateTools entry", async () => {
-		const reg = await config(
-			"ezio-mcp-json",
-			JSON.stringify({ hostPrivateTools: ["ai-14all__x"] }),
-		);
-		expect(await detect(reg, "ai-14all__")).toBe(true);
-	});
-
 	it("returns false for a missing config file", async () => {
 		expect(await detect(await config("claude-json", null))).toBe(false);
-		expect(
-			await detect(await config("ezio-mcp-json", null), "ai-14all__"),
-		).toBe(false);
+		expect(await detect(await config("codex-toml", null))).toBe(false);
 	});
 
 	it("returns false for configs without registrations", async () => {
@@ -117,11 +87,6 @@ describe("detectLegacyInstalled", () => {
 		expect(await detect(await config("codex-toml", 'model = "x"\n'))).toBe(
 			false,
 		);
-		const ezio = await config(
-			"ezio-mcp-json",
-			JSON.stringify({ hostPrivateTools: "x" }),
-		);
-		expect(await detect(ezio, "ai-14all__")).toBe(false);
 	});
 
 	it("treats unparsable JSON or TOML as legacy present", async () => {
@@ -149,9 +114,4 @@ describe("detectLegacyInstalled", () => {
 			}
 		},
 	);
-
-	it("ignores legacyPolicyPrefix for non-ezio sources", async () => {
-		const reg = await config("codex-toml", 'model = "x"\n');
-		expect(await detect(reg, "ai-14all__")).toBe(false);
-	});
 });

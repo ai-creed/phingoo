@@ -174,12 +174,6 @@ describe("readConfigRegistrations / assertAbsentInConfig", () => {
 			},
 		);
 	});
-	it("reads ezio json", async () => {
-		const path = await file("e.json", '{"mcpServers":{"phingoo":{}}}');
-		expect(
-			await readConfigRegistrations({ kind: "ezio-mcp-json", path }),
-		).toEqual({ kind: "ok", names: ["phingoo"] });
-	});
 	it("missing and unreadable", async () => {
 		expect(
 			await readConfigRegistrations({

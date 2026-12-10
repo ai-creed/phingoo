@@ -131,7 +131,7 @@ export async function removeAndConfirmAbsent(
 }
 
 export type RegistrationSource = {
-	kind: "claude-json" | "codex-toml" | "ezio-mcp-json";
+	kind: "claude-json" | "codex-toml";
 	path: string;
 };
 export type ConfigRead =

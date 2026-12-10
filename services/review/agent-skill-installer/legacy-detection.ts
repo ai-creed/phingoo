@@ -1,4 +1,4 @@
-import { access, readFile } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	readConfigRegistrations,
@@ -12,8 +12,6 @@ export type LegacyDetectionInput = {
 	legacySkillIds: readonly string[];
 	legacyServerName: string;
 	registration: RegistrationSource;
-	/** ezio only: tool-policy prefix (e.g. `ai-14all__`) to look for in mcp.json. */
-	legacyPolicyPrefix?: string;
 };
 
 /** Fail closed: only a definite ENOENT/ENOTDIR counts as absent. */
@@ -25,23 +23,6 @@ async function mayExist(path: string): Promise<boolean> {
 		const code = (err as NodeJS.ErrnoException).code;
 		return code !== "ENOENT" && code !== "ENOTDIR";
 	}
-}
-
-function hasLegacyPolicy(doc: unknown, prefix: string): boolean {
-	if (doc === null || typeof doc !== "object") return false;
-	const { toolPolicy, hostPrivateTools } = doc as Record<string, unknown>;
-	if (
-		toolPolicy !== null &&
-		typeof toolPolicy === "object" &&
-		!Array.isArray(toolPolicy) &&
-		Object.keys(toolPolicy).some((k) => k.startsWith(prefix))
-	) {
-		return true;
-	}
-	return (
-		Array.isArray(hostPrivateTools) &&
-		hostPrivateTools.some((t) => typeof t === "string" && t.startsWith(prefix))
-	);
 }
 
 /**
@@ -59,17 +40,5 @@ export async function detectLegacyInstalled(
 	if (read.kind === "ok" && read.names.includes(input.legacyServerName)) {
 		return true;
 	}
-	if (
-		input.registration.kind !== "ezio-mcp-json" ||
-		input.legacyPolicyPrefix === undefined ||
-		read.kind === "missing"
-	) {
-		return false;
-	}
-	try {
-		const text = await readFile(input.registration.path, "utf-8");
-		return hasLegacyPolicy(JSON.parse(text), input.legacyPolicyPrefix);
-	} catch {
-		return true;
-	}
+	return false;
 }

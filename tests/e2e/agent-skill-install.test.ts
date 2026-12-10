@@ -39,7 +39,7 @@ import { closeApp } from "./fixtures/close-app";
 const CLAUDE_EMPTY_LIST =
 	"No MCP servers configured. Use `claude mcp add` to add a server.";
 
-type ShimName = "claude" | "codex" | "ai-ezio";
+type ShimName = "claude" | "codex";
 
 /**
  * Probe-aware CLI shim: `mcp get` exits 1 (nothing registered), `mcp list`
@@ -72,7 +72,7 @@ function writeProbeShims(
 			dir,
 			name,
 			logFile,
-			name === "claude" ? CLAUDE_EMPTY_LIST : name === "codex" ? "[]" : null,
+			name === "claude" ? CLAUDE_EMPTY_LIST : "[]",
 		);
 	}
 }
@@ -121,13 +121,10 @@ test.describe.serial("AgentSkillInstaller — CLI-present path", () => {
 			mkdtempSync(join(tmpdir(), "ofa-agent-install-shims-")),
 		);
 
-		// ai-ezio registration is a direct mcp.json write (no CLI call), so its
-		// shim only needs to exist for detection.
-		writeProbeShims(shimDir, ["claude", "codex", "ai-ezio"], shimLogFile);
+		writeProbeShims(shimDir, ["claude", "codex"], shimLogFile);
 
 		// Launch app with custom HOME and PATH. XDG_CONFIG_HOME is pinned inside the
-		// temp HOME so ezio's config root (`$XDG_CONFIG_HOME/ai-ezio`) is contained
-		// and deterministic regardless of the runner's environment.
+		// temp HOME so nothing resolves against the runner's real config dir.
 		// args: ["."] (package mode) so app.getAppPath() = repo root: agentInstall's
 		// dev-mode resourcesPath is join(appPath, "assets"); script-mode
 		// "out/main/index.js" yields appPath = out/main, where no assets exist.
@@ -180,22 +177,18 @@ test.describe.serial("AgentSkillInstaller — CLI-present path", () => {
 		const { results } = await page.evaluate(async () => {
 			const ai = (window as unknown as { ai14all: typeof window.ai14all })
 				.ai14all;
-			return ai.agentInstall.install(["claude-code", "codex", "ezio"]);
+			return ai.agentInstall.install(["claude-code", "codex"]);
 		});
 
-		// All three providers should report ok: true
+		// Both providers should report ok: true
 		const claudeResult = results.find(
 			(r: { id: string; ok: boolean }) => r.id === "claude-code",
 		);
 		const codexResult = results.find(
 			(r: { id: string; ok: boolean }) => r.id === "codex",
 		);
-		const ezioResult = results.find(
-			(r: { id: string; ok: boolean }) => r.id === "ezio",
-		);
 		expect(claudeResult?.ok).toBe(true);
 		expect(codexResult?.ok).toBe(true);
-		expect(ezioResult?.ok).toBe(true);
 
 		// SKILL.md written for claude
 		const claudeSkillPath = join(
@@ -229,32 +222,6 @@ test.describe.serial("AgentSkillInstaller — CLI-present path", () => {
 
 		// Shim log: verify codex CLI was called with --url
 		expect(shimLog).toMatch(/codex mcp add --url .+ phingoo/);
-
-		// ezio: registration is a direct file write into its config root, not a CLI
-		// call. SKILL.md is written under `$XDG_CONFIG_HOME/ai-ezio/skills/...`.
-		const ezioConfigDir = join(tempHomeDir, ".config", "ai-ezio");
-		const ezioSkillPath = join(
-			ezioConfigDir,
-			"skills",
-			"phingoo-fix-review",
-			"SKILL.md",
-		);
-		expect(existsSync(ezioSkillPath)).toBe(true);
-		expect(readFileSync(ezioSkillPath, "utf-8")).toMatch(
-			/^---\nname: phingoo-fix-review/,
-		);
-
-		// ezio mcp.json gains the stdio->HTTP mcp-remote bridge entry pointing at
-		// Phingoo's MCP URL, since ezio's host can't consume the HTTP URL directly.
-		const ezioMcp = JSON.parse(
-			readFileSync(join(ezioConfigDir, "mcp.json"), "utf-8"),
-		);
-		expect(ezioMcp.mcpServers["phingoo"].command).toBe("npx");
-		expect(ezioMcp.mcpServers["phingoo"].args).toEqual([
-			"-y",
-			"mcp-remote",
-			expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/),
-		]);
 	});
 });
 
@@ -415,7 +382,7 @@ test.describe.serial("AgentSkillInstaller — version-guard statuses", () => {
 		await dialog.getByRole("checkbox").first().check();
 		await dialog.getByRole("button", { name: "Install" }).click();
 		await expect(dialog.getByText("Already up to date")).toBeVisible();
-		// Gap rows (Codex, ezio) are preselected and install too; only the
+		// The Codex gap row is preselected and installs too; only the
 		// already-installed Claude row must show the status, not Installed.
 		const claudeRow = dialog
 			.getByRole("listitem")
@@ -468,23 +435,18 @@ test.describe.serial("AgentSkillInstaller — CLI-absent path", () => {
 		// ~/.codex/ — configRootDetected for CodexProvider
 		mkdirSync(join(tempHomeDir, ".codex"), { recursive: true });
 
-		// $XDG_CONFIG_HOME/ai-ezio/ — configRootDetected for EzioProvider
-		mkdirSync(join(tempHomeDir, ".config", "ai-ezio"), { recursive: true });
-
-		// Strip claude + codex + ezio from PATH. Matching on the directory path
-		// string alone is not enough: shared bin dirs (e.g. /opt/homebrew/bin)
-		// contain the real binaries without "claude"/"codex"/"ezio" in their
-		// path, so also drop any dir that actually contains one of the CLIs.
+		// Strip claude + codex from PATH. Matching on the directory path string
+		// alone is not enough: shared bin dirs (e.g. /opt/homebrew/bin) contain
+		// the real binaries without "claude"/"codex" in their path, so also drop
+		// any dir that actually contains one of the CLIs.
 		strippedPath = (process.env.PATH ?? "")
 			.split(":")
 			.filter(
 				(p) =>
 					!p.includes("claude") &&
 					!p.includes("codex") &&
-					!p.includes("ezio") &&
 					!existsSync(join(p, "claude")) &&
-					!existsSync(join(p, "codex")) &&
-					!existsSync(join(p, "ai-ezio")),
+					!existsSync(join(p, "codex")),
 			)
 			.join(":");
 
@@ -546,17 +508,14 @@ test.describe.serial("AgentSkillInstaller — CLI-absent path", () => {
 			(p: { id: string }) => p.id === "claude-code",
 		);
 		const codex = providers.find((p: { id: string }) => p.id === "codex");
-		const ezio = providers.find((p: { id: string }) => p.id === "ezio");
 
 		// CLI not on PATH — all unavailable
 		expect(claude?.cliAvailable).toBe(false);
 		expect(codex?.cliAvailable).toBe(false);
-		expect(ezio?.cliAvailable).toBe(false);
 
 		// Config roots exist via seeded files/dirs
 		expect(claude?.configRootDetected).toBe(true);
 		expect(codex?.configRootDetected).toBe(true);
-		expect(ezio?.configRootDetected).toBe(true);
 	});
 
 	test("install fails with 'not available' and writes nothing", async () => {
@@ -636,17 +595,15 @@ test.skip("NewWorktreeDialog closes on Escape", async () => {
 // Phingoo rename: legacy migration, failure persistence, dismissal
 // ---------------------------------------------------------------------------
 
-type Provider = "claude" | "codex" | "ezio";
+type Provider = "claude" | "codex";
 
 const SHIM_FOR: Record<Provider, ShimName> = {
 	claude: "claude",
 	codex: "codex",
-	ezio: "ai-ezio",
 };
-const PROVIDER_ID: Record<Provider, "claude-code" | "codex" | "ezio"> = {
+const PROVIDER_ID: Record<Provider, "claude-code" | "codex"> = {
 	claude: "claude-code",
 	codex: "codex",
-	ezio: "ezio",
 };
 const LEGACY_IDS = ["ai-14all-fix-review", "ai-14all-session-status"] as const;
 const PHINGOO_IDS = ["phingoo-fix-review", "phingoo-session-status"] as const;
@@ -654,7 +611,7 @@ const DISMISSED_KEY = "ai14all.dismissedInstallGap";
 
 const LEGACY_ONE =
 	"⚡ ai-14all is now Phingoo — reconnect Claude Code to update its review and status tools";
-const LEGACY_MANY = "⚡ ai-14all is now Phingoo — reconnect 3 agents to update";
+const LEGACY_MANY = "⚡ ai-14all is now Phingoo — reconnect 2 agents to update";
 const FAILED_ONE = "⚡ Connecting Claude Code to Phingoo didn't finish — retry";
 
 function bundledSkill(id: string): string {
@@ -708,17 +665,14 @@ function disposeEnv(env: Env | undefined): void {
 }
 
 /**
- * PATH holding only the shims: real claude/codex/ai-ezio on the host must not
+ * PATH holding only the shims: real claude/codex on the host must not
  * be detected, or providers a test did not shim would add unrelated gaps.
  */
 function shimOnlyPath(shimDir: string): string {
 	const rest = (process.env.PATH ?? "")
 		.split(":")
 		.filter(
-			(p) =>
-				!existsSync(join(p, "claude")) &&
-				!existsSync(join(p, "codex")) &&
-				!existsSync(join(p, "ai-ezio")),
+			(p) => !existsSync(join(p, "claude")) && !existsSync(join(p, "codex")),
 		);
 	return [shimDir, ...rest].join(":");
 }
@@ -784,8 +738,6 @@ function skillsDir(env: Env, provider: Provider): string {
 			return join(env.home, ".claude", "skills");
 		case "codex":
 			return join(env.home, ".codex", "skills");
-		case "ezio":
-			return join(env.home, ".config", "ai-ezio", "skills");
 	}
 }
 
@@ -799,25 +751,6 @@ function seedSkill(
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, "SKILL.md"), content, "utf-8");
 	return dir;
-}
-
-const EZIO_LEGACY_MCP = {
-	mcpServers: {
-		"ai-14all": {
-			command: "npx",
-			args: ["-y", "mcp-remote", "http://127.0.0.1:1/mcp"],
-		},
-	},
-	toolPolicy: { "ai-14all__list_pending_reviews": "allow" },
-};
-
-function ezioMcpPath(env: Env): string {
-	return join(env.home, ".config", "ai-ezio", "mcp.json");
-}
-
-function seedEzioLegacyMcp(env: Env): void {
-	mkdirSync(join(env.home, ".config", "ai-ezio"), { recursive: true });
-	writeFileSync(ezioMcpPath(env), JSON.stringify(EZIO_LEGACY_MCP), "utf-8");
 }
 
 function banner(page: Page) {
@@ -865,12 +798,11 @@ test.describe.serial("AgentSkillInstaller — legacy ai-14all migration", () => 
 
 	test("SKILL.md-only legacy dirs for all providers are replaced by Phingoo", async () => {
 		test.setTimeout(180_000);
-		env = createEnv(["claude", "codex", "ezio"]);
+		env = createEnv(["claude", "codex"]);
 		const e = env;
-		for (const p of ["claude", "codex", "ezio"] as const) {
+		for (const p of ["claude", "codex"] as const) {
 			for (const id of LEGACY_IDS) seedSkill(e, p, id);
 		}
-		seedEzioLegacyMcp(e);
 
 		running = await launchOn(e);
 		const { page } = running;
@@ -879,7 +811,7 @@ test.describe.serial("AgentSkillInstaller — legacy ai-14all migration", () => 
 		await installAllFromBanner(page, "Update…", "Update");
 		await expect(banner(page)).toBeHidden();
 
-		for (const p of ["claude", "codex", "ezio"] as const) {
+		for (const p of ["claude", "codex"] as const) {
 			for (const id of LEGACY_IDS) {
 				expect(existsSync(join(skillsDir(e, p), id))).toBe(false);
 			}
@@ -887,20 +819,15 @@ test.describe.serial("AgentSkillInstaller — legacy ai-14all migration", () => 
 				expect(existsSync(join(skillsDir(e, p), id, "SKILL.md"))).toBe(true);
 			}
 		}
-		const mcp = JSON.parse(readFileSync(ezioMcpPath(e), "utf-8"));
-		expect(mcp.mcpServers["ai-14all"]).toBeUndefined();
-		expect(mcp.mcpServers.phingoo.command).toBe("npx");
-		expect(mcp.toolPolicy).toEqual({ phingoo__list_pending_reviews: "allow" });
 	});
 
 	test("a user file inside a legacy dir survives; SKILL.md is removed", async () => {
 		test.setTimeout(180_000);
-		env = createEnv(["claude", "codex", "ezio"]);
+		env = createEnv(["claude", "codex"]);
 		const e = env;
-		for (const p of ["claude", "codex", "ezio"] as const) {
+		for (const p of ["claude", "codex"] as const) {
 			for (const id of LEGACY_IDS) seedSkill(e, p, id);
 		}
-		seedEzioLegacyMcp(e);
 		const evalsDir = join(skillsDir(e, "claude"), LEGACY_IDS[0], "evals");
 		mkdirSync(evalsDir, { recursive: true });
 		writeFileSync(join(evalsDir, "x.json"), "{}", "utf-8");
@@ -1066,16 +993,43 @@ test.describe.serial("AgentSkillInstaller — fresh home", () => {
 
 	test("writes only Phingoo artefacts and probes before registering", async () => {
 		test.setTimeout(180_000);
-		env = createEnv(["claude", "codex", "ezio"]);
+		env = createEnv(["claude", "codex"]);
 		const e = env;
+		// Files a retired agent left behind must survive the install untouched.
+		const leftoverDir = join(e.home, ".config", "ai-ezio");
+		const leftoverMcp = join(leftoverDir, "mcp.json");
+		const leftoverSkill = join(
+			leftoverDir,
+			"skills",
+			"phingoo-fix-review",
+			"SKILL.md",
+		);
+		mkdirSync(join(leftoverDir, "skills", "phingoo-fix-review"), {
+			recursive: true,
+		});
+		writeFileSync(
+			leftoverMcp,
+			JSON.stringify({ mcpServers: { phingoo: { command: "npx" } } }),
+			"utf-8",
+		);
+		writeFileSync(leftoverSkill, "---\nname: leftover\n---\n", "utf-8");
+		const leftoverMcpBefore = readFileSync(leftoverMcp);
+		const leftoverSkillBefore = readFileSync(leftoverSkill);
 		running = await launchOn(e);
+
+		const { providers } = await running.page.evaluate(async () => {
+			const ai = (window as unknown as { ai14all: typeof window.ai14all })
+				.ai14all;
+			return ai.agentInstall.listProviders();
+		});
+		expect(providers.map((p) => p.id)).toEqual(["claude-code", "codex"]);
 
 		const { results } = await running.page.evaluate(async () => {
 			const ai = (window as unknown as { ai14all: typeof window.ai14all })
 				.ai14all;
-			return ai.agentInstall.install(["claude-code", "codex", "ezio"]);
+			return ai.agentInstall.install(["claude-code", "codex"]);
 		});
-		for (const p of ["claude", "codex", "ezio"] as const) {
+		for (const p of ["claude", "codex"] as const) {
 			expect(results.find((r) => r.id === PROVIDER_ID[p])?.ok).toBe(true);
 			for (const id of PHINGOO_IDS) {
 				expect(existsSync(join(skillsDir(e, p), id, "SKILL.md"))).toBe(true);
@@ -1084,8 +1038,8 @@ test.describe.serial("AgentSkillInstaller — fresh home", () => {
 				expect(existsSync(join(skillsDir(e, p), id))).toBe(false);
 			}
 		}
-		const mcp = JSON.parse(readFileSync(ezioMcpPath(e), "utf-8"));
-		expect(Object.keys(mcp.mcpServers)).toEqual(["phingoo"]);
+		expect(readFileSync(leftoverMcp).equals(leftoverMcpBefore)).toBe(true);
+		expect(readFileSync(leftoverSkill).equals(leftoverSkillBefore)).toBe(true);
 
 		const log = readFileSync(e.shimLog, "utf-8");
 		const at = (needle: string | RegExp): number => {

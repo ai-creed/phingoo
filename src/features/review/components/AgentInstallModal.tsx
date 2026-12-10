@@ -208,7 +208,7 @@ export function AgentInstallModal({ open, onClose, status }: Props) {
 					onClick={async () => {
 						setBusy(true);
 						const r = await status.install(
-							Array.from(selected) as ("claude-code" | "codex" | "ezio")[],
+							Array.from(selected) as ("claude-code" | "codex")[],
 						);
 						const map: Record<string, { ok: boolean; message: string | null }> =
 							{};

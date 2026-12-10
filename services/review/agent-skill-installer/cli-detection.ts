@@ -25,7 +25,7 @@ export type DetectDeps = {
 	pathOnly?: boolean;
 };
 
-export type CliCmd = "claude" | "codex" | "ai-ezio";
+export type CliCmd = "claude" | "codex";
 
 const FIXED_CANDIDATES: Record<CliCmd, (home: string) => string[]> = {
 	claude: (home) => [
@@ -46,15 +46,6 @@ const FIXED_CANDIDATES: Record<CliCmd, (home: string) => string[]> = {
 		join(home, ".npm-global", "bin", "codex"),
 		join(home, ".volta", "bin", "codex"),
 		join(home, ".cargo", "bin", "codex"),
-	],
-	"ai-ezio": (home) => [
-		"/opt/homebrew/bin/ai-ezio",
-		"/usr/local/bin/ai-ezio",
-		join(home, ".local", "bin", "ai-ezio"),
-		join(home, ".bun", "bin", "ai-ezio"),
-		join(home, ".npm-global", "bin", "ai-ezio"),
-		join(home, ".volta", "bin", "ai-ezio"),
-		join(home, ".cargo", "bin", "ai-ezio"),
 	],
 };
 

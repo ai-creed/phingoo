@@ -54,15 +54,36 @@ describe("InstallAttemptStore", () => {
 	it("fail sets the error, creating the entry if missing", async () => {
 		const store = makeStore();
 		await store.fail("codex", "boom");
-		await store.begin("ezio");
-		await store.fail("ezio", "bad");
+		await store.begin("claude-code");
+		await store.fail("claude-code", "bad");
 		expect(await store.load()).toEqual({
 			kind: "ok",
 			entries: {
 				codex: { startedAt: NOW.toISOString(), error: "boom" },
-				ezio: { startedAt: NOW.toISOString(), error: "bad" },
+				"claude-code": { startedAt: NOW.toISOString(), error: "bad" },
 			},
 		});
+	});
+
+	it("drops a removed provider's entry and keeps the others", async () => {
+		const codex = { startedAt: NOW.toISOString(), error: "boom" };
+		await writeFile(
+			file,
+			JSON.stringify({ ezio: { startedAt: "x", error: null }, codex }),
+			"utf-8",
+		);
+		const store = makeStore();
+		expect(await store.load()).toEqual({ kind: "ok", entries: { codex } });
+		await store.begin("claude-code");
+		expect(
+			Object.keys(JSON.parse(await readFile(file, "utf-8"))).sort(),
+		).toEqual(["claude-code", "codex"]);
+		expect(await corruptCopies()).toHaveLength(0);
+	});
+
+	it("still reports corrupt for a top-level array", async () => {
+		await writeFile(file, "[]", "utf-8");
+		expect(await makeStore().load()).toEqual({ kind: "corrupt" });
 	});
 
 	it("clear removes only that id", async () => {
@@ -104,7 +125,6 @@ describe("InstallAttemptStore", () => {
 			entries: {
 				"claude-code": { startedAt: NOW.toISOString(), error: null },
 				codex: { startedAt: NOW.toISOString(), error: CORRUPT_JOURNAL_ERROR },
-				ezio: { startedAt: NOW.toISOString(), error: CORRUPT_JOURNAL_ERROR },
 			},
 		});
 	});
@@ -118,7 +138,6 @@ describe("InstallAttemptStore", () => {
 			kind: "ok",
 			entries: {
 				codex: { startedAt: NOW.toISOString(), error: CORRUPT_JOURNAL_ERROR },
-				ezio: { startedAt: NOW.toISOString(), error: CORRUPT_JOURNAL_ERROR },
 			},
 		};
 		expect(await store.load()).toEqual(expected);
@@ -142,11 +161,11 @@ describe("InstallAttemptStore", () => {
 
 	it("persists concurrent mutations from one store", async () => {
 		const store = makeStore();
-		await Promise.all([store.begin("codex"), store.begin("ezio")]);
+		await Promise.all([store.begin("codex"), store.begin("claude-code")]);
 		const snap = await makeStore().load();
 		expect(snap.kind === "ok" && Object.keys(snap.entries).sort()).toEqual([
+			"claude-code",
 			"codex",
-			"ezio",
 		]);
 	});
 });

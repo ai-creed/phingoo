@@ -58,7 +58,6 @@ import {
 } from "../../../services/review/agent-skill-installer/skill-asset.js";
 import { ClaudeProvider } from "../../../services/review/agent-skill-installer/claude-provider.js";
 import { CodexProvider } from "../../../services/review/agent-skill-installer/codex-provider.js";
-import { EzioProvider } from "../../../services/review/agent-skill-installer/ezio-provider.js";
 import {
 	CORRUPT_JOURNAL_ERROR,
 	InstallAttemptStore,
@@ -96,18 +95,11 @@ async function stubBundledSkills(dir: string) {
 
 describe("AgentSkillInstaller (detection + override)", () => {
 	let dir: string;
-	let prevXdg: string | undefined;
 	beforeEach(async () => {
 		dir = await mkdtemp(join(tmpdir(), "installer-"));
-		// Pin ezio's config root inside the temp dir so the XDG-based resolution is
-		// deterministic regardless of the dev machine's environment.
-		prevXdg = process.env.XDG_CONFIG_HOME;
-		process.env.XDG_CONFIG_HOME = join(dir, "xdg");
 		execMock.mockReset();
 	});
 	afterEach(async () => {
-		if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
-		else process.env.XDG_CONFIG_HOME = prevXdg;
 		await rm(dir, { recursive: true, force: true });
 	});
 
@@ -203,48 +195,21 @@ describe("AgentSkillInstaller (detection + override)", () => {
 		expect(sessionStatus).toBe("body of phingoo-session-status");
 	});
 
-	it("listProviders includes an ezio row reflecting CLI availability", async () => {
-		const cliBin = join(dir, "ai-ezio-bin");
+	it("listProviders lists exactly claude-code and codex, with codex reflecting CLI availability", async () => {
+		const cliBin = join(dir, "codex-bin");
 		await writeFile(cliBin, "#!/bin/sh\n", "utf-8");
 		await chmod(cliBin, 0o755);
 		execMock.mockImplementation((_cmd, _args, cb) =>
 			cb(null, { stdout: "", stderr: "" }),
 		);
 		const installer = newInstaller();
-		await installer.setOverride("ezio", cliBin);
+		await installer.setOverride("codex", cliBin);
 		const result = await installer.listProviders();
-		const ezio = result.providers.find((p) => p.id === "ezio");
-		expect(ezio).toBeDefined();
-		expect(ezio!.displayName).toBe("ezio");
-		expect(ezio!.cliAvailable).toBe(true);
-		expect(ezio!.cliPath).toBe(cliBin);
-	});
-
-	it("install registers the mcp-remote bridge + writes skills for ezio", async () => {
-		const cliBin = join(dir, "ai-ezio-bin");
-		await writeFile(cliBin, "#!/bin/sh\n", "utf-8");
-		await chmod(cliBin, 0o755);
-		await stubBundledSkills(dir);
-		execMock.mockImplementation((_cmd, _args, cb) =>
-			cb(null, { stdout: "", stderr: "" }),
-		);
-		const installer = newInstaller();
-		await installer.setOverride("ezio", cliBin);
-		const res = await installer.install(["ezio"]);
-		expect(res[0].ok).toBe(true);
-		// ezio registration is a direct file write (no CLI), so getMcpUrl()'s URL
-		// is wrapped in the mcp-remote stdio bridge inside ezio's mcp.json.
-		const ezioCfg = join(process.env.XDG_CONFIG_HOME!, "ai-ezio");
-		const mcp = JSON.parse(await readFile(join(ezioCfg, "mcp.json"), "utf-8"));
-		expect(mcp.mcpServers["phingoo"]).toEqual({
-			command: "npx",
-			args: ["-y", "mcp-remote", "http://127.0.0.1:9999"],
-		});
-		const skill = await readFile(
-			join(ezioCfg, "skills", "phingoo-fix-review", "SKILL.md"),
-			"utf-8",
-		);
-		expect(skill).toBe("body of phingoo-fix-review");
+		expect(result.providers.map((p) => p.id)).toEqual(["claude-code", "codex"]);
+		const codex = result.providers.find((p) => p.id === "codex")!;
+		expect(codex.displayName).toBe("Codex");
+		expect(codex.cliAvailable).toBe(true);
+		expect(codex.cliPath).toBe(cliBin);
 	});
 
 	it("install fails for a provider when detection returns null", async () => {
@@ -289,16 +254,11 @@ describe("AgentSkillInstaller (detection + override)", () => {
 
 describe("AgentSkillInstaller (version guard)", () => {
 	let dir: string;
-	let prevXdg: string | undefined;
 	beforeEach(async () => {
 		dir = await mkdtemp(join(tmpdir(), "installer-guard-"));
-		prevXdg = process.env.XDG_CONFIG_HOME;
-		process.env.XDG_CONFIG_HOME = join(dir, "xdg");
 		execMock.mockReset();
 	});
 	afterEach(async () => {
-		if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
-		else process.env.XDG_CONFIG_HOME = prevXdg;
 		await rm(dir, { recursive: true, force: true });
 	});
 
@@ -463,14 +423,11 @@ function fakeProvider(overrides: Partial<AgentProvider> = {}) {
 
 describe("AgentSkillInstaller (install-attempt journal)", () => {
 	let dir: string;
-	let prevXdg: string | undefined;
 	let mcpUrl: string | null;
 	let locked: string[];
 
 	beforeEach(async () => {
 		dir = await mkdtemp(join(tmpdir(), "installer-journal-"));
-		prevXdg = process.env.XDG_CONFIG_HOME;
-		process.env.XDG_CONFIG_HOME = join(dir, "xdg");
 		mcpUrl = "http://127.0.0.1:9999";
 		locked = [];
 		execMock.mockReset();
@@ -482,19 +439,14 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 	});
 	afterEach(async () => {
 		for (const d of locked) await chmod(d, 0o755);
-		if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME;
-		else process.env.XDG_CONFIG_HOME = prevXdg;
 		await rm(dir, { recursive: true, force: true });
 	});
 
-	const ezioCfg = () => join(dir, "xdg", "ai-ezio");
 	const journalPath = () => join(dir, "phingoo", "install-attempts.json");
 	const skillsDir = (id: ProviderId) =>
 		id === "claude-code"
 			? join(dir, ".claude", "skills")
-			: id === "codex"
-				? join(dir, ".codex", "skills")
-				: join(ezioCfg(), "skills");
+			: join(dir, ".codex", "skills");
 
 	function newInstaller(
 		opts: { factory?: ProviderFactory; store?: InstallAttemptStore } = {},
@@ -628,34 +580,9 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 				() => writeFile(join(dir, ".codex", "config.toml"), "[[[ nope"),
 			],
 			[
-				"ezio legacy session-status skill",
-				"ezio",
-				() => seedSkill("ezio", "ai-14all-session-status"),
-			],
-			[
-				"ezio mcp.json registration",
-				"ezio",
-				() => writeFile(join(ezioCfg(), "mcp.json"), legacyRegistration),
-			],
-			[
-				"ezio legacy toolPolicy key",
-				"ezio",
-				() =>
-					writeFile(
-						join(ezioCfg(), "mcp.json"),
-						JSON.stringify({
-							toolPolicy: { "ai-14all__list_pending_reviews": "allow" },
-						}),
-					),
-			],
-			[
-				"ezio legacy hostPrivateTools entry",
-				"ezio",
-				() =>
-					writeFile(
-						join(ezioCfg(), "mcp.json"),
-						JSON.stringify({ hostPrivateTools: ["ai-14all__x"] }),
-					),
+				"codex legacy session-status skill",
+				"codex",
+				() => seedSkill("codex", "ai-14all-session-status"),
 			],
 		];
 
@@ -675,16 +602,9 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 		);
 
 		it("Phingoo-only providers read connected with no legacy", async () => {
-			for (const id of ["claude-code", "codex", "ezio"] as const) {
+			for (const id of ["claude-code", "codex"] as const) {
 				await seedSkill(id, REVIEW_SKILL_ID);
 			}
-			await writeFile(
-				join(ezioCfg(), "mcp.json"),
-				JSON.stringify({
-					mcpServers: { phingoo: { command: "npx" } },
-					toolPolicy: { phingoo__list_pending_reviews: "allow" },
-				}),
-			);
 			const { providers } = await newInstaller().listProviders();
 			for (const p of providers) {
 				expect(p).toMatchObject({
@@ -761,45 +681,6 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 				expect(r.legacyInstalled).toBe(true);
 			},
 		);
-
-		it("ezio policy write failing after legacy skill cleanup is recorded", async () => {
-			await mkdir(ezioCfg(), { recursive: true });
-			await writeFile(
-				join(ezioCfg(), "mcp.json"),
-				JSON.stringify({
-					mcpServers: { "ai-14all": { command: "x" } },
-					toolPolicy: { "ai-14all__list_pending_reviews": "allow" },
-				}),
-			);
-			await seedSkill("ezio", "ai-14all-fix-review");
-			await seedSkill("ezio", "ai-14all-session-status");
-			let writes = 0;
-			const installer = newInstaller({
-				factory: (_id, ctx) =>
-					new EzioProvider({
-						configDir: ezioCfg(),
-						isCliAvailable: ctx.isCliAvailable,
-						writeConfig: async (path, content) => {
-							writes += 1;
-							if (writes === 2) throw new Error("policy write failed");
-							await writeFile(path, content, "utf-8");
-						},
-					}),
-			});
-			await giveCli(installer, "ezio");
-			const [res] = await installer.install(["ezio"]);
-			const r = await expectRecordedFailure(
-				installer,
-				res,
-				/policy write failed/,
-			);
-			expect(r.legacyInstalled).toBe(true);
-			for (const id of ["ai-14all-fix-review", "ai-14all-session-status"]) {
-				await expect(
-					stat(join(skillsDir("ezio"), id, "SKILL.md")),
-				).rejects.toThrow(/ENOENT/);
-			}
-		});
 
 		it("add failing keeps a pre-existing Phingoo SKILL.md and is recorded", async () => {
 			await seedSkill("codex", REVIEW_SKILL_ID);
@@ -954,10 +835,10 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 					}),
 				}),
 			});
-			await giveCli(installer, "codex", "ezio");
+			await giveCli(installer, "codex", "claude-code");
 			const codex = installer.install(["codex"]);
-			const [ezio] = await installer.install(["ezio"]);
-			expect(ezio.ok).toBe(true);
+			const [claude] = await installer.install(["claude-code"]);
+			expect(claude.ok).toBe(true);
 			releaseCodex();
 			expect((await codex)[0].ok).toBe(true);
 		});
@@ -1062,7 +943,6 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 			const providers = {
 				"claude-code": fakeProvider(),
 				codex: fakeProvider(),
-				ezio: fakeProvider(),
 			};
 			const ctxs: Array<{ id: ProviderId; cliPath: string }> = [];
 			const installer = newInstaller({
@@ -1071,13 +951,12 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 					return providers[id];
 				},
 			});
-			await giveCli(installer, "claude-code", "codex", "ezio");
-			const res = await installer.install(["claude-code", "codex", "ezio"]);
+			await giveCli(installer, "claude-code", "codex");
+			const res = await installer.install(["claude-code", "codex"]);
 			expect(res.every((r) => r.ok)).toBe(true);
 			expect(ctxs).toEqual([
 				{ id: "claude-code", cliPath: join(dir, "claude-code-bin") },
 				{ id: "codex", cliPath: join(dir, "codex-bin") },
-				{ id: "ezio", cliPath: join(dir, "ezio-bin") },
 			]);
 			for (const p of Object.values(providers)) {
 				expect(p.installSkills).toHaveBeenCalledWith({
@@ -1105,7 +984,7 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 		it("every provider stays incomplete until its own success", async () => {
 			await seedJournal("{corrupt");
 			const installer = newInstaller({ factory: fakeFactory({}) });
-			await giveCli(installer, "claude-code", "codex", "ezio");
+			await giveCli(installer, "claude-code", "codex");
 			const { providers } = await installer.listProviders();
 			for (const p of providers) {
 				expect(p).toMatchObject({
@@ -1114,13 +993,13 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 				});
 			}
 			expect((await installer.install(["claude-code"]))[0].ok).toBe(true);
-			expect(await incompleteIds(installer)).toEqual(["codex", "ezio"]);
+			expect(await incompleteIds(installer)).toEqual(["codex"]);
 			expect(await row(installer, "codex")).toMatchObject({
 				lastInstallError: CORRUPT_JOURNAL_ERROR,
 			});
-			expect(await incompleteIds(newInstaller())).toEqual(["codex", "ezio"]);
+			expect(await incompleteIds(newInstaller())).toEqual(["codex"]);
 			expect((await installer.install(["codex"]))[0].ok).toBe(true);
-			expect(await incompleteIds(installer)).toEqual(["ezio"]);
+			expect(await incompleteIds(installer)).toEqual([]);
 		});
 
 		it.skipIf(process.getuid?.() === 0)(
@@ -1142,7 +1021,6 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 				expect(providers.map((p) => [p.id, p.lastInstallError])).toEqual([
 					["claude-code", res.message],
 					["codex", CORRUPT_JOURNAL_ERROR],
-					["ezio", CORRUPT_JOURNAL_ERROR],
 				]);
 				expect(providers.every((p) => p.installIncomplete)).toBe(true);
 			},
@@ -1220,15 +1098,6 @@ describe("AgentSkillInstaller (install-attempt journal)", () => {
 				/CLI is not available and .*config\.toml lists ai-14all/,
 			);
 			expect(r.cliAvailable).toBe(true);
-		});
-
-		it("ezio with a malformed mcp.json is recorded", async () => {
-			await mkdir(ezioCfg(), { recursive: true });
-			await writeFile(join(ezioCfg(), "mcp.json"), "{nope");
-			const installer = newInstaller();
-			await giveCli(installer, "ezio");
-			const [res] = await installer.uninstall(["ezio"]);
-			await expectRecordedFailure(installer, res, /mcp\.json is unreadable/);
 		});
 	});
 });

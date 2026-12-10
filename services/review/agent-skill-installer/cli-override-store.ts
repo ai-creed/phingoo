@@ -6,6 +6,7 @@ import {
 	ProviderIdSchema,
 	type ProviderId,
 } from "../../../shared/contracts/agent-install.js";
+import { keepKnownProviders } from "./known-provider-keys.js";
 
 // Zod 4: z.record(enum, ...) requires every key. z.partialRecord allows
 // payloads that contain only a subset of provider keys.
@@ -34,7 +35,7 @@ export class CliOverrideStore {
 		} catch {
 			return {};
 		}
-		const result = PersistedSchema.safeParse(parsed);
+		const result = PersistedSchema.safeParse(keepKnownProviders(parsed));
 		if (!result.success) return {};
 		return result.data;
 	}

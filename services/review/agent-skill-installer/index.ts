@@ -8,10 +8,6 @@ import {
 	type InstallSkillsInput,
 	type UninstallInput,
 } from "./codex-provider.js";
-import {
-	EzioProvider,
-	LEGACY_POLICY_PREFIX as EZIO_LEGACY_POLICY_PREFIX,
-} from "./ezio-provider.js";
 import { CliOverrideStore } from "./cli-override-store.js";
 import {
 	CORRUPT_JOURNAL_ERROR,
@@ -106,31 +102,18 @@ function errMessage(err: unknown): string {
 const PROVIDER_CMD: Record<ProviderId, CliCmd> = {
 	"claude-code": "claude",
 	codex: "codex",
-	ezio: "ai-ezio",
 };
 
 const DISPLAY_NAME: Record<ProviderId, string> = {
 	"claude-code": "Claude Code",
 	codex: "Codex",
-	ezio: "ezio",
 };
-
-/**
- * ezio's config root: `${XDG_CONFIG_HOME:-<home>/.config}/ai-ezio`. This is
- * where its skills (`skills/`) and MCP registry (`mcp.json`) live, mirroring
- * the README's `Configuring MCP servers` location.
- */
-function ezioConfigDir(home: string): string {
-	const base = process.env.XDG_CONFIG_HOME ?? join(home, ".config");
-	return join(base, "ai-ezio");
-}
 
 /** Where each provider keeps its skills, config roots and registration. */
 type ProviderLayout = {
 	skillsDir: string;
 	configRoots: string[];
 	registration: RegistrationSource;
-	legacyPolicyPrefix?: string;
 };
 
 function providerLayout(id: ProviderId, home: string): ProviderLayout {
@@ -150,15 +133,6 @@ function providerLayout(id: ProviderId, home: string): ProviderLayout {
 					path: join(home, ".codex", "config.toml"),
 				},
 			};
-		case "ezio": {
-			const cfg = ezioConfigDir(home);
-			return {
-				skillsDir: join(cfg, "skills"),
-				configRoots: [cfg],
-				registration: { kind: "ezio-mcp-json", path: join(cfg, "mcp.json") },
-				legacyPolicyPrefix: EZIO_LEGACY_POLICY_PREFIX,
-			};
-		}
 	}
 }
 
@@ -194,11 +168,6 @@ export class AgentSkillInstaller {
 				return new ClaudeProvider({ home: this.deps.home, ...ctx });
 			case "codex":
 				return new CodexProvider({ home: this.deps.home, ...ctx });
-			case "ezio":
-				return new EzioProvider({
-					configDir: ezioConfigDir(this.deps.home),
-					isCliAvailable: ctx.isCliAvailable,
-				});
 		}
 	}
 
@@ -255,7 +224,6 @@ export class AgentSkillInstaller {
 					legacySkillIds: LEGACY_SKILL_IDS,
 					legacyServerName: LEGACY_MCP_SERVER_NAME,
 					registration: layout.registration,
-					legacyPolicyPrefix: layout.legacyPolicyPrefix,
 				}),
 				installIncomplete:
 					sessionError !== undefined ||

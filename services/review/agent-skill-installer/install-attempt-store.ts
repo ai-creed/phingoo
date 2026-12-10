@@ -6,6 +6,7 @@ import {
 	ProviderIdSchema,
 	type ProviderId,
 } from "../../../shared/contracts/agent-install.js";
+import { keepKnownProviders } from "./known-provider-keys.js";
 
 export const CORRUPT_JOURNAL_ERROR = "Install record was unreadable";
 
@@ -52,7 +53,7 @@ export class InstallAttemptStore {
 		} catch {
 			return { kind: "corrupt" };
 		}
-		const result = PersistedSchema.safeParse(parsed);
+		const result = PersistedSchema.safeParse(keepKnownProviders(parsed));
 		if (!result.success) return { kind: "corrupt" };
 		return { kind: "ok", entries: result.data };
 	}

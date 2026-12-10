@@ -8,7 +8,7 @@ import type {
 
 function makeStatus(
 	installResults: Array<{
-		id: "claude-code" | "codex" | "ezio";
+		id: "claude-code" | "codex";
 		ok: boolean;
 		message: string | null;
 	}>,

@@ -132,7 +132,6 @@ describe("installGapKind", () => {
 				installed: true,
 				legacyInstalled: true,
 			}),
-			provider({ id: "ezio", installed: true }),
 		];
 		expect(installGapSignature(mixed)).toBe("claude-code:legacy,codex:failed");
 		expect(hasInstallGap(mixed)).toBe(true);
