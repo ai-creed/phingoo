@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { findHits } from "./helpers/source-scan";
+import { findHits, nameUses } from "./helpers/source-scan";
 
 const repoRoot = resolve(__dirname, "../../..");
 const LEGACY_NAME = /ai-?_?14all/i;
@@ -15,8 +15,9 @@ const SCAN_DIRS = [
 	"scripts",
 ];
 
-// path -> reason, plus an optional pattern every matching line must satisfy
-const ALLOWED: Record<string, { reason: string; line?: RegExp }> = {
+// path -> reason, plus an optional exact list of the old-name uses the file may
+// hold (see nameUses). With `uses`, one more use anywhere in the file fails.
+const ALLOWED: Record<string, { reason: string; uses?: string[] }> = {
 	"services/platform/legacy-migration/legacy-app-probe.ts": {
 		reason: "ai-14all data migration",
 	},
@@ -81,7 +82,7 @@ const ALLOWED: Record<string, { reason: string; line?: RegExp }> = {
 	},
 	"services/usage/worktree-map.ts": {
 		reason: "comment about the operator's folder",
-		line: /~\/Dev\/ai-14all/,
+		uses: ["~/Dev/ai-14all"],
 	},
 };
 
@@ -92,18 +93,51 @@ describe("legacy name source scan", () => {
 		);
 	});
 
-	it("a listed file with a line pattern has no other use of the old name", () => {
-		for (const [path, { line }] of Object.entries(ALLOWED)) {
-			if (!line) {
+	it("a listed file with exact uses has those uses and no other", () => {
+		for (const [path, { uses }] of Object.entries(ALLOWED)) {
+			if (!uses) {
 				continue;
 			}
-			const lines = readFileSync(join(repoRoot, path), "utf8")
-				.split("\n")
-				.filter((text) => LEGACY_NAME.test(text));
-			expect(lines.length, path).toBeGreaterThan(0);
-			for (const text of lines) {
-				expect(text, path).toMatch(line);
-			}
+			const content = readFileSync(join(repoRoot, path), "utf8");
+			expect(nameUses(content, LEGACY_NAME), path).toEqual(uses);
 		}
+	});
+});
+
+describe("nameUses", () => {
+	const allowedLine =
+		"// SIBLING repos share a parent — e.g. ~/Dev/ai-14all and ~/Dev/ai-whisper";
+
+	it("returns the whole token around each use, in order", () => {
+		expect(nameUses(`const a = 1;\n${allowedLine}\n`, LEGACY_NAME)).toEqual([
+			"~/Dev/ai-14all",
+		]);
+	});
+
+	it("reports a second line that uses the same path", () => {
+		const content = `${allowedLine}\n// see ~/Dev/ai-14all again\n`;
+		expect(nameUses(content, LEGACY_NAME)).toEqual([
+			"~/Dev/ai-14all",
+			"~/Dev/ai-14all",
+		]);
+	});
+
+	it("reports another old-name use on the allowed line", () => {
+		const content = `${allowedLine} (window.ai14all)\n`;
+		expect(nameUses(content, LEGACY_NAME)).toEqual([
+			"~/Dev/ai-14all",
+			"(window.ai14all)",
+		]);
+	});
+
+	it("reports the old name glued onto the allowed path", () => {
+		expect(nameUses("// ~/Dev/ai-14all/AI14ALL_E2E\n", LEGACY_NAME)).toEqual([
+			"~/Dev/ai-14all/AI14ALL_E2E",
+			"~/Dev/ai-14all/AI14ALL_E2E",
+		]);
+	});
+
+	it("returns nothing for clean content", () => {
+		expect(nameUses("export {};\n", LEGACY_NAME)).toEqual([]);
 	});
 });
