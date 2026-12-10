@@ -160,6 +160,47 @@ describe("withoutComments", () => {
 			'"~/Dev/ai-14all";',
 		]);
 	});
+
+	it("keeps the whole comment line when it is pasted into a type-only template literal", () => {
+		const content = `type Note = \`\n${allowedLine}\n\`;\nexport const a = 1;\n`;
+		expect(nameUses(content, LEGACY_NAME)).toEqual(["~/Dev/ai-14all"]);
+		expect(nameLines(content, LEGACY_NAME)).toEqual([allowedLine]);
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([
+			"~/Dev/ai-14all",
+		]);
+	});
+
+	it("keeps the path in other type-only syntax", () => {
+		const content =
+			'type P = "~/Dev/ai-14all";\ninterface Ai14allThing {\n\ta: P;\n}\n';
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([
+			'"~/Dev/ai-14all";',
+			"Ai14allThing",
+		]);
+	});
+
+	it("keeps comment-looking text after a template substitution", () => {
+		const content =
+			"export const s = `${1} // ~/Dev/ai-14all\n// ~/Dev/ai-14all`;\n";
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([
+			"~/Dev/ai-14all",
+			"~/Dev/ai-14all`;",
+		]);
+	});
+
+	it("drops comments between tokens and at the end of the file", () => {
+		const content =
+			"export const a = /* ai14all */ 1;\nfunction f(/* AI14ALL_E2E */) {}\n// ~/Dev/ai-14all\n";
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([]);
+	});
+
+	it("leaves everything that is not a comment exactly as written", () => {
+		const content =
+			"type A = { a: 1 }; // gone\nexport const b: A = { a: 1 };\n";
+		expect(withoutComments(content)).toBe(
+			"type A = { a: 1 }; \nexport const b: A = { a: 1 };\n",
+		);
+	});
 });
 
 describe("nameLines", () => {

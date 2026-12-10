@@ -56,16 +56,46 @@ export function nameLines(content: string, pattern: RegExp): string[] {
 		.filter((line) => once.test(line));
 }
 
-// The TypeScript source as the compiler emits it with comments removed.
-// String and template literal contents survive, so a name that is still
-// present afterwards is in code, not in a comment. Type-only syntax is erased
-// too, so pair this with nameUses to pin the total count.
+// The TypeScript source with its comments cut out and everything else left
+// exactly as written: types, strings and template literals all survive, so a
+// name still present afterwards is in code, not in a comment.
+//
+// Comments are found from the parsed syntax tree, not by pattern: a comment can
+// only sit in the trivia before or after a token, so the ranges are read at
+// each token's boundaries. Text that merely looks like a comment inside a
+// string or template literal is part of a token and is never reported.
 export function withoutComments(content: string): string {
-	return ts.transpileModule(content, {
-		compilerOptions: {
-			removeComments: true,
-			target: ts.ScriptTarget.ESNext,
-			module: ts.ModuleKind.ESNext,
-		},
-	}).outputText;
+	const source = ts.createSourceFile(
+		"scan.ts",
+		content,
+		ts.ScriptTarget.ESNext,
+		false,
+		ts.ScriptKind.TS,
+	);
+	const ranges = new Map<number, number>();
+	const collect = (found: ts.CommentRange[] | undefined) => {
+		for (const range of found ?? []) {
+			ranges.set(range.pos, range.end);
+		}
+	};
+	const visit = (node: ts.Node) => {
+		const children = node.getChildren(source);
+		if (children.length === 0) {
+			collect(ts.getLeadingCommentRanges(content, node.getFullStart()));
+			collect(ts.getTrailingCommentRanges(content, node.getEnd()));
+			return;
+		}
+		for (const child of children) {
+			visit(child);
+		}
+	};
+	visit(source);
+
+	let result = "";
+	let cursor = 0;
+	for (const [pos, end] of [...ranges].sort((a, b) => a[0] - b[0])) {
+		result += content.slice(cursor, pos);
+		cursor = end;
+	}
+	return result + content.slice(cursor);
 }
