@@ -84,7 +84,7 @@ const STORYBOARD_FIXTURE: AsExecutedStoryboard = {
 		// cue events: executedMaster === tourOffset + cueTargetTour exactly, i.e.
 		// dead on target (delta 0), well inside the ±0.2s handoff tolerance.
 		{
-			id: "ezio-waiting",
+			id: "cursor-waiting",
 			kind: "mcp-status",
 			cueTargetTour: 5.0,
 			executedMaster: 7.0,
@@ -458,7 +458,7 @@ const STORYBOARD_MUTATIONS: MutationRow[] = [
 		"event executedMaster 0.35s off its cue target",
 		() =>
 			checkStoryboard(
-				withEvent("ezio-waiting", { executedMaster: 7.35 }),
+				withEvent("cursor-waiting", { executedMaster: 7.35 }),
 				EXPECTED_FIXTURE,
 			),
 		"storyboard",
@@ -513,7 +513,7 @@ const STORYBOARD_MUTATIONS: MutationRow[] = [
 				{
 					...STORYBOARD_FIXTURE,
 					events: STORYBOARD_FIXTURE.events.filter(
-						(e) => e.id !== "ezio-waiting",
+						(e) => e.id !== "cursor-waiting",
 					),
 				},
 				EXPECTED_FIXTURE,

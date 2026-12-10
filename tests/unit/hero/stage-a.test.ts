@@ -158,7 +158,7 @@ const ROWS: Row[] = [
 		expectedErrorCount: 1,
 	},
 	{
-		// `ezio-waiting` (mcp-status) executes at master 7.0; the gap starts at the
+		// `cursor-waiting` (mcp-status) executes at master 7.0; the gap starts at the
 		// dispatch instant, which is what the errata describes.
 		name: "a 250ms gap at an mcp-status cue is exempted and passes",
 		capture: { frames: framesWithDrops([[7.0, 7.25]]) },
@@ -298,10 +298,10 @@ const ROWS: Row[] = [
 	{
 		name: "a cue executed outside ±0.2s fails",
 		capture: {
-			executedMasterById: new Map([...onTimeEvents(), ["ezio-waiting", 7.3]]),
+			executedMasterById: new Map([...onTimeEvents(), ["cursor-waiting", 7.3]]),
 		},
 		expect:
-			/event 'ezio-waiting' \(mcp-status\) executed at 7\.300s.*exceeds ±0\.2s/,
+			/event 'cursor-waiting' \(mcp-status\) executed at 7\.300s.*exceeds ±0\.2s/,
 		expectedErrorCount: 1,
 	},
 	{

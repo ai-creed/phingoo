@@ -50,7 +50,7 @@ Before a master is accepted, review it against the spec's binding checklist
   output, a commit) — no invented Phingoo features, no secrets, no real
   file paths.
 - Nothing identifies the machine that recorded it. Every terminal pane is
-  driven by typing a one-word PATH shim (`claude`/`codex`/`ezio`,
+  driven by typing a one-word PATH shim (`claude`/`codex`/`cursor`,
   `watch-tests`/`dev-server` — see `stage.ts`), never a `node` invocation
   carrying absolute repo paths, and the recorder's scratch `ZDOTDIR/.zshrc`
   replaces macOS's default `%n@%m %1~ %# ` prompt with `%1~ %# ` so no

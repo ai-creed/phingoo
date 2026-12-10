@@ -2,7 +2,7 @@
 // films: a throwaway git repo with three linked worktrees (one per fleet
 // agent), a userData dir + workspace-state.json seeded so the app boots
 // straight into the fleet view, and PATH shims that make `claude`/`codex`/
-// `ezio` — plus the two demo panes' `watch-tests`/`dev-server` — resolve to
+// `cursor` — plus the two demo panes' `watch-tests`/`dev-server` — resolve to
 // the transcript player (Task 3) instead of real CLIs.
 import {
 	mkdtempSync,
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 export type HeroWorld = {
 	repoPath: string; // demo repo root (main checkout)
-	worktrees: { claude: string; codex: string; ezio: string }; // absolute paths
+	worktrees: { claude: string; codex: string; cursor: string }; // absolute paths
 	userDataDir: string; // seeded settings.json ({"version":1,"theme":"dark","restorePreference":"alwaysRestore"})
 	workspaceStatePath: string; // seeded v2 workspace-state.json
 	stubBinDir: string; // SHIMS (agent + demo-player commands) on PATH
@@ -27,7 +27,7 @@ export type HeroWorld = {
 	cleanup(): void;
 };
 
-type AgentName = "claude" | "codex" | "ezio";
+type AgentName = "claude" | "codex" | "cursor";
 
 // Directory this file lives in (scripts/hero/) — resolved via import.meta.url
 // rather than process.cwd() so the shims work regardless of who invokes
@@ -57,7 +57,7 @@ type ShimSpec = {
 const SHIMS: ShimSpec[] = [
 	{ command: "claude", transcript: "claude", title: "claude" },
 	{ command: "codex", transcript: "codex", title: "codex" },
-	{ command: "ezio", transcript: "ezio", title: "ezio" },
+	{ command: "cursor", transcript: "cursor", title: "cursor" },
 	{
 		command: WATCH_TESTS_COMMAND,
 		transcript: "demo-tests",
@@ -202,7 +202,7 @@ function buildWorkspaceState(
 					worktreeSessions: [
 						emptyWorktreeSession(worktrees.claude),
 						emptyWorktreeSession(worktrees.codex),
-						emptyWorktreeSession(worktrees.ezio),
+						emptyWorktreeSession(worktrees.cursor),
 					],
 				},
 			},
@@ -214,9 +214,9 @@ function buildWorkspaceState(
  * Stages the demo world a hero-video recording films: a fresh `orbit-shop`
  * repo with a fleet worktree per agent (claude on the checkout-retry
  * feature, codex on the cart-badge fix — left dirty for the review beat —
- * ezio on API docs), a seeded userData dir + workspace-state.json so the app
+ * cursor on API docs), a seeded userData dir + workspace-state.json so the app
  * restores straight into the fleet view, and PATH shims that route every
- * on-camera command (`claude`/`codex`/`ezio` plus `watch-tests`/`dev-server`)
+ * on-camera command (`claude`/`codex`/`cursor` plus `watch-tests`/`dev-server`)
  * through the transcript player instead of spawning real CLIs. All temp dirs
  * are created under `rootDir`; call `cleanup()` when the recording is done.
  */
@@ -273,7 +273,7 @@ export function stageHeroWorld(rootDir: string): HeroWorld {
 		const worktrees = {
 			claude: stageWorktree(repoPath, "feat/checkout-retry"),
 			codex: stageWorktree(repoPath, "fix/cart-badge-count"),
-			ezio: stageWorktree(repoPath, "docs/api-examples"),
+			cursor: stageWorktree(repoPath, "docs/api-examples"),
 		};
 		createdWorktrees.push(...Object.values(worktrees));
 

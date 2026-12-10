@@ -56,7 +56,7 @@ const HERO_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERO_DIR, "..", "..");
 const HERO_DIST_DIR = join(REPO_ROOT, "hero-dist");
 
-type AgentName = "claude" | "codex" | "ezio";
+type AgentName = "claude" | "codex" | "cursor";
 
 // Sidebar accessible names include the worktree label (a slug derived from
 // the worktree dir basename — parse-worktree-porcelain.ts) and/or the raw
@@ -64,7 +64,7 @@ type AgentName = "claude" | "codex" | "ezio";
 const WORKTREE_NAME_RE: Record<AgentName, RegExp> = {
 	claude: /checkout-retry/i,
 	codex: /cart-badge/i,
-	ezio: /api-examples/i,
+	cursor: /api-examples/i,
 };
 
 // Repeated verbatim in every report_session_status push for a worktree's
@@ -72,13 +72,13 @@ const WORKTREE_NAME_RE: Record<AgentName, RegExp> = {
 const TASKS: Record<AgentName, string> = {
 	claude: "Implement checkout retry with backoff",
 	codex: "Fix cart badge count",
-	ezio: "Write API usage examples",
+	cursor: "Write API usage examples",
 };
 
 const INITIAL_SUMMARY: Record<AgentName, string> = {
 	claude: "Implementing checkout retry with backoff",
 	codex: "Fixing cart badge count",
-	ezio: "Writing API usage examples",
+	cursor: "Writing API usage examples",
 };
 
 // ---------------------------------------------------------------------------
@@ -158,7 +158,7 @@ async function waitForFile(
  * which prepends every `/etc/paths.d/*` entry (Homebrew's installer drops
  * `/opt/homebrew/bin` there) ahead of whatever PATH the parent process
  * passed in — verified live: a PATH-prepended stub dir loses to the real
- * `claude`/`codex`/`ezio` binaries once the spawned shell finishes its own
+ * `claude`/`codex`/`cursor` binaries once the spawned shell finishes its own
  * startup. Fix: point ZDOTDIR at a scratch dir whose `.zprofile` re-prepends
  * the stub dir — that file is sourced AFTER `/etc/zprofile`'s path_helper
  * (login-shell order: /etc/zprofile, ~/.zprofile, /etc/zshrc, ~/.zshrc), so
@@ -552,13 +552,13 @@ async function dispatchEvent(
 	ctx: DispatchCtx,
 ): Promise<void> {
 	switch (event.id) {
-		case "ezio-waiting":
+		case "cursor-waiting":
 			await mcpReportAtCue(ctx.mcpClient, {
-				worktreePath: ctx.world.worktrees.ezio,
+				worktreePath: ctx.world.worktrees.cursor,
 				state: "waiting",
 				summary: "Which client should the examples use?",
 				nextAction: "answer in terminal",
-				task: TASKS.ezio,
+				task: TASKS.cursor,
 			});
 			return;
 		case "commit-line":
@@ -1188,7 +1188,7 @@ async function arrange(
 	};
 	targetRects.sidebar = await measureSidebarRect(page);
 
-	for (const name of ["claude", "codex", "ezio"] as const) {
+	for (const name of ["claude", "codex", "cursor"] as const) {
 		await switchToWorktree(page, WORKTREE_NAME_RE[name]);
 		const sid = await ensureDefaultShellSessionId(page);
 		await sendInput(page, sid, `${name}\r`);
@@ -1238,7 +1238,7 @@ async function arrange(
 			new URL(`http://127.0.0.1:${mcpPort}/mcp`),
 		),
 	);
-	for (const name of ["claude", "codex", "ezio"] as const) {
+	for (const name of ["claude", "codex", "cursor"] as const) {
 		await reportUntilBridgeReady(mcpClient, page, {
 			worktreePath: world.worktrees[name],
 			state: "active",
@@ -1305,7 +1305,7 @@ async function arrange(
 	// recipe (probe with a rAF baseline canvas plus event-loop lag samplers in
 	// both processes): Chromium's `Page.startScreencast` capturer stalls
 	// ~249-270ms whenever the page performs a layout that CHANGES BOX
-	// GEOMETRY. The ezio-waiting cue mounts new in-flow boxes into its sidebar
+	// GEOMETRY. The cursor-waiting cue mounts new in-flow boxes into its sidebar
 	// row (the needs-you pill and the attention-context block), so it stalls
 	// every time.
 	//
@@ -1342,7 +1342,7 @@ async function main(): Promise<void> {
 				AI14ALL_E2E: "1",
 				PHINGOO_USER_DATA_PATH: world.userDataDir,
 				PHINGOO_WORKSPACE_STATE_PATH: world.workspaceStatePath,
-				PHINGOO_FAKE_AGENT_CLIS: "claude,codex,ezio",
+				PHINGOO_FAKE_AGENT_CLIS: "claude,codex,cursor",
 				HERO_MARKS_PATH: world.marksPath,
 				HERO_GATE_DIR: world.gateDir,
 				PATH: `${world.stubBinDir}:${process.env.PATH}`,

@@ -6,7 +6,7 @@ export type CameraTarget =
 
 export type HeroEvent = {
 	id:
-		| "ezio-waiting"
+		| "cursor-waiting"
 		| "commit-line"
 		| "review-comment"
 		| "codex-ready" // cue events
@@ -47,7 +47,7 @@ const events: HeroEvent[] = [
 	// cue events: fire at beat settle + 0.5s (spec §5), inside the tour and
 	// within the recorder's ±CUE_TOLERANCE_SEC handoff window (Task 7/8).
 	{
-		id: "ezio-waiting",
+		id: "cursor-waiting",
 		kind: "mcp-status",
 		cueTargetTour: 5.0,
 		beat: "sidebar",

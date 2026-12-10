@@ -34,7 +34,7 @@ describe("FLEET_TIGHT storyboard", () => {
 	it("every CUE event target is its beat settle + 0.5 and inside the tour", () => {
 		const cues = FLEET_TIGHT.events.filter((e) => e.kind !== "ui-action");
 		expect(cues.map((e) => e.id)).toEqual([
-			"ezio-waiting",
+			"cursor-waiting",
 			"commit-line",
 			"review-comment",
 			"codex-ready",
