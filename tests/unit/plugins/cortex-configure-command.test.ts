@@ -42,8 +42,8 @@ describe("composeCortexConfigureCommand (posix)", () => {
 		expect(cmd).not.toContain("codex mcp add");
 	});
 
-	it("setup commands always run even with no agents", () => {
-		const p = probes({});
+	it("never registers CLIs without MCP support; setup commands always run even with no agents", () => {
+		const p = probes({ cursor: found("/a"), antigravity: found("/g") });
 		expect(composeCortexConfigureCommand(p, "posix")).toBe(SETUP);
 	});
 

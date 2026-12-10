@@ -177,8 +177,7 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 	});
 
 	it("auto: falls back to command when resumeCommand names the retired agent binary", async () => {
-		// Tampered on disk: contains a shell metacharacter forbidden by the
-		// character allowlist.
+		// The retired binary is no longer a known agent binary.
 		await recreate({
 			agentResume: "auto",
 			resumeCommand: "ezio --continue",

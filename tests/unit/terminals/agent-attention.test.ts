@@ -75,8 +75,6 @@ describe("isAgentProcess — unified detection (spec §3, D3)", () => {
 	it("detects every provider by command", () => {
 		expect(isAgentProcess("shell", "claude")).toBe(true);
 		expect(isAgentProcess("shell", "codex --full-auto")).toBe(true);
-		expect(isAgentProcess("shell", "ezio")).toBe(false);
-		expect(isAgentProcess("shell", "ai-ezio")).toBe(false);
 		expect(isAgentProcess("shell", "agent")).toBe(true); // cursor
 		expect(isAgentProcess("shell", "agy")).toBe(true); // antigravity
 	});
@@ -87,14 +85,12 @@ describe("isAgentProcess — unified detection (spec §3, D3)", () => {
 		);
 		expect(isAgentProcess("shell", "npx claude")).toBe(true);
 		expect(isAgentProcess("shell", "npx codex")).toBe(true);
-		expect(isAgentProcess("shell", "npx ezio")).toBe(false);
 		expect(isAgentProcess("shell", "claude-code")).toBe(true);
 	});
 
 	it("detects whisper-mount forms for whisper-capable providers", () => {
 		expect(isAgentProcess("shell", "whisper collab mount claude")).toBe(true);
 		expect(isAgentProcess("shell", "whisper collab mount codex")).toBe(true);
-		expect(isAgentProcess("shell", "whisper collab mount ezio")).toBe(false);
 	});
 
 	it("falls back to the label for adHoc shells (command null)", () => {
@@ -102,8 +98,15 @@ describe("isAgentProcess — unified detection (spec §3, D3)", () => {
 		// Loose word-boundary label matching is a deliberate widening (spec §3):
 		// matches what the provider badge already did.
 		expect(isAgentProcess("Claude Code", null)).toBe(true);
-		expect(isAgentProcess("ezio", null)).toBe(false);
 		expect(isAgentProcess("plain shell", null)).toBe(false);
+	});
+
+	it("does not detect the retired agent", () => {
+		expect(isAgentProcess("shell", "ezio")).toBe(false);
+		expect(isAgentProcess("shell", "ai-ezio")).toBe(false);
+		expect(isAgentProcess("shell", "npx ezio")).toBe(false);
+		expect(isAgentProcess("shell", "whisper collab mount ezio")).toBe(false);
+		expect(isAgentProcess("ezio", null)).toBe(false);
 	});
 
 	it("rejects argument-position generics and near-misses", () => {

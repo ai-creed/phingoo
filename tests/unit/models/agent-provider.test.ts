@@ -7,7 +7,7 @@ import {
 } from "../../../shared/models/agent-provider";
 
 describe("agent-provider registry", () => {
-	it("lists all five agents in stable order", () => {
+	it("lists all four agents in stable order", () => {
 		expect(AGENT_PROVIDER_IDS).toEqual([
 			"claude",
 			"codex",

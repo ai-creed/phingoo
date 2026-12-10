@@ -11,6 +11,7 @@ describe("validateResumeCommand", () => {
 		["claude --resume 5c3a1b2e-0000-4000-8000-000000000000"],
 		["codex resume 019a2b3c"],
 		["agent --resume=chat_123"],
+		["codex resume session:abc.def/ghi@2"],
 	])("accepts %s", (cmd) => {
 		expect(ok(cmd)).toEqual({ ok: true });
 	});
@@ -42,7 +43,10 @@ describe("validateResumeCommand", () => {
 		});
 	});
 	it("rejects the retired agent binary", () => {
-		expect(ok("ezio --continue").ok).toBe(false);
+		expect(ok("ezio --continue")).toEqual({
+			ok: false,
+			reason: "unknown_binary",
+		});
 	});
 
 	it("rejects empty and whitespace-only", () => {
