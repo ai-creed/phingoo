@@ -1,6 +1,6 @@
-# ai-14all-ux-design
+# phingoo-ux-design
 
-Enforces production-grade UI/UX for ai-14all features: every UI change is
+Enforces production-grade UI/UX for Phingoo features: every UI change is
 grounded in the app's terminal/TUI design language (tokens, four themes,
 WCAG floors), every major UI update passes a live-HTML-mockup gate before
 its spec is finalized or code is written, and UX research runs

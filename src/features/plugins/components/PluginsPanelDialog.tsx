@@ -102,7 +102,7 @@ export function whisperConfigureCommand(): string {
  * EvaluatorStatus reason from `whisper env --json`. The workflows refuse to start
  * without a configured evaluator, so this is a heads-up before the user tries one.
  *
- * The missing-key case hedges deliberately: a Finder/Dock-launched ai-14all has a
+ * The missing-key case hedges deliberately: a Finder/Dock-launched Phingoo has a
  * bare GUI environment, so a shell-exported `ANTHROPIC_API_KEY` is invisible to
  * the probe and would read as "missing" even when the daemon (started from a real
  * shell) can see it. We say so rather than crying wolf.

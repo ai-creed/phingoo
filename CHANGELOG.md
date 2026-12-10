@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Internal names now use Phingoo. Nothing changes for users; interface preferences such as terminal font size and dismissed hints carry over.
+
 ### Removed
 
 - **The ezio agent.** ezio is discontinued, so it is gone from the launcher, the skill installer, the tell targets and the usage sources. Past ezio usage stays in your totals and is shown as "other". Files under `~/.config/ai-ezio` are left in place. A saved ezio terminal reopens as a plain shell.

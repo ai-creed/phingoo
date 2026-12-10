@@ -1,4 +1,4 @@
-# ai-14all — Architecture Decisions
+# Phingoo — Architecture Decisions
 
 ## Purpose
 

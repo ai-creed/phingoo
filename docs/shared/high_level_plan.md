@@ -1,4 +1,4 @@
-# ai-14all — High-Level Plan
+# Phingoo — High-Level Plan
 
 ## Planning Intent
 

@@ -1,14 +1,14 @@
 ---
-name: ai-14all-ux-design
-description: "Use when designing, restyling, polishing, or reviewing ai-14all app UI — a new screen, panel, dialog, dashboard, or visual rework ('design the dashboard panel', 'this dialog looks unpolished', 'does this follow the app design theme?') — enforces the terminal/TUI design language across all four themes, gates major UI work behind a live HTML mockup before any spec or code, and researches internally first. In-app charts compose with dataviz via app tokens; not for mobile apps or non-14all pages."
-version: 0.1.0
+name: phingoo-ux-design
+description: "Use when designing, restyling, polishing, or reviewing Phingoo app UI — a new screen, panel, dialog, dashboard, or visual rework ('design the dashboard panel', 'this dialog looks unpolished', 'does this follow the app design theme?') — enforces the terminal/TUI design language across all four themes, gates major UI work behind a live HTML mockup before any spec or code, and researches internally first. In-app charts compose with dataviz via app tokens; not for mobile apps or non-Phingoo pages."
+version: 0.2.0
 ---
 
-# ai-14all-ux-design
+# phingoo-ux-design
 
 ## Intent
 
-New 14all features have repeatedly shipped with under-designed UI, costing
+New Phingoo features have repeatedly shipped with under-designed UI, costing
 several polish-and-retest rounds before reaching production quality. This
 skill closes that gap: it enforces the app's terminal/TUI design language on
 every UI change and gates major UI work behind a user-approved live HTML
@@ -26,7 +26,7 @@ converges before code, not after.
 
 ## Preconditions
 
-- cwd is inside an ai-14all worktree: `src/styles/tokens.css`,
+- cwd is inside a Phingoo worktree: `src/styles/tokens.css`,
   `src/styles/base.css`, `src/app/shell.css`, `src/styles/modules/`, and
   `docs/design-specs/` resolve. Without them the design language cannot be
   verified — stop and say so rather than designing from memory. One
@@ -141,7 +141,7 @@ theme. All four themes benefit from one structural change.
   warm, and tui; light-theme contrast breaks are the common casualty.
 - **Forking dataviz's chart craft into this skill.** For in-app charts,
   dataviz stays authoritative for chart form, marks, and interaction; this
-  skill adds the 14all surface, theming, and app-specific chart rules on
+  skill adds the Phingoo surface, theming, and app-specific chart rules on
   top. Neither replaces the other.
 - **Using this skill outside the app** — mobile screens (mobile-design),
-  charts outside 14all (dataviz alone), non-app web pages (frontend-design).
+  charts outside Phingoo (dataviz alone), non-app web pages (frontend-design).

@@ -1,6 +1,6 @@
 # Windows Distribution
 
-ai-14all ships to Windows as an **unsigned** NSIS installer plus a portable
+Phingoo ships to Windows as an **unsigned** NSIS installer plus a portable
 zip, distributed through **GitHub Releases**, with silent auto-update for x64.
 This is a soft-launch channel for early/technical adopters. Code signing,
 winget, the Microsoft Store, and arm64 auto-update are deferred (see "Deferred").
@@ -9,7 +9,7 @@ winget, the Microsoft Store, and arm64 auto-update are deferred (see "Deferred")
 
 | Arch  | Assets in the Release                                            | Auto-update            |
 | ----- | --------------------------------------------------------------- | ---------------------- |
-| x64   | `ai-14all-<ver>-x64-Setup.exe` (+ `.blockmap`), `latest.yml`, zip | Silent (electron-updater) |
+| x64   | `phingoo-<ver>-x64-Setup.exe` (+ `.blockmap`), `latest.yml`, zip | Silent (electron-updater) |
 | arm64 | zip only                                                        | Manual re-download     |
 
 x64 owns the single Windows `latest.yml` channel. The app's updater is gated

@@ -1,5 +1,7 @@
 # Rename inventory: ai-14all → Phingoo
 
+> Update 2026-12-11: the Tier 2 internal code names and the localStorage keys were renamed by docs/superpowers/specs/2026-12-11-internal-identifier-rename-design.md.
+
 Date: 2026-12-05 · Scope: repo at master `8b5eb6cd` · Search: case-insensitive `14all`, excluding node_modules/out/dist/release/lockfile.
 Totals: ~2,070 hits in 382 files. Most are historical docs/specs (`docs/superpowers/specs` ≈ 90 files) and tests (`tests/e2e` ≈ 65 files) — historical docs stay as-is.
 

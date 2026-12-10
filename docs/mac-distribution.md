@@ -5,8 +5,8 @@ one `latest-mac.yml`:
 
 | Artifact | Filename | Who installs it |
 | --- | --- | --- |
-| Universal | `ai-14all-<ver>-universal.dmg` / `-universal-mac.zip` | Intel Macs (and any Mac — the arm64 slice runs natively) |
-| Native arm64 | `ai-14all-<ver>-arm64.dmg` / `-arm64-mac.zip` | Apple Silicon Macs wanting a slim, native download |
+| Universal | `phingoo-<ver>-universal.dmg` / `-universal-mac.zip` | Intel Macs (and any Mac — the arm64 slice runs natively) |
+| Native arm64 | `phingoo-<ver>-arm64.dmg` / `-arm64-mac.zip` | Apple Silicon Macs wanting a slim, native download |
 
 ## Auto-update is arch-aware
 

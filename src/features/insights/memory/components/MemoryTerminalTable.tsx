@@ -130,7 +130,7 @@ export function MemoryTerminalTable({
 	return (
 		<div className="mem-tt" data-zone="memory-terminals">
 			<div className="idb-cell-h">
-				<span className="k">terminals · what ai-14all holds per session</span>
+				<span className="k">terminals · what Phingoo holds per session</span>
 				<span className="idb-legend">sorted by total · est.</span>
 			</div>
 			{!hasSamples ? (

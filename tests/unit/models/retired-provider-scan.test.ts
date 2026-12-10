@@ -1,39 +1,15 @@
 // @vitest-environment node
-import {
-	mkdirSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { findHits as scan } from "./helpers/source-scan";
 
 const repoRoot = resolve(__dirname, "../../..");
 const RETIRED = /ezio/i;
 
 function findHits(rootDir: string, dirs: string[]): string[] {
-	const hits: string[] = [];
-	const walk = (dir: string) => {
-		for (const entry of readdirSync(dir, { withFileTypes: true })) {
-			const full = join(dir, entry.name);
-			if (entry.isDirectory()) {
-				walk(full);
-			} else if (entry.isFile()) {
-				const rel = relative(rootDir, full).split(sep).join("/");
-				const content = readFileSync(full).toString("latin1");
-				if (RETIRED.test(rel) || RETIRED.test(content)) {
-					hits.push(rel);
-				}
-			}
-		}
-	};
-	for (const dir of dirs) {
-		walk(join(rootDir, dir));
-	}
-	return hits.sort();
+	return scan(rootDir, dirs, RETIRED);
 }
 
 describe("retired provider source scan", () => {

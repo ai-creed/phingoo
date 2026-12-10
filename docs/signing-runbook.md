@@ -1,6 +1,6 @@
 # macOS Signing & Notarization Runbook
 
-How to produce a signed + notarized `ai-14all` build, locally and in CI.
+How to produce a signed + notarized Phingoo build, locally and in CI.
 
 ## Apple-side assets (gather once)
 

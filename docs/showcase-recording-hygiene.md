@@ -1,6 +1,6 @@
-# 14all Showcase Recording — Hygiene Checklist
+# Phingoo Showcase Recording — Hygiene Checklist
 
-Goal: produce a clean screen recording of **ai-14all** for the public OSS launch that leaks nothing about the real machine, the operator's identity, or unreleased sibling projects.
+Goal: produce a clean screen recording of **Phingoo** for the public OSS launch that leaks nothing about the real machine, the operator's identity, or unreleased sibling projects.
 
 This checklist is derived from a privacy review of the first recording (`showcase.mov`), which exposed:
 
@@ -56,7 +56,7 @@ Create fake repos with neutral, demo-friendly names so the **workspace sidebar s
 
 ## 4. App / workspace state
 
-- Load **only** the synthetic workspaces in ai-14all. Close/remove every real sibling workspace before recording.
+- Load **only** the synthetic workspaces in Phingoo. Close/remove every real sibling workspace before recording.
 - Double-check the **left sidebar** at all times — it was the single biggest persistent leak. If a real project name can appear there, it will end up in the footage.
 - Watch panes that print real paths: the agent/collab panes, file pickers, command palette, and any `ls`/`pwd`/git output.
 

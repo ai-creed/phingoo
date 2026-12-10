@@ -41,7 +41,7 @@ Error: spawnSync tty ENOENT
 `tty(1)` command via `execFileSync('tty', …)` to discover the controlling
 terminal. `tty` does not exist on Windows, so the spawn fails with `ENOENT` and
 the unhandled error kills the mount. This is **upstream ai-whisper** code
-(`dist/bin/whisper.js`), not ai-14all — the app only issues the command.
+(`dist/bin/whisper.js`), not Phingoo — the app only issues the command.
 
 **Where it surfaces in the app.**
 - Command is built in `src/features/terminals/logic/agent-launch.ts:69`

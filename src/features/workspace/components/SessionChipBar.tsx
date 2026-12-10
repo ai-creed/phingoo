@@ -17,7 +17,7 @@ type Props = {
 	/**
 	 * Render slot for the global "Plugins" entry point, placed beside the usage
 	 * strip. Lives in the global app chrome (not the worktree sidebar) and is
-	 * rendered unconditionally — it is an ai-14all feature, not a peer trace.
+	 * rendered unconditionally — it is a Phingoo feature, not a peer trace.
 	 */
 	plugins?: React.ReactNode;
 };
