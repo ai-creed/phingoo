@@ -57,7 +57,7 @@ export function isWithin(path: string, root: string): boolean {
 export function userDataOverride(
 	env: NodeJS.ProcessEnv,
 	makeTemp: () => string = () =>
-		mkdtempSync(join(tmpdir(), "ai14all-e2e-userdata-")),
+		mkdtempSync(join(tmpdir(), "phingoo-e2e-userdata-")),
 	real: {
 		defaultUserData: string;
 		realpath?: (path: string) => string;

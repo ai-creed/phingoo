@@ -3,12 +3,12 @@ import { describe, it } from "vitest";
 import { conformanceChecks } from "@xavier/xbp/conformance";
 import { backendParityChecks, addressedFrameChecks } from "@xavier/xbp";
 import { createNodeSodiumBackend } from "@xavier/xbp/node";
-import { createAi14allConformanceHarness } from "../../../services/xbp/xbp-conformance-harness.js";
+import { createPhingooConformanceHarness } from "../../../services/xbp/xbp-conformance-harness.js";
 
 describe("ai-14all XBP host conformance", () => {
 	for (const check of conformanceChecks) {
 		it(check.name, async () => {
-			await check.run((opts) => createAi14allConformanceHarness(opts));
+			await check.run((opts) => createPhingooConformanceHarness(opts));
 		});
 	}
 });

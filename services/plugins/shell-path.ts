@@ -9,7 +9,7 @@ export type ResolveShellPathOptions = {
 
 // Bracket the PATH so rc-file noise (the user's zsh sets the terminal title via
 // OSC sequences on every prompt) can never be mistaken for it.
-const MARKER = "__AI14ALL_PATH__";
+const MARKER = "__PHINGOO_PATH__";
 
 /**
  * Capture the PATH an *interactive login* shell exposes.

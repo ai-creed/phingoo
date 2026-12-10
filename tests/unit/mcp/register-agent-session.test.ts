@@ -7,15 +7,15 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { ReviewCommentService } from "../../../services/review/review-comment-service";
 import { ReviewCommentStore } from "../../../services/review/review-comment-store";
 import {
-	Ai14allMcpServer,
+	PhingooMcpServer,
 	RegisterAgentSessionInputSchema,
-} from "../../../services/mcp/ai14all-mcp-server";
+} from "../../../services/mcp/phingoo-mcp-server";
 import { RendererNotReadyError } from "../../../services/mcp/agent-resume-bridge";
 import type {
 	AgentAttentionBridgeLike,
 	AgentResumeBridgeLike,
 	AgentAttentionLoggerLike,
-} from "../../../services/mcp/ai14all-mcp-server";
+} from "../../../services/mcp/phingoo-mcp-server";
 
 function stubResolver(map: Record<string, string>) {
 	return {
@@ -57,7 +57,7 @@ async function makeRig(
 		append: vi.fn().mockResolvedValue(undefined),
 	};
 
-	const server = new Ai14allMcpServer(
+	const server = new PhingooMcpServer(
 		service,
 		resolver,
 		noteBridge,

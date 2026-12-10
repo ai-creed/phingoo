@@ -22,7 +22,7 @@ import {
 import { MCP_SERVER_NAME } from "../../shared/contracts/agent-surface.js";
 import { TERMINAL_SESSION_ENV_VAR } from "../../shared/contracts/terminal-env.js";
 
-const AI14ALL_MCP_INSTRUCTIONS = `This MCP server is provided by the Phingoo desktop app. It is connected to a specific git worktree on the user's machine and exposes tools the agent can call while working in that worktree. Every worktree-scoped tool takes a \`worktreePath\` argument — pass the absolute path of the current worktree (the working directory of this session).
+const PHINGOO_MCP_INSTRUCTIONS = `This MCP server is provided by the Phingoo desktop app. It is connected to a specific git worktree on the user's machine and exposes tools the agent can call while working in that worktree. Every worktree-scoped tool takes a \`worktreePath\` argument — pass the absolute path of the current worktree (the working directory of this session).
 
 The server exposes four tool families:
 
@@ -118,7 +118,7 @@ function mapBridgeErrorCode(err: unknown): string {
 	return "internal_error";
 }
 
-export class Ai14allMcpServer {
+export class PhingooMcpServer {
 	private httpServer: http.Server | null = null;
 
 	constructor(
@@ -370,7 +370,7 @@ export class Ai14allMcpServer {
 				// New session — fresh McpServer + transport
 				const sessionMcp = new McpServer(
 					{ name: MCP_SERVER_NAME, version: "0.1.0" },
-					{ instructions: AI14ALL_MCP_INSTRUCTIONS },
+					{ instructions: PHINGOO_MCP_INSTRUCTIONS },
 				);
 				this.registerTools(sessionMcp);
 				const t: StreamableHTTPServerTransport =

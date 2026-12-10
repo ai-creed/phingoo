@@ -44,7 +44,7 @@ const iconOutputs = [
 ];
 
 const iconsetDir = join(
-	mkdtempSync(join(tmpdir(), "ai14all-iconset-")),
+	mkdtempSync(join(tmpdir(), "phingoo-iconset-")),
 	"icon.iconset",
 );
 mkdirSync(iconsetDir, { recursive: true });

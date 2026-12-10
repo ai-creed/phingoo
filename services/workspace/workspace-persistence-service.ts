@@ -123,9 +123,9 @@ export class WorkspacePersistenceService {
 		await this.fs.mkdir(dirname(this.filePath), { recursive: true });
 		// Unique per write so overlapping writers (or a crashed prior run) never
 		// collide on a shared temp file — the original cause of intermittent
-		// "ENOENT … rename …ai-14all.tmp" errors in production.
+		// "ENOENT … rename …phingoo.tmp" errors in production.
 		this.writeCounter += 1;
-		const tmp = `${this.filePath}.${process.pid}.${this.writeCounter}.${randomUUID()}.ai-14all.tmp`;
+		const tmp = `${this.filePath}.${process.pid}.${this.writeCounter}.${randomUUID()}.phingoo.tmp`;
 		const payload = `${JSON.stringify(state, null, 2)}\n`;
 		await this.fs.writeFile(tmp, payload, "utf8");
 		try {

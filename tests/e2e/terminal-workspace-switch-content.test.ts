@@ -504,7 +504,7 @@ const computeOracle = (
 				? Number(pane.getAttribute("data-terminal-font-size"))
 				: Number.parseFloat(rowsStyle.fontSize);
 			const fontLoaded = document.fonts.check(
-				`${fontSize}px "AI14All Terminal Powerline"`,
+				`${fontSize}px "Phingoo Terminal Powerline"`,
 			);
 			const probe = document.createElement("span");
 			Object.assign(probe.style, {

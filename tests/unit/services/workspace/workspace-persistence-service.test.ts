@@ -161,7 +161,7 @@ describe("WorkspacePersistenceService", () => {
 		expect(surviving.version).toBe(99);
 	});
 
-	it("writes via a temp file and renames; no leftover .ai-14all.tmp", async () => {
+	it("writes via a temp file and renames; no leftover .phingoo.tmp", async () => {
 		const state = {
 			version: 2 as const,
 			restorePreference: "prompt" as const,
@@ -171,7 +171,7 @@ describe("WorkspacePersistenceService", () => {
 		};
 		await service.writeState(state);
 		const entries = readdirSync(tempDir);
-		expect(entries.some((e) => e.endsWith(".ai-14all.tmp"))).toBe(false);
+		expect(entries.some((e) => e.endsWith(".phingoo.tmp"))).toBe(false);
 	});
 
 	it("leaves the previous file intact if rename fails", async () => {
@@ -205,7 +205,7 @@ describe("WorkspacePersistenceService", () => {
 		};
 		expect(stillThere.activeWorkspaceId).toBe("workspace:foo");
 		const entries = readdirSync(tempDir);
-		expect(entries.some((e) => e.endsWith(".ai-14all.tmp"))).toBe(false);
+		expect(entries.some((e) => e.endsWith(".phingoo.tmp"))).toBe(false);
 	});
 
 	it("uses a unique temp path for each write (no shared-temp collision)", async () => {
@@ -233,7 +233,7 @@ describe("WorkspacePersistenceService", () => {
 
 		expect(tmpPaths).toHaveLength(2);
 		expect(new Set(tmpPaths).size).toBe(2);
-		expect(tmpPaths.every((p) => p.endsWith(".ai-14all.tmp"))).toBe(true);
+		expect(tmpPaths.every((p) => p.endsWith(".phingoo.tmp"))).toBe(true);
 	});
 
 	it("handles concurrent writes without ENOENT and last submitted write wins", async () => {
@@ -271,7 +271,7 @@ describe("WorkspacePersistenceService", () => {
 		expect(final.activeWorkspaceId).toBe("workspace:b");
 
 		const entries = readdirSync(tempDir);
-		expect(entries.some((e) => e.endsWith(".ai-14all.tmp"))).toBe(false);
+		expect(entries.some((e) => e.endsWith(".phingoo.tmp"))).toBe(false);
 	});
 
 	it("migrates version 1 restore state into a single v2 workspace entry", async () => {

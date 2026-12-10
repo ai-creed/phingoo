@@ -173,7 +173,7 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 }));
 
 vi.mock("../../../src/features/terminals/logic/terminal-registry", () => ({
-	TERMINAL_FONT_FAMILY: "AI14All Terminal Powerline",
+	TERMINAL_FONT_FAMILY: "Phingoo Terminal Powerline",
 	terminalRegistry: {
 		attach: attachMock,
 		detach: detachMock,

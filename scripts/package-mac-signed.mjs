@@ -87,7 +87,7 @@ export function main() {
 	}
 
 	if (config.mode === "contents") {
-		const dir = mkdtempSync(join(tmpdir(), "ai14all-signing-"));
+		const dir = mkdtempSync(join(tmpdir(), "phingoo-signing-"));
 		const keyPath = join(dir, "AuthKey.p8");
 		writeFileSync(keyPath, config.contents);
 		process.env.APPLE_API_KEY = keyPath;

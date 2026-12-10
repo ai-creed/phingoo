@@ -21,7 +21,7 @@ import { whenMeasured, type FrameScheduler } from "./when-measured";
 export const PARKING_HOST_ATTR = "data-terminal-parking-host";
 export const HARD_CAP_BYTES = 256 * 1024;
 export const TERMINAL_FONT_FAMILY =
-	'"AI14All Terminal Powerline", "Meslo LG M DZ for Powerline", "Meslo LG M for Powerline", "Hack", ui-monospace, Menlo, Monaco, monospace';
+	'"Phingoo Terminal Powerline", "Meslo LG M DZ for Powerline", "Meslo LG M for Powerline", "Hack", ui-monospace, Menlo, Monaco, monospace';
 
 export type DesktopTerminals = typeof terminals;
 

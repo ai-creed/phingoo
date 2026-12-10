@@ -7,9 +7,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { ReviewCommentService } from "../../../services/review/review-comment-service";
 import { ReviewCommentStore } from "../../../services/review/review-comment-store";
 import {
-	Ai14allMcpServer,
+	PhingooMcpServer,
 	resolveWithRefresh,
-} from "../../../services/mcp/ai14all-mcp-server";
+} from "../../../services/mcp/phingoo-mcp-server";
 import {
 	BridgeTimeoutError,
 	RendererNotReadyError,
@@ -40,7 +40,7 @@ async function makeRig(opts: { resolveResult?: string | null } = {}) {
 	const resumeBridge = {
 		report: vi.fn(async () => {}),
 	};
-	const server = new Ai14allMcpServer(
+	const server = new PhingooMcpServer(
 		service,
 		resolver,
 		bridge,
@@ -70,7 +70,7 @@ async function makeRig(opts: { resolveResult?: string | null } = {}) {
 	};
 }
 
-describe("Ai14allMcpServer", () => {
+describe("PhingooMcpServer", () => {
 	let rig: Awaited<ReturnType<typeof makeRig>>;
 
 	afterEach(async () => {
@@ -171,7 +171,7 @@ describe("Ai14allMcpServer", () => {
 	});
 });
 
-describe("Ai14allMcpServer identity", () => {
+describe("PhingooMcpServer identity", () => {
 	let rig: Awaited<ReturnType<typeof makeRig>>;
 
 	afterEach(async () => {

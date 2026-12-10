@@ -1,7 +1,7 @@
 // services/xbp/xbp-conformance-harness.ts
 //
-// ai-14all flavour of the SDK conformance harness.  Mirrors the structure of
-// @xavier/xbp's createReferenceHarness but wires in ai-14all's real
+// Phingoo flavour of the SDK conformance harness.  Mirrors the structure of
+// @xavier/xbp's createReferenceHarness but wires in Phingoo's real
 // XbpAuditSink (Task 4) and an identity produced by XbpIdentityStore (Task 3)
 // to prove the persisted-identity path participates in the conformance gate.
 
@@ -41,20 +41,20 @@ function fakeSecureStorage(): SecureStorage {
 }
 
 // ---------------------------------------------------------------------------
-// createAi14allConformanceHarness
+// createPhingooConformanceHarness
 // ---------------------------------------------------------------------------
-export async function createAi14allConformanceHarness(opts?: {
+export async function createPhingooConformanceHarness(opts?: {
 	grantedPermissions?: string[];
 }): Promise<ConformanceHarness> {
 	const backend = await createNodeSodiumBackend();
 	const registry = new CapabilityRegistry();
 	registry.register(helloCapability);
 
-	// ai-14all audit — real XbpAuditSink writing to a temp dir.
+	// Phingoo audit — real XbpAuditSink writing to a temp dir.
 	const auditDir = mkdtempSync(join(tmpdir(), "xbp-conformance-audit-"));
 	const audit = new XbpAuditSink({ dir: auditDir });
 
-	// ai-14all identity — produced by XbpIdentityStore (fake SecureStorage).
+	// Phingoo identity — produced by XbpIdentityStore (fake SecureStorage).
 	const identityDir = mkdtempSync(join(tmpdir(), "xbp-conformance-identity-"));
 	const { identity } = new XbpIdentityStore({
 		dir: identityDir,

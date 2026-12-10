@@ -36,7 +36,7 @@ export async function loadOrPickPort(
 	for (const candidate of candidates) {
 		if (await tryBind(candidate)) {
 			await mkdir(dirname(configPath), { recursive: true });
-			const tmp = `${configPath}.ai-14all.tmp`;
+			const tmp = `${configPath}.phingoo.tmp`;
 			await writeFile(tmp, JSON.stringify({ port: candidate }), "utf-8");
 			await rename(tmp, configPath);
 			return candidate;

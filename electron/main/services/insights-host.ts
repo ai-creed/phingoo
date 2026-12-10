@@ -265,7 +265,7 @@ export class InsightsHost {
 			new URL("./insights-worker.js", import.meta.url),
 		);
 		return utilityProcess.fork(workerPath, [], {
-			serviceName: "ai14all-insights",
+			serviceName: "phingoo-insights",
 		});
 	}
 

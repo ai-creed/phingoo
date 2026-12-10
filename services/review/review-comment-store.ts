@@ -41,7 +41,7 @@ export class ReviewCommentStore {
 
 	async save(comments: ReviewComment[]): Promise<void> {
 		await mkdir(dirname(this.path), { recursive: true });
-		const tmp = `${this.path}.ai-14all.tmp`;
+		const tmp = `${this.path}.phingoo.tmp`;
 		const payload = JSON.stringify({ version: 1, comments }, null, 2);
 		await writeFile(tmp, payload, "utf-8");
 		try {

@@ -194,7 +194,7 @@ export class SettingsService {
 	private async persist(state: PersistedSettingsV1): Promise<void> {
 		await this.fs.mkdir(dirname(this.filePath), { recursive: true });
 		this.writeCounter += 1;
-		const tmp = `${this.filePath}.${process.pid}.${this.writeCounter}.${randomUUID()}.ai-14all.tmp`;
+		const tmp = `${this.filePath}.${process.pid}.${this.writeCounter}.${randomUUID()}.phingoo.tmp`;
 		await this.fs.writeFile(tmp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
 		try {
 			await this.fs.rename(tmp, this.filePath);
@@ -207,7 +207,7 @@ export class SettingsService {
 	private persistSync(state: PersistedSettingsV1): void {
 		mkdirSync(dirname(this.filePath), { recursive: true });
 		this.writeCounter += 1;
-		const tmp = `${this.filePath}.${process.pid}.${this.writeCounter}.${randomUUID()}.ai-14all.tmp`;
+		const tmp = `${this.filePath}.${process.pid}.${this.writeCounter}.${randomUUID()}.phingoo.tmp`;
 		writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
 		try {
 			renameSync(tmp, this.filePath);

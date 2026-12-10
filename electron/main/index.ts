@@ -59,7 +59,7 @@ import {
 	writeLivenessFile,
 	deleteLivenessFile,
 } from "../../services/review/mcp-port-config.js";
-import { Ai14allMcpServer } from "../../services/mcp/ai14all-mcp-server.js";
+import { PhingooMcpServer } from "../../services/mcp/phingoo-mcp-server.js";
 import { SessionNoteBridge } from "../../services/mcp/session-note-bridge.js";
 import { AgentAttentionBridge } from "../../services/mcp/agent-attention-bridge.js";
 import { AgentResumeBridge } from "../../services/mcp/agent-resume-bridge.js";
@@ -908,7 +908,7 @@ app.whenReady().then(async () => {
 		void refreshUsageWorktrees();
 	});
 
-	let mcpServer: Ai14allMcpServer | null = null;
+	let mcpServer: PhingooMcpServer | null = null;
 	let mcpPort: number | null = null;
 	let mcpBindError: string | null = null;
 
@@ -917,7 +917,7 @@ app.whenReady().then(async () => {
 			rangeStart: 51000,
 			rangeEnd: 51999,
 		});
-		mcpServer = new Ai14allMcpServer(
+		mcpServer = new PhingooMcpServer(
 			reviewCommentService,
 			worktreePathResolver,
 			sessionNoteBridge,

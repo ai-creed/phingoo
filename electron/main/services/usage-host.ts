@@ -98,7 +98,7 @@ export class UsageHost {
 			new URL("./usage-worker.js", import.meta.url),
 		);
 		return utilityProcess.fork(workerPath, [], {
-			serviceName: "ai14all-usage",
+			serviceName: "phingoo-usage",
 		});
 	}
 

@@ -19,7 +19,7 @@ export type SkillAction = "install" | "up-to-date" | "skipped-newer";
 export type SkillInstallOutcome = { id: string; action: SkillAction };
 
 const SKILL_FILENAME = "SKILL.md";
-const TMP_FILENAME = "SKILL.md.ai-14all.tmp";
+const TMP_FILENAME = "SKILL.md.phingoo.tmp";
 const VERSION_LINE = /^version:\s*["']?(\d+\.\d+\.\d+)["']?\s*$/;
 
 /**
