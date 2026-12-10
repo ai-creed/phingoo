@@ -3,14 +3,12 @@ import { antigravityDriver } from "./antigravity.js";
 import { claudeDriver } from "./claude.js";
 import { codexDriver } from "./codex.js";
 import { cursorDriver } from "./cursor.js";
-import { ezioDriver } from "./ezio.js";
 import type { TelemetryDriver } from "./types.js";
 
 // Ordered to match AGENT_PROVIDERS in shared/models/agent-provider.ts.
 export const TELEMETRY_DRIVERS: readonly TelemetryDriver[] = [
 	claudeDriver,
 	codexDriver,
-	ezioDriver,
 	cursorDriver,
 	antigravityDriver,
 ];

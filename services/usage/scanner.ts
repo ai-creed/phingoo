@@ -20,7 +20,7 @@ import {
 export interface OffsetEntry {
 	offset: number;
 	mtime: number;
-	// Opaque parse ctx threaded across appends (codex cwd/model, ezio slug).
+	// Opaque parse ctx threaded across appends (codex cwd/model).
 	// Persisted so a worker restart resumes mid-file without re-deriving it.
 	ctx?: ParseCtx;
 	// What this file has added to the global ledger (day -> BucketKey -> totals).
@@ -189,8 +189,8 @@ export function processJsonlFile(
 		if (r.limits) stagedLimits.push(r.limits);
 		if (r.event) {
 			// Stamp file mtime for file-mtime drivers AND for any event whose
-			// parser produced a falsy timestamp (legacy ezio rows, or any row
-			// missing a per-line timestamp) — so a 0/NaN never reaches the
+			// parser produced a falsy timestamp (a row missing a per-line
+			// timestamp) — so a 0/NaN never reaches the
 			// ledger and timestamp-less rows still bucket sanely.
 			if (fileMtime || !r.event.timestampMs) r.event.timestampMs = ch.mtime;
 			staged.push(r.event);

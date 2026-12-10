@@ -25,7 +25,6 @@ import {
 	type OffsetCache,
 	type ScanHandlers,
 } from "../../../services/usage/scanner.js";
-import { ezioDriver } from "../../../services/usage/providers/ezio.js";
 import type { TelemetryDriver } from "../../../services/usage/providers/types.js";
 import { claudeDriver } from "../../../services/usage/providers/claude.js";
 import {
@@ -37,6 +36,48 @@ import {
 } from "../../../services/usage/ledger.js";
 import type { AgentProviderId } from "../../../shared/models/agent-provider.js";
 import type { ProviderRateLimits } from "../../../shared/models/usage.js";
+
+// Header line sets the context; usage lines emit events stamped with file mtime.
+const headerDriver: TelemetryDriver = {
+	id: "claude",
+	capabilities: {
+		tokenLog: true,
+		storeKind: "jsonl-tree",
+		timeSource: "file-mtime",
+		cwdSource: "in-line",
+		nativeLimits: false,
+	},
+	roots: () => [],
+	parseLine: (line, ctx) => {
+		const row = JSON.parse(line) as {
+			type?: string;
+			cwd: string;
+			id: string;
+			model: string;
+			usage: { input: number; output: number; cached: number };
+		};
+		if (row.type === "session") {
+			ctx.cwd = row.cwd;
+			ctx.id = row.id;
+			return {};
+		}
+		const u = row.usage;
+		const input = u.input - u.cached;
+		return {
+			event: {
+				provider: "claude",
+				timestampMs: 0,
+				cwd: ctx.cwd ?? "",
+				sessionId: ctx.id ?? "",
+				model: row.model,
+				input,
+				output: u.output,
+				billable: input + u.output,
+				raw: u.input + u.output,
+			},
+		};
+	},
+};
 
 function writeClaudeEvent(dir: string, file: string, isoTs: string): string {
 	mkdirSync(dir, { recursive: true });
@@ -167,8 +208,8 @@ describe("scanners", () => {
 	});
 
 	describe("processJsonlFile (generic)", () => {
-		it("threads the hax header cwd across appends and stamps file mtime", () => {
-			const root = mkdtempSync(join(tmpdir(), "hax-"));
+		it("threads the header cwd across appends and stamps file mtime", () => {
+			const root = mkdtempSync(join(tmpdir(), "header-"));
 			const dir = join(root, "Users-me-Dev-app.abc123");
 			mkdirSync(dir, { recursive: true });
 			const file = join(dir, "2026-07-17T08-00-00Z_u1.jsonl");
@@ -186,7 +227,7 @@ describe("scanners", () => {
 				onSubtract: () => {},
 				onSealedTruncation: () => {},
 			};
-			processJsonlFile(ezioDriver, file, cache, handlers);
+			processJsonlFile(headerDriver, file, cache, handlers);
 			expect(events).toHaveLength(0);
 			expect(cache.get(file)?.ctx?.cwd).toBe("/Users/me/Dev/app");
 
@@ -197,10 +238,10 @@ describe("scanners", () => {
 			);
 			const later = Date.now() + 5_000;
 			utimesSync(file, new Date(later), new Date(later));
-			processJsonlFile(ezioDriver, file, cache, handlers);
+			processJsonlFile(headerDriver, file, cache, handlers);
 
 			expect(events).toHaveLength(1);
-			expect(events[0].provider).toBe("ezio");
+			expect(events[0].provider).toBe("claude");
 			expect(events[0].cwd).toBe("/Users/me/Dev/app"); // from the append-1 header, via persisted ctx
 			expect(events[0].sessionId).toBe("sess-1");
 			expect(events[0].billable).toBe(600);
@@ -216,10 +257,10 @@ describe("scanners", () => {
 			utimesSync(file, mtime, mtime);
 
 			// A per-event driver (NOT file-mtime) whose parser emits a 0 timestamp,
-			// mimicking a legacy/timestamp-less ezio row. The generalized fallback
+			// mimicking a timestamp-less row. The generalized fallback
 			// must stamp file mtime so a 0 never reaches the ledger.
 			const fakeDriver: TelemetryDriver = {
-				id: "ezio",
+				id: "claude",
 				capabilities: {
 					tokenLog: true,
 					storeKind: "jsonl-tree",
@@ -230,7 +271,7 @@ describe("scanners", () => {
 				roots: () => [],
 				parseLine: () => ({
 					event: {
-						provider: "ezio",
+						provider: "claude",
 						timestampMs: 0,
 						cwd: "c",
 						sessionId: "s",
@@ -263,7 +304,7 @@ describe("scanners", () => {
 			const eventTs = Date.parse("2026-06-10T08:00:00.000Z");
 
 			const fakeDriver: TelemetryDriver = {
-				id: "ezio",
+				id: "claude",
 				capabilities: {
 					tokenLog: true,
 					storeKind: "jsonl-tree",
@@ -274,7 +315,7 @@ describe("scanners", () => {
 				roots: () => [],
 				parseLine: () => ({
 					event: {
-						provider: "ezio",
+						provider: "claude",
 						timestampMs: eventTs,
 						cwd: "c",
 						sessionId: "s",
@@ -298,8 +339,8 @@ describe("scanners", () => {
 			expect(events[0].timestampMs).not.toBe(mtime.getTime());
 		});
 
-		it("stamps file mtime on a hax turn_usage row (no per-line timestamp)", () => {
-			const root = mkdtempSync(join(tmpdir(), "ezio-perevent-"));
+		it("stamps file mtime on a usage row (no per-line timestamp)", () => {
+			const root = mkdtempSync(join(tmpdir(), "perevent-"));
 			const dir = join(root, "Users-me-Dev-app.def456");
 			mkdirSync(dir, { recursive: true });
 			const file = join(dir, "2026-06-10T08-00-00Z_u2.jsonl");
@@ -313,7 +354,7 @@ describe("scanners", () => {
 			const cache: OffsetCache = new Map();
 			// First scan to cache the header
 			const firstEvents: UsageEvent[] = [];
-			processJsonlFile(ezioDriver, file, cache, {
+			processJsonlFile(headerDriver, file, cache, {
 				ingest: (e) => firstEvents.push(e),
 				onLimits: () => {},
 				onSubtract: () => {},
@@ -327,7 +368,7 @@ describe("scanners", () => {
 			const laterMtime = new Date("2026-06-10T08:00:00.000Z");
 			utimesSync(file, laterMtime, laterMtime);
 			const events: UsageEvent[] = [];
-			processJsonlFile(ezioDriver, file, cache, {
+			processJsonlFile(headerDriver, file, cache, {
 				ingest: (e) => events.push(e),
 				onLimits: () => {},
 				onSubtract: () => {},
@@ -339,7 +380,7 @@ describe("scanners", () => {
 		});
 
 		it("resets to offset 0 when a file is truncated/rotated", () => {
-			const root = mkdtempSync(join(tmpdir(), "ezio-trunc-"));
+			const root = mkdtempSync(join(tmpdir(), "trunc-"));
 			const dir = join(root, "Users-me-Dev-app.xyz789");
 			mkdirSync(dir, { recursive: true });
 			const file = join(dir, "2026-07-17T10-00-00Z_u3.jsonl");
@@ -358,7 +399,7 @@ describe("scanners", () => {
 			);
 			const cache: OffsetCache = new Map();
 			const first: UsageEvent[] = [];
-			processJsonlFile(ezioDriver, file, cache, {
+			processJsonlFile(headerDriver, file, cache, {
 				ingest: (e) => first.push(e),
 				onLimits: () => {},
 				onSubtract: () => {},
@@ -374,7 +415,7 @@ describe("scanners", () => {
 			);
 			utimesSync(file, t, t);
 			const second: UsageEvent[] = [];
-			processJsonlFile(ezioDriver, file, cache, {
+			processJsonlFile(headerDriver, file, cache, {
 				ingest: (e) => second.push(e),
 				onLimits: () => {},
 				onSubtract: () => {},

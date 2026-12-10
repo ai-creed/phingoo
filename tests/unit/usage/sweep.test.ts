@@ -77,6 +77,70 @@ describe("sweepFiles sealed-truncation full rebuild", () => {
 		expect(second.rebuilt).toBe(true); // the full rebuild RAN
 		expect(sumBillable(state)).toBe(4); // re-read from byte 0 — not 24 (double), not 20 (stale)
 	});
+
+	it("keeps the retired agent's buckets and offset entries through a rebuild", async () => {
+		const root = mkdtempSync(join(tmpdir(), "sweep-retired-"));
+		const proj = join(root, "-Users-me-Dev-app");
+		mkdirSync(proj);
+		const file = join(proj, "s1.jsonl");
+		writeFileSync(file, claudeLine(10) + claudeLine(10));
+		const driver: TelemetryDriver = {
+			id: "claude",
+			capabilities: claudeDriver.capabilities,
+			roots: () => [root],
+			keep: claudeDriver.keep,
+			seedCtx: claudeDriver.seedCtx,
+			parseLine: claudeDriver.parseLine,
+		};
+
+		const state = createSweepState();
+		await sweepFiles(state, [driver], "ignored-home", 0, 8);
+		const [sameDay] = [...state.ledger.days.keys()];
+		const otherDay = sameDay! - 5 * 86_400_000;
+		const retiredKey = "/w\u0000ezio\u0000m";
+		const totals = (billable: number) => ({
+			input: billable,
+			output: 0,
+			billable,
+			raw: billable,
+		});
+		state.ledger.days.get(sameDay!)!.set(retiredKey, totals(100));
+		state.ledger.days.set(otherDay, new Map([[retiredKey, totals(50)]]));
+		const haxPath = "/home/u/.local/state/hax/sessions/d/s.jsonl";
+		state.offsets.set(haxPath, {
+			offset: 321,
+			mtime: 1234,
+			ctx: { cwd: "/w", id: "x" },
+			contribution: { [String(sameDay)]: { [retiredKey]: totals(100) } },
+		});
+		const haxBefore = structuredClone(state.offsets.get(haxPath));
+		const rawBucket = (day: number, key: string) =>
+			state.ledger.days.get(day)?.get(key);
+		const billableOf = (provider: string): number => {
+			let sum = 0;
+			for (const buckets of state.ledger.days.values())
+				for (const [key, t] of buckets)
+					if (key.split("\u0000")[1] === provider) sum += t.billable;
+			return sum;
+		};
+
+		const entry = state.offsets.get(file)!;
+		delete entry.contribution;
+		truncateSync(file, 0);
+		writeFileSync(file, claudeLine(4));
+		const future = Date.now() + 10_000;
+		utimesSync(file, future / 1000, future / 1000);
+
+		const second = await sweepFiles(state, [driver], "ignored-home", 0, 8);
+		expect(second.rebuilt).toBe(true);
+		expect(billableOf("claude")).toBe(4); // rebuilt from the log, not doubled
+		expect(rawBucket(sameDay!, retiredKey)?.billable).toBe(100);
+		expect(rawBucket(otherDay, retiredKey)?.billable).toBe(50);
+		expect(state.offsets.get(haxPath)).toEqual(haxBefore);
+		const third = await sweepFiles(state, [driver], "ignored-home", 0, 8);
+		expect(third.rebuilt).toBe(false);
+		expect(sumBillable(state)).toBe(154);
+	});
 });
 
 describe("loadPersistedState single atomic state file", () => {

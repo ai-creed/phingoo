@@ -7,8 +7,7 @@ import type {
 } from "../../../shared/models/usage.js";
 
 // Opaque per-file parse state, threaded across appended lines and persisted in
-// the offset cache. Codex threads cwd/model; ezio stores the dir-slug; claude
-// needs nothing.
+// the offset cache. Codex threads cwd/model; claude needs nothing.
 export type ParseCtx = Record<string, string>;
 
 export interface JsonlLineResult {
@@ -28,7 +27,7 @@ export interface TelemetryDriver {
 
 	// jsonl-tree only:
 	keep?(line: string): boolean; // pre-JSON.parse marker gate (perf contract)
-	seedCtx?(file: string): ParseCtx; // e.g. dir-slug (ezio), sessionId (codex)
+	seedCtx?(file: string): ParseCtx; // e.g. sessionId (codex)
 	parseLine?(line: string, ctx: ParseCtx): JsonlLineResult; // may mutate ctx
 	// Back-compat ctx recovery: re-derive threaded ctx (cwd/model) from a meta-only
 	// re-scan of [0, upToOffset) without re-ingesting events. Only codex needs it.

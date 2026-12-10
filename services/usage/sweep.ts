@@ -10,6 +10,7 @@ import {
 	createLedger,
 	createSession,
 	ingestEvent,
+	isRetiredBucketKey,
 } from "./ledger.js";
 import { loadState, saveState } from "./ledger-store.js";
 import {
@@ -41,10 +42,22 @@ export function createSweepState(offsets: OffsetCache = new Map()): SweepState {
 	};
 }
 
+// A rebuild rescans from the logs still on disk. The retired agent's logs are
+// no longer scanned, so its buckets and offset entries are all that remain of
+// its usage; they must survive the reset untouched.
 function resetState(s: SweepState): void {
-	s.ledger = createLedger();
+	const kept = createLedger();
+	for (const [day, buckets] of s.ledger.days) {
+		const retired = new Map(
+			[...buckets].filter(([key]) => isRetiredBucketKey(key)),
+		);
+		if (retired.size > 0) kept.days.set(day, retired);
+	}
+	const keptOffsets = [...s.offsets].filter(([path]) => isRetiredHaxPath(path));
+	s.ledger = kept;
 	s.session = createSession();
 	s.offsets.clear();
+	for (const [path, entry] of keptOffsets) s.offsets.set(path, entry);
 	s.providersWithData.clear();
 	s.codexLimits = null;
 }

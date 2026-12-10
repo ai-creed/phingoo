@@ -6,13 +6,13 @@ import { claudeDriver } from "../../../services/usage/providers/claude.js";
 import { codexDriver } from "../../../services/usage/providers/codex.js";
 import { cursorDriver } from "../../../services/usage/providers/cursor.js";
 import { antigravityDriver } from "../../../services/usage/providers/antigravity.js";
-import { ezioDriver } from "../../../services/usage/providers/ezio.js";
 import {
 	TELEMETRY_DRIVERS,
 	jsonlDrivers,
 	driverFor,
 } from "../../../services/usage/providers/index.js";
 import { AGENT_PROVIDER_IDS } from "../../../shared/models/agent-provider.js";
+import { RETIRED_PROVIDER_ID } from "../../../shared/models/retired-provider.js";
 
 describe("real drivers", () => {
 	it("claude declares per-event/in-line capabilities and a projects root", () => {
@@ -94,60 +94,14 @@ describe("inert drivers", () => {
 	});
 });
 
-describe("ezio driver (hax native store)", () => {
-	it("declares file-mtime/in-line capabilities and the hax sessions root", () => {
-		expect(ezioDriver.capabilities).toEqual({
-			tokenLog: true,
-			storeKind: "jsonl-tree",
-			timeSource: "file-mtime",
-			cwdSource: "in-line",
-			nativeLimits: false,
-		});
-		expect(ezioDriver.roots("/home/me")).toEqual([
-			"/home/me/.local/state/hax/sessions",
-		]);
-	});
-
-	it("keep accepts header + usage lines and rejects other rows", () => {
-		expect(ezioDriver.keep?.('{"type":"session","cwd":"/x"}')).toBe(true);
-		expect(ezioDriver.keep?.('{"kind":"turn_usage","usage":{}}')).toBe(true);
-		expect(ezioDriver.keep?.('{"kind":"reasoning","reasoning_text":"…"}')).toBe(
-			false,
-		);
-	});
-
-	it("seedCtx derives a fallback sessionId from the filename (no cwd)", () => {
-		const ctx = ezioDriver.seedCtx?.(
-			"/home/me/.local/state/hax/sessions/Users-me-Dev-app.abc123/2026-07-17T08-50-11Z_uuid.jsonl",
-		);
-		expect(ctx).toEqual({ sessionId: "2026-07-17T08-50-11Z_uuid" });
-	});
-
-	it("parseLine threads header cwd into a subsequent usage event", () => {
-		const ctx = { sessionId: "seed" };
-		expect(
-			ezioDriver.parseLine?.(
-				'{"type":"session","id":"real-id","cwd":"/Users/me/Dev/app"}',
-				ctx,
-			),
-		).toEqual({});
-		const r = ezioDriver.parseLine?.(
-			'{"kind":"turn_usage","model":"gpt-5.6-terra","usage":{"input":1000,"output":200,"cached":600}}',
-			ctx,
-		);
-		expect(r?.event?.provider).toBe("ezio");
-		expect(r?.event?.cwd).toBe("/Users/me/Dev/app");
-		expect(r?.event?.sessionId).toBe("real-id");
-		expect(r?.event?.billable).toBe(600); // (1000-600) + 200
-	});
-});
-
 describe("registry", () => {
 	it("is ordered to match AGENT_PROVIDERS", () => {
-		expect(TELEMETRY_DRIVERS.map((d) => d.id)).toEqual([...AGENT_PROVIDER_IDS]);
+		expect(TELEMETRY_DRIVERS.map((d) => d.id)).toEqual(
+			AGENT_PROVIDER_IDS.filter((id) => id !== RETIRED_PROVIDER_ID),
+		);
 	});
-	it("jsonlDrivers are only the three real ones", () => {
-		expect(jsonlDrivers.map((d) => d.id)).toEqual(["claude", "codex", "ezio"]);
+	it("jsonlDrivers are only the two jsonl-tree ones", () => {
+		expect(jsonlDrivers.map((d) => d.id)).toEqual(["claude", "codex"]);
 	});
 	it("driverFor resolves by id", () => {
 		expect(driverFor("codex")?.id).toBe("codex");
