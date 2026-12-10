@@ -7,7 +7,7 @@ import {
 /**
  * Monochrome stroke-based provider marks, tinted with the provider's brand
  * token (terminal-ux-hardening spec §3). Paths are simplified tracings kept
- * deliberately minimal at 13px; ezio wears the 14all pyramid mark. All paths
+ * deliberately minimal at 13px. All paths
  * inherit currentColor — never hardcode fills (TUI aesthetic constraint).
  */
 const PROVIDER_PATHS: Record<AgentProviderId, ReactNode> = {
@@ -16,12 +16,6 @@ const PROVIDER_PATHS: Record<AgentProviderId, ReactNode> = {
 		<>
 			<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" />
 			<circle cx="12" cy="12" r="2.4" />
-		</>
-	),
-	ezio: (
-		<>
-			<path d="M12 3l9 16-9-2.5L3 19z" />
-			<path d="M14 9.5l-4 2v3l3.5 2" />
 		</>
 	),
 	cursor: (

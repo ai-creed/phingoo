@@ -11,10 +11,6 @@ import type { AgentProvider } from "../../../../shared/models/agent-attention";
 // (spec §3: version-suffix parity deliberately dropped).
 const CLAUDE_COMMAND = /(?:^|[\s/\\])claude(?:-code)?(?=\s|$)/i;
 const CODEX_COMMAND = /(?:^|[\s/\\])codex(?=\s|$)/i;
-// `ezio` ships under two binary names — `ezio` and the `ai-ezio` alias — so the
-// optional `ai-` prefix matches both, while the boundary/lookahead still reject
-// `myezio`, `ezio-helper`, and `ai-ezio-helper`.
-const EZIO_COMMAND = /(?:^|[\s/\\])(?:ai-)?ezio(?=\s|$)/i;
 // `agent` (Cursor) and `agy` (Antigravity) are generic binary names. Unlike the
 // whisper-capable agents above — which legitimately appear as the trailing token
 // of `whisper collab mount <id>` and so need the whitespace-boundary anchor —
@@ -32,7 +28,6 @@ function matchCommand(
 	if (!command) return null;
 	if (CLAUDE_COMMAND.test(command)) return "claude";
 	if (CODEX_COMMAND.test(command)) return "codex";
-	if (EZIO_COMMAND.test(command)) return "ezio";
 	if (CURSOR_COMMAND.test(command)) return "cursor";
 	if (ANTIGRAVITY_COMMAND.test(command)) return "antigravity";
 	return null;
@@ -50,15 +45,12 @@ function matchLabel(label: string | undefined): AgentProvider | null {
 	if (!label) return null;
 	if (/\bclaude\b(?!-\d)/i.test(label)) return "claude";
 	if (/\bcodex\b(?!-\d)/i.test(label)) return "codex";
-	// `\bezio\b` already matches the `ai-ezio` alias: the hyphen is a word
-	// boundary, so "ai-ezio" contains the standalone token "ezio".
-	if (/\bezio\b(?!-\d)/i.test(label)) return "ezio";
 	if (/\bcursor\b(?!-\d)/i.test(label)) return "cursor";
 	if (/\bantigravity\b(?!-\d)/i.test(label)) return "antigravity";
 	return null;
 }
 
-// Returns "claude" | "codex" | "ezio" | "cursor" | "antigravity" | null. Never emits "other" — that bucket is set by other code paths, not command/label sniffing.
+// Returns "claude" | "codex" | "cursor" | "antigravity" | null. Never emits "other" — that bucket is set by other code paths, not command/label sniffing.
 /**
  * Detect the agent provider for a process. Sticky behavior:
  *

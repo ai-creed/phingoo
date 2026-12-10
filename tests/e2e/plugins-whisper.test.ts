@@ -34,18 +34,15 @@ function setUpAgentCliStubs(): { binDir: string; env: Record<string, string> } {
 	};
 	write("claude", "#!/bin/sh\necho 'claude 9.9.9'\n");
 	write("codex", "#!/bin/sh\necho 'codex 9.9.9'\n");
-	write(
-		"ezio",
-		"#!/bin/sh\nif [ \"$1\" = doctor ]; then echo 'ezio version : 0.2.0-beta.3'; exit 0; fi\necho hax\n",
-	);
+	write("agent", "#!/bin/sh\necho 'cursor 9.9.9'\n");
 	return {
 		binDir,
-		// PATH stubs make the spawned `claude`/`codex`/`ezio` commands runnable;
+		// PATH stubs make the spawned `claude`/`codex`/`agent` commands runnable;
 		// AI14ALL_FAKE_AGENT_CLIS makes the (PATH-ignoring) e2e probe report them
 		// as found so the launcher chips render.
 		env: {
 			PATH: `${binDir}:${process.env.PATH ?? ""}`,
-			AI14ALL_FAKE_AGENT_CLIS: "claude,codex,ezio",
+			AI14ALL_FAKE_AGENT_CLIS: "claude,codex,cursor",
 		},
 	};
 }
@@ -285,7 +282,8 @@ test.describe.serial("whisper plugin (stub binary)", () => {
 		await expect(header).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId("agent-launch-claude")).toBeVisible();
 		await expect(page.getByTestId("agent-launch-codex")).toBeVisible();
-		await expect(page.getByTestId("agent-launch-ezio")).toBeVisible();
+		await expect(page.getByTestId("agent-launch-cursor")).toBeVisible();
+		await expect(page.getByTestId("agent-launch-ezio")).toHaveCount(0);
 
 		await page.getByTestId("agent-launch-claude").click();
 		await expect(

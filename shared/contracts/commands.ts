@@ -134,7 +134,7 @@ export const AgentPtyUpsertSchema = z.object({
 	// Mirrors AgentProvider (shared/models/agent-attention.ts); keep in sync when
 	// new providers are added.
 	provider: z
-		.enum(["claude", "codex", "ezio", "cursor", "antigravity", "other"])
+		.enum(["claude", "codex", "cursor", "antigravity", "other"])
 		.nullable(),
 	label: z.string(),
 	live: z.boolean(),

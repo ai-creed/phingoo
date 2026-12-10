@@ -85,6 +85,7 @@ describe("WhisperStoreReader", () => {
 		]);
 	});
 
+	// Pre-0.20 databases still hold rows for the retired agent; they must stay readable.
 	it("reads a v9 db (whisper 0.20.0 ezio removal; rows deleted, read contract unchanged)", () => {
 		makeWhisperFixtureDb(dbPath, {
 			schemaVersion: 9,
@@ -338,6 +339,7 @@ describe("WhisperStoreReader", () => {
 		});
 	});
 
+	// Pre-0.20 databases still hold rows for the retired agent; they must stay readable.
 	it("reads handoff history for a chain", () => {
 		makeWhisperFixtureDb(dbPath, {
 			handoffs: [

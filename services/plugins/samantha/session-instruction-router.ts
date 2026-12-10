@@ -2,9 +2,9 @@ import type { AgentAttentionState } from "../../../shared/models/agent-attention
 import type { SamanthaSessionSlice } from "../../../shared/contracts/plugins";
 import type { WhisperWorktreeState } from "../../../shared/models/ecosystem-plugin";
 
-export type AgentTarget = "claude" | "codex" | "ezio";
+export type AgentTarget = "claude" | "codex";
 
-const AGENT_TARGETS: readonly AgentTarget[] = ["claude", "codex", "ezio"];
+const AGENT_TARGETS: readonly AgentTarget[] = ["claude", "codex"];
 
 export type TargetSessionState =
 	| {
@@ -30,7 +30,7 @@ function isAgentTarget(value: string | null): value is AgentTarget {
 /**
  * Pick the collab-tell target for a managed worktree: prefer the session
  * slice's provider, else the first bound agent binding. `null` when neither
- * resolves to a real agent (claude/codex/ezio).
+ * resolves to a real agent (claude/codex).
  */
 function deriveTarget(
 	whisper: WhisperWorktreeState,

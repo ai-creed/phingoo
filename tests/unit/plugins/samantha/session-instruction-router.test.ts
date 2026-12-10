@@ -177,6 +177,24 @@ describe("routeInstruction", () => {
 		expect(r.kind === "reject" && r.code).toBe("session-busy");
 	});
 
+	it("escalated workflow bound only to the retired agent → reject session-busy", () => {
+		const state = buildTargetSessionState(
+			"wt1",
+			[
+				managed({
+					bindings: [{ agentType: "ezio", bindingState: "bound" }],
+					escalation: { chainId: "ch1", reason: "stuck" },
+				}),
+			],
+			sessionWith("wt1", "active", { provider: "other" }),
+		);
+		expect(routeInstruction({ instruction: "add tests", state })).toEqual({
+			kind: "reject",
+			code: "session-busy",
+			reason: "cannot determine target agent",
+		});
+	});
+
 	it("managed running and not escalated → reject session-busy (don't interrupt)", () => {
 		const state: TargetSessionState = {
 			kind: "managed",

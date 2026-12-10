@@ -176,6 +176,19 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 		);
 	});
 
+	it("auto: falls back to command when resumeCommand names the retired agent binary", async () => {
+		// Tampered on disk: contains a shell metacharacter forbidden by the
+		// character allowlist.
+		await recreate({
+			agentResume: "auto",
+			resumeCommand: "ezio --continue",
+		});
+		expect(sendInputMock).toHaveBeenCalledWith(
+			"term-new",
+			expect.stringMatching(/^claude[\r\n]/),
+		);
+	});
+
 	it("manual: spawns shell, sets resumePending, types nothing", async () => {
 		const harness = await recreate({
 			agentResume: "manual",
@@ -194,6 +207,20 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 		const harness = await recreate({
 			agentResume: "manual",
 			resumeCommand: "claude --resume abc; rm x",
+		});
+		expect(sendInputMock).toHaveBeenCalledWith(
+			"term-new",
+			expect.stringMatching(/^claude[\r\n]/),
+		);
+		expect(harness.dispatchLog).not.toContainEqual(
+			expect.objectContaining({ type: "session/setResumePending" }),
+		);
+	});
+
+	it("manual: falls back to command replay when resumeCommand names the retired agent binary", async () => {
+		const harness = await recreate({
+			agentResume: "manual",
+			resumeCommand: "ezio --continue",
 		});
 		expect(sendInputMock).toHaveBeenCalledWith(
 			"term-new",

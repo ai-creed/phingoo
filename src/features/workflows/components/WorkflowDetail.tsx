@@ -7,7 +7,7 @@ import type {
 import type { WhisperWorktreeState } from "../../../../shared/models/ecosystem-plugin";
 import { plugins } from "../../../lib/desktop-client";
 
-type TellTarget = "claude" | "codex" | "ezio";
+type TellTarget = "claude" | "codex";
 
 function truncate(text: string | null, max = 200): string {
 	if (!text) return "";
@@ -256,7 +256,6 @@ export function WorkflowDetail(props: {
 								>
 									<option value="claude">claude</option>
 									<option value="codex">codex</option>
-									<option value="ezio">ezio</option>
 								</select>
 								<input
 									aria-label="Instruction"

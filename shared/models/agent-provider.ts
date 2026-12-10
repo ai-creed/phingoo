@@ -3,12 +3,7 @@
 // new agent is added in exactly one place. `binary` is the CLI used to probe and
 // to launch (it may differ from `id`); `whisperCapable` gates whether the agent
 // can be mounted into a whisper collab.
-export type AgentProviderId =
-	| "claude"
-	| "codex"
-	| "ezio"
-	| "cursor"
-	| "antigravity";
+export type AgentProviderId = "claude" | "codex" | "cursor" | "antigravity";
 
 export type AgentProviderDef = {
 	id: AgentProviderId;
@@ -34,13 +29,6 @@ export const AGENT_PROVIDERS: readonly AgentProviderDef[] = [
 		binary: "codex",
 		whisperCapable: true,
 		brand: "var(--provider-codex)",
-	},
-	{
-		id: "ezio",
-		label: "Ezio",
-		binary: "ezio",
-		whisperCapable: true,
-		brand: "var(--provider-ezio)",
 	},
 	{
 		id: "cursor",

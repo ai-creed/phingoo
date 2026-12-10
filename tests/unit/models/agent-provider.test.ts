@@ -11,7 +11,6 @@ describe("agent-provider registry", () => {
 		expect(AGENT_PROVIDER_IDS).toEqual([
 			"claude",
 			"codex",
-			"ezio",
 			"cursor",
 			"antigravity",
 		]);
@@ -21,7 +20,6 @@ describe("agent-provider registry", () => {
 		expect(PROVIDER_LABEL).toEqual({
 			claude: "Claude",
 			codex: "Codex",
-			ezio: "Ezio",
 			cursor: "Cursor",
 			antigravity: "Antigravity",
 		});

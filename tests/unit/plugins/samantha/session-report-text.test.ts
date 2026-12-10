@@ -125,7 +125,7 @@ const inputs: Record<string, ObserveInput> = {
 			worktrees: [
 				{
 					worktreeId: "wt1",
-					provider: "ezio",
+					provider: "cursor",
 					attention: "failed",
 					summary: "build broke",
 					task: null,

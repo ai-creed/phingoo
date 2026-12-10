@@ -61,7 +61,7 @@ export const WhisperCommandSchema = z.discriminatedUnion("kind", [
 	}),
 	WorktreeRefSchema.extend({
 		kind: z.literal("collab-tell"),
-		target: z.enum(["claude", "codex", "ezio"]),
+		target: z.enum(["claude", "codex"]),
 		instruction: z.string(),
 	}),
 	WorktreeRefSchema.extend({
@@ -91,7 +91,7 @@ export const SamanthaWorktreeSliceSchema = z.object({
 	// Mirrors AgentProvider (shared/models/agent-attention.ts); keep in sync when
 	// new providers are added.
 	provider: z
-		.enum(["claude", "codex", "ezio", "cursor", "antigravity", "other"])
+		.enum(["claude", "codex", "cursor", "antigravity", "other"])
 		.nullable(),
 	attention: z.enum(["waiting", "failed", "ready", "stale", "active", "idle"]),
 	summary: z.string(),

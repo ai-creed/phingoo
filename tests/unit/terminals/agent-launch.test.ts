@@ -17,7 +17,6 @@ import {
 const probes = (over: Partial<AgentCliProbes> = {}): AgentCliProbes => ({
 	claude: { kind: "found", path: "/bin/claude", version: "1" },
 	codex: { kind: "found", path: "/bin/codex", version: "1" },
-	ezio: { kind: "not-found" },
 	cursor: { kind: "not-found" },
 	antigravity: { kind: "not-found" },
 	...over,
@@ -44,9 +43,11 @@ describe("visibleProviders", () => {
 	it("returns only found providers, in stable order", () => {
 		expect(
 			visibleProviders(
-				probes({ ezio: { kind: "found", path: "/bin/ezio", version: null } }),
+				probes({
+					cursor: { kind: "found", path: "/bin/agent", version: null },
+				}),
 			),
-		).toEqual(["claude", "codex", "ezio"]);
+		).toEqual(["claude", "codex", "cursor"]);
 	});
 	it("filters out not-found providers", () => {
 		expect(visibleProviders(probes({ codex: { kind: "not-found" } }))).toEqual([
@@ -92,12 +93,12 @@ describe("decideLaunch", () => {
 
 	it("does NOT defer a second time once a deferral is queued (third → vendor)", () => {
 		expect(
-			decideLaunch("ezio", {
+			decideLaunch("codex", {
 				...base,
 				mountInFlight: true,
 				deferredOccupied: true,
 			}),
-		).toEqual({ kind: "vendor", command: "ezio" });
+		).toEqual({ kind: "vendor", command: "codex" });
 	});
 
 	it("vendors (not mount) when deferredOccupied is true even with a free slot (cap-belt guard)", () => {
@@ -134,9 +135,9 @@ describe("decideLaunch", () => {
 	});
 
 	it("mounts into the 2nd slot of a live 1-bound collab", () => {
-		expect(decideLaunch("ezio", { ...base, boundCount: 1 })).toEqual({
+		expect(decideLaunch("codex", { ...base, boundCount: 1 })).toEqual({
 			kind: "mount",
-			command: "whisper collab mount ezio",
+			command: "whisper collab mount codex",
 		});
 	});
 
@@ -183,7 +184,7 @@ describe("collabStatus", () => {
 	it("accent at 2 bound (live collab)", () => {
 		expect(
 			collabStatus(
-				state({ daemonAlive: true, bindings: bound("claude", "ezio") }),
+				state({ daemonAlive: true, bindings: bound("claude", "codex") }),
 				true,
 			),
 		).toEqual({ tone: "accent", label: "collab · ready for workflows" });

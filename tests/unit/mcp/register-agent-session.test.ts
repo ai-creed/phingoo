@@ -228,6 +228,26 @@ describe("register_agent_session tool", () => {
 		expect(logged.reason).toBe("unknown_binary");
 	});
 
+	it("rejects the retired agent binary as an unknown binary", async () => {
+		rig = await makeRig();
+
+		const result = await callTool(rig.client, "register_agent_session", {
+			worktreePath: "/repo",
+			terminalSessionId: "term-1",
+			provider: "ezio",
+			resumeCommand: "ezio --continue",
+		});
+
+		expect(result.ok).toBe(false);
+		expect(result.error).toBe("invalid_resume_command");
+		expect(rig.resumeBridge.report).not.toHaveBeenCalled();
+		const logged = rig.attentionLogger.append.mock.calls[0][0] as Record<
+			string,
+			unknown
+		>;
+		expect(logged.reason).toBe("unknown_binary");
+	});
+
 	it("returns no_worktree when the path is unknown, without logging or bridging", async () => {
 		rig = await makeRig({ resolver: stubResolver({}) });
 

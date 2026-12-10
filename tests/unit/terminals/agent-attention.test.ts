@@ -26,7 +26,7 @@ describe("isAgentProcess", () => {
 		// onto detectAgentProvider) — these were negatives under the old
 		// first-token-only KNOWN_AGENTS matcher and are now positives. ---
 		// (a) command matching widens from first-token-only to token-anywhere for
-		// claude/codex/ezio (whisper-mount parity): "claude" is a trailing token.
+		// claude/codex (whisper-mount parity): "claude" is a trailing token.
 		["echo claude", "echo claude"],
 		// (c) label matching widens to loose word-boundary: with the command
 		// itself unmatched (a hyphenated suffix breaks the command regex), the
@@ -72,29 +72,29 @@ describe("isAgentProcess", () => {
 });
 
 describe("isAgentProcess — unified detection (spec §3, D3)", () => {
-	it("detects all five providers by command", () => {
+	it("detects every provider by command", () => {
 		expect(isAgentProcess("shell", "claude")).toBe(true);
 		expect(isAgentProcess("shell", "codex --full-auto")).toBe(true);
-		expect(isAgentProcess("shell", "ezio")).toBe(true);
-		expect(isAgentProcess("shell", "ai-ezio")).toBe(true);
+		expect(isAgentProcess("shell", "ezio")).toBe(false);
+		expect(isAgentProcess("shell", "ai-ezio")).toBe(false);
 		expect(isAgentProcess("shell", "agent")).toBe(true); // cursor
 		expect(isAgentProcess("shell", "agy")).toBe(true); // antigravity
 	});
 
-	it("detects absolute paths and npx forms (claude/codex/ezio)", () => {
+	it("detects absolute paths and npx forms (claude/codex)", () => {
 		expect(isAgentProcess("shell", "/usr/local/bin/claude --resume abc")).toBe(
 			true,
 		);
 		expect(isAgentProcess("shell", "npx claude")).toBe(true);
 		expect(isAgentProcess("shell", "npx codex")).toBe(true);
-		expect(isAgentProcess("shell", "npx ezio")).toBe(true);
+		expect(isAgentProcess("shell", "npx ezio")).toBe(false);
 		expect(isAgentProcess("shell", "claude-code")).toBe(true);
 	});
 
 	it("detects whisper-mount forms for whisper-capable providers", () => {
 		expect(isAgentProcess("shell", "whisper collab mount claude")).toBe(true);
 		expect(isAgentProcess("shell", "whisper collab mount codex")).toBe(true);
-		expect(isAgentProcess("shell", "whisper collab mount ezio")).toBe(true);
+		expect(isAgentProcess("shell", "whisper collab mount ezio")).toBe(false);
 	});
 
 	it("falls back to the label for adHoc shells (command null)", () => {
@@ -102,7 +102,7 @@ describe("isAgentProcess — unified detection (spec §3, D3)", () => {
 		// Loose word-boundary label matching is a deliberate widening (spec §3):
 		// matches what the provider badge already did.
 		expect(isAgentProcess("Claude Code", null)).toBe(true);
-		expect(isAgentProcess("ezio", null)).toBe(true);
+		expect(isAgentProcess("ezio", null)).toBe(false);
 		expect(isAgentProcess("plain shell", null)).toBe(false);
 	});
 

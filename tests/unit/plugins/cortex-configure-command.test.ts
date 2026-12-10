@@ -17,7 +17,6 @@ const notFound = { kind: "not-found" as const };
 const probes = (over: Partial<AgentCliProbes> = {}): AgentCliProbes => ({
 	claude: notFound,
 	codex: notFound,
-	ezio: notFound,
 	cursor: notFound,
 	antigravity: notFound,
 	...over,
@@ -43,8 +42,8 @@ describe("composeCortexConfigureCommand (posix)", () => {
 		expect(cmd).not.toContain("codex mcp add");
 	});
 
-	it("never registers ezio; setup commands always run even with no agents", () => {
-		const p = probes({ ezio: found("/e") });
+	it("setup commands always run even with no agents", () => {
+		const p = probes({});
 		expect(composeCortexConfigureCommand(p, "posix")).toBe(SETUP);
 	});
 

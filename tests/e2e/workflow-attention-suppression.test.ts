@@ -345,7 +345,7 @@ test.describe.serial("workflow attention suppression", () => {
 		);
 	});
 
-	test("unified detection: an ezio shell raises attention like a claude shell", async () => {
+	test("unified detection: a cursor shell raises attention like a claude shell", async () => {
 		test.setTimeout(120_000);
 		repo = createTestRepo();
 		stub = setUpWhisperStub({ enabled: true });
@@ -355,10 +355,10 @@ test.describe.serial("workflow attention suppression", () => {
 
 		const sid = await spawnFreshShellSession();
 		test.skip(sid === null, "no live shell session available");
-		// Pre-unification, "ezio" was absent from KNOWN_AGENTS: the badge showed
+		// Pre-unification, "cursor" was absent from KNOWN_AGENTS: the badge showed
 		// but agentDetected stayed false and no attention ever raised. This pins
 		// the unified path end-to-end.
-		const badged = await setProviderViaOscTitle(sid!, "ezio", /feature-a/i);
+		const badged = await setProviderViaOscTitle(sid!, "cursor", /feature-a/i);
 		expect(badged).toBe(true);
 		await worktreeNav()
 			.getByRole("button", { name: / main$/i })

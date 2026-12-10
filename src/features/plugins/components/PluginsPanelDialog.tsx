@@ -26,7 +26,7 @@ export function detectConfigureShell(): ConfigureShell {
 
 /**
  * Compose the ai-cortex "Configure" command from the agent-CLI probes.
- * - One guarded `mcp add` per INSTALLED agent (claude/codex); ezio excluded.
+ * - One guarded `mcp add` per INSTALLED agent (claude/codex).
  *   The guard makes a re-run safe when the server already exists — `mcp get`
  *   succeeds, so `mcp add` is skipped.
  * - The two ai-cortex setup commands always run (idempotent).
@@ -147,7 +147,6 @@ const DESCRIPTORS: Record<EcosystemPluginId, PluginDescriptor> = {
 const CLI_INSTALL_HINTS: Record<keyof AgentCliProbes, string> = {
 	claude: "npm i -g @anthropic-ai/claude-code",
 	codex: "npm i -g @openai/codex",
-	ezio: "see your ezio distribution",
 	cursor: "see cursor.sh for installation",
 	antigravity: "see your antigravity distribution",
 };
@@ -155,7 +154,6 @@ const CLI_INSTALL_HINTS: Record<keyof AgentCliProbes, string> = {
 const CLI_ORDER: Array<keyof AgentCliProbes> = [
 	"claude",
 	"codex",
-	"ezio",
 	"cursor",
 	"antigravity",
 ];

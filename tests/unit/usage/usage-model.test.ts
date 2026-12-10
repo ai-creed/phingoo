@@ -11,15 +11,9 @@ import type {
 } from "../../../shared/models/usage.js";
 
 describe("usage model shapes", () => {
-	it("UsageProvider widens to all five agent ids", () => {
-		const ids: UsageProvider[] = [
-			"claude",
-			"codex",
-			"ezio",
-			"cursor",
-			"antigravity",
-		];
-		expect(ids).toHaveLength(5);
+	it("UsageProvider widens to every agent id", () => {
+		const ids: UsageProvider[] = ["claude", "codex", "cursor", "antigravity"];
+		expect(ids).toHaveLength(4);
 	});
 
 	it("inert capability descriptor is representable", () => {

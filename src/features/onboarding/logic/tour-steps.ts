@@ -27,7 +27,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
 		id: "mount-agent",
 		anchorId: "agent-launcher",
 		title: "Mount an agent",
-		body: "Click + to start Claude, Codex, or ezio in the focused terminal. Mount two for a collab.",
+		body: "Click + to start Claude, Codex, Cursor or Antigravity in the focused terminal. Mount two for a collab.",
 		order: 1,
 	},
 	{

@@ -24,7 +24,6 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 		agentClis: vi.fn(async () => ({
 			claude: { kind: "found", version: "1.2.3", path: "/bin/claude" },
 			codex: { kind: "missing" },
-			ezio: { kind: "missing" },
 			cursor: { kind: "missing" },
 			antigravity: { kind: "missing" },
 		})),
@@ -102,7 +101,7 @@ describe("PluginsPanelDialog — Agent CLIs collapse", () => {
 	it("defaults collapsed and summarises the found count", async () => {
 		renderPanel();
 		const toggle = await screen.findByTestId("agent-clis-toggle");
-		expect(toggle).toHaveTextContent("Agent CLIs — 1 of 5 found");
+		expect(toggle).toHaveTextContent("Agent CLIs — 1 of 4 found");
 		expect(toggle).toHaveAttribute("aria-expanded", "false");
 		// Detail rows are hidden while collapsed.
 		expect(document.querySelector('[data-cli="claude"]')).toBeNull();

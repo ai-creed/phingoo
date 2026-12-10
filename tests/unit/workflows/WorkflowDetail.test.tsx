@@ -153,6 +153,14 @@ describe("WorkflowDetail", () => {
 		await waitFor(() => expect(onCommandReply).toHaveBeenCalledWith("done"));
 	});
 
+	it("offers claude and codex as tell targets", () => {
+		renderDetail(makeState());
+		const select = screen.getByLabelText("Target agent");
+		expect(
+			Array.from(select.querySelectorAll("option")).map((o) => o.value),
+		).toEqual(["claude", "codex"]);
+	});
+
 	it("offers a daemon restart only when the daemon is down", () => {
 		run.mockResolvedValue({ ok: true, exitCode: 0, stdout: "", stderr: "" });
 		renderDetail(makeState({ daemonAlive: false }));

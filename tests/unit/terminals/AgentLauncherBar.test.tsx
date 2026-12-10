@@ -12,7 +12,6 @@ import type { AgentProvider } from "../../../src/features/terminals/logic/agent-
 const probes = (over: Partial<AgentCliProbes> = {}): AgentCliProbes => ({
 	claude: { kind: "found", path: "/bin/claude", version: "1" },
 	codex: { kind: "found", path: "/bin/codex", version: "1" },
-	ezio: { kind: "not-found" },
 	cursor: { kind: "not-found" },
 	antigravity: { kind: "not-found" },
 	...over,
@@ -61,13 +60,13 @@ it("renders a chip only for detected providers", () => {
 	renderBar();
 	expect(screen.getByTestId("agent-launch-claude")).toBeInTheDocument();
 	expect(screen.getByTestId("agent-launch-codex")).toBeInTheDocument();
-	expect(screen.queryByTestId("agent-launch-ezio")).not.toBeInTheDocument();
+	expect(screen.queryByTestId("agent-launch-cursor")).not.toBeInTheDocument();
 });
 
 it("tags each chip with its provider so the CSS can color it per agent", () => {
 	renderBar({
 		probes: probes({
-			ezio: { kind: "found", path: "/bin/ezio", version: null },
+			cursor: { kind: "found", path: "/bin/agent", version: null },
 		}),
 	});
 	expect(screen.getByTestId("agent-launch-claude")).toHaveAttribute(
@@ -78,9 +77,9 @@ it("tags each chip with its provider so the CSS can color it per agent", () => {
 		"data-provider",
 		"codex",
 	);
-	expect(screen.getByTestId("agent-launch-ezio")).toHaveAttribute(
+	expect(screen.getByTestId("agent-launch-cursor")).toHaveAttribute(
 		"data-provider",
-		"ezio",
+		"cursor",
 	);
 });
 

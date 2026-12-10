@@ -70,7 +70,7 @@ describe("useDeferredMount", () => {
 			}),
 		);
 		act(() => result.current.enqueue("codex", undefined));
-		act(() => result.current.enqueue("ezio", undefined));
+		act(() => result.current.enqueue("cursor", undefined));
 		expect(result.current.deferredProvider).toBe("codex");
 	});
 

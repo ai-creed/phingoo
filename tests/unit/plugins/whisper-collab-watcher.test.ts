@@ -123,6 +123,7 @@ describe("createWhisperCollabWatcher", () => {
 					chain_id: "ch1",
 				},
 			],
+			// Pre-0.20 databases still hold rows for the retired agent; they must stay readable.
 			handoffs: Array.from({ length: 25 }, (_, i) => ({
 				handoff_id: `h${i}`,
 				chain_id: "ch1",

@@ -7,7 +7,7 @@ it("renders an agent chip per provider, each tagged for its color", () => {
 	render(
 		<EmptySlotLauncher
 			slotIndex={2}
-			providers={["claude", "codex", "ezio"]}
+			providers={["claude", "codex", "cursor"]}
 			onLaunchAgent={vi.fn()}
 			onStartShell={vi.fn()}
 		/>,
@@ -20,9 +20,9 @@ it("renders an agent chip per provider, each tagged for its color", () => {
 		"data-provider",
 		"codex",
 	);
-	expect(screen.getByTestId("slot-agent-2-ezio")).toHaveAttribute(
+	expect(screen.getByTestId("slot-agent-2-cursor")).toHaveAttribute(
 		"data-provider",
-		"ezio",
+		"cursor",
 	);
 });
 

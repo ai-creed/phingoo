@@ -142,7 +142,6 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 		agentClis: vi.fn().mockResolvedValue({
 			claude: { kind: "available", path: "/usr/bin/claude", version: "1.0.0" },
 			codex: { kind: "not-found" },
-			ezio: { kind: "not-found" },
 		}),
 		runWhisperCommand: vi.fn(),
 		onStateChanged: vi.fn(() => vi.fn()),

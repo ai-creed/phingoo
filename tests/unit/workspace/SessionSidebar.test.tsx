@@ -737,6 +737,22 @@ describe("SessionSidebar — resume conversation affordance (Task 13)", () => {
 		expect(onResumeConversation).toHaveBeenCalledWith("ws1", "wt1", "p1");
 	});
 
+	it("manual affordance re-validates at click: retired agent command is never typed", () => {
+		const onResumeConversation = vi.fn();
+		render(
+			<SessionSidebar
+				{...baseProps}
+				workspaces={[resumableWorkspace({ resumeCommand: "ezio --continue" })]}
+				onResumeConversation={onResumeConversation}
+			/>,
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Resume conversation" }),
+		);
+		expect(sendInputMock).not.toHaveBeenCalled();
+		expect(onResumeConversation).toHaveBeenCalledWith("ws1", "wt1", "p1");
+	});
+
 	it("does not render the affordance for an inactive workspace", () => {
 		const workspace = { ...resumableWorkspace(), active: false };
 		render(

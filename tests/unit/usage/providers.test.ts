@@ -12,7 +12,6 @@ import {
 	driverFor,
 } from "../../../services/usage/providers/index.js";
 import { AGENT_PROVIDER_IDS } from "../../../shared/models/agent-provider.js";
-import { RETIRED_PROVIDER_ID } from "../../../shared/models/retired-provider.js";
 
 describe("real drivers", () => {
 	it("claude declares per-event/in-line capabilities and a projects root", () => {
@@ -96,9 +95,7 @@ describe("inert drivers", () => {
 
 describe("registry", () => {
 	it("is ordered to match AGENT_PROVIDERS", () => {
-		expect(TELEMETRY_DRIVERS.map((d) => d.id)).toEqual(
-			AGENT_PROVIDER_IDS.filter((id) => id !== RETIRED_PROVIDER_ID),
-		);
+		expect(TELEMETRY_DRIVERS.map((d) => d.id)).toEqual([...AGENT_PROVIDER_IDS]);
 	});
 	it("jsonlDrivers are only the two jsonl-tree ones", () => {
 		expect(jsonlDrivers.map((d) => d.id)).toEqual(["claude", "codex"]);

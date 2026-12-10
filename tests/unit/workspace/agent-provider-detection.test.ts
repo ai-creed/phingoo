@@ -15,24 +15,21 @@ describe("detectAgentProvider", () => {
 		expect(detectAgentProvider("codex --yolo", undefined, null)).toBe("codex");
 	});
 
-	it("identifies ezio and its ai-ezio alias from command line", () => {
-		expect(detectAgentProvider("ezio", undefined, null)).toBe("ezio");
-		expect(detectAgentProvider("ai-ezio --flag", undefined, null)).toBe("ezio");
-		expect(detectAgentProvider("/usr/local/bin/ai-ezio", undefined, null)).toBe(
-			"ezio",
-		);
-		expect(
-			detectAgentProvider("whisper collab mount ezio", undefined, null),
-		).toBe("ezio");
-		expect(
-			detectAgentProvider("whisper collab mount ai-ezio", undefined, null),
-		).toBe("ezio");
+	it.each([
+		"ezio",
+		"ai-ezio --flag",
+		"/usr/local/bin/ai-ezio",
+		"whisper collab mount ezio",
+	])("does not recognise the command %s", (cmd) => {
+		expect(detectAgentProvider(cmd, undefined, null)).toBeNull();
 	});
 
-	it("identifies ezio (and the alias) from CLI title", () => {
-		expect(detectAgentProvider("bash", "ezio", null)).toBe("ezio");
-		expect(detectAgentProvider("bash", "ai-ezio session", null)).toBe("ezio");
-	});
+	it.each(["ezio", "ai-ezio session"])(
+		"does not recognise the title %s",
+		(title) => {
+			expect(detectAgentProvider("bash", title, null)).toBeNull();
+		},
+	);
 
 	it("returns null for unknown commands", () => {
 		expect(detectAgentProvider("bash", undefined, null)).toBeNull();

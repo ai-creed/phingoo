@@ -128,7 +128,7 @@ export type AttentionLogEvent =
 	| ResolutionLogEvent;
 
 const ProviderSchema = z
-	.enum(["claude", "codex", "ezio", "cursor", "antigravity", "other"])
+	.enum(["claude", "codex", "cursor", "antigravity", "other"])
 	.nullable();
 
 const ClassifierLogEventSchema = z.object({
