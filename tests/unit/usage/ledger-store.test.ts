@@ -257,19 +257,31 @@ describe("v2 -> v3 migration (D3 surgical strip)", () => {
 		const after = { input: 4, output: 9, billable: 13, raw: 30 };
 		const p = v2Payload();
 		// v2Payload already puts EXPECTED_KEY on both neighbouring days: t(33), t(44).
-		p.days[String(EXPECTED_DAY - DAY)] = { [EXPECTED_KEY]: t(33), [legit]: before };
-		p.days[String(EXPECTED_DAY + DAY)] = { [EXPECTED_KEY]: t(44), [legit]: after };
+		p.days[String(EXPECTED_DAY - DAY)] = {
+			[EXPECTED_KEY]: t(33),
+			[legit]: before,
+		};
+		p.days[String(EXPECTED_DAY + DAY)] = {
+			[EXPECTED_KEY]: t(44),
+			[legit]: after,
+		};
 		const st = writeAndLoad(p)!;
 
 		// Only the corrupt bucket is gone. toEqual on the whole day pins raw keys and
 		// totals, and fails on any missing, changed or extra bucket.
 		const day = (ms: number) => Object.fromEntries(st.ledger.days.get(ms)!);
-		expect(day(EXPECTED_DAY - DAY)).toEqual({ [EXPECTED_KEY]: t(33), [legit]: before });
+		expect(day(EXPECTED_DAY - DAY)).toEqual({
+			[EXPECTED_KEY]: t(33),
+			[legit]: before,
+		});
 		expect(day(EXPECTED_DAY)).toEqual({
 			[legit]: t(11),
 			[`/Users/me/Dev/app${NUL}claude${NUL}claude-opus-4-8`]: t(22),
 		});
-		expect(day(EXPECTED_DAY + DAY)).toEqual({ [EXPECTED_KEY]: t(44), [legit]: after });
+		expect(day(EXPECTED_DAY + DAY)).toEqual({
+			[EXPECTED_KEY]: t(44),
+			[legit]: after,
+		});
 
 		// All five legitimate retired buckets roll up as other.
 		const range = buildRangeResult(st.ledger, [], [], {
@@ -293,7 +305,10 @@ describe("v2 -> v3 migration (D3 surgical strip)", () => {
 		]);
 	});
 	it("v3 save and load keeps retired keys and full hax entries", () => {
-		const path = join(mkdtempSync(join(tmpdir(), "ledger-v3-")), "usage-ledger.json");
+		const path = join(
+			mkdtempSync(join(tmpdir(), "ledger-v3-")),
+			"usage-ledger.json",
+		);
 		const key = `/w${NUL}ezio${NUL}m`;
 		const hax = {
 			offset: 20,

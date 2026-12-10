@@ -1,7 +1,4 @@
-import {
-	AGENT_PROVIDER_IDS,
-	type AgentProviderId,
-} from "./agent-provider.js";
+import { AGENT_PROVIDER_IDS, type AgentProviderId } from "./agent-provider.js";
 import type { UsageProvider } from "./usage.js";
 
 // An agent that no longer exists. Its stored usage stays readable and is

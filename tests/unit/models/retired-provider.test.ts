@@ -12,9 +12,13 @@ describe("retired provider mapping", () => {
 		expect(toUsageProvider(raw)).toBe("other");
 	});
 	it("recognises hax paths on POSIX and Windows", () => {
-		expect(isRetiredHaxPath("/home/me/.local/state/hax/sessions/d/f.jsonl")).toBe(true);
 		expect(
-			isRetiredHaxPath("C:\\Users\\me\\.local\\state\\hax\\sessions\\d\\f.jsonl"),
+			isRetiredHaxPath("/home/me/.local/state/hax/sessions/d/f.jsonl"),
+		).toBe(true);
+		expect(
+			isRetiredHaxPath(
+				"C:\\Users\\me\\.local\\state\\hax\\sessions\\d\\f.jsonl",
+			),
 		).toBe(true);
 		expect(isRetiredHaxPath("/home/me/.claude/projects/p/s.jsonl")).toBe(false);
 	});
