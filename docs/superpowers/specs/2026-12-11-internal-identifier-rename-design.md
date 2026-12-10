@@ -18,11 +18,11 @@ Success: the app behaves exactly as before for a user upgrading from 2.0.0 or fr
 - `xavier` identifiers in XBP code. They are intentional.
 - Any change to what the legacy code accepts. Every old name the app reads today, it still reads.
 - Historical documents: `CHANGELOG.md`, `docs/superpowers/specs/*`, `docs/superpowers/plans/*`, `docs/design-specs/*`, `docs/shared/project_ai_14all_spike.md`, the rename inventory itself.
-- The local folder name and the `~/Dev/ai-14all` path in comments that describe the operator's machine (`services/usage/worktree-map.ts:35`).
+- The local folder name and the `~/Dev/ai-14all` path in comments that describe the operator's machine (`services/usage/worktree-map.ts:35`). The guard allows that one line and nothing else in the file (§3).
 
 ## 1. What stays on the old name (the legacy list)
 
-These read or name things that exist outside this version of the app. They keep the old name, unchanged in behaviour:
+These read or name things that exist outside this version of the app. They keep the old name, unchanged in behaviour. This table explains why each one stays; the exact list the guard enforces is in §3.
 
 | Where | Why it stays |
 |---|---|
@@ -35,7 +35,7 @@ These read or name things that exist outside this version of the app. They keep 
 | `src/features/review/components/IncompleteInstallBanner.tsx`, `AgentInstallModal.tsx` | User-facing text that explains the rename. |
 | `electron/main/e2e-user-data.ts`, `scripts/dump-attention-log.mjs` | Comments that document the env fallback. |
 | The new localStorage migration module (§2.4) | Reads the old keys. |
-| `README.md`, `CLA.md` | "Formerly ai-14all". |
+| `README.md`, `CLA.md` | "Formerly ai-14all". Repo-root files, outside the guard's scan (§3). |
 
 Tests of these files keep the old name too.
 
@@ -66,9 +66,11 @@ Seven keys change prefix from `ai14all.` to `phingoo.`:
 
 These hold real user state (font size, tour seen), so they are carried over:
 
-- New module `src/lib/migrate-legacy-storage.ts` exporting one function. For every localStorage key that starts with `ai14all.`, if the matching `phingoo.` key does not exist, copy the value. The old key is left in place, so a downgrade to 2.0.0 still finds its values.
-- It runs synchronously at the top of both renderer entries (`src/main.tsx`, `src/dashboard.tsx`), before React renders, so every hook reads the new key on first render.
-- It is idempotent and swallows storage errors (a failed copy must not block launch).
+- New module `src/lib/migrate-legacy-storage.ts` exporting one function. For every localStorage key that starts with `ai14all.`, if the matching `phingoo.` key does not exist, copy the value. The old key is left in place and never written or removed, so a downgrade to 2.0.0 still finds its values.
+- The copy happens once per profile. After all copies succeed the function writes a marker, `phingoo.legacyStorageMigrated` = `"1"`. When the marker is present the function returns without reading anything else. A profile with no old keys (a fresh install) gets the marker on its first launch too.
+- Why the marker: the app removes a key to mean "reset". `resetHints` calls `clearDismissedCoachmarks`, which removes the dismissed-coachmarks key (`use-onboarding.ts:155`, `onboarding-storage.ts:44`). Without the marker, the next launch would see the new key missing, copy the old dismissed list back, and undo the reset. With the marker, a removed `phingoo.` key stays removed. This is the only `removeItem` on these keys today; the marker also covers any added later.
+- It runs synchronously at the top of both renderer entries (`src/main.tsx`, `src/dashboard.tsx`), before React renders, so every hook reads the new key on first render. Both entries share one localStorage, so whichever runs first does the copy and the other sees the marker.
+- It swallows storage errors (a failed copy must not block launch). If any copy or the marker write throws, the marker is not written and the next launch tries again; because a retry only fills keys that are absent, it cannot overwrite a value.
 - It is the only renderer file that contains the old prefix.
 
 This reverses the inventory's "keep" for these keys. Reason: with the copy in one module, keeping the old prefix in six feature files has no benefit.
@@ -99,35 +101,60 @@ This reverses the inventory's "keep" for these keys. Reason: with the copy in on
 
 A source-scan test, built like `tests/unit/models/retired-provider-scan.test.ts` (share its file walker instead of copying it):
 
-- Scans `electron`, `services`, `shared`, `src`, `assets`, `scripts` for `/ai-?_?14all/i` in file names and contents.
-- Expects the hits to equal an explicit list: the §1 legacy files, the §2.4 module, and the step 4 and step 5 files named under Non-goals. Each entry carries a short reason.
-- When steps 4 and 5 land, they shrink the list.
+- Scans `electron`, `services`, `shared`, `src`, `assets`, `scripts` for `/ai-?_?14all/i` in file names and contents. Nothing else is scanned: `tests`, `docs`, `.github`, `.claude` and repo-root files (`README.md`, `CLA.md`, `AGENTS.md`, `CHANGELOG.md`, `vitest.integration.config.ts`) are outside it, so they are not in the list below.
+- Expects the set of files with a hit to equal the list below, exactly: a hit in an unlisted file fails, and a listed file with no hit fails (so the list cannot go stale). No file name may match.
+- Each entry carries a short reason. An entry may also carry a line pattern; then every matching line in that file must match the pattern.
+- When steps 4 and 5 land, they remove their entries.
+
+The list (checked against the current tree, 2026-12-11):
+
+| Entry | Reason | Line pattern |
+|---|---|---|
+| `services/platform/legacy-migration/legacy-app-probe.ts`, `legacy-data-migration.ts`, `migration-marker.ts`, `post-migration-cleanup.ts`, `set-aside-notices.ts` | §1: ai-14all data migration | none |
+| `shared/contracts/agent-surface.ts` | §1: `LEGACY_MCP_SERVER_NAME` | none |
+| `shared/contracts/terminal-env.ts` | §1: `LEGACY_TERMINAL_SESSION_ENV_VAR` | none |
+| `shared/env/read-env.ts` | §1: `AI14ALL_` fallback | none |
+| `services/git/git-service.ts` | §1: old `ai14all.repoId` git config key | none |
+| `services/review/agent-skill-installer/skill-asset.ts`, `claude-provider.ts`, `codex-provider.ts` | §1: old skill ids and label | none |
+| `src/features/review/components/IncompleteInstallBanner.tsx`, `AgentInstallModal.tsx` | §1: text that explains the rename | none |
+| `electron/main/e2e-user-data.ts`, `scripts/dump-attention-log.mjs` | §1: comments that document the env fallback | none |
+| `src/lib/migrate-legacy-storage.ts` | §2.4: reads the old keys | none |
+| `services/plugins/samantha/samantha-connector-client.ts`, `samantha-driver.ts`, `command-types.ts`, `observe-types.ts` | Non-goal, step 5: Samantha connector contract and its comments | none |
+| `scripts/ci/update-ai-creed-downloads.mjs` | Non-goal, step 4: names the website's `ai14all-downloads.ts` | none |
+| `services/usage/worktree-map.ts` | Non-goal: comment about the operator's `~/Dev/ai-14all` folder | `~/Dev/ai-14all` |
+
+If the implementation finds a file that has to keep the old name and is not listed here, that is a change to this spec, not a silent addition to the list.
 
 ## 4. Compatibility
 
 | Case | Result |
 |---|---|
-| Upgrade from 2.0.0 | Same data folder; localStorage values copied to the new keys on first launch; nothing else persisted is renamed. |
+| Upgrade from 2.0.0 | Same data folder; localStorage values copied to the new keys on first launch, once; nothing else persisted is renamed. |
+| Reset hints after the upgrade, then restart | The hints stay reset. The old dismissed list is not copied again (§2.4 marker). |
 | Upgrade from ai-14all 1.x | The legacy migration is unchanged, then the same as above. |
 | Downgrade to 2.0.0 | Old localStorage keys are still there with the values from before the upgrade. Changes made after the upgrade (for example a new font size) are not seen by 2.0.0. |
+| Downgrade to 2.0.0, then upgrade again | The new keys keep the values from the first upgrade. Changes made while on 2.0.0 are not copied, because the copy runs once. |
 | Agent configs, terminals, env overrides | Unchanged; all legacy reads stay. |
 | A user's own `AI14ALL_E2E=1` | No longer honoured. It was never documented and only unlocks test hooks. |
 
 ## 5. Build order
 
-Each slice leaves `pnpm typecheck`, `pnpm lint` and `pnpm test` green.
+Each slice is committed with `pnpm typecheck`, `pnpm lint` and `pnpm test` green. No commit contains a failing test.
 
-1. Guard test with the legacy list, failing (TDD), plus the localStorage migration module with its unit tests.
+1. The localStorage migration module with its unit tests (TDD within the slice). Nothing calls it yet.
 2. localStorage keys (§2.4) and the migration call in both entries.
 3. Renderer bridge (§2.1). Largest slice; mechanical.
 4. Class, constant and file names, temp suffix (§2.2, §2.3).
 5. Test env vars and globals (§2.5), then the full e2e suite.
-6. Project skill, text and docs (§2.6, §2.7). Guard passes.
+6. Project skill, text and docs (§2.6, §2.7), and the guard (§3). The guard test is written first in this slice and run once to see it fail on the leftovers this slice still has to rename; the slice is committed only when it passes with the §3 list unchanged.
+
+The guard cannot go in earlier: `pnpm test` runs it, and it can only pass once every rename is done. Slices 2–5 instead check their own area with a `git grep` for the names that slice renames.
 
 ## 6. Tests
 
-- Migration module: copies each old key; does not overwrite an existing new key; leaves old keys; second run changes nothing; a throwing `localStorage` does not throw out of the function.
-- e2e: one test that seeds `ai14all.terminalFontSize` and `ai14all.onboarding.tourVersionSeen` before launch and checks the app starts with that font size and without the tour.
+- Migration module: copies each old key; does not overwrite an existing new key; leaves old keys; writes the marker; with the marker present it copies nothing, even when a new key is missing; with no old keys it still writes the marker; a throwing `localStorage` does not throw out of the function and leaves no marker, and the next run completes the copy.
+- Reset regression (unit, using the real `clearDismissedCoachmarks` and `readDismissedCoachmarks`): seed `ai14all.onboarding.dismissedCoachmarks`, run the migration, clear the hints, run the migration again as the next launch would; the dismissed list reads empty and the old key still holds its original value.
+- e2e: one test that seeds `ai14all.terminalFontSize`, `ai14all.onboarding.tourVersionSeen` and `ai14all.onboarding.dismissedCoachmarks` before launch and checks the app starts with that font size and without the tour; then resets hints, relaunches on the same profile, and checks `phingoo.onboarding.dismissedCoachmarks` is still absent.
 - The source-scan guard (§3).
 - Existing suites, renamed, all pass: `pnpm test`, full `pnpm test:e2e`, `pnpm lint`, `pnpm typecheck`, format check.
 
@@ -138,3 +165,7 @@ One line under `## [Unreleased]`, in a `### Changed` section: internal names now
 ## Decision from the operator (2026-12-11)
 
 localStorage: the seven keys are copied to `phingoo.*` as in §2.4; the old keys stay in place.
+
+## Revisions
+
+- 2026-12-11, spec review round 1: the copy runs once, behind a marker, so a reset is not undone on the next launch (§2.4, §4, §6); the guard's list is written out in full, including the `worktree-map.ts` line and without the repo-root files it never scans (§1, §3); the guard moves to slice 6 so every slice can be committed green (§5).
