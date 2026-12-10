@@ -36,7 +36,7 @@ reference does not.
 | Elevation | none: no `box-shadow`, no glossy cards; "elevation" = a surface-token step plus a solid border | dark/warm keep subtle radial *background* gradients (page background only, never component decoration) |
 | Chrome type | `--font-ui` (SF Mono stack); terminal content `--font-terminal` (Meslo Powerline stack) | the markdown document body uses `--font-reading` (Hanken Grotesk) in ALL themes including tui — user-approved; code inside the preview stays `--font-terminal`; all other chrome stays monospace |
 | Icons | Symbols Nerd Font monochrome glyphs via `.app-nf` | — (never emoji, never colorful badges) |
-| Color | oklch blue-tinted palette from tokens (dark bg ≈ `oklch(0.129 0.042 264.7)`, card ≈ `0.208`, muted-fg ≈ `0.704`); provider accents `--provider-claude/-codex/-ezio/-cursor/-antigravity`; status tokens `--success/--warning/--danger/--info/--ready` | — |
+| Color | oklch blue-tinted palette from tokens (dark bg ≈ `oklch(0.129 0.042 264.7)`, card ≈ `0.208`, muted-fg ≈ `0.704`); provider accents `--provider-claude/-codex/-cursor/-antigravity/-other`; status tokens `--success/--warning/--danger/--info/--ready` | — |
 | States | hover/emphasis move a ladder step or swap tokens — never alpha-blend (`rgba(255,255,255,.08)`-style hovers do not exist here) | — |
 | Sizing | spacing ladder `--space-1..6` (4–24px); per-surface type ladders (e.g. `--ws-fs-*`); the tui theme sizes in character cells (`--cell-w: 1ch`, `--cell-h: 1lh`) | — |
 

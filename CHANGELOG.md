@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Removed
+
+- **The ezio agent.** ezio is discontinued, so it is gone from the launcher, the skill installer, the tell targets and the usage sources. Past ezio usage stays in your totals and is shown as "other". Files under `~/.config/ai-ezio` are left in place.
+
 ### Fixed
 
 - **whisper 0.20 no longer reads as incompatible.** ai-whisper 0.20 bumped its state-db schema to v9 when it removed the ezio provider, and Phingoo's compatibility check stopped at v8, so the plugin showed "found db schema 9, requires db schema 8". The check now accepts v9; that version only deletes ezio rows and changes no table or column Phingoo reads.

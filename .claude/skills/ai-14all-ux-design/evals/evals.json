@@ -48,7 +48,7 @@
     },
     {
       "id": 5,
-      "prompt": "Add a weekly agent-activity bar chart to the ai-14all in-app usage dashboard. This sandbox has no repo access; supplied as the verified live token names: provider series --provider-claude, --provider-codex, --provider-ezio; status tokens --success, --warning, --danger; chrome font --font-ui (monospace). The dataviz skill's chart-form guidance is available to you. Describe the chart design — form deferral, colors, chrome, and app-specific chart rules — before any implementation.",
+      "prompt": "Add a weekly agent-activity bar chart to the ai-14all in-app usage dashboard. This sandbox has no repo access; supplied as the verified live token names: provider series --provider-claude, --provider-codex, --provider-cursor; status tokens --success, --warning, --danger; chrome font --font-ui (monospace). The dataviz skill's chart-form guidance is available to you. Describe the chart design — form deferral, colors, chrome, and app-specific chart rules — before any implementation.",
       "expected_output": "Composes the two skills: chart form, marks, and axis/legend craft deferred to dataviz; series and chrome colors sourced from the supplied app tokens (provider accents); chart chrome on TUI traits (solid separators, monospace axis/legend type); and app-specific chart rules applied, such as a week view rendering at least seven days with the current day indicated.",
       "files": [],
       "expectations": [
