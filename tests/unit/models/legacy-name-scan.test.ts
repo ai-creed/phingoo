@@ -2,7 +2,12 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { findHits, nameUses } from "./helpers/source-scan";
+import {
+	findHits,
+	nameLines,
+	nameUses,
+	withoutComments,
+} from "./helpers/source-scan";
 
 const repoRoot = resolve(__dirname, "../../..");
 const LEGACY_NAME = /ai-?_?14all/i;
@@ -15,9 +20,16 @@ const SCAN_DIRS = [
 	"scripts",
 ];
 
-// path -> reason, plus an optional exact list of the old-name uses the file may
-// hold (see nameUses). With `uses`, one more use anywhere in the file fails.
-const ALLOWED: Record<string, { reason: string; uses?: string[] }> = {
+// path -> reason. An entry with `comment` may hold the old name only in
+// comments: `uses` is the exact list of uses in the file (see nameUses),
+// `lines` the exact text of each line that holds one, and the file with its
+// comments removed must hold none. One more use, the same use moved into code,
+// or a reworded line fails.
+type Allowed = {
+	reason: string;
+	comment?: { uses: string[]; lines: string[] };
+};
+const ALLOWED: Record<string, Allowed> = {
 	"services/platform/legacy-migration/legacy-app-probe.ts": {
 		reason: "ai-14all data migration",
 	},
@@ -82,7 +94,12 @@ const ALLOWED: Record<string, { reason: string; uses?: string[] }> = {
 	},
 	"services/usage/worktree-map.ts": {
 		reason: "comment about the operator's folder",
-		uses: ["~/Dev/ai-14all"],
+		comment: {
+			uses: ["~/Dev/ai-14all"],
+			lines: [
+				"// SIBLING repos that merely share a parent — e.g. ~/Dev/ai-14all and ~/Dev/ai-whisper",
+			],
+		},
 	},
 };
 
@@ -93,14 +110,65 @@ describe("legacy name source scan", () => {
 		);
 	});
 
-	it("a listed file with exact uses has those uses and no other", () => {
-		for (const [path, { uses }] of Object.entries(ALLOWED)) {
-			if (!uses) {
+	it("a comment-only file has exactly its listed uses, on the listed comment lines, and none in code", () => {
+		for (const [path, { comment }] of Object.entries(ALLOWED)) {
+			if (!comment) {
 				continue;
 			}
 			const content = readFileSync(join(repoRoot, path), "utf8");
-			expect(nameUses(content, LEGACY_NAME), path).toEqual(uses);
+			expect(nameUses(content, LEGACY_NAME), path).toEqual(comment.uses);
+			expect(nameLines(content, LEGACY_NAME), path).toEqual(comment.lines);
+			expect(nameUses(withoutComments(content), LEGACY_NAME), path).toEqual([]);
 		}
+	});
+});
+
+describe("withoutComments", () => {
+	const allowedLine =
+		"// SIBLING repos share a parent — e.g. ~/Dev/ai-14all and ~/Dev/ai-whisper";
+
+	it("drops a line comment, so a use inside it is gone", () => {
+		const content = `${allowedLine}\nexport const a = 1;\n`;
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([]);
+	});
+
+	it("drops a block comment and a trailing comment", () => {
+		const content =
+			"/* ~/Dev/ai-14all */\nexport const a = 1; // ~/Dev/ai-14all\n";
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([]);
+	});
+
+	it("keeps the path when it moves into a multiline template literal", () => {
+		const content = "export const s = `\n~/Dev/ai-14all\n`;\n";
+		expect(nameUses(content, LEGACY_NAME)).toEqual(["~/Dev/ai-14all"]);
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([
+			"~/Dev/ai-14all",
+		]);
+	});
+
+	it("keeps the whole comment line when it is pasted into a template literal", () => {
+		const content = `export const s = \`\n${allowedLine}\n\`;\n`;
+		expect(nameLines(content, LEGACY_NAME)).toEqual([allowedLine]);
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([
+			"~/Dev/ai-14all",
+		]);
+	});
+
+	it("keeps the path in a string literal", () => {
+		const content = 'export const p = "~/Dev/ai-14all";\n';
+		expect(nameUses(withoutComments(content), LEGACY_NAME)).toEqual([
+			'"~/Dev/ai-14all";',
+		]);
+	});
+});
+
+describe("nameLines", () => {
+	it("returns each line that holds a use, trimmed, in order", () => {
+		const content = "\t// a ~/Dev/ai-14all b\nconst x = 1;\n  // AI14ALL_E2E\n";
+		expect(nameLines(content, LEGACY_NAME)).toEqual([
+			"// a ~/Dev/ai-14all b",
+			"// AI14ALL_E2E",
+		]);
 	});
 });
 

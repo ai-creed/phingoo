@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import ts from "typescript";
 
 // `pattern` must not carry the `g` flag: `test` would become stateful.
 export function findHits(
@@ -44,4 +45,27 @@ export function nameUses(content: string, pattern: RegExp): string[] {
 		uses.push(head + match[0] + tail);
 	}
 	return uses;
+}
+
+// The text of every line that holds a use of `pattern`, trimmed, in order.
+export function nameLines(content: string, pattern: RegExp): string[] {
+	const once = new RegExp(pattern.source, pattern.flags.replace("g", ""));
+	return content
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => once.test(line));
+}
+
+// The TypeScript source as the compiler emits it with comments removed.
+// String and template literal contents survive, so a name that is still
+// present afterwards is in code, not in a comment. Type-only syntax is erased
+// too, so pair this with nameUses to pin the total count.
+export function withoutComments(content: string): string {
+	return ts.transpileModule(content, {
+		compilerOptions: {
+			removeComments: true,
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText;
 }
