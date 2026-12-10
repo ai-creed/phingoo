@@ -104,7 +104,7 @@ Facts checked on the operator's machine: `usage-ledger.json` holds ezio buckets 
 | `usage-ledger.json` | bucket keys, offsets | Kept as stored, read as `other` (§3) |
 | `phingoo/install-attempts.json` | an `ezio` key | The file loads; the ezio entry is dropped; other entries are kept. Today `z.partialRecord(ProviderIdSchema, …)` decides this, so the builder writes the failing test first and fixes the loader if it rejects the whole file. |
 | `cli-overrides.json` | an `ezio` key | Same as `install-attempts.json`: the key is dropped and the other paths are kept. |
-| Saved terminals | `command: "ezio"` or `"whisper collab mount ezio"` | The terminal reopens as a bare shell. The command is not typed again, on restore or on restart. |
+| Saved terminals | `command: "ezio"` or `"whisper collab mount ezio"` | The terminal reopens as a bare shell. The command is not typed again, on restore or on restart. A valid `resumeCommand` of another agent saved on that terminal still works as before. |
 | Agent-session registrations from `register_agent_session` | `provider: "ezio"`, `resumeCommand: "ezio --continue"` | `provider` is a free string there and stays accepted. The resume command is no longer offered, because `AGENT_BINARIES` no longer lists `ezio`. The builder confirms a stored registration with that command is skipped, not thrown on. |
 | ai-whisper `state.db` | nothing after whisper 0.20 (schema v9 deleted the rows) | No change. A pre-0.20 database with an ezio binding must still not crash the reader: the binding's agent is read as a plain string. Covered by a test. |
 | Diagnostics logs, Samantha slices | `provider: "ezio"` in old lines | Written once and not re-read; no handling. |
