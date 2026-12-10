@@ -67,7 +67,7 @@ export function buildScopeData(
 	rate: RateLookup,
 ): ScopeData {
 	// Aggregate by provider and by (worktree|untracked, provider).
-	const byProviderTotals = new Map<AgentProviderId, TokenTotals>();
+	const byProviderTotals = new Map<UsageProvider, TokenTotals>();
 	// rowKey -> { meta, tokens }
 	const rowAgg = new Map<
 		string,
@@ -93,7 +93,7 @@ export function buildScopeData(
 				worktreeId: wt.worktreeId,
 				worktreePath: wt.path,
 				worktreeTitle: wt.title,
-				provider: provider as UsageProvider,
+				provider,
 				active: activeWorktreeIds.includes(wt.worktreeId),
 			};
 		} else {
@@ -104,7 +104,7 @@ export function buildScopeData(
 				worktreeId: null,
 				worktreePath: null,
 				worktreeTitle: g.title,
-				provider: provider as UsageProvider,
+				provider,
 				active: false,
 			};
 		}

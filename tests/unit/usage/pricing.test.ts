@@ -15,7 +15,7 @@ describe("rateFor (blended per-provider)", () => {
 			outputPerM: 10,
 			cacheReadPerM: 0.125,
 		});
-		expect(rateFor("ezio")).toEqual(codex); // ezio runs on the codex/OpenAI provider
+		expect(rateFor("other")).toEqual(codex);
 	});
 
 	it("falls back to GLOBAL_AVG for an unknown provider (never null)", () => {

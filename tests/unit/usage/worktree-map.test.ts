@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-	ezioSlug,
+	dirSlug,
 	matchCwd,
 	workspaceGroupFor,
 } from "../../../services/usage/worktree-map.js";
@@ -74,25 +74,25 @@ describe("matchCwd", () => {
 	});
 });
 
-describe("ezioSlug", () => {
+describe("dirSlug", () => {
 	it("strips the leading slash and replaces / and . with -", () => {
 		expect(
-			ezioSlug("/Users/vuphan/Dev/ai-14all/.worktrees/bugs-hardening"),
+			dirSlug("/Users/vuphan/Dev/ai-14all/.worktrees/bugs-hardening"),
 		).toBe("Users-vuphan-Dev-ai-14all--worktrees-bugs-hardening");
 	});
 });
 
-describe("matchCwd dir-slug (ezio)", () => {
+describe("matchCwd dir-slug", () => {
 	it("matches a forward-slug against a known worktree path", () => {
-		const slug = ezioSlug("/Users/me/Dev/app");
+		const slug = dirSlug("/Users/me/Dev/app");
 		expect(matchCwd(slug, known)?.worktreeId).toBe("w1");
 	});
 	it("matches a worktree under .worktrees by slug", () => {
-		const slug = ezioSlug("/Users/me/Dev/app/.worktrees/feat");
+		const slug = dirSlug("/Users/me/Dev/app/.worktrees/feat");
 		expect(matchCwd(slug, known)?.worktreeId).toBe("w2");
 	});
 	it("returns null for an unknown slug", () => {
-		expect(matchCwd(ezioSlug("/Users/me/Dev/other"), known)).toBeNull();
+		expect(matchCwd(dirSlug("/Users/me/Dev/other"), known)).toBeNull();
 	});
 });
 

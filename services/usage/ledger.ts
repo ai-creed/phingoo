@@ -1,9 +1,14 @@
 import type { AgentProviderId } from "../../shared/models/agent-provider.js";
+import {
+	RETIRED_PROVIDER_ID,
+	toUsageProvider,
+} from "../../shared/models/retired-provider.js";
 import type {
 	DailyPoint,
 	HourlyPoint,
 	TokenTotals,
 	UsageEvent,
+	UsageProvider,
 } from "../../shared/models/usage.js";
 
 // `${cwd}\u0000${provider}\u0000${model}` — NUL-separated; the separator is the
@@ -23,7 +28,7 @@ export interface DailyLedger {
 
 export interface SessionState {
 	since: Map<BucketKey, TokenTotals>; // since launchMs
-	hourly: Map<number, Partial<Record<AgentProviderId, number>>>; // hourStartMs -> per-provider billable
+	hourly: Map<number, Partial<Record<UsageProvider, number>>>; // hourStartMs -> per-provider billable
 }
 
 export function createLedger(): DailyLedger {
@@ -44,15 +49,20 @@ export function bucketKey(
 
 export function parseBucketKey(key: BucketKey): {
 	cwd: string;
-	provider: AgentProviderId;
+	provider: UsageProvider;
 	model: string;
 } {
 	const parts = key.split(BUCKET_SEP);
 	return {
 		cwd: parts[0] ?? "",
-		provider: (parts[1] ?? "") as AgentProviderId,
+		provider: toUsageProvider(parts[1] ?? ""),
 		model: parts[2] ?? "",
 	};
+}
+
+// True for buckets stored under the retired agent's raw id.
+export function isRetiredBucketKey(key: BucketKey): boolean {
+	return key.split(BUCKET_SEP)[1] === RETIRED_PROVIDER_ID;
 }
 
 export function emptyTotals(): TokenTotals {
@@ -194,7 +204,7 @@ export function dailySeries(
 	cursor.setDate(cursor.getDate() - (windowDays - 1)); // oldest first
 	for (let i = 0; i < windowDays; i++) {
 		const dayStartMs = startOfLocalDay(cursor.getTime());
-		const tokens: Partial<Record<AgentProviderId, number>> = {};
+		const tokens: Partial<Record<UsageProvider, number>> = {};
 		const buckets = ledger.days.get(dayStartMs);
 		if (buckets) {
 			for (const [key, t] of buckets) {

@@ -164,7 +164,7 @@ describe("UsageHost.queryRange", () => {
 			worktreeId: null,
 			worktreePath: null,
 			worktreeTitle: "untracked",
-			provider: "ezio" as const,
+			provider: "cursor" as const,
 			active: false,
 			tokens: { input: 30, output: 0, billable: 30, raw: 30 },
 			costUsd: 0.01,

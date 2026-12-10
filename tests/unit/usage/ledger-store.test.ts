@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildRangeResult } from "../../../services/usage/range.js";
 import {
 	createLedger,
 	createSession,
@@ -189,7 +190,7 @@ describe("v2 -> v3 migration (D3 surgical strip)", () => {
 			[String(EXPECTED_DAY - DAY)]: { [EXPECTED_KEY]: t(33) }, // June-29 neighbor
 			[String(EXPECTED_DAY + DAY)]: { [EXPECTED_KEY]: t(44) }, // July-1 neighbor
 			[String(otherDayKey)]: { [EXPECTED_KEY]: t(55) }, // distant day
-		},
+		} as Record<string, Record<string, ReturnType<typeof t>>>,
 		offsets: {
 			"/home/me/.local/state/ezio/sessions/Users-me-Dev-app/unknown-0.record.jsonl":
 				{ offset: 10, mtime: 1 },
@@ -248,6 +249,66 @@ describe("v2 -> v3 migration (D3 surgical strip)", () => {
 		expect(keys).toContain("/home/me/.local/state/hax/sessions/d.abc/f.jsonl");
 		expect(keys).toContain("/home/me/.claude/projects/p/s.jsonl");
 		expect(keys).toContain("/home/me/.codex/sessions/r.jsonl");
+	});
+
+	it("v2 load: cleans up, keeps legitimate history raw, rolls it up as other", () => {
+		const legit = `/Users/me/Dev/app${NUL}ezio${NUL}gpt-5-codex`;
+		const before = { input: 3, output: 9, billable: 12, raw: 20 };
+		const after = { input: 4, output: 9, billable: 13, raw: 30 };
+		const p = v2Payload();
+		// v2Payload already puts EXPECTED_KEY on both neighbouring days: t(33), t(44).
+		p.days[String(EXPECTED_DAY - DAY)] = { [EXPECTED_KEY]: t(33), [legit]: before };
+		p.days[String(EXPECTED_DAY + DAY)] = { [EXPECTED_KEY]: t(44), [legit]: after };
+		const st = writeAndLoad(p)!;
+
+		// Only the corrupt bucket is gone. toEqual on the whole day pins raw keys and
+		// totals, and fails on any missing, changed or extra bucket.
+		const day = (ms: number) => Object.fromEntries(st.ledger.days.get(ms)!);
+		expect(day(EXPECTED_DAY - DAY)).toEqual({ [EXPECTED_KEY]: t(33), [legit]: before });
+		expect(day(EXPECTED_DAY)).toEqual({
+			[legit]: t(11),
+			[`/Users/me/Dev/app${NUL}claude${NUL}claude-opus-4-8`]: t(22),
+		});
+		expect(day(EXPECTED_DAY + DAY)).toEqual({ [EXPECTED_KEY]: t(44), [legit]: after });
+
+		// All five legitimate retired buckets roll up as other.
+		const range = buildRangeResult(st.ledger, [], [], {
+			fromMs: EXPECTED_DAY - DAY,
+			toMs: EXPECTED_DAY + DAY + 1,
+		});
+		expect(range.days.map((d) => d.tokens)).toEqual([
+			{ other: 45 }, // 33 + 12
+			{ other: 11, claude: 22 },
+			{ other: 57 }, // 44 + 13
+		]);
+		expect(range.byProvider.map((r) => [r.provider, r.tokens])).toEqual([
+			["other", 113],
+			["claude", 22],
+		]);
+
+		expect([...st.offsets.keys()].sort()).toEqual([
+			"/home/me/.claude/projects/p/s.jsonl",
+			"/home/me/.codex/sessions/r.jsonl",
+			"/home/me/.local/state/hax/sessions/d.abc/f.jsonl",
+		]);
+	});
+	it("v3 save and load keeps retired keys and full hax entries", () => {
+		const path = join(mkdtempSync(join(tmpdir(), "ledger-v3-")), "usage-ledger.json");
+		const key = `/w${NUL}ezio${NUL}m`;
+		const hax = {
+			offset: 20,
+			mtime: 2,
+			ctx: { cwd: "/w", sessionId: "s" },
+			contribution: { [String(EXPECTED_DAY)]: { [key]: t(7) } },
+		};
+		const ledger = createLedger();
+		ledger.days.set(EXPECTED_DAY, new Map([[key, t(7)]]));
+		const haxPath = "/home/me/.local/state/hax/sessions/d/f.jsonl";
+		saveState(path, ledger, new Map([[haxPath, hax]]), null);
+		expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(3);
+		const st = loadState(path)!;
+		expect(st.ledger.days.get(EXPECTED_DAY)?.get(key)).toEqual(t(7));
+		expect(st.offsets.get(haxPath)).toEqual(hax);
 	});
 
 	it("is an idempotent no-op on a v2 file without the corrupt entry", () => {

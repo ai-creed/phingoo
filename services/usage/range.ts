@@ -2,10 +2,10 @@ import type {
 	DailyPoint,
 	KnownWorktree,
 	TokenTotals,
+	UsageProvider,
 	UsageRangeQuery,
 	UsageRangeData,
 } from "../../shared/models/usage.js";
-import type { AgentProviderId } from "../../shared/models/agent-provider.js";
 import { type RateLookup } from "./cost/cost.js";
 import { rateFor } from "./cost/pricing.js";
 import {
@@ -66,7 +66,7 @@ export function buildRangeResult(
 		if (earliestDayMs === null || day < earliestDayMs) earliestDayMs = day;
 		if (day >= fromDay && day < query.toMs) {
 			mergeInto(merged, buckets);
-			const tokens: Partial<Record<AgentProviderId, number>> = {};
+			const tokens: Partial<Record<UsageProvider, number>> = {};
 			for (const [key, t] of buckets) {
 				const { provider } = parseBucketKey(key);
 				tokens[provider] = (tokens[provider] ?? 0) + t.billable;

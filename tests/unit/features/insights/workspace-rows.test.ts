@@ -71,7 +71,7 @@ const usageRowsFixture: UsageRow[] = [
 	rowFor("wt1", "ws1", "codex", 50, 0.5),
 	rowFor("wt2", "ws1", "claude", 30, 0.3),
 	rowFor("wt3", "ws2", "claude", 70, 0.7),
-	rowFor(null, null, "ezio", 40, null),
+	rowFor(null, null, "cursor", 40, null),
 	rowFor(null, null, "claude", 10, 0.1),
 ];
 
@@ -214,7 +214,7 @@ describe("buildWorkspaceRows", () => {
 				ev("/dev/alpha/main", "claude", 0, 100),
 				ev("/dev/alpha/feat", "codex", 0, 50),
 				ev("/dev/beta", "claude", 1, 70),
-				ev("/tmp/elsewhere", "ezio", 1, 30), // untracked
+				ev("/tmp/elsewhere", "cursor", 1, 30), // untracked
 				ev("/dev/alpha/main", "claude", 5, 999), // outside [T0, T0+3d)
 			])
 				ingestEvent(ledger, session, e, 0);

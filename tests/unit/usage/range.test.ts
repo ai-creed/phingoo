@@ -53,7 +53,7 @@ function seeded() {
 		ev("/dev/alpha/main", "claude", 0, 100),
 		ev("/dev/alpha/feat", "codex", 0, 50),
 		ev("/dev/beta", "claude", 1, 70),
-		ev("/tmp/elsewhere", "ezio", 1, 30), // untracked
+		ev("/tmp/elsewhere", "cursor", 1, 30), // untracked
 		ev("/dev/alpha/main", "claude", 5, 999), // outside [T0, T0+3d)
 	])
 		ingestEvent(ledger, session, e, 0);

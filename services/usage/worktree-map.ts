@@ -1,10 +1,10 @@
 import type { KnownWorktree } from "../../shared/models/usage.js";
 
 // Forward slug of an absolute path: drop the leading "/", then replace every "/"
-// and "." with "-". Lossy (not reversible). Historic ledger buckets from the
-// retired ezio record store are keyed by this slug, so matchCwd keeps a
+// and "." with "-". Lossy (not reversible). Historic ledger buckets from a
+// retired record store are keyed by this slug, so matchCwd keeps a
 // second-pass exact-slug match to resolve them in all-time views.
-export function ezioSlug(path: string): string {
+export function dirSlug(path: string): string {
 	return path.replace(/^\//, "").replace(/[/.]/g, "-");
 }
 
@@ -68,10 +68,10 @@ export function matchCwd(
 		}
 	}
 	if (best) return best;
-	// Second pass: exact dir-slug match (ezio feeds a lossy, separator-free slug).
+	// Second pass: exact dir-slug match (historic buckets carry a lossy, separator-free slug).
 	// norm() drops the trailing slash so registry paths slugify consistently.
 	for (const wt of known) {
-		if (ezioSlug(norm(wt.path)) === cwdOrSlug) return wt;
+		if (dirSlug(norm(wt.path)) === cwdOrSlug) return wt;
 	}
 	return null;
 }

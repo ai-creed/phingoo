@@ -1,8 +1,9 @@
 import type { AgentProviderId } from "./agent-provider.js";
 
-// Widened from "claude" | "codex": telemetry is now generic over the agent
-// registry. Kept as a named alias so existing code keeps compiling.
-export type UsageProvider = AgentProviderId;
+// Live agents plus "other", which holds stored usage of agents that no longer
+// exist. Only live drivers produce events, so "other" is never written into a
+// stored bucket key.
+export type UsageProvider = AgentProviderId | "other";
 
 export interface TokenTotals {
 	input: number; // prompt-side: input + cache_creation (what you send)
@@ -12,7 +13,7 @@ export interface TokenTotals {
 }
 
 export interface UsageEvent {
-	provider: UsageProvider;
+	provider: AgentProviderId;
 	timestampMs: number;
 	cwd: string;
 	sessionId: string;
@@ -61,7 +62,7 @@ export interface UsageRow {
 export const CODEX_SAME_WINDOW_TOLERANCE_MS = 10 * 60_000;
 
 export interface LimitGauge {
-	provider: UsageProvider;
+	provider: AgentProviderId;
 	fiveHour: { percent: number; resetsAtMs: number | null };
 	weekly: {
 		percent: number;
@@ -83,8 +84,8 @@ export type CwdSource = "in-line" | "dir-slug" | "none";
 export interface ProviderTelemetryCapabilities {
 	tokenLog: boolean; // emits parseable per-turn token usage on disk
 	storeKind: StoreKind;
-	timeSource: TimeSource; // claude/codex = "per-event"; ezio = "file-mtime"; inert = "none"
-	cwdSource: CwdSource; // "in-line" for all live drivers; "dir-slug" survives only in historic ezio ledger buckets
+	timeSource: TimeSource; // claude/codex = "per-event"; inert = "none"
+	cwdSource: CwdSource; // "in-line" for all live drivers; "dir-slug" survives only in historic ledger buckets
 	nativeLimits: boolean; // codex = true
 }
 
@@ -97,7 +98,7 @@ export interface ProviderTelemetryInfo {
 }
 
 export interface CostSnapshot {
-	perProvider: Partial<Record<AgentProviderId, number>>; // priced notional $ (absent => "—")
+	perProvider: Partial<Record<UsageProvider, number>>; // priced notional $ (absent => "—")
 	total: number; // sum of priced $; excludes unpriced tokens
 	currency: "USD";
 	notional: true;
@@ -106,13 +107,13 @@ export interface CostSnapshot {
 
 export interface DailyPoint {
 	dayStartMs: number;
-	tokens: Partial<Record<AgentProviderId, number>>; // per-provider billable
+	tokens: Partial<Record<UsageProvider, number>>; // per-provider billable
 }
 
 export type UsageScope = "session" | "week" | "month" | "all-time";
 
 export interface ScopeRollupRow {
-	provider: AgentProviderId;
+	provider: UsageProvider;
 	tokens: number; // billable in this scope
 	costUsd: number | null; // notional; null only if the provider has no rate at all
 }
@@ -127,7 +128,7 @@ export interface ScopeData {
 
 export interface HourlyPoint {
 	hourStartMs: number;
-	tokens: Partial<Record<AgentProviderId, number>>;
+	tokens: Partial<Record<UsageProvider, number>>;
 }
 
 export interface UsageRangeQuery {

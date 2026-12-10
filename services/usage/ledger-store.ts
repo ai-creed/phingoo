@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+	RETIRED_PROVIDER_ID,
+	RETIRED_RECORD_ROOT,
+} from "../../shared/models/retired-provider.js";
 import type {
 	ProviderRateLimits,
 	TokenTotals,
@@ -10,7 +14,6 @@ import {
 	type DailyLedger,
 	createLedger,
 	emptyTotals,
-	parseBucketKey,
 } from "./ledger.js";
 import type { OffsetCache, OffsetEntry } from "./scanner.js";
 
@@ -22,28 +25,21 @@ export const LEDGER_VERSION = 3;
 // date arithmetic (a persisted day key has no timezone identity), no
 // provider+model pattern (would hit legitimate history on other days/cwds).
 export const CORRUPT_DAY_KEY = 1782838800000; // 2026-06-30T17:00:00.000Z
-export const CORRUPT_BUCKET_KEY: BucketKey = `SMOKE-perEvent-test${BUCKET_SEP}ezio${BUCKET_SEP}gpt-5-codex`;
-const RETIRED_EZIO_ROOT = "/.local/state/ezio/sessions/";
+export const CORRUPT_BUCKET_KEY: BucketKey = `SMOKE-perEvent-test${BUCKET_SEP}${RETIRED_PROVIDER_ID}${BUCKET_SEP}gpt-5-codex`;
 
-// v2 -> v3: strip the corrupt bucket (guarded by re-parsing the key), drop the
-// day entry if that leaves it empty, and prune offsets under the retired ezio
-// record-store root (never scanned again). Idempotent: a no-op when absent.
+// v2 -> v3: strip the corrupt bucket, drop the day entry if that leaves it
+// empty, and prune offsets under the retired record-store root (never scanned again). Idempotent: a no-op when absent.
 export function migrateStateV2toV3(
 	ledger: DailyLedger,
 	offsets: OffsetCache,
 ): void {
 	const day = ledger.days.get(CORRUPT_DAY_KEY);
-	const parsed = parseBucketKey(CORRUPT_BUCKET_KEY);
-	if (
-		day?.has(CORRUPT_BUCKET_KEY) &&
-		parsed.provider === "ezio" &&
-		parsed.model === "gpt-5-codex"
-	) {
+	if (day?.has(CORRUPT_BUCKET_KEY)) {
 		day.delete(CORRUPT_BUCKET_KEY);
 		if (day.size === 0) ledger.days.delete(CORRUPT_DAY_KEY);
 	}
 	for (const path of [...offsets.keys()]) {
-		if (path.includes(RETIRED_EZIO_ROOT)) offsets.delete(path);
+		if (path.includes(RETIRED_RECORD_ROOT)) offsets.delete(path);
 	}
 }
 

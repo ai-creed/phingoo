@@ -1,7 +1,7 @@
-import type { AgentProviderId } from "../../../shared/models/agent-provider.js";
 import type {
 	CostSnapshot,
 	TokenTotals,
+	UsageProvider,
 } from "../../../shared/models/usage.js";
 import { rateFor, type ProviderRate } from "./pricing.js";
 
@@ -10,12 +10,12 @@ import { rateFor, type ProviderRate } from "./pricing.js";
 // Lives here now that the aggregator is retired; the ledger-based snapshot path
 // builds these from per-provider bucket roll-ups.
 export interface CostEntry {
-	provider: AgentProviderId;
+	provider: UsageProvider;
 	model: string;
 	tokens: TokenTotals;
 }
 
-export type RateLookup = (provider: AgentProviderId) => ProviderRate;
+export type RateLookup = (provider: UsageProvider) => ProviderRate;
 
 // Pure multiply. input already includes cache-creation (billable); cache reads
 // are (raw - billable), priced at the cache-read rate.
@@ -33,7 +33,7 @@ export function buildCostSnapshot(
 	entries: CostEntry[],
 	rate: RateLookup = rateFor,
 ): CostSnapshot {
-	const perProvider: Partial<Record<AgentProviderId, number>> = {};
+	const perProvider: Partial<Record<UsageProvider, number>> = {};
 	let total = 0;
 	for (const { provider, tokens } of entries) {
 		const usd = estimateCostUsd(tokens, rate(provider));
