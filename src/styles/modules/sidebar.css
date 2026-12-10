@@ -1037,11 +1037,6 @@
 		color: var(--provider-codex);
 	}
 
-	.shell-sidebar__provider-badge[data-provider="ezio"] {
-		background: color-mix(in srgb, var(--provider-ezio) 14%, transparent);
-		color: var(--provider-ezio);
-	}
-
 	.shell-sidebar__provider-badge[data-provider="cursor"] {
 		background: color-mix(in srgb, var(--provider-cursor) 14%, transparent);
 		color: var(--provider-cursor);

@@ -71,9 +71,6 @@
 	.shell-chip-bar__action[data-provider="codex"] {
 		--chip-provider: var(--provider-codex);
 	}
-	.shell-chip-bar__action[data-provider="ezio"] {
-		--chip-provider: var(--provider-ezio);
-	}
 	.shell-chip-bar__action[data-provider="cursor"] {
 		--chip-provider: var(--provider-cursor);
 	}

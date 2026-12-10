@@ -1,8 +1,8 @@
 import type { JSX } from "react";
-import type {
-	DailyPoint,
-	HourlyPoint,
-	ProviderTelemetryInfo,
+import {
+	USAGE_PROVIDER_DISPLAY,
+	type DailyPoint,
+	type HourlyPoint,
 } from "../../../shared/models/usage.js";
 import { seriesForRange } from "./rollup.js";
 
@@ -10,7 +10,6 @@ type Props =
 	| {
 			kind: "daily";
 			daily: DailyPoint[];
-			providers: ProviderTelemetryInfo[];
 			range: "week" | "month";
 			nowMs: number;
 			height?: number;
@@ -21,7 +20,6 @@ type Props =
 	| {
 			kind: "hourly";
 			hourly: HourlyPoint[];
-			providers: ProviderTelemetryInfo[];
 			nowMs: number;
 			height?: number;
 	  };
@@ -52,7 +50,7 @@ const monthIndex = (ms: number): number => {
 
 export function UsageChart(props: Props): JSX.Element | null {
 	const height = props.height ?? 34;
-	const order = props.providers.map((p) => p.id);
+	const order = USAGE_PROVIDER_DISPLAY.map((p) => p.id);
 	const slice: readonly (DailyPoint | HourlyPoint)[] =
 		props.kind === "daily"
 			? seriesForRange(props.daily, props.range, props.nowMs)

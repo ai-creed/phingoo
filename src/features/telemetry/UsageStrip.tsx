@@ -77,7 +77,6 @@ export function UsageStrip({
 			<UsageChart
 				kind="daily"
 				daily={snapshot.seriesDaily}
-				providers={snapshot.providers}
 				range={chipRange}
 				nowMs={snapshot.generatedAtMs}
 				height={28}

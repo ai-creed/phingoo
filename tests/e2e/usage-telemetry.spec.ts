@@ -21,6 +21,7 @@ import {
 	appendFileSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	writeFileSync,
@@ -293,17 +294,19 @@ test.describe.serial("usage chip + popover", () => {
 	});
 });
 
-// Real scan path: NO AI14ALL_E2E_USAGE_SNAPSHOT. The app forks the real usage
-// worker, which resolves driver roots via os.homedir() — HOME is overridden to
-// a temp dir seeded with a fixture hax store, so the worker scans, parses, and
-// buckets real turn_usage rows through the full pipeline (root -> keep -> parser
-// -> scanner -> ledger -> snapshot). Guards the layers the snapshot seam bypasses.
-test.describe.serial("usage telemetry — real hax-store scan", () => {
+// Real worker path: NO AI14ALL_E2E_USAGE_SNAPSHOT. The persisted ledger holds
+// usage of an agent that no longer exists; it must surface as "other" in the
+// popover, while a leftover record file of that agent is no longer scanned.
+test.describe.serial("usage telemetry — retired provider history", () => {
 	let app: ElectronApplication | undefined;
 	let page: Page;
 	let testRepo: TestRepo;
 	let stateDir: string;
 	let tempHome: string;
+	let seededHaxEntry: unknown;
+	let claudeEntryPath: string;
+	const ledgerPath = (): string =>
+		join(stateDir, "user-data", "usage-ledger.json");
 
 	test.beforeAll(async () => {
 		testRepo = createTestRepo();
@@ -314,9 +317,8 @@ test.describe.serial("usage telemetry — real hax-store scan", () => {
 			mkdtempSync(join(tmpdir(), "ai14-usage-live-home-")),
 		);
 
-		// Fixture hax store: header (absolute cwd = the test repo) + two usage rows.
-		// billable = (1_500_000-200_000)+300_000 + (500_000-0)+100_000 = 2_200_000 -> "2.2M".
-		// raw (no cached subtraction) = 1_500_000+300_000 + 500_000+100_000 = 2_400_000 -> distinct from billable.
+		// A record file of the retired agent with one usage row, at a path the
+		// ledger has no offset entry for: it must not be counted.
 		const storeDir = join(
 			tempHome,
 			".local",
@@ -342,16 +344,46 @@ test.describe.serial("usage telemetry — real hax-store scan", () => {
 					kind: "turn_usage",
 					provider: "codex",
 					model: "gpt-5.6-terra",
-					usage: { input: 1_500_000, output: 300_000, cached: 200_000 },
-				}),
-				JSON.stringify({
-					kind: "turn_usage",
-					provider: "codex",
-					model: "gpt-5.6-terra",
-					usage: { input: 500_000, output: 100_000, cached: 0 },
+					usage: { input: 7_000_000, output: 1_000_000, cached: 0 },
 				}),
 				"",
 			].join("\n"),
+		);
+
+		const today = new Date();
+		today.setHours(0, 0, 0, 0);
+		const longAgo = Date.now() - 40 * 86_400_000;
+		const seededDay = {
+			[`${testRepo.repoPath}\u0000ezio\u0000gpt-5-codex`]: {
+				input: 1_800_000,
+				output: 400_000,
+				billable: 2_200_000,
+				raw: 2_400_000,
+			},
+		};
+		seededHaxEntry = {
+			offset: 1234,
+			mtime: longAgo,
+			ctx: { cwd: testRepo.repoPath, model: "gpt-5-codex" },
+			contribution: { [String(today.getTime())]: seededDay },
+		};
+		claudeEntryPath = join(tempHome, ".claude", "projects", "-gone", "s.jsonl");
+		mkdirSync(join(stateDir, "user-data"), { recursive: true });
+		writeFileSync(
+			ledgerPath(),
+			JSON.stringify({
+				version: 3,
+				days: { [String(today.getTime())]: seededDay },
+				offsets: {
+					[join(storeDir, "2026-06-01T08-00-00Z_old.jsonl")]: seededHaxEntry,
+					[claudeEntryPath]: {
+						offset: 10,
+						mtime: longAgo,
+						contribution: {},
+					},
+				},
+				codexLimits: null,
+			}),
 		);
 
 		app = await electron.launch({
@@ -381,7 +413,7 @@ test.describe.serial("usage telemetry — real hax-store scan", () => {
 		}
 	});
 
-	test("worker scans the hax store and the popover shows the ezio rollup", async () => {
+	test("history of a retired agent shows as other, and its record file is not scanned", async () => {
 		test.setTimeout(120_000);
 		await page.getByRole("button", { name: "Browse" }).click();
 		await page.getByRole("button", { name: "Load" }).click();
@@ -398,9 +430,35 @@ test.describe.serial("usage telemetry — real hax-store scan", () => {
 		await page.getByRole("button", { name: "Open token breakdown" }).click();
 		const pop = page.locator(".usage-pop");
 		await pop.getByRole("button", { name: "All-time", exact: true }).click();
-		// The fixture's 2.2M billable ezio tokens came through the REAL pipeline.
-		await expect(page.locator(".usage-prov--ezio")).toBeVisible();
-		await expect(page.getByText(/2\.2\s?M|2,200,000/).first()).toBeVisible();
+		// The seeded 2.2M billable tokens are read as "other"; the unscanned
+		// record file's 8M must not add to it.
+		await expect(page.locator(".usage-prov--other")).toBeVisible();
+		await expect(page.locator(".usage-prov--ezio")).toHaveCount(0);
+		await expect(pop.locator(".usage-pop-total b")).toHaveText(/2\.2\s?M/);
+
+		await pop.getByRole("button", { name: "Week", exact: true }).click();
+		await expect(
+			page.locator('.usage-pop .usage-chart-seg[style*="--provider-other"]'),
+		).toHaveCount(1);
+
+		// Only a save drops the stale Claude contribution; the retired entry
+		// must come through that save untouched.
+		await expect
+			.poll(
+				() => {
+					const saved = JSON.parse(readFileSync(ledgerPath(), "utf8"));
+					return saved.offsets[claudeEntryPath]?.contribution;
+				},
+				{ timeout: 30_000 },
+			)
+			.toBeUndefined();
+		const saved = JSON.parse(readFileSync(ledgerPath(), "utf8"));
+		expect(saved.version).toBe(3);
+		expect(
+			Object.entries(saved.offsets).find(([p]) =>
+				p.includes("/.local/state/hax/sessions/"),
+			)?.[1],
+		).toEqual(seededHaxEntry);
 	});
 });
 

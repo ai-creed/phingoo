@@ -437,9 +437,6 @@
 	.seg--codex {
 		background: var(--provider-codex);
 	}
-	.seg--ezio {
-		background: var(--provider-ezio);
-	}
 	.sw--done {
 		background: var(--success);
 	}
@@ -460,9 +457,6 @@
 	}
 	.sw--codex {
 		background: var(--provider-codex);
-	}
-	.sw--ezio {
-		background: var(--provider-ezio);
 	}
 	.sw--eng {
 		background: var(--primary);
@@ -544,9 +538,6 @@
 	}
 	.ws-share .p--codex {
 		background: var(--provider-codex);
-	}
-	.ws-share .p--ezio {
-		background: var(--provider-ezio);
 	}
 	.ws-tok {
 		color: var(--foreground);

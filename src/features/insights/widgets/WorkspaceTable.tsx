@@ -4,14 +4,14 @@
 // structural in that view-model, not something this component computes.
 import type React from "react";
 import { Fragment } from "react";
-import { AGENT_PROVIDERS } from "../../../../shared/models/agent-provider.js";
+import { USAGE_PROVIDER_DISPLAY } from "../../../../shared/models/usage.js";
 import type { WorkspaceRowVM } from "../workspaceRows.js";
 import { fmtCostUsd, fmtTokens } from "./format.js";
 import { RunsBreakdown } from "./RunsBreakdown.js";
 
 function providerColor(provider: string): string {
 	return (
-		AGENT_PROVIDERS.find((p) => p.id === provider)?.brand ??
+		USAGE_PROVIDER_DISPLAY.find((p) => p.id === provider)?.brand ??
 		"var(--muted-foreground)"
 	);
 }

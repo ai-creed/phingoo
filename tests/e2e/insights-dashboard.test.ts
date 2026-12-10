@@ -167,7 +167,34 @@ async function pressCommandPalette(page: Page): Promise<void> {
 	await page.keyboard.up(mod);
 }
 
-test.beforeEach(async () => {
+// Stored usage of an agent that no longer exists: 6M billable today, no
+// offsets, so the seeded Claude event is still scanned on top of it.
+function seedRetiredUsage(userData: string): void {
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+	writeFileSync(
+		join(userData, "usage-ledger.json"),
+		JSON.stringify({
+			version: 3,
+			days: {
+				[String(today.getTime())]: {
+					"/w\u0000ezio\u0000m": {
+						input: 6_000_000,
+						output: 0,
+						billable: 6_000_000,
+						raw: 6_000_000,
+					},
+				},
+			},
+			offsets: {},
+			codexLimits: null,
+		}),
+	);
+}
+
+// Playwright needs the destructuring pattern to read the fixture list.
+// eslint-disable-next-line no-empty-pattern
+test.beforeEach(async ({}, testInfo) => {
 	repo = createTestRepo();
 	userDataDir = realpathSync(
 		mkdtempSync(join(tmpdir(), "ofa-insights-db-ud-")),
@@ -183,6 +210,7 @@ test.beforeEach(async () => {
 		join(whisperRoot, "state.db"),
 	);
 	writeFileSync(join(userDataDir, "settings.json"), enabledSettings);
+	if (testInfo.tags.includes("@retired-usage")) seedRetiredUsage(userDataDir);
 
 	app = await launch();
 	page = await app.firstWindow({ timeout: 60_000 });
@@ -224,6 +252,47 @@ test("AC1: chip-bar action opens the overlay; ✕ restores the prior layout", as
 	// the main column content is visible again:
 	await expect(page.locator(".shell-main-column")).toBeVisible();
 });
+
+test(
+	"retired agent usage is drawn in the token burn chart as other",
+	{ tag: "@retired-usage" },
+	async () => {
+		await page.click(".insights-entry-button");
+		const zone = page.locator(
+			'[data-testid="insights-dashboard"] [data-zone="tokens"]',
+		);
+		await expect(zone.locator(".idb-legend")).toContainText("other", {
+			timeout: 15_000,
+		});
+
+		const bar = zone.locator('path[fill="var(--color-other)"]');
+		await expect(bar).toBeVisible();
+		expect((await bar.boundingBox())?.height ?? 0).toBeGreaterThan(0);
+
+		const [fill, probe] = await Promise.all([
+			bar.evaluate((el) => getComputedStyle(el).fill),
+			page.evaluate(() => {
+				const el = document.createElement("span");
+				el.style.color = "var(--provider-other)";
+				document.body.appendChild(el);
+				const color = getComputedStyle(el).color;
+				el.remove();
+				return color;
+			}),
+		]);
+		expect(fill).toBe(probe);
+
+		await bar.hover();
+		await expect(
+			page.locator(".idb-tooltip__row", { hasText: "other: 6,000,000" }),
+		).toBeVisible();
+		await expect(
+			page.locator(
+				'[data-testid="insights-dashboard"] [data-testid="tile-tokens"] .v',
+			),
+		).toHaveText("18M");
+	},
+);
 
 test("AC1: command palette entry opens the overlay", async () => {
 	await pressCommandPalette(page);

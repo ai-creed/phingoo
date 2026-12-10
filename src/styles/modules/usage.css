@@ -451,8 +451,8 @@
 		color: var(--text-secondary);
 	}
 	/* Additional provider brand colors */
-	.usage-prov--ezio {
-		color: var(--provider-ezio);
+	.usage-prov--other {
+		color: var(--provider-other);
 	}
 	.usage-prov--cursor {
 		color: var(--provider-cursor);
@@ -576,7 +576,7 @@
 	/* No other [data-theme] rules touch .usage-* / .shell-usage* selectors —
 	 * none were interleaved in the moved shell.css region, and the
 	 * "Additional provider brand colors" block only *consumes*
-	 * `--provider-ezio` / `--provider-cursor` / `--provider-antigravity`
+	 * `--provider-other` / `--provider-cursor` / `--provider-antigravity`
 	 * (var() reads); it does not declare them. Those custom properties
 	 * already live in tokens.css (`:root` default plus `[data-theme="light"]`
 	 * and `[data-theme="warm"]` overrides — tui inherits the `:root`

@@ -21,8 +21,27 @@ import { precaptureFlags } from "./precapture.js";
 import { PrecaptureChrome } from "./PrecaptureChrome.js";
 import { ChartLabels } from "./ChartLabels.js";
 import { formatShortDate } from "../coverageCopy.js";
-import { AGENT_PROVIDERS } from "../../../../shared/models/agent-provider.js";
-import type { DailyPoint } from "../../../../shared/models/usage.js";
+import {
+	USAGE_PROVIDER_DISPLAY,
+	type DailyPoint,
+	type UsageProviderDisplay,
+} from "../../../../shared/models/usage.js";
+
+export const TOKEN_BURN_CONFIG: ChartConfig = Object.fromEntries(
+	USAGE_PROVIDER_DISPLAY.map((p) => [
+		p.id,
+		{ label: p.label.toLowerCase(), color: p.brand },
+	]),
+);
+
+// Providers with usage in any bucket, in display order.
+export function burnSeries(
+	buckets: Array<Partial<Record<string, number>>>,
+): UsageProviderDisplay[] {
+	return USAGE_PROVIDER_DISPLAY.filter(
+		(p) => buckets.reduce((sum, b) => sum + (b[p.id] ?? 0), 0) > 0,
+	);
+}
 
 function bucketTokens(
 	days: DailyPoint[],
@@ -51,13 +70,7 @@ export function TokenBurnChart({
 }): React.ReactElement {
 	const buckets = bucketTokens(days, domain);
 	const flags = precaptureFlags(domain.edges, earliestDayMs);
-	const providers = [...new Set(buckets.flatMap((b) => Object.keys(b)))];
-	const config: ChartConfig = Object.fromEntries(
-		AGENT_PROVIDERS.map((p) => [
-			p.id,
-			{ label: p.label.toLowerCase(), color: p.brand },
-		]),
-	);
+	const series = burnSeries(buckets);
 	const data = domain.edges.slice(0, -1).map((startMs, i) => ({
 		label: String(startMs),
 		...buckets[i],
@@ -70,7 +83,7 @@ export function TokenBurnChart({
 					token burn — {domain.mode === "week" ? "weekly" : "daily"}, est.
 				</span>
 				<div className="idb-legend">
-					{AGENT_PROVIDERS.slice(0, 3).map((p) => (
+					{series.map((p) => (
 						<span key={p.id}>
 							<span className="sw" style={{ background: p.brand }} />
 							{p.label.toLowerCase()}
@@ -84,22 +97,22 @@ export function TokenBurnChart({
 				</p>
 			) : (
 				<>
-					<ChartContainer config={config} className="idb-bars">
+					<ChartContainer config={TOKEN_BURN_CONFIG} className="idb-bars">
 						<BarChart accessibilityLayer data={data}>
 							<XAxis dataKey="label" hide />
-							{providers.map((p) => (
+							{series.map((p) => (
 								<Bar
-									key={p}
-									dataKey={p}
+									key={p.id}
+									dataKey={p.id}
 									stackId="tokens"
-									fill={`var(--color-${p})`}
+									fill={`var(--color-${p.id})`}
 									isAnimationActive={false}
 								/>
 							))}
 							<ChartTooltip
 								content={
 									<ChartTooltipContent
-										config={config}
+										config={TOKEN_BURN_CONFIG}
 										labelFormatter={(l) => formatShortDate(Number(l))}
 										// Tooltip-only: fmtTokens (millions-scaled, "850M") is
 										// the tiles/table's real-billable-count formatter — a

@@ -1,9 +1,25 @@
-import type { AgentProviderId } from "./agent-provider.js";
+import { AGENT_PROVIDERS, type AgentProviderId } from "./agent-provider.js";
 
 // Live agents plus "other", which holds stored usage of agents that no longer
 // exist. Only live drivers produce events, so "other" is never written into a
 // stored bucket key.
 export type UsageProvider = AgentProviderId | "other";
+
+export type UsageProviderDisplay = {
+	id: UsageProvider;
+	label: string;
+	brand: string;
+};
+
+// Series order for every usage view: registry order, then "other".
+export const USAGE_PROVIDER_DISPLAY: readonly UsageProviderDisplay[] = [
+	...AGENT_PROVIDERS.map((p) => ({
+		id: p.id,
+		label: p.label,
+		brand: p.brand,
+	})),
+	{ id: "other", label: "other", brand: "var(--provider-other)" },
+];
 
 export interface TokenTotals {
 	input: number; // prompt-side: input + cache_creation (what you send)
