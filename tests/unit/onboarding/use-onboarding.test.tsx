@@ -11,8 +11,8 @@ import { useOnboarding } from "../../../src/features/onboarding/hooks/use-onboar
 import { CURRENT_TOUR_VERSION } from "../../../src/features/onboarding/logic/tour-steps";
 
 const SEEN = String(CURRENT_TOUR_VERSION);
-const KEY = "ai14all.onboarding.tourVersionSeen";
-const DISMISSED = "ai14all.onboarding.dismissedCoachmarks";
+const KEY = "phingoo.onboarding.tourVersionSeen";
+const DISMISSED = "phingoo.onboarding.dismissedCoachmarks";
 
 function stateWith(workspaceCount: number) {
 	return {

@@ -37,7 +37,7 @@ async function launch(dirs: { userDataDir: string; stateDir: string }) {
 async function loadRepoSeenTour(page: Page) {
 	// Seed the tour as already-seen so coachmarks (not the tour) are what shows.
 	await page.evaluate(() =>
-		localStorage.setItem("ai14all.onboarding.tourVersionSeen", "1"),
+		localStorage.setItem("phingoo.onboarding.tourVersionSeen", "1"),
 	);
 	await page.reload();
 	await page.getByRole("button", { name: "Browse" }).click();

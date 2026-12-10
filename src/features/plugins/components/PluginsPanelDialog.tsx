@@ -158,7 +158,7 @@ const CLI_ORDER: Array<keyof AgentCliProbes> = [
 	"antigravity",
 ];
 
-const AGENT_CLIS_COLLAPSED_KEY = "ai14all.pluginsAgentClisCollapsed";
+const AGENT_CLIS_COLLAPSED_KEY = "phingoo.pluginsAgentClisCollapsed";
 
 function readAgentClisCollapsed(): boolean {
 	try {

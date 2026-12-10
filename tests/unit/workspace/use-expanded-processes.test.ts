@@ -14,7 +14,7 @@ describe("useExpandedProcesses", () => {
 		const { result } = renderHook(() => useExpandedProcesses());
 		act(() => result.current.toggle("wt-1"));
 		expect(result.current.expandedIds).toEqual(["wt-1"]);
-		expect(localStorage.getItem("ai14all.expandedProcessWorktrees")).toContain(
+		expect(localStorage.getItem("phingoo.expandedProcessWorktrees")).toContain(
 			"wt-1",
 		);
 	});

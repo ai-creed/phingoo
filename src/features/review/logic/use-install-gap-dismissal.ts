@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Provider } from "../hooks/use-agent-install-status";
 
-const STORAGE_KEY = "ai14all.dismissedInstallGap";
+const STORAGE_KEY = "phingoo.dismissedInstallGap";
 
 export type InstallGapKind = "failed" | "legacy" | "missing";
 

@@ -163,7 +163,7 @@ describe("useInstallGapDismissal", () => {
 		act(() => result.current.dismiss());
 		rerender({ sig: "codex" });
 		expect(result.current.visible).toBe(false);
-		expect(localStorage.getItem("ai14all.dismissedInstallGap")).toBe("codex");
+		expect(localStorage.getItem("phingoo.dismissedInstallGap")).toBe("codex");
 	});
 
 	it("re-shows when the gap changes to a new signature", () => {
@@ -188,7 +188,7 @@ describe("useInstallGapDismissal", () => {
 		expect(result.current.visible).toBe(false);
 		// Install completes → signature empties → stored dismissal is cleared.
 		rerender({ sig: "" });
-		expect(localStorage.getItem("ai14all.dismissedInstallGap")).toBe("");
+		expect(localStorage.getItem("phingoo.dismissedInstallGap")).toBe("");
 		// The same gap returns; it is no longer equal to the (cleared) dismissal.
 		rerender({ sig: "codex" });
 		expect(result.current.visible).toBe(true);

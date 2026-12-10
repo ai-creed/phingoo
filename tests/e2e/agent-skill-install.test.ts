@@ -607,7 +607,7 @@ const PROVIDER_ID: Record<Provider, "claude-code" | "codex"> = {
 };
 const LEGACY_IDS = ["ai-14all-fix-review", "ai-14all-session-status"] as const;
 const PHINGOO_IDS = ["phingoo-fix-review", "phingoo-session-status"] as const;
-const DISMISSED_KEY = "ai14all.dismissedInstallGap";
+const DISMISSED_KEY = "phingoo.dismissedInstallGap";
 
 const LEGACY_ONE =
 	"⚡ ai-14all is now Phingoo — reconnect Claude Code to update its review and status tools";

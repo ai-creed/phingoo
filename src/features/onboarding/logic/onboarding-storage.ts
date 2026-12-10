@@ -1,5 +1,5 @@
-const TOUR_VERSION_KEY = "ai14all.onboarding.tourVersionSeen";
-const DISMISSED_COACHMARKS_KEY = "ai14all.onboarding.dismissedCoachmarks";
+const TOUR_VERSION_KEY = "phingoo.onboarding.tourVersionSeen";
+const DISMISSED_COACHMARKS_KEY = "phingoo.onboarding.dismissedCoachmarks";
 
 export function readTourVersionSeen(): number | null {
 	try {

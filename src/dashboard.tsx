@@ -3,6 +3,7 @@
 // that renders the SAME `InsightsDashboard` surface the main window's
 // overlay uses, with host="window" so the titlebar/reattach affordance
 // renders instead of the overlay's detach/close actions.
+import "./lib/run-legacy-storage-migration";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { InsightsDashboard } from "./features/insights/InsightsDashboard";

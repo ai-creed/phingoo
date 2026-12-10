@@ -1,3 +1,4 @@
+import "./lib/run-legacy-storage-migration.js";
 // Side-effect import: install MonacoEnvironment.getWorker before any editor
 // mounts. Must precede anything that may load monaco-editor.
 import "./lib/monaco-environment.js";

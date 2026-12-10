@@ -57,7 +57,7 @@ describe("useSettings", () => {
 	});
 
 	it("does not migrate the legacy font-size value when initialFirstRun is false", () => {
-		localStorage.setItem("ai14all.terminalFontSize", "15");
+		localStorage.setItem("phingoo.terminalFontSize", "15");
 		const { write } = installBridge({ initialFirstRun: false });
 
 		renderHook(() => useSettings(), { wrapper: SettingsProvider });
@@ -66,7 +66,7 @@ describe("useSettings", () => {
 	});
 
 	it("migrates the legacy font-size value on the first run after upgrading", () => {
-		localStorage.setItem("ai14all.terminalFontSize", "15");
+		localStorage.setItem("phingoo.terminalFontSize", "15");
 		const { write } = installBridge({ initialFirstRun: true });
 
 		renderHook(() => useSettings(), { wrapper: SettingsProvider });

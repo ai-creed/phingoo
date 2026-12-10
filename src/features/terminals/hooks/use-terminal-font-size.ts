@@ -4,7 +4,7 @@ import { initialSettings } from "../../../app/hooks/use-settings";
 
 // Exported so SettingsProvider's one-time legacy migration (use-settings.tsx)
 // reads/writes the exact same localStorage key.
-export const STORAGE_KEY = "ai14all.terminalFontSize";
+export const STORAGE_KEY = "phingoo.terminalFontSize";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const MIN_TERMINAL_FONT_SIZE = 10;
 export const MAX_TERMINAL_FONT_SIZE = 20;

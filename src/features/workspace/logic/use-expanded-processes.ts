@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-const STORAGE_KEY = "ai14all.expandedProcessWorktrees";
+const STORAGE_KEY = "phingoo.expandedProcessWorktrees";
 
 function read(): string[] {
 	try {

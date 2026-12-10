@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-const STORAGE_KEY = "ai14all.collapsedWorkspaces";
+const STORAGE_KEY = "phingoo.collapsedWorkspaces";
 
 function read(): string[] {
 	try {

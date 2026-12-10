@@ -18,7 +18,7 @@ describe("tourVersionSeen storage", () => {
 		expect(readTourVersionSeen()).toBe(1);
 	});
 	it("returns null for a corrupt (non-numeric) value", () => {
-		localStorage.setItem("ai14all.onboarding.tourVersionSeen", "not-a-number");
+		localStorage.setItem("phingoo.onboarding.tourVersionSeen", "not-a-number");
 		expect(readTourVersionSeen()).toBeNull();
 	});
 });
@@ -32,12 +32,12 @@ describe("dismissedCoachmarks storage", () => {
 		expect(readDismissedCoachmarks()).toEqual(["plugins", "telemetry"]);
 	});
 	it("returns [] for malformed JSON", () => {
-		localStorage.setItem("ai14all.onboarding.dismissedCoachmarks", "{not json");
+		localStorage.setItem("phingoo.onboarding.dismissedCoachmarks", "{not json");
 		expect(readDismissedCoachmarks()).toEqual([]);
 	});
 	it("filters non-string entries", () => {
 		localStorage.setItem(
-			"ai14all.onboarding.dismissedCoachmarks",
+			"phingoo.onboarding.dismissedCoachmarks",
 			JSON.stringify(["plugins", 3, null, "telemetry"]),
 		);
 		expect(readDismissedCoachmarks()).toEqual(["plugins", "telemetry"]);

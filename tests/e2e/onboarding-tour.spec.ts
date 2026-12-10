@@ -80,7 +80,7 @@ test("seen flag: tour stays silent", async () => {
 		app = await launch(dirs);
 		const page = await app.firstWindow({ timeout: 60_000 });
 		await page.evaluate(() =>
-			localStorage.setItem("ai14all.onboarding.tourVersionSeen", "1"),
+			localStorage.setItem("phingoo.onboarding.tourVersionSeen", "1"),
 		);
 		await page.reload();
 		await loadRepo(page);
@@ -99,7 +99,7 @@ test("Help replay re-fires the tour after it was seen", async () => {
 		app = await launch(dirs);
 		const page = await app.firstWindow({ timeout: 60_000 });
 		await page.evaluate(() =>
-			localStorage.setItem("ai14all.onboarding.tourVersionSeen", "1"),
+			localStorage.setItem("phingoo.onboarding.tourVersionSeen", "1"),
 		);
 		await page.reload();
 		await loadRepo(page);
@@ -133,7 +133,7 @@ test("retro-mark: an upgrading profile with a saved workspace stays silent", asy
 		});
 		// Simulate "no onboarding flag ever" for the upgrade scenario.
 		await page1.evaluate(() =>
-			localStorage.removeItem("ai14all.onboarding.tourVersionSeen"),
+			localStorage.removeItem("phingoo.onboarding.tourVersionSeen"),
 		);
 	} finally {
 		await closeApp(app1);

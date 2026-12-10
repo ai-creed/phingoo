@@ -38,9 +38,9 @@ describe("persistence", () => {
 		expect(readPersistedFontSize()).toBe(DEFAULT_TERMINAL_FONT_SIZE);
 		persistFontSize(16);
 		expect(readPersistedFontSize()).toBe(16);
-		localStorage.setItem("ai14all.terminalFontSize", "not-a-number");
+		localStorage.setItem("phingoo.terminalFontSize", "not-a-number");
 		expect(readPersistedFontSize()).toBe(DEFAULT_TERMINAL_FONT_SIZE);
-		localStorage.setItem("ai14all.terminalFontSize", "99");
+		localStorage.setItem("phingoo.terminalFontSize", "99");
 		expect(readPersistedFontSize()).toBe(20); // clamped on read
 	});
 });

@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	clearDismissedCoachmarks,
+	readDismissedCoachmarks,
+} from "../../../src/features/onboarding/logic/onboarding-storage";
 import { migrateLegacyStorage } from "../../../src/lib/migrate-legacy-storage";
 
 // The seven keys the app stores today (spec §2.4), each with a distinct value.
@@ -94,6 +98,18 @@ describe("migrateLegacyStorage", () => {
 		expect(data.get("phingoo.terminalFontSize")).toBe("15");
 		expect(data.get("phingoo.collapsedWorkspaces")).toBe("[]");
 		expect(data.get("phingoo.legacyStorageMigrated")).toBe("1");
+	});
+
+	it("a hints reset is not undone by the next launch", () => {
+		localStorage.setItem("ai14all.onboarding.dismissedCoachmarks", '["a","b"]');
+		migrateLegacyStorage();
+		expect(readDismissedCoachmarks()).toEqual(["a", "b"]);
+		clearDismissedCoachmarks();
+		migrateLegacyStorage(); // next launch
+		expect(readDismissedCoachmarks()).toEqual([]);
+		expect(localStorage.getItem("ai14all.onboarding.dismissedCoachmarks")).toBe(
+			'["a","b"]',
+		);
 	});
 
 	it("does not throw when reading the global localStorage throws", () => {
