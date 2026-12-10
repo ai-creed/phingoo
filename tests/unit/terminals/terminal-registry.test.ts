@@ -208,9 +208,9 @@ afterEach(async () => {
 		host.remove();
 	}
 	delete (window as unknown as Record<string, unknown>)
-		.__ai14allE2eTerminalDebug;
+		.__phingooE2eTerminalDebug;
 	delete (window as unknown as Record<string, unknown>)
-		.__ai14allTerminalRegistry;
+		.__phingooTerminalRegistry;
 });
 
 describe("terminal registry: entry lifecycle", () => {
@@ -819,16 +819,16 @@ describe("terminal registry: e2e seam", () => {
 		const { registry } = setup(SMALL, { publishE2eSeam: true });
 		registry.start();
 		registry.write(ID, "x");
-		expect(win.__ai14allTerminalRegistry).toBeUndefined();
+		expect(win.__phingooTerminalRegistry).toBeUndefined();
 	});
 
 	it("window seam is published when the flag is set", () => {
 		const win = window as unknown as Record<string, unknown>;
-		win.__ai14allE2eTerminalDebug = true;
+		win.__phingooE2eTerminalDebug = true;
 		const { registry } = setup(SMALL, { publishE2eSeam: true });
-		expect(win.__ai14allTerminalRegistry).toBeUndefined();
+		expect(win.__phingooTerminalRegistry).toBeUndefined();
 		registry.start();
-		const seam = win.__ai14allTerminalRegistry as {
+		const seam = win.__phingooTerminalRegistry as {
 			entries: TerminalRegistry["debugEntries"];
 			holdAttach: TerminalRegistry["setAttachHold"];
 		};
@@ -850,7 +850,7 @@ describe("terminal registry: e2e seam", () => {
 		expect(document.body.childElementCount).toBe(before);
 		expect(parkingHost()).toBeNull();
 		expect(
-			(window as unknown as Record<string, unknown>).__ai14allTerminalRegistry,
+			(window as unknown as Record<string, unknown>).__phingooTerminalRegistry,
 		).toBeUndefined();
 	});
 });

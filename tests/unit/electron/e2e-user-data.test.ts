@@ -6,11 +6,11 @@ import { userDataOverride } from "../../../electron/main/e2e-user-data.js";
 
 // Bug: docs/bugreports/bug-memory-insights-defaults-to-empty-run.md
 describe("userDataOverride", () => {
-	it("uses an explicit AI14ALL_USER_DATA_PATH", () => {
+	it("still honours an explicit legacy AI14ALL_USER_DATA_PATH", () => {
 		const makeTemp = vi.fn(() => "/tmp/unused");
 		expect(
 			userDataOverride(
-				{ AI14ALL_USER_DATA_PATH: "/x/data", AI14ALL_E2E: "1" },
+				{ AI14ALL_USER_DATA_PATH: "/x/data", PHINGOO_E2E: "1" },
 				makeTemp,
 			),
 		).toBe("/x/data");
@@ -23,7 +23,7 @@ describe("userDataOverride", () => {
 				{
 					PHINGOO_USER_DATA_PATH: "/x/new",
 					AI14ALL_USER_DATA_PATH: "/x/old",
-					AI14ALL_E2E: "1",
+					PHINGOO_E2E: "1",
 				},
 				() => "/tmp/unused",
 			),
@@ -31,7 +31,7 @@ describe("userDataOverride", () => {
 	});
 
 	it("gives an e2e launch with no explicit path a fresh temp folder", () => {
-		expect(userDataOverride({ AI14ALL_E2E: "1" }, () => "/tmp/e2e-1")).toBe(
+		expect(userDataOverride({ PHINGOO_E2E: "1" }, () => "/tmp/e2e-1")).toBe(
 			"/tmp/e2e-1",
 		);
 	});
@@ -47,7 +47,7 @@ describe("userDataOverride", () => {
 		const resolveReal = (p: string) => p.replace("/link-to-real", REAL);
 		const check = (path: string) =>
 			userDataOverride(
-				{ AI14ALL_E2E: "1", AI14ALL_USER_DATA_PATH: path },
+				{ PHINGOO_E2E: "1", PHINGOO_USER_DATA_PATH: path },
 				() => "/tmp/unused",
 				{ defaultUserData: REAL, realpath: resolveReal },
 			);
@@ -62,10 +62,10 @@ describe("userDataOverride", () => {
 			expect(() => check("/link-to-real")).toThrow(/real userData/);
 		});
 
-		it("refuses the real folder given under the new PHINGOO_ name", () => {
+		it("refuses the real folder given under the legacy AI14ALL_ name", () => {
 			expect(() =>
 				userDataOverride(
-					{ AI14ALL_E2E: "1", PHINGOO_USER_DATA_PATH: REAL },
+					{ PHINGOO_E2E: "1", AI14ALL_USER_DATA_PATH: REAL },
 					() => "/tmp/unused",
 					{ defaultUserData: REAL, realpath: resolveReal },
 				),
@@ -83,7 +83,7 @@ describe("userDataOverride", () => {
 
 		it("still lets a normal launch use an explicit path", () => {
 			expect(
-				userDataOverride({ AI14ALL_USER_DATA_PATH: REAL }, () => "/tmp/x", {
+				userDataOverride({ PHINGOO_USER_DATA_PATH: REAL }, () => "/tmp/x", {
 					defaultUserData: REAL,
 					realpath: resolveReal,
 				}),
@@ -105,8 +105,8 @@ describe("userDataOverride", () => {
 					expect(() =>
 						userDataOverride(
 							{
-								AI14ALL_E2E: "1",
-								AI14ALL_USER_DATA_PATH: join(link, "missing", "child"),
+								PHINGOO_E2E: "1",
+								PHINGOO_USER_DATA_PATH: join(link, "missing", "child"),
 							},
 							makeTemp,
 							{ defaultUserData: real },
@@ -125,7 +125,7 @@ describe("userDataOverride", () => {
 					mkdirSync(join(real, "..foo"), { recursive: true });
 					expect(() =>
 						userDataOverride(
-							{ AI14ALL_E2E: "1", AI14ALL_USER_DATA_PATH: join(real, "..foo") },
+							{ PHINGOO_E2E: "1", PHINGOO_USER_DATA_PATH: join(real, "..foo") },
 							() => "/tmp/unused",
 							{ defaultUserData: real },
 						),
@@ -147,7 +147,7 @@ describe("userDataOverride", () => {
 					const path = join(link, "missing");
 					expect(
 						userDataOverride(
-							{ AI14ALL_E2E: "1", AI14ALL_USER_DATA_PATH: path },
+							{ PHINGOO_E2E: "1", PHINGOO_USER_DATA_PATH: path },
 							() => "/tmp/unused",
 							{ defaultUserData: real },
 						),

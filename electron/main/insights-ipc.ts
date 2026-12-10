@@ -110,7 +110,7 @@ export function registerInsightsIpc(
 		| "getMemoryStatus"
 	>,
 	setInsightsEnabled: (enabled: boolean) => void | Promise<void>,
-	testSeam?: { seam: InsightsTestSeam; env: { AI14ALL_E2E?: string } },
+	testSeam?: { seam: InsightsTestSeam; env: { PHINGOO_E2E?: string } },
 	// Detached-window lifecycle (Task 14, design spec §2 decision 4): open()
 	// creates/focuses the singleton BrowserWindow; close(true) closes it AND
 	// signals the main window to reopen the overlay (reattach). Optional so

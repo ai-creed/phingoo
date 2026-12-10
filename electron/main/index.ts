@@ -329,8 +329,8 @@ app.whenReady().then(async () => {
 	);
 	const reviewCommentService = new ReviewCommentService(reviewCommentStore);
 	await reviewCommentService.init();
-	if (process.env.AI14ALL_E2E === "1") {
-		(globalThis as { __AI14ALL_E2E_HOOKS__?: object }).__AI14ALL_E2E_HOOKS__ = {
+	if (process.env.PHINGOO_E2E === "1") {
+		(globalThis as { __PHINGOO_E2E_HOOKS__?: object }).__PHINGOO_E2E_HOOKS__ = {
 			injectReviewComment: makeInjectReviewComment(reviewCommentService),
 		};
 	}

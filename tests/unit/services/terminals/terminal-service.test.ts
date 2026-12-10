@@ -566,7 +566,7 @@ describe("TerminalService", () => {
 		it("packaged-mode resolver output composes to zero fs calls even with the env var set (reflow spec §2.2)", async () => {
 			const { onData } = createServiceWithCapture(
 				resolvePtyCaptureDir({
-					env: { AI14ALL_PTY_CAPTURE_DIR: "/cap" },
+					env: { PHINGOO_PTY_CAPTURE_DIR: "/cap" },
 					isPackaged: true,
 				}),
 			);

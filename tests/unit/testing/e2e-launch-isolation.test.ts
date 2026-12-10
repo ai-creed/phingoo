@@ -13,10 +13,11 @@ import {
 // (`x.launch()`, `x["launch"]()`, or a runtime-computed member of the
 // Playwright Electron launcher) must pass an object literal with no spread or
 // runtime-computed key, whose `env` is an object literal ending, after every
-// spread or runtime-computed key, in `AI14ALL_E2E: "1"`. With that flag main
-// uses the launch's own non-empty AI14ALL_USER_DATA_PATH or a fresh temp
+// spread or runtime-computed key, in `PHINGOO_E2E: "1"`. With that flag main
+// uses the launch's own non-empty PHINGOO_USER_DATA_PATH or a fresh temp
 // folder (electron/main/e2e-user-data.ts), and global-setup removes any
-// AI14ALL_USER_DATA_PATH the runner inherited, so `...process.env` cannot
+// PHINGOO_USER_DATA_PATH (or legacy AI14ALL_USER_DATA_PATH) the runner
+// inherited, so `...process.env` cannot
 // carry the real path in. A path whose value only exists at runtime (a fixture
 // spread, a computed string) is checked at the launch boundary instead: main
 // exits rather than start an e2e launch on the real userData folder or inside
@@ -44,14 +45,14 @@ function propName(
 	return ts.isComputedPropertyName(p.name) ? UNKNOWN_KEY : null;
 }
 
-/** True when `AI14ALL_E2E: "1"` is the final word on the flag in `env`. */
+/** True when `PHINGOO_E2E: "1"` is the final word on the flag in `env`. */
 function envIsolates(env: ts.Expression): boolean {
 	if (!ts.isObjectLiteralExpression(env)) return false;
 	let isolated = false;
 	for (const p of env.properties) {
 		const name = ts.isSpreadAssignment(p) ? UNKNOWN_KEY : propName(p);
 		if (name === UNKNOWN_KEY) isolated = false;
-		else if (name === "AI14ALL_E2E")
+		else if (name === "PHINGOO_E2E")
 			isolated =
 				ts.isPropertyAssignment(p) &&
 				ts.isStringLiteral(p.initializer) &&
@@ -190,14 +191,14 @@ describe("unisolatedLaunches", () => {
 	const launch = (env: string) =>
 		`await electron.launch({ args: ["out/main/index.js"], env: ${env} });`;
 
-	it('accepts AI14ALL_E2E: "1" after every spread, with or without a path', () => {
+	it('accepts PHINGOO_E2E: "1" after every spread, with or without a path', () => {
 		expect(
-			unisolatedLaunches(launch('{ ...process.env, AI14ALL_E2E: "1" }')),
+			unisolatedLaunches(launch('{ ...process.env, PHINGOO_E2E: "1" }')),
 		).toEqual([]);
 		expect(
 			unisolatedLaunches(
 				launch(
-					'{ ...process.env, ...a.env, AI14ALL_USER_DATA_PATH: dir, AI14ALL_E2E: "1" }',
+					'{ ...process.env, ...a.env, PHINGOO_USER_DATA_PATH: dir, PHINGOO_E2E: "1" }',
 				),
 			),
 		).toEqual([]);
@@ -219,7 +220,7 @@ describe("unisolatedLaunches", () => {
 		for (const path of ["dir", '""', "undefined"]) {
 			expect(
 				unisolatedLaunches(
-					launch(`{ ...process.env, AI14ALL_USER_DATA_PATH: ${path} }`),
+					launch(`{ ...process.env, PHINGOO_USER_DATA_PATH: ${path} }`),
 				),
 			).toHaveLength(1);
 		}
@@ -227,12 +228,12 @@ describe("unisolatedLaunches", () => {
 
 	it("rejects a flag that a later env spread can override", () => {
 		expect(
-			unisolatedLaunches(launch('{ AI14ALL_E2E: "1", ...process.env }')),
+			unisolatedLaunches(launch('{ PHINGOO_E2E: "1", ...process.env }')),
 		).toHaveLength(1);
 	});
 
 	it("rejects an options spread, shorthand env or a second env property", () => {
-		const env = '{ ...process.env, AI14ALL_E2E: "1" }';
+		const env = '{ ...process.env, PHINGOO_E2E: "1" }';
 		expect(
 			unisolatedLaunches(`electron.launch({ env: ${env}, ...opts });`),
 		).toHaveLength(1);
@@ -248,10 +249,10 @@ describe("unisolatedLaunches", () => {
 	});
 
 	it("rejects a computed env key that may override the flag", () => {
-		for (const key of ["[key]", "[`AI14ALL_${x}`]", '["AI14ALL_E2E"]']) {
+		for (const key of ["[key]", "[`PHINGOO_${x}`]", '["PHINGOO_E2E"]']) {
 			expect(
 				unisolatedLaunches(
-					launch(`{ ...process.env, AI14ALL_E2E: "1", ${key}: "0" }`),
+					launch(`{ ...process.env, PHINGOO_E2E: "1", ${key}: "0" }`),
 				),
 			).toHaveLength(1);
 		}
@@ -260,24 +261,24 @@ describe("unisolatedLaunches", () => {
 	it("accepts a computed key that is a literal other than the flag", () => {
 		expect(
 			unisolatedLaunches(
-				launch('{ ...process.env, ["OTHER"]: "x", AI14ALL_E2E: "1" }'),
+				launch('{ ...process.env, ["OTHER"]: "x", PHINGOO_E2E: "1" }'),
 			),
 		).toEqual([]);
 		expect(
 			unisolatedLaunches(
-				launch('{ ...process.env, AI14ALL_E2E: "1", ["OTHER"]: "x" }'),
+				launch('{ ...process.env, PHINGOO_E2E: "1", ["OTHER"]: "x" }'),
 			),
 		).toEqual([]);
 	});
 
 	it("accepts a computed flag key that spells the flag as a literal", () => {
 		expect(
-			unisolatedLaunches(launch('{ ...process.env, ["AI14ALL_E2E"]: "1" }')),
+			unisolatedLaunches(launch('{ ...process.env, ["PHINGOO_E2E"]: "1" }')),
 		).toEqual([]);
 	});
 
 	it("rejects a computed options key that may replace env", () => {
-		const env = '{ ...process.env, AI14ALL_E2E: "1" }';
+		const env = '{ ...process.env, PHINGOO_E2E: "1" }';
 		for (const key of ["[k]", '["env"]']) {
 			expect(
 				unisolatedLaunches(
@@ -287,16 +288,16 @@ describe("unisolatedLaunches", () => {
 		}
 	});
 
-	it('rejects AI14ALL_E2E set to anything but "1"', () => {
+	it('rejects PHINGOO_E2E set to anything but "1"', () => {
 		for (const value of ["flag", '"0"', '""', "undefined"]) {
 			expect(
-				unisolatedLaunches(launch(`{ ...process.env, AI14ALL_E2E: ${value} }`)),
+				unisolatedLaunches(launch(`{ ...process.env, PHINGOO_E2E: ${value} }`)),
 			).toHaveLength(1);
 		}
 	});
 
 	it("checks a bracket-form launch call like a dotted one", () => {
-		const env = '{ ...process.env, AI14ALL_E2E: "1" }';
+		const env = '{ ...process.env, PHINGOO_E2E: "1" }';
 		for (const callee of ['electron["launch"]', "electron[`launch`]"]) {
 			expect(
 				unisolatedLaunches(`${callee}({ args: ["out/main/index.js"] });`),
@@ -306,7 +307,7 @@ describe("unisolatedLaunches", () => {
 	});
 
 	it("checks a call through a runtime-computed member as a possible launch", () => {
-		const env = '{ ...process.env, AI14ALL_E2E: "1" }';
+		const env = '{ ...process.env, PHINGOO_E2E: "1" }';
 		expect(unisolatedLaunches("electron[method]({ args: [] });")).toEqual([
 			"1:1",
 		]);
@@ -339,9 +340,9 @@ describe("unisolatedLaunches", () => {
 
 	it("checks each launch, not the file: a comment or sibling launch does not count", () => {
 		const source = [
-			'// AI14ALL_E2E: "1" is set below',
-			launch('{ ...process.env, AI14ALL_E2E: "1" }'),
-			launch("{ ...process.env, AI14ALL_E2E_PICK_PATH: repo }"),
+			'// PHINGOO_E2E: "1" is set below',
+			launch('{ ...process.env, PHINGOO_E2E: "1" }'),
+			launch("{ ...process.env, PHINGOO_E2E_PICK_PATH: repo }"),
 		].join("\n");
 		expect(unisolatedLaunches(source)).toEqual(["3:7"]);
 	});
@@ -371,14 +372,14 @@ describe("e2e global setup", () => {
 
 	it("drops migration seam paths the runner inherited from the shell", () => {
 		const env: NodeJS.ProcessEnv = {
-			AI14ALL_E2E_APPDATA_PATH: "/Users/me/Library/Application Support",
-			AI14ALL_E2E_HOME_PATH: "/Users/me",
-			AI14ALL_E2E_LEGACY_RUNNING: "1",
-			AI14ALL_E2E_AUTO_ACK_NOTICES: "1",
-			AI14ALL_E2E_PICK_PATH: "/repo",
+			PHINGOO_E2E_APPDATA_PATH: "/Users/me/Library/Application Support",
+			PHINGOO_E2E_HOME_PATH: "/Users/me",
+			PHINGOO_E2E_LEGACY_RUNNING: "1",
+			PHINGOO_E2E_AUTO_ACK_NOTICES: "1",
+			PHINGOO_E2E_PICK_PATH: "/repo",
 			PATH: "/bin",
 		};
 		dropInheritedE2eSeam(env);
-		expect(env).toEqual({ AI14ALL_E2E_PICK_PATH: "/repo", PATH: "/bin" });
+		expect(env).toEqual({ PHINGOO_E2E_PICK_PATH: "/repo", PATH: "/bin" });
 	});
 });

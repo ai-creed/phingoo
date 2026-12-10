@@ -73,7 +73,7 @@ function lastDeps(): MigrationDeps {
 	return mockRun.mock.calls[0][1];
 }
 
-const SEAM = { AI14ALL_E2E: "1", AI14ALL_E2E_APPDATA_PATH: "/tmp/appdata" };
+const SEAM = { PHINGOO_E2E: "1", PHINGOO_E2E_APPDATA_PATH: "/tmp/appdata" };
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -84,7 +84,7 @@ describe("cleanupHome", () => {
 	it("returns the seam home under the seam", () => {
 		expect(
 			cleanupHome({
-				env: { ...SEAM, AI14ALL_E2E_HOME_PATH: "/tmp/h" },
+				env: { ...SEAM, PHINGOO_E2E_HOME_PATH: "/tmp/h" },
 				isPackaged: false,
 				realHome: "/real/home",
 			}),
@@ -123,17 +123,17 @@ describe("cleanupHome", () => {
 describe("migrateLegacyDataAtStartup", () => {
 	describe("refuses seam paths on the real data", () => {
 		it.each([
-			["the real appData", { AI14ALL_E2E_APPDATA_PATH: "/real/appData" }],
-			["a folder inside it", { AI14ALL_E2E_APPDATA_PATH: "/real/appData/x" }],
+			["the real appData", { PHINGOO_E2E_APPDATA_PATH: "/real/appData" }],
+			["a folder inside it", { PHINGOO_E2E_APPDATA_PATH: "/real/appData/x" }],
 			[
 				"a two-dot-named folder inside it",
-				{ AI14ALL_E2E_APPDATA_PATH: "/real/appData/..foo" },
+				{ PHINGOO_E2E_APPDATA_PATH: "/real/appData/..foo" },
 			],
 			[
 				"the real appData with a trailing slash",
-				{ AI14ALL_E2E_APPDATA_PATH: "/real/appData/" },
+				{ PHINGOO_E2E_APPDATA_PATH: "/real/appData/" },
 			],
-			["the real home", { ...SEAM, AI14ALL_E2E_HOME_PATH: "/real/home" }],
+			["the real home", { ...SEAM, PHINGOO_E2E_HOME_PATH: "/real/home" }],
 		])("%s", (_label, extra) => {
 			const { app, setPath, setAppLogsPath } = fakeApp(false);
 			expect(() =>
@@ -153,7 +153,7 @@ describe("migrateLegacyDataAtStartup", () => {
 		});
 
 		it("accepts a seam home inside the real home (it is not the home)", () => {
-			start({ ...SEAM, AI14ALL_E2E_HOME_PATH: "/real/home/tmp/h" }, false);
+			start({ ...SEAM, PHINGOO_E2E_HOME_PATH: "/real/home/tmp/h" }, false);
 			expect(mockRun).toHaveBeenCalledTimes(1);
 		});
 	});
@@ -180,14 +180,14 @@ describe("migrateLegacyDataAtStartup", () => {
 	});
 
 	it("under the seam reports the legacy app running from env without probing", () => {
-		start({ ...SEAM, AI14ALL_E2E_LEGACY_RUNNING: "1" }, false);
+		start({ ...SEAM, PHINGOO_E2E_LEGACY_RUNNING: "1" }, false);
 		expect(lastDeps().isLegacyAppRunning()).toBe(true);
 		expect(isLegacyAppRunning).not.toHaveBeenCalled();
 	});
 
 	it("under the seam with a seam home redirects the logs path there", () => {
 		const { setAppLogsPath } = start(
-			{ ...SEAM, AI14ALL_E2E_HOME_PATH: "/tmp/h" },
+			{ ...SEAM, PHINGOO_E2E_HOME_PATH: "/tmp/h" },
 			false,
 		);
 		expect(setAppLogsPath).toHaveBeenCalledWith("/tmp/h/Library/Logs/Phingoo");
@@ -201,12 +201,12 @@ describe("migrateLegacyDataAtStartup", () => {
 		expect(start({}).setAppLogsPath).not.toHaveBeenCalled();
 		expect(start({}, false).setAppLogsPath).not.toHaveBeenCalled();
 		expect(
-			start({ AI14ALL_USER_DATA_PATH: "/ud" }).setAppLogsPath,
+			start({ PHINGOO_USER_DATA_PATH: "/ud" }).setAppLogsPath,
 		).not.toHaveBeenCalled();
 	});
 
 	it("under the seam with a seam home cleans only that home", () => {
-		start({ ...SEAM, AI14ALL_E2E_HOME_PATH: "/tmp/h" }, false);
+		start({ ...SEAM, PHINGOO_E2E_HOME_PATH: "/tmp/h" }, false);
 		expect(moveLegacyLogs).toHaveBeenCalledWith(
 			expect.objectContaining({ homedir: "/tmp/h", platform: "darwin" }),
 		);
@@ -223,7 +223,7 @@ describe("migrateLegacyDataAtStartup", () => {
 	});
 
 	it("with a userData override sets userData and does not migrate", () => {
-		const { outcome, setPath } = start({ AI14ALL_USER_DATA_PATH: "/ud" });
+		const { outcome, setPath } = start({ PHINGOO_USER_DATA_PATH: "/ud" });
 		expect(setPath.mock.calls).toEqual([["userData", "/ud"]]);
 		expect(mockRun).not.toHaveBeenCalled();
 		expect(moveLegacyLogs).not.toHaveBeenCalled();
@@ -376,7 +376,7 @@ describe("showMigrationNotices", () => {
 			appData: "/ad",
 			window,
 			dialog: { showMessageBox },
-			env: { AI14ALL_E2E: "1", AI14ALL_E2E_AUTO_ACK_NOTICES: "1" },
+			env: { PHINGOO_E2E: "1", PHINGOO_E2E_AUTO_ACK_NOTICES: "1" },
 			log: () => {},
 		});
 		expect(showMessageBox).not.toHaveBeenCalled();
@@ -390,7 +390,7 @@ describe("showMigrationNotices", () => {
 			appData: "/ad",
 			window,
 			dialog: { showMessageBox },
-			env: { AI14ALL_E2E_AUTO_ACK_NOTICES: "1" },
+			env: { PHINGOO_E2E_AUTO_ACK_NOTICES: "1" },
 			log: () => {},
 		});
 		expect(showMessageBox).toHaveBeenCalledTimes(2);

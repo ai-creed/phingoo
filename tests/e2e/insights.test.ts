@@ -2,7 +2,7 @@
  * Task 14 — end-to-end coverage for the insights-capture module (spec §7).
  *
  * Launches the REAL built app (out/main/index.js) with a seeded whisper state.db
- * fixture and the AI14ALL_USER_DATA_PATH / AI14ALL_WHISPER_STATE_ROOT env seams
+ * fixture and the PHINGOO_USER_DATA_PATH / PHINGOO_WHISPER_STATE_ROOT env seams
  * (electron/main/index.ts:89,271), then verifies the three user-visible
  * behaviours the spec promises, all filesystem-observable and/or driven through
  * the real window.phingoo contract:
@@ -97,16 +97,16 @@ const launch = (): Promise<ElectronApplication> =>
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repo.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WHISPER_STATE_ROOT: whisperRoot,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repo.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WHISPER_STATE_ROOT: whisperRoot,
 		},
 	});
 
 // Bring up the MAIN shell (so InsightsNotice mounts) from whichever startup
 // screen the app shows: the fresh setup screen (Browse resolves to
-// AI14ALL_E2E_PICK_PATH via ipc.ts repository:pickRoot, then Load), or — after a
+// PHINGOO_E2E_PICK_PATH via ipc.ts repository:pickRoot, then Load), or — after a
 // prior session persisted a workspace snapshot — the RestorePrompt (default
 // restorePreference is "prompt"), where we restore the previous workspace. Both
 // the setup and restore screens use `shell-app--setup`; the loaded shell does

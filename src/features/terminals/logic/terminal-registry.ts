@@ -44,7 +44,7 @@ export type TerminalRegistryDeps = {
 	document: Document;
 	frames: FrameScheduler;
 	log(event: string, data: Record<string, unknown>): void;
-	/** Publish `window.__ai14allTerminalRegistry` when `window.__ai14allE2eTerminalDebug === true`. */
+	/** Publish `window.__phingooTerminalRegistry` when `window.__phingooE2eTerminalDebug === true`. */
 	publishE2eSeam?: boolean;
 	/** Clock for pleat close times; defaults to `Date.now`. */
 	now?: () => number;
@@ -124,8 +124,8 @@ type TerminalEntry = {
 const EMPTY_WATCH_VIEW: WatchView = { chip: null, pleat: null };
 
 type E2eWindow = Window & {
-	__ai14allE2eTerminalDebug?: boolean;
-	__ai14allTerminalRegistry?: {
+	__phingooE2eTerminalDebug?: boolean;
+	__phingooTerminalRegistry?: {
 		entries: TerminalRegistry["debugEntries"];
 		holdAttach: TerminalRegistry["setAttachHold"];
 	};
@@ -168,8 +168,8 @@ export function createTerminalRegistry(
 	const publishE2eSeamIfEnabled = () => {
 		if (!deps.publishE2eSeam) return;
 		const win = deps.document.defaultView as E2eWindow | null;
-		if (win?.__ai14allE2eTerminalDebug !== true) return;
-		win.__ai14allTerminalRegistry = {
+		if (win?.__phingooE2eTerminalDebug !== true) return;
+		win.__phingooTerminalRegistry = {
 			entries: () => registry.debugEntries(),
 			holdAttach: (on) => registry.setAttachHold(on),
 		};

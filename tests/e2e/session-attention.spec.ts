@@ -7,7 +7,7 @@
  *   - `window.phingoo.terminals.sendInput(sessionId, data)` accessible via
  *     `page.evaluate()` — same approach used by cumulative-flow.phase-6.test.ts
  *   - MCP server (`report_session_status` tool) reachable at
- *     `http://127.0.0.1:<port>/mcp`; port read from `AI14ALL_USER_DATA_PATH/phingoo/mcp-port`
+ *     `http://127.0.0.1:<port>/mcp`; port read from `PHINGOO_USER_DATA_PATH/phingoo/mcp-port`
  *   - No clock injection mechanism exists → stale-threshold tests are skipped
  *
  * Key data-attributes:
@@ -62,12 +62,12 @@ test.beforeAll(async () => {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
 			// Isolate the MCP port/config/liveness files so the test never touches
 			// the developer's real userData.
-			AI14ALL_USER_DATA_PATH: userDataDir,
+			PHINGOO_USER_DATA_PATH: userDataDir,
 		},
 	});
 

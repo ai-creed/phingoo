@@ -291,15 +291,15 @@ describe("code-nav:e2eIngest seam", () => {
 	let dir: string;
 	let prevE2e: string | undefined;
 	beforeEach(() => {
-		prevE2e = process.env.AI14ALL_E2E;
-		process.env.AI14ALL_E2E = "1";
+		prevE2e = process.env.PHINGOO_E2E;
+		process.env.PHINGOO_E2E = "1";
 		dir = mkdtempSync(join(tmpdir(), "e2e-seam-"));
 	});
 	afterEach(() => {
 		teardown?.();
 		rmSync(dir, { recursive: true, force: true });
-		if (prevE2e === undefined) delete process.env.AI14ALL_E2E;
-		else process.env.AI14ALL_E2E = prevE2e;
+		if (prevE2e === undefined) delete process.env.PHINGOO_E2E;
+		else process.env.PHINGOO_E2E = prevE2e;
 	});
 
 	it("registers e2eIngest and ingests a cortex .db given cortexDbPath", async () => {

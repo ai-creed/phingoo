@@ -240,7 +240,7 @@ describe("insights seam guard + appTime query", () => {
 		).toHaveBeenCalledWith("garbage");
 	});
 
-	it("the seam is ABSENT on BOTH sides without AI14ALL_E2E (unreachable in production)", () => {
+	it("the seam is ABSENT on BOTH sides without PHINGOO_E2E (unreachable in production)", () => {
 		expect(isInsightsTestSeamEnabled({})).toBe(false);
 
 		// Main side: the channel is never registered.
@@ -267,7 +267,7 @@ describe("insights seam guard + appTime query", () => {
 
 	it("with the flag, the real preload bridge is built and routes to the seam channel", async () => {
 		const invoke = vi.fn().mockResolvedValue({ ok: true });
-		const bridge = buildInsightsTestBridge({ AI14ALL_E2E: "1" }, invoke);
+		const bridge = buildInsightsTestBridge({ PHINGOO_E2E: "1" }, invoke);
 		expect(bridge).toBeDefined();
 		await bridge!.signal("idle", { atMs: 7, idleSeconds: 3 });
 		expect(invoke).toHaveBeenCalledWith(INSIGHTS_TEST_CHANNEL, {
@@ -298,7 +298,7 @@ describe("insights seam guard + appTime query", () => {
 		};
 		registerInsightsIpc(asIpc(ipc), host(), vi.fn(), {
 			seam,
-			env: { AI14ALL_E2E: "1" },
+			env: { PHINGOO_E2E: "1" },
 		});
 		expect(ipc.invoke(INSIGHTS_TEST_CHANNEL, { type: "memorySample" })).toEqual(
 			{ ok: true },
@@ -329,7 +329,7 @@ describe("insights seam guard + appTime query", () => {
 	});
 
 	it("with the flag it accepts ONLY enumerated signals and rejects anything else", () => {
-		expect(isInsightsTestSeamEnabled({ AI14ALL_E2E: "1" })).toBe(true);
+		expect(isInsightsTestSeamEnabled({ PHINGOO_E2E: "1" })).toBe(true);
 		const ipc = stubIpcMain();
 		const seam = {
 			signal: vi.fn(),
@@ -340,7 +340,7 @@ describe("insights seam guard + appTime query", () => {
 		};
 		registerInsightsIpc(asIpc(ipc), host(), vi.fn(), {
 			seam,
-			env: { AI14ALL_E2E: "1" },
+			env: { PHINGOO_E2E: "1" },
 		});
 		expect(ipc.has(INSIGHTS_TEST_CHANNEL)).toBe(true);
 

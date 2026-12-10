@@ -25,7 +25,7 @@
  * exactly as pairPhone's `svc.confirmPairing(true)` does for the host-only
  * integration tests.
  *
- * CRITICAL (recorded project gotcha): AI14ALL_USER_DATA_PATH must be set, or
+ * CRITICAL (recorded project gotcha): PHINGOO_USER_DATA_PATH must be set, or
  * the app shares the real dev app's userData — including its real
  * settings.json and any real paired phone. settings.json is seeded with
  * `phoneBridge.enabled: true` BEFORE launch (the entry button renders nothing
@@ -188,10 +188,10 @@ const launch = () =>
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
-			AI14ALL_USER_DATA_PATH: userDataDir,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+			PHINGOO_USER_DATA_PATH: userDataDir,
 		},
 	});
 
@@ -432,7 +432,7 @@ test("pty-input: host disarm switch gates a paired phone's terminal input", asyn
 });
 
 // Drives the app from a freshly-loaded window to the visible Phone Bridge
-// entry button: Browse (auto-filled via AI14ALL_E2E_PICK_PATH) -> Load ->
+// entry button: Browse (auto-filled via PHINGOO_E2E_PICK_PATH) -> Load ->
 // select the `main` session (the chip bar that hosts the entry button only
 // mounts once a session is active). Parameterised on `p` so it can run against
 // a second/relaunched window without touching the shared module-level `page`.
@@ -501,13 +501,13 @@ test("relay status: off -> registered -> persists -> retrying -> off via the rea
 			args: ["out/main/index.js"],
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
-				AI14ALL_E2E_PICK_PATH: relayRepo.repoPath,
-				AI14ALL_WORKSPACE_STATE_PATH: join(
+				PHINGOO_E2E: "1",
+				PHINGOO_E2E_PICK_PATH: relayRepo.repoPath,
+				PHINGOO_WORKSPACE_STATE_PATH: join(
 					relayStateDir,
 					`workspace-state-${++launchSeq}.json`,
 				),
-				AI14ALL_USER_DATA_PATH: relayUserData,
+				PHINGOO_USER_DATA_PATH: relayUserData,
 				// Trust the fake relay's self-signed fixture cert — this app process
 				// only, not the shared beforeAll launch.
 				NODE_TLS_REJECT_UNAUTHORIZED: "0",

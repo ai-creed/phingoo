@@ -6,7 +6,7 @@
  * prior layout.
  *
  * Launches the REAL built app (out/main/index.js) with the
- * AI14ALL_USER_DATA_PATH / AI14ALL_WHISPER_STATE_ROOT env seams (mirrors
+ * PHINGOO_USER_DATA_PATH / PHINGOO_WHISPER_STATE_ROOT env seams (mirrors
  * tests/e2e/insights.test.ts's harness) and a settings fixture with usage
  * telemetry + insights ON and the one-time notice already acknowledged
  * (noticeShown: true) — AC1 only cares about the overlay opening/closing, so
@@ -59,7 +59,7 @@ let whisperRoot: string;
 // event under ~/.claude/projects — the real usage worker sweeps it on boot
 // (os.homedir() honors $HOME on POSIX), giving the detached window a
 // deterministic LIVE pulled token value to assert against. Deliberately NOT
-// AI14ALL_E2E_USAGE_SNAPSHOT, which suppresses the worker and would turn
+// PHINGOO_E2E_USAGE_SNAPSHOT, which suppresses the worker and would turn
 // usage.queryRange into `disabled`.
 let tempHome: string;
 
@@ -131,16 +131,16 @@ const launch = (): Promise<ElectronApplication> =>
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repo.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WHISPER_STATE_ROOT: whisperRoot,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repo.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WHISPER_STATE_ROOT: whisperRoot,
 			HOME: tempHome,
 		},
 	});
 
 // Bring up the MAIN shell from the fresh setup screen: Browse resolves to
-// AI14ALL_E2E_PICK_PATH via ipc.ts repository:pickRoot, then Load. Each test
+// PHINGOO_E2E_PICK_PATH via ipc.ts repository:pickRoot, then Load. Each test
 // launches into a brand-new userDataDir, so there is never a persisted
 // workspace snapshot to restore from — the setup screen always shows Browse.
 async function bootToMainShell(page: Page): Promise<void> {
@@ -402,7 +402,7 @@ test("AC2: OS-close just closes — the overlay does NOT reopen", async () => {
 // AC3 boundary regression, in two parts, both requiring the REAL host<->
 // dashboard boundary this spec's harness exercises (telemetry genuinely
 // enabled, a real usage worker utility process — NOT the
-// AI14ALL_E2E_USAGE_SNAPSHOT seam, which would short-circuit
+// PHINGOO_E2E_USAGE_SNAPSHOT seam, which would short-circuit
 // usage.queryRange to `disabled` and never reach any of this):
 //   1. `all`'s usage.queryRange probe used to be an unbounded epoch-to-now
 //      window, which usage-host.ts USED to reject outright as a degenerate/

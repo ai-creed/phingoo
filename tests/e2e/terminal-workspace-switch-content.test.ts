@@ -40,10 +40,10 @@ async function launchApp() {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repoA.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: persistedStatePath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repoA.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: persistedStatePath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });
@@ -329,7 +329,7 @@ type DebugEntry = {
 	attached: boolean;
 };
 type DebugWindow = Window & {
-	__ai14allTerminalRegistry: {
+	__phingooTerminalRegistry: {
 		entries(): DebugEntry[];
 		holdAttach(on: boolean): void;
 	};
@@ -351,7 +351,7 @@ const paneFor = (sessionId: string) =>
 
 const registryEntries = () =>
 	page.evaluate(() =>
-		(window as unknown as DebugWindow).__ai14allTerminalRegistry.entries(),
+		(window as unknown as DebugWindow).__phingooTerminalRegistry.entries(),
 	);
 async function registryEntry(sessionId: string): Promise<DebugEntry | null> {
 	return (
@@ -361,7 +361,7 @@ async function registryEntry(sessionId: string): Promise<DebugEntry | null> {
 const holdAttach = (on: boolean) =>
 	page.evaluate(
 		(value) =>
-			(window as unknown as DebugWindow).__ai14allTerminalRegistry.holdAttach(
+			(window as unknown as DebugWindow).__phingooTerminalRegistry.holdAttach(
 				value,
 			),
 		on,

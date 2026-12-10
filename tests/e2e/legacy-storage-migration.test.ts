@@ -27,11 +27,11 @@ const launch = () =>
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_ONBOARDING: "1",
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_ONBOARDING: "1",
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
 		},
 	});
 

@@ -4,7 +4,7 @@
  * disconnected phone, a live `report_session_status` MCP call driving a
  * "waiting" transition, and the host posting EXACTLY one visible, content-free
  * push payload to a local recorder standing in for Expo's push endpoint
- * (`AI14ALL_PUSH_WAKE_ENDPOINT` — Tasks 1/4's E2E seam). It then reconnects
+ * (`PHINGOO_PUSH_WAKE_ENDPOINT` — Tasks 1/4's E2E seam). It then reconnects
  * the SAME fake phone, refreshes its authenticated-connection stamp with one
  * live capability call, drives a SECOND transition, and asserts gate 2
  * (`suppressed-connected`) — not gate 3 (`coalesced`) — is the outcome the
@@ -24,7 +24,7 @@
  * assertions").
  *
  * CRITICAL (recorded project gotcha, same as phone-bridge.test.ts):
- * AI14ALL_USER_DATA_PATH must be set, or the app shares the real dev app's
+ * PHINGOO_USER_DATA_PATH must be set, or the app shares the real dev app's
  * userData -- including its real settings.json and any real paired phone.
  * settings.json is seeded with `phoneBridge: { enabled: true, pushWakeEnabled:
  * true }` BEFORE launch.
@@ -179,14 +179,14 @@ const launch = () =>
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
-			AI14ALL_USER_DATA_PATH: userDataDir,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+			PHINGOO_USER_DATA_PATH: userDataDir,
 			// The E2E seam (child spec §1): main-process fetch is invisible to
 			// Playwright routing, so the push sender's endpoint override must be
 			// an env var read directly by electron/main/index.ts.
-			AI14ALL_PUSH_WAKE_ENDPOINT: pushStubUrl,
+			PHINGOO_PUSH_WAKE_ENDPOINT: pushStubUrl,
 		},
 	});
 

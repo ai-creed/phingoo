@@ -45,7 +45,7 @@ export function isWithin(path: string, root: string): boolean {
 
 /**
  * The userData folder to use instead of the OS default, or null for none. An
- * e2e launch (`AI14ALL_E2E=1`) with no explicit `PHINGOO_USER_DATA_PATH`
+ * e2e launch (`PHINGOO_E2E=1`) with no explicit `PHINGOO_USER_DATA_PATH`
  * (or the legacy `AI14ALL_USER_DATA_PATH`) gets
  * a fresh temp folder, so it never writes the developer's real settings or
  * insights store. Under the e2e runner TMPDIR is the run's own folder, which
@@ -63,7 +63,7 @@ export function userDataOverride(
 		realpath?: (path: string) => string;
 	} | null = null,
 ): string | null {
-	const e2e = env.AI14ALL_E2E === "1";
+	const e2e = env.PHINGOO_E2E === "1";
 	const explicit = readEnv("USER_DATA_PATH", env);
 	if (explicit && e2e && real) {
 		const where = (p: string) => realLocation(p, real.realpath);

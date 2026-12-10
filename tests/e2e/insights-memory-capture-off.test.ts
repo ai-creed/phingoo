@@ -6,9 +6,9 @@
  * migrates or writes the store.
  *
  * Harness copied from tests/e2e/insights-memory.test.ts: the REAL built app
- * with isolated AI14ALL_USER_DATA_PATH / AI14ALL_WHISPER_STATE_ROOT / HOME and
+ * with isolated PHINGOO_USER_DATA_PATH / PHINGOO_WHISPER_STATE_ROOT / HOME and
  * telemetry + insights ON at launch. Samples and the finding come from the
- * AI14ALL_E2E seams `__insightsTest.memorySample()` / `.seedMemoryFinding()`.
+ * PHINGOO_E2E seams `__insightsTest.memorySample()` / `.seedMemoryFinding()`.
  *
  * Store reads use the `sqlite3` CLI (read-only), not better-sqlite3: the
  * e2e global setup rebuilds better-sqlite3 for Electron's ABI, so the Node
@@ -77,15 +77,15 @@ const launch = (): Promise<ElectronApplication> =>
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repo.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WHISPER_STATE_ROOT: whisperRoot,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repo.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WHISPER_STATE_ROOT: whisperRoot,
 			HOME: tempHome,
 		},
 	});
 
-// Fresh launch: setup screen (Browse resolves to AI14ALL_E2E_PICK_PATH, then
+// Fresh launch: setup screen (Browse resolves to PHINGOO_E2E_PICK_PATH, then
 // Load). Relaunch: the persisted workspace shows the RestorePrompt instead.
 async function bootToMainShell(page: Page): Promise<void> {
 	const browse = page.getByRole("button", { name: "Browse" });

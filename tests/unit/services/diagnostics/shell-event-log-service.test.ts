@@ -14,7 +14,7 @@ import { createShellEventLogService } from "../../../../services/diagnostics/she
 function makeService(
 	overrides: Partial<Parameters<typeof createShellEventLogService>[0]> = {},
 ) {
-	const root = mkdtempSync(join(tmpdir(), "ai14all-shell-log-"));
+	const root = mkdtempSync(join(tmpdir(), "phingoo-shell-log-"));
 	return {
 		root,
 		service: createShellEventLogService({
@@ -65,7 +65,7 @@ describe("ShellEventLogService", () => {
 	});
 
 	it("prunes files older than three days", () => {
-		const root = mkdtempSync(join(tmpdir(), "ai14all-shell-log-"));
+		const root = mkdtempSync(join(tmpdir(), "phingoo-shell-log-"));
 		const dir = join(root, "diagnostics", "shell-events");
 		mkdirSync(dir, { recursive: true });
 		const oldPath = join(dir, "2026-04-01T00-00-00.000Z-run_old.jsonl");
@@ -88,7 +88,7 @@ describe("ShellEventLogService", () => {
 	});
 
 	it("emits app-log-pruned with the number of deleted files", () => {
-		const root = mkdtempSync(join(tmpdir(), "ai14all-shell-log-"));
+		const root = mkdtempSync(join(tmpdir(), "phingoo-shell-log-"));
 		const dir = join(root, "diagnostics", "shell-events");
 		mkdirSync(dir, { recursive: true });
 		const oldPath = join(dir, "2026-04-01T00-00-00.000Z-run_old.jsonl");

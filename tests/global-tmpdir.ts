@@ -2,8 +2,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const ROOT_ENV = "AI14ALL_TEST_RUN_TMPDIR";
-const PREVIOUS_ENV = "AI14ALL_TEST_RUN_PREVIOUS_TMPDIR";
+const ROOT_ENV = "PHINGOO_TEST_RUN_TMPDIR";
+const PREVIOUS_ENV = "PHINGOO_TEST_RUN_PREVIOUS_TMPDIR";
 
 /**
  * Gives the test run its own temp folder. Workers, the app and the processes
@@ -14,7 +14,7 @@ export function createRunTmpdir(): void {
 	// Under /tmp, not the per-user temp folder: that is 56 characters on macOS, and
 	// one more folder level pushes test sockets past the 104-character limit.
 	const base = process.platform === "win32" ? tmpdir() : "/tmp";
-	const root = realpathSync(mkdtempSync(join(base, "ai14all-test-run-")));
+	const root = realpathSync(mkdtempSync(join(base, "phingoo-test-run-")));
 	if (process.env.TMPDIR !== undefined)
 		process.env[PREVIOUS_ENV] = process.env.TMPDIR;
 	process.env[ROOT_ENV] = root;

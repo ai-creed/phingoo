@@ -31,7 +31,7 @@ test.beforeAll(async () => {
 	// doesn't exist on the real fixture. Registration is done inline below,
 	// mirroring session-attention.spec.ts's beforeAll exactly: launch against
 	// the built main entry (electron-vite output, not the project root),
-	// drive the real Browse -> Load flow (AI14ALL_E2E_PICK_PATH auto-fills the
+	// drive the real Browse -> Load flow (PHINGOO_E2E_PICK_PATH auto-fills the
 	// repo picker so "Browse" needs no OS file dialog), then select "main".
 	repo = createTestRepo();
 	userDataDir = realpathSync(mkdtempSync(join(tmpdir(), "slot-chrome-")));
@@ -39,9 +39,9 @@ test.beforeAll(async () => {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repo.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repo.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });

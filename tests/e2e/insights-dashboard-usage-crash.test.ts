@@ -100,10 +100,10 @@ test.beforeEach(async () => {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repo.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WHISPER_STATE_ROOT: whisperRoot,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repo.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WHISPER_STATE_ROOT: whisperRoot,
 			HOME: tempHome,
 		},
 	});

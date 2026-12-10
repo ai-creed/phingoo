@@ -109,7 +109,7 @@ function toUpdateInfo(info: UpstreamUpdateInfo): UpdateInfo {
 /**
  * Wire electron-updater's autoUpdater into the renderer IPC. Background-download
  * with prompt-to-restart. Stable-channel only; disabled in dev. An E2E hook
- * (AI14ALL_E2E_UPDATE_DOWNLOADED=1) simulates a finished download with no real
+ * (PHINGOO_E2E_UPDATE_DOWNLOADED=1) simulates a finished download with no real
  * network or signing so the restart UI is testable.
  */
 export function startUpdateService(
@@ -119,14 +119,14 @@ export function startUpdateService(
 		warn: (m: string, e?: unknown) => console.warn(`[update] ${m}`, e ?? ""),
 		info: (m: string) => console.info(`[update] ${m}`),
 	};
-	const e2eDownloaded = process.env.AI14ALL_E2E_UPDATE_DOWNLOADED === "1";
+	const e2eDownloaded = process.env.PHINGOO_E2E_UPDATE_DOWNLOADED === "1";
 
 	if (e2eDownloaded) {
 		const info: UpdateInfo = {
-			version: process.env.AI14ALL_E2E_UPDATE_VERSION ?? "99.0.0",
+			version: process.env.PHINGOO_E2E_UPDATE_VERSION ?? "99.0.0",
 			url: "",
 			releaseDate:
-				process.env.AI14ALL_E2E_UPDATE_RELEASE_DATE ?? new Date().toISOString(),
+				process.env.PHINGOO_E2E_UPDATE_RELEASE_DATE ?? new Date().toISOString(),
 		};
 		const timer = setTimeout(
 			() => args.send("update:downloaded", info),
@@ -135,10 +135,10 @@ export function startUpdateService(
 		return {
 			dispose: () => clearTimeout(timer),
 			installUpdate: () => {
-				type Capture = { __AI14ALL_E2E_INSTALL_CALLS__?: number };
+				type Capture = { __PHINGOO_E2E_INSTALL_CALLS__?: number };
 				const g = globalThis as Capture;
-				g.__AI14ALL_E2E_INSTALL_CALLS__ =
-					(g.__AI14ALL_E2E_INSTALL_CALLS__ ?? 0) + 1;
+				g.__PHINGOO_E2E_INSTALL_CALLS__ =
+					(g.__PHINGOO_E2E_INSTALL_CALLS__ ?? 0) + 1;
 			},
 		};
 	}

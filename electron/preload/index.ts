@@ -733,7 +733,7 @@ contextBridge.exposeInMainWorld("phingoo", api);
 
 // E2E-only test helper: invoke the e2e ingest IPC directly. Gated behind env
 // so the channel only exists in test builds; harmless otherwise.
-if (process.env.AI14ALL_E2E) {
+if (process.env.PHINGOO_E2E) {
 	contextBridge.exposeInMainWorld(
 		"__codeNavE2eIngest",
 		(args: { jsonPath: string; dbPath: string }) =>
@@ -742,12 +742,12 @@ if (process.env.AI14ALL_E2E) {
 	// First-launch onboarding is suppressed in E2E by default so its overlay and
 	// coachmarks never cover unrelated e2e flows (which all start from a fresh
 	// profile and load a repo). A spec that exercises onboarding opts in with
-	// AI14ALL_E2E_ONBOARDING=1.
+	// PHINGOO_E2E_ONBOARDING=1.
 	contextBridge.exposeInMainWorld(
-		"__ai14allSuppressOnboarding",
-		process.env.AI14ALL_E2E_ONBOARDING !== "1",
+		"__phingooSuppressOnboarding",
+		process.env.PHINGOO_E2E_ONBOARDING !== "1",
 	);
 	// Lets the renderer terminal registry publish its e2e debug seam
-	// (window.__ai14allTerminalRegistry: entries() and holdAttach()).
-	contextBridge.exposeInMainWorld("__ai14allE2eTerminalDebug", true);
+	// (window.__phingooTerminalRegistry: entries() and holdAttach()).
+	contextBridge.exposeInMainWorld("__phingooE2eTerminalDebug", true);
 }

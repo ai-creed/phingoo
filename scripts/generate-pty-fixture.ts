@@ -90,7 +90,7 @@ export async function generateFixture(
 
 const USAGE =
 	"Usage: pnpm exec tsx --tsconfig scripts/tsconfig.tsx.json scripts/generate-pty-fixture.ts --bytes <file> --cols <n> --rows <n> --out <file>\n\n" +
-	"Replays raw PTY bytes (as captured by AI14ALL_PTY_CAPTURE_DIR) through the\n" +
+	"Replays raw PTY bytes (as captured by PHINGOO_PTY_CAPTURE_DIR) through the\n" +
 	"real PtyMirror + serializePage chain and writes the fixture artifact\n" +
 	"{ subscribe: { cols, epoch, watermark }, pages: PtyRowsPage[] } as JSON.\n" +
 	"Deterministic for a given byte file + geometry.\n\n" +

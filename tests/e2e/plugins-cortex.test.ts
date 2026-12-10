@@ -34,7 +34,7 @@ import { closeApp } from "./fixtures/close-app";
  *   the command is the shell's responsibility, not this app's; the exact command
  *   string is asserted separately via `window.__lastPluginCommand`.
  *
- * Agent-CLI detection is driven deterministically by AI14ALL_FAKE_AGENT_CLIS,
+ * Agent-CLI detection is driven deterministically by PHINGOO_FAKE_AGENT_CLIS,
  * so no claude/codex binaries are required.
  */
 function setUpStubs(): {
@@ -129,9 +129,9 @@ test.describe.serial("cortex plugin (stub binary)", () => {
 			args: ["out/main/index.js"],
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
-				AI14ALL_FAKE_AGENT_CLIS: "claude,codex",
-				AI14ALL_USER_DATA_PATH: userDataDir,
+				PHINGOO_E2E: "1",
+				PHINGOO_FAKE_AGENT_CLIS: "claude,codex",
+				PHINGOO_USER_DATA_PATH: userDataDir,
 				// No-op shell: Configure opens a terminal (the launch is asserted)
 				// but the injected command is discarded — no real tool runs.
 				SHELL: stubs.noopShellPath,
@@ -210,7 +210,7 @@ test.describe.serial("cortex plugin (stub binary)", () => {
 		// Agent CLIs is collapsed by default now — expand it to reveal probe rows.
 		await page.locator('[data-testid="agent-clis-toggle"]').click();
 		// Wait for agent-CLI probes to resolve so Configure uses the full probed
-		// set (claude + codex are both found via AI14ALL_FAKE_AGENT_CLIS).
+		// set (claude + codex are both found via PHINGOO_FAKE_AGENT_CLIS).
 		await expect(
 			page.locator('[data-cli="claude"][data-found="true"]'),
 		).toBeVisible({ timeout: 15_000 });

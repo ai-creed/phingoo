@@ -1,18 +1,19 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { readEnv } from "../../shared/env/read-env.js";
 
 /**
  * Dev-only capture gate (reflow child spec §2). Pure so the production
  * invariant is unit-testable: capture is possible ONLY when
- * AI14ALL_PTY_CAPTURE_DIR is non-empty AND the app is not packaged. The
- * Electron main composition root calls this; TerminalService never reads
- * process.env itself.
+ * PHINGOO_PTY_CAPTURE_DIR is non-empty AND the app is not packaged (the
+ * legacy name is still read via `readEnv`). The Electron main composition
+ * root calls this; TerminalService never reads process.env itself.
  */
 export function resolvePtyCaptureDir(opts: {
 	env: Record<string, string | undefined>;
 	isPackaged: boolean;
 }): string | undefined {
-	const dir = opts.env.AI14ALL_PTY_CAPTURE_DIR;
+	const dir = readEnv("PTY_CAPTURE_DIR", opts.env);
 	if (!dir || opts.isPackaged) return undefined;
 	return dir;
 }

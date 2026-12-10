@@ -18,9 +18,9 @@ export const INSIGHTS_TEST_SIGNALS = [
 export type InsightsTestSignal = (typeof INSIGHTS_TEST_SIGNALS)[number];
 
 export function isInsightsTestSeamEnabled(env: {
-	AI14ALL_E2E?: string;
+	PHINGOO_E2E?: string;
 }): boolean {
-	return Boolean(env.AI14ALL_E2E);
+	return Boolean(env.PHINGOO_E2E);
 }
 
 export interface InsightsTestBridge {
@@ -51,7 +51,7 @@ export interface InsightsTestBridge {
  * `window.phingoo.__insightsTest` absent in a production build.
  */
 export function buildInsightsTestBridge(
-	env: { AI14ALL_E2E?: string },
+	env: { PHINGOO_E2E?: string },
 	invoke: (channel: string, payload: unknown) => Promise<unknown>,
 ): InsightsTestBridge | undefined {
 	if (!isInsightsTestSeamEnabled(env)) return undefined;

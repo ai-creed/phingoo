@@ -1,6 +1,6 @@
 // E2E: usage chip (dense chart) + popover render from a fixture snapshot.
 //
-// The AI14ALL_E2E_USAGE_SNAPSHOT env seam injects a UsageSnapshot into the
+// The PHINGOO_E2E_USAGE_SNAPSHOT env seam injects a UsageSnapshot into the
 // main process's UsageHost; it skips forking the real usage worker and emits
 // the snapshot directly. The preload's buffered-channel mechanism (see
 // preload/index.ts) captures the snapshot that arrives on did-finish-load and
@@ -167,10 +167,10 @@ test.describe.serial("usage chip + popover", () => {
 			args: ["out/main/index.js"],
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
-				AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-				AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
-				AI14ALL_E2E_USAGE_SNAPSHOT: JSON.stringify(SNAPSHOT),
+				PHINGOO_E2E: "1",
+				PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+				PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+				PHINGOO_E2E_USAGE_SNAPSHOT: JSON.stringify(SNAPSHOT),
 				HOME: tempHome,
 				// Empty ZDOTDIR: prevents the user's .zshrc (OSC title sequences, plugins)
 				// from being sourced inside the app's shells, which mirrors CI's clean shell
@@ -195,7 +195,7 @@ test.describe.serial("usage chip + popover", () => {
 
 	test("navigates into a worktree so the chip bar mounts", async () => {
 		test.setTimeout(60_000);
-		// AI14ALL_E2E_PICK_PATH auto-fills the repo picker; Load navigates in.
+		// PHINGOO_E2E_PICK_PATH auto-fills the repo picker; Load navigates in.
 		await page.getByRole("button", { name: "Browse" }).click();
 		await page.getByRole("button", { name: "Load" }).click();
 		const worktreeNav = page.getByRole("navigation", {
@@ -294,7 +294,7 @@ test.describe.serial("usage chip + popover", () => {
 	});
 });
 
-// Real worker path: NO AI14ALL_E2E_USAGE_SNAPSHOT. The persisted ledger holds
+// Real worker path: NO PHINGOO_E2E_USAGE_SNAPSHOT. The persisted ledger holds
 // usage of an agent that no longer exists; it must surface as "other" in the
 // popover, while a leftover record file of that agent is no longer scanned.
 test.describe.serial("usage telemetry — retired provider history", () => {
@@ -390,10 +390,10 @@ test.describe.serial("usage telemetry — retired provider history", () => {
 			args: ["out/main/index.js"],
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
-				AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-				AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
-				AI14ALL_USER_DATA_PATH: join(stateDir, "user-data"),
+				PHINGOO_E2E: "1",
+				PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+				PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+				PHINGOO_USER_DATA_PATH: join(stateDir, "user-data"),
 				HOME: tempHome,
 				ZDOTDIR: join(tempHome, ".zdotdir"),
 				XDG_CONFIG_HOME: join(tempHome, ".config"),
@@ -560,10 +560,10 @@ test.describe.serial("usage telemetry — Codex limit alerts", () => {
 			args: ["out/main/index.js"],
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
-				AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-				AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
-				AI14ALL_USER_DATA_PATH: join(stateDir, "user-data"),
+				PHINGOO_E2E: "1",
+				PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+				PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+				PHINGOO_USER_DATA_PATH: join(stateDir, "user-data"),
 				HOME: tempHome,
 				ZDOTDIR: join(tempHome, ".zdotdir"),
 				XDG_CONFIG_HOME: join(tempHome, ".config"),

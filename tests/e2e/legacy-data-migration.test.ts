@@ -7,9 +7,9 @@
  *
  * The seed launch runs the app against `<appData>/ai-14all` through the
  * userData override, so it produces a genuine legacy folder. Every migration
- * launch then uses the e2e seam (AI14ALL_E2E_APPDATA_PATH / _HOME_PATH): the
+ * launch then uses the e2e seam (PHINGOO_E2E_APPDATA_PATH / _HOME_PATH): the
  * app treats the temp dirs as appData and home, so nothing outside them is
- * touched, and AI14ALL_E2E_AUTO_ACK_NOTICES acknowledges set-aside notices
+ * touched, and PHINGOO_E2E_AUTO_ACK_NOTICES acknowledges set-aside notices
  * instead of opening a blocking info dialog.
  */
 import {
@@ -48,9 +48,9 @@ async function seedLegacyData(appData: string, home: string): Promise<void> {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_USER_DATA_PATH: join(appData, "ai-14all"),
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_USER_DATA_PATH: join(appData, "ai-14all"),
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });
@@ -77,10 +77,10 @@ async function launchMigrating(appData: string, home: string): Promise<void> {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_APPDATA_PATH: appData,
-			AI14ALL_E2E_HOME_PATH: home,
-			AI14ALL_E2E_AUTO_ACK_NOTICES: "1",
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_APPDATA_PATH: appData,
+			PHINGOO_E2E_HOME_PATH: home,
+			PHINGOO_E2E_AUTO_ACK_NOTICES: "1",
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });

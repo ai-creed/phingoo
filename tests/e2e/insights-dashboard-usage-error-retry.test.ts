@@ -6,7 +6,7 @@
  * reports `disabled`, which the dashboard renders as a quiet caption, not the
  * error panel — so killing the worker (covered in
  * insights-dashboard-usage-crash.test.ts) cannot produce this flow once the
- * supervision fix is in. `AI14ALL_E2E_USAGE_SLOW_START_MS` holds the worker's
+ * supervision fix is in. `PHINGOO_E2E_USAGE_SLOW_START_MS` holds the worker's
  * reads for a bounded window, reproducing exactly the gap a user hits while a
  * replacement worker is still coming up: reads time out, the panel appears,
  * Retry during the gap keeps failing (which is what made the original bug feel
@@ -100,11 +100,11 @@ test.beforeEach(async () => {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repo.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WHISPER_STATE_ROOT: whisperRoot,
-			AI14ALL_E2E_USAGE_SLOW_START_MS: String(HOLD_MS),
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repo.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WHISPER_STATE_ROOT: whisperRoot,
+			PHINGOO_E2E_USAGE_SLOW_START_MS: String(HOLD_MS),
 			HOME: tempHome,
 		},
 	});

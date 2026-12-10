@@ -38,7 +38,7 @@ describe("TerminalService PTY env injection", () => {
 	let originalZdotdir: string | undefined;
 
 	beforeEach(() => {
-		zdotdir = mkdtempSync(join(tmpdir(), "ai14all-zdotdir-"));
+		zdotdir = mkdtempSync(join(tmpdir(), "phingoo-zdotdir-"));
 		originalZdotdir = process.env.ZDOTDIR;
 		process.env.ZDOTDIR = zdotdir;
 	});

@@ -25,7 +25,7 @@ describe("resolvePtyCaptureDir", () => {
 		).toBeUndefined();
 		expect(
 			resolvePtyCaptureDir({
-				env: { AI14ALL_PTY_CAPTURE_DIR: "" },
+				env: { PHINGOO_PTY_CAPTURE_DIR: "" },
 				isPackaged: false,
 			}),
 		).toBeUndefined();
@@ -34,13 +34,22 @@ describe("resolvePtyCaptureDir", () => {
 	it("returns undefined under packaged mode even with the env var set (production invariant, reflow spec §2)", () => {
 		expect(
 			resolvePtyCaptureDir({
-				env: { AI14ALL_PTY_CAPTURE_DIR: "/cap" },
+				env: { PHINGOO_PTY_CAPTURE_DIR: "/cap" },
 				isPackaged: true,
 			}),
 		).toBeUndefined();
 	});
 
 	it("returns the dir only for env set + dev mode", () => {
+		expect(
+			resolvePtyCaptureDir({
+				env: { PHINGOO_PTY_CAPTURE_DIR: "/cap" },
+				isPackaged: false,
+			}),
+		).toBe("/cap");
+	});
+
+	it("still honours the legacy AI14ALL_PTY_CAPTURE_DIR", () => {
 		expect(
 			resolvePtyCaptureDir({
 				env: { AI14ALL_PTY_CAPTURE_DIR: "/cap" },

@@ -106,7 +106,7 @@ test.describe.serial("AgentSkillInstaller — CLI-present path", () => {
 
 		// Isolate userData: without this the app falls back to the real OS
 		// user-data dir (electron/main/index.ts only calls app.setPath("userData",
-		// ...) when AI14ALL_USER_DATA_PATH is set), which shares the developer's
+		// ...) when PHINGOO_USER_DATA_PATH is set), which shares the developer's
 		// live review-mcp port config and collides with a running instance.
 		userDataDir = realpathSync(
 			mkdtempSync(join(tmpdir(), "ofa-agent-install-cli-present-ud-")),
@@ -132,13 +132,13 @@ test.describe.serial("AgentSkillInstaller — CLI-present path", () => {
 			args: ["."],
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
-				AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-				AI14ALL_WORKSPACE_STATE_PATH: persistedStatePath,
+				PHINGOO_E2E: "1",
+				PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+				PHINGOO_WORKSPACE_STATE_PATH: persistedStatePath,
 				HOME: tempHomeDir,
 				XDG_CONFIG_HOME: join(tempHomeDir, ".config"),
 				PATH: `${shimDir}:${process.env.PATH ?? ""}`,
-				AI14ALL_USER_DATA_PATH: userDataDir,
+				PHINGOO_USER_DATA_PATH: userDataDir,
 			},
 		});
 		page = await app.firstWindow({ timeout: 60_000 });
@@ -283,13 +283,13 @@ test.describe.serial("AgentSkillInstaller — version-guard statuses", () => {
 			args: ["."],
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
-				AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-				AI14ALL_WORKSPACE_STATE_PATH: persistedStatePath,
+				PHINGOO_E2E: "1",
+				PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+				PHINGOO_WORKSPACE_STATE_PATH: persistedStatePath,
 				HOME: tempHomeDir,
 				XDG_CONFIG_HOME: join(tempHomeDir, ".config"),
 				PATH: `${shimDir}:${process.env.PATH ?? ""}`,
-				AI14ALL_USER_DATA_PATH: userDataDir,
+				PHINGOO_USER_DATA_PATH: userDataDir,
 			},
 		});
 		page = await app.firstWindow({ timeout: 60_000 });
@@ -422,7 +422,7 @@ test.describe.serial("AgentSkillInstaller — CLI-absent path", () => {
 
 		// Isolate userData: without this the app falls back to the real OS
 		// user-data dir (electron/main/index.ts only calls app.setPath("userData",
-		// ...) when AI14ALL_USER_DATA_PATH is set), which shares the developer's
+		// ...) when PHINGOO_USER_DATA_PATH is set), which shares the developer's
 		// live review-mcp port config and collides with a running instance.
 		userDataDir = realpathSync(
 			mkdtempSync(join(tmpdir(), "ofa-agent-install-cli-absent-ud-")),
@@ -458,13 +458,13 @@ test.describe.serial("AgentSkillInstaller — CLI-absent path", () => {
 			args: ["."],
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
-				AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-				AI14ALL_WORKSPACE_STATE_PATH: persistedStatePath,
+				PHINGOO_E2E: "1",
+				PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+				PHINGOO_WORKSPACE_STATE_PATH: persistedStatePath,
 				HOME: tempHomeDir,
 				XDG_CONFIG_HOME: join(tempHomeDir, ".config"),
 				PATH: strippedPath,
-				AI14ALL_USER_DATA_PATH: userDataDir,
+				PHINGOO_USER_DATA_PATH: userDataDir,
 			},
 		});
 		page = await app.firstWindow({ timeout: 60_000 });
@@ -549,13 +549,13 @@ test.describe.serial("AgentSkillInstaller — CLI-absent path", () => {
 	test.skip("installs claude-code via override path picked from file dialog", async () => {
 		// Harness currently broken — see top-of-file skip reason.
 		// When unblocked:
-		// 1. Build a fixture binary: `#!/bin/sh\necho "$@" >> "$AI14ALL_TEST_LOG"\n`
+		// 1. Build a fixture binary: `#!/bin/sh\necho "$@" >> "$PHINGOO_TEST_LOG"\n`
 		//    chmod +x, place under tmpdir.
 		// 2. Stub dialog.showOpenDialog via ElectronApplication.evaluate:
 		//    `dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })`
 		// 3. Open install modal, click "Locate Claude Code CLI…", confirm row flips
 		//    to "CLI detected (override: …)", check box, click Install.
-		// 4. Assert AI14ALL_TEST_LOG contains "mcp add --transport http --scope user
+		// 4. Assert PHINGOO_TEST_LOG contains "mcp add --transport http --scope user
 		//    phingoo <url>".
 	});
 
@@ -709,13 +709,13 @@ async function launchOn(env: Env, initScript?: string): Promise<Running> {
 		args: ["."],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: env.testRepo.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: env.statePath,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: env.testRepo.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: env.statePath,
 			HOME: env.home,
 			XDG_CONFIG_HOME: join(env.home, ".config"),
 			PATH: shimOnlyPath(env.shimDir),
-			AI14ALL_USER_DATA_PATH: env.userData,
+			PHINGOO_USER_DATA_PATH: env.userData,
 		},
 	});
 	const page = await app.firstWindow({ timeout: 60_000 });

@@ -88,10 +88,10 @@ export function createCapabilityProbeService(
 			return cached("agents", async () => {
 				// E2e seam: agent detection must be deterministic, not depend on the
 				// host's installed CLIs (ambient `claude`/`codex` on PATH would,
-				// e.g., suppress the default shell). Under AI14ALL_E2E we ignore PATH
+				// e.g., suppress the default shell). Under PHINGOO_E2E we ignore PATH
 				// and report only the agents a test opts in via PHINGOO_FAKE_AGENT_CLIS
 				// (comma-separated; unset/empty → none found).
-				if (process.env.AI14ALL_E2E === "1") {
+				if (process.env.PHINGOO_E2E === "1") {
 					const found = new Set(
 						(readEnv("FAKE_AGENT_CLIS") ?? "")
 							.split(",")

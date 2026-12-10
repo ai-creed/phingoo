@@ -19,7 +19,7 @@ export function createMainWindow(
 	const mainWindow = new BrowserWindow({
 		width: 1440,
 		height: 900,
-		show: !process.env.AI14ALL_E2E,
+		show: !process.env.PHINGOO_E2E,
 		title: PRODUCT_NAME,
 		icon: appIcon.isEmpty() ? undefined : appIcon,
 		webPreferences: {

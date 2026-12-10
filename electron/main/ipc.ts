@@ -195,7 +195,7 @@ export function registerIpcHandlers(
 		} | null;
 		insightsHost?: InsightsHost;
 		// E2E-only collector seam, wired in main/index.ts where the collector is
-		// constructed. registerInsightsIpc still gates it on AI14ALL_E2E, so this
+		// constructed. registerInsightsIpc still gates it on PHINGOO_E2E, so this
 		// being supplied never makes the channel reachable in a production build.
 		insightsTestSeam?: InsightsTestSeam;
 		// Detached insights window lifecycle (Task 14), threaded through to
@@ -311,8 +311,8 @@ export function registerIpcHandlers(
 	ipcMain.handle("repository:pickRoot", async (_event, raw: unknown) => {
 		PickRepositoryRootSchema.parse(raw);
 
-		if (process.env.AI14ALL_E2E && process.env.AI14ALL_E2E_PICK_PATH) {
-			return process.env.AI14ALL_E2E_PICK_PATH;
+		if (process.env.PHINGOO_E2E && process.env.PHINGOO_E2E_PICK_PATH) {
+			return process.env.PHINGOO_E2E_PICK_PATH;
 		}
 
 		const result = await dialog.showOpenDialog(mainWindow, {

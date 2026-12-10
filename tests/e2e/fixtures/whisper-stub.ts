@@ -35,9 +35,9 @@ export function setUpWhisperStub(options: {
 		stateRoot,
 		stubLogPath,
 		env: {
-			AI14ALL_E2E: "1",
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WHISPER_STATE_ROOT: stateRoot,
+			PHINGOO_E2E: "1",
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WHISPER_STATE_ROOT: stateRoot,
 			WHISPER_STUB_LOG: stubLogPath,
 			WHISPER_STUB_STATE_ROOT: stateRoot,
 		},

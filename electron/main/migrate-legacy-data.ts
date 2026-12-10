@@ -25,7 +25,7 @@ import { isWithin, realLocation } from "./e2e-user-data.js";
 type Log = MigrationDeps["log"];
 
 function seamAppData(env: NodeJS.ProcessEnv): string | undefined {
-	return env.AI14ALL_E2E === "1" ? env.AI14ALL_E2E_APPDATA_PATH : undefined;
+	return env.PHINGOO_E2E === "1" ? env.PHINGOO_E2E_APPDATA_PATH : undefined;
 }
 
 /**
@@ -44,7 +44,7 @@ function assertSeamOffRealData(
 			`e2e launch refused: migration appData ${seam} is the real appData folder or inside it`,
 		);
 	}
-	const home = env.AI14ALL_E2E_HOME_PATH;
+	const home = env.PHINGOO_E2E_HOME_PATH;
 	if (home && realLocation(home) === realLocation(real.home)) {
 		throw new Error(
 			`e2e launch refused: migration home ${home} is the real home folder`,
@@ -69,7 +69,7 @@ export function cleanupHome(input: {
 	realHome: string;
 }): string | null {
 	const { env } = input;
-	if (seamAppData(env)) return env.AI14ALL_E2E_HOME_PATH || null;
+	if (seamAppData(env)) return env.PHINGOO_E2E_HOME_PATH || null;
 	if (readEnv("USER_DATA_PATH", env)) return null;
 	return input.isPackaged ? input.realHome : null;
 }
@@ -96,9 +96,9 @@ export function migrateLegacyDataAtStartup(input: {
 		app.setPath("appData", seam);
 		app.setPath("userData", join(seam, PRODUCT_NAME));
 		// Electron creates the logs folder on first use; keep it off the real home.
-		if (env.AI14ALL_E2E_HOME_PATH) {
+		if (env.PHINGOO_E2E_HOME_PATH) {
 			app.setAppLogsPath(
-				join(env.AI14ALL_E2E_HOME_PATH, "Library", "Logs", PRODUCT_NAME),
+				join(env.PHINGOO_E2E_HOME_PATH, "Library", "Logs", PRODUCT_NAME),
 			);
 		}
 	} else {
@@ -120,7 +120,7 @@ export function migrateLegacyDataAtStartup(input: {
 		now: () => new Date(),
 		processStartTime: (pid) => processStartTime(platform, pid, runCommand),
 		isLegacyAppRunning: seam
-			? () => env.AI14ALL_E2E_LEGACY_RUNNING === "1"
+			? () => env.PHINGOO_E2E_LEGACY_RUNNING === "1"
 			: () => isLegacyAppRunning(platform, runCommand),
 		log,
 	});
@@ -141,7 +141,7 @@ export function migrateLegacyDataAtStartup(input: {
 
 /**
  * Shows each set-aside notice in turn and records it as shown once dismissed.
- * Under the e2e seam AI14ALL_E2E_AUTO_ACK_NOTICES skips the blocking dialog.
+ * Under the e2e seam PHINGOO_E2E_AUTO_ACK_NOTICES skips the blocking dialog.
  */
 export async function showMigrationNotices(input: {
 	notices: MigrationNotice[];
@@ -152,8 +152,8 @@ export async function showMigrationNotices(input: {
 	log: Log;
 }): Promise<void> {
 	const autoAck =
-		input.env.AI14ALL_E2E === "1" &&
-		input.env.AI14ALL_E2E_AUTO_ACK_NOTICES === "1";
+		input.env.PHINGOO_E2E === "1" &&
+		input.env.PHINGOO_E2E_AUTO_ACK_NOTICES === "1";
 	for (const notice of input.notices) {
 		try {
 			if (!autoAck) {

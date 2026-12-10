@@ -27,13 +27,13 @@ async function launch(extraEnv: Record<string, string>): Promise<Harness> {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: join(
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: join(
 				persistedStateDir,
 				"workspace-state.json",
 			),
 			...extraEnv,
-			AI14ALL_E2E: "1",
+			PHINGOO_E2E: "1",
 		},
 	});
 	const page = await app.firstWindow({ timeout: 60_000 });
@@ -66,8 +66,8 @@ test.describe("downloaded update shows Restart now / Later", () => {
 
 	test.beforeAll(async () => {
 		h = await launch({
-			AI14ALL_E2E_UPDATE_DOWNLOADED: "1",
-			AI14ALL_E2E_UPDATE_VERSION: "99.0.0",
+			PHINGOO_E2E_UPDATE_DOWNLOADED: "1",
+			PHINGOO_E2E_UPDATE_VERSION: "99.0.0",
 		});
 	}, 90_000);
 
@@ -91,8 +91,8 @@ test.describe("downloaded update shows Restart now / Later", () => {
 		await expect
 			.poll(() =>
 				h.app.evaluate(() => {
-					type Capture = { __AI14ALL_E2E_INSTALL_CALLS__?: number };
-					return (globalThis as Capture).__AI14ALL_E2E_INSTALL_CALLS__ ?? 0;
+					type Capture = { __PHINGOO_E2E_INSTALL_CALLS__?: number };
+					return (globalThis as Capture).__PHINGOO_E2E_INSTALL_CALLS__ ?? 0;
 				}),
 			)
 			.toBeGreaterThan(0);
@@ -104,8 +104,8 @@ test.describe("Later dismisses the restart prompt for the session", () => {
 
 	test.beforeAll(async () => {
 		h = await launch({
-			AI14ALL_E2E_UPDATE_DOWNLOADED: "1",
-			AI14ALL_E2E_UPDATE_VERSION: "99.0.0",
+			PHINGOO_E2E_UPDATE_DOWNLOADED: "1",
+			PHINGOO_E2E_UPDATE_VERSION: "99.0.0",
 		});
 	}, 90_000);
 

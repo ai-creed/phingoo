@@ -21,8 +21,8 @@ async function freshGetGitBinaryPath(): Promise<
 }
 
 describe("getGitBinaryPath", () => {
-	it("returns AI14ALL_GIT_PATH env var when set", async () => {
-		vi.stubEnv("AI14ALL_GIT_PATH", "/custom/git");
+	it("returns PHINGOO_GIT_PATH env var when set", async () => {
+		vi.stubEnv("PHINGOO_GIT_PATH", "/custom/git");
 		const getGitBinaryPath = await freshGetGitBinaryPath();
 		expect(getGitBinaryPath()).toBe("/custom/git");
 	});
@@ -42,7 +42,7 @@ describe("getGitBinaryPath", () => {
 	});
 
 	it("returns /usr/bin/git on macOS when it exists", async () => {
-		vi.stubEnv("AI14ALL_GIT_PATH", "");
+		vi.stubEnv("PHINGOO_GIT_PATH", "");
 		vi.stubEnv("VITEST_PLATFORM", "darwin");
 		existsSyncMock.mockImplementation((p) => p === "/usr/bin/git");
 		const getGitBinaryPath = await freshGetGitBinaryPath();
@@ -52,7 +52,7 @@ describe("getGitBinaryPath", () => {
 	});
 
 	it("returns /opt/homebrew/bin/git on macOS when /usr/bin/git is absent", async () => {
-		vi.stubEnv("AI14ALL_GIT_PATH", "");
+		vi.stubEnv("PHINGOO_GIT_PATH", "");
 		existsSyncMock.mockImplementation((p) => p === "/opt/homebrew/bin/git");
 		const getGitBinaryPath = await freshGetGitBinaryPath();
 		if (process.platform !== "darwin") return;
@@ -60,7 +60,7 @@ describe("getGitBinaryPath", () => {
 	});
 
 	it("returns /usr/local/bin/git on macOS when only Intel Homebrew path exists", async () => {
-		vi.stubEnv("AI14ALL_GIT_PATH", "");
+		vi.stubEnv("PHINGOO_GIT_PATH", "");
 		existsSyncMock.mockImplementation((p) => p === "/usr/local/bin/git");
 		const getGitBinaryPath = await freshGetGitBinaryPath();
 		if (process.platform !== "darwin") return;
@@ -68,7 +68,7 @@ describe("getGitBinaryPath", () => {
 	});
 
 	it("falls back to 'git' on macOS when no candidate path exists", async () => {
-		vi.stubEnv("AI14ALL_GIT_PATH", "");
+		vi.stubEnv("PHINGOO_GIT_PATH", "");
 		existsSyncMock.mockReturnValue(false);
 		const getGitBinaryPath = await freshGetGitBinaryPath();
 		if (process.platform !== "darwin") return;
@@ -112,12 +112,12 @@ describe("getGitBinaryPath on win32", () => {
 		).toBe("git.exe");
 	});
 
-	it("honors AI14ALL_GIT_PATH on win32 too", async () => {
+	it("honors PHINGOO_GIT_PATH on win32 too", async () => {
 		const getGitBinaryPath = await freshGetGitBinaryPath();
 		expect(
 			getGitBinaryPath({
 				platform: "win32",
-				env: { AI14ALL_GIT_PATH: "D:\\git\\git.exe" },
+				env: { PHINGOO_GIT_PATH: "D:\\git\\git.exe" },
 				existsSync: () => false,
 			}),
 		).toBe("D:\\git\\git.exe");

@@ -5,9 +5,9 @@ type TerminalCreateDelayState = {
 };
 
 export async function consumeE2eTerminalCreateDelay(): Promise<void> {
-	if (!process.env.AI14ALL_E2E || !process.env.AI14ALL_E2E_TERMINAL_DELAY_PATH)
+	if (!process.env.PHINGOO_E2E || !process.env.PHINGOO_E2E_TERMINAL_DELAY_PATH)
 		return;
-	const controlPath = process.env.AI14ALL_E2E_TERMINAL_DELAY_PATH;
+	const controlPath = process.env.PHINGOO_E2E_TERMINAL_DELAY_PATH;
 	if (!existsSync(controlPath)) return;
 
 	const state = JSON.parse(

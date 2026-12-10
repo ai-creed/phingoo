@@ -10,7 +10,8 @@ export type PhingooEnvName =
 	| "FAKE_AGENT_CLIS"
 	| "CORTEX_CACHE_ROOT"
 	| "CODE_NAV_CACHE_ROOT"
-	| "AGENT_ATTENTION_LOG";
+	| "AGENT_ATTENTION_LOG"
+	| "PTY_CAPTURE_DIR";
 
 /** Reads `PHINGOO_<name>`, falling back to the legacy `AI14ALL_<name>` only when the new one is undefined. */
 export function readEnv(

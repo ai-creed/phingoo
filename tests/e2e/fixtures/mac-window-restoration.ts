@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 const DOMAIN = "com.github.Electron";
 const KEY = "ApplePersistenceIgnoreState";
 /** Set by setup, read by teardown (both run in the Playwright runner process). */
-const PRIOR_ENV = "AI14ALL_E2E_PRIOR_PERSISTENCE_IGNORE_STATE";
+const PRIOR_ENV = "PHINGOO_E2E_PRIOR_PERSISTENCE_IGNORE_STATE";
 
 export type DefaultsRun = (args: string[]) => string;
 

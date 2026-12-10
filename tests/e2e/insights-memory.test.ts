@@ -6,9 +6,9 @@
  * `memory-warnings.jsonl` open / acknowledged lines.
  *
  * Harness copied from tests/e2e/insights-dashboard.test.ts: the REAL built
- * app with isolated AI14ALL_USER_DATA_PATH / AI14ALL_WHISPER_STATE_ROOT and
+ * app with isolated PHINGOO_USER_DATA_PATH / PHINGOO_WHISPER_STATE_ROOT and
  * telemetry + insights ON (noticeShown: true keeps the first-capture notice
- * out of the chip bar). Samples and the finding come from the AI14ALL_E2E
+ * out of the chip bar). Samples and the finding come from the PHINGOO_E2E
  * seams `__insightsTest.memorySample()` / `.seedMemoryFinding()`.
  */
 import {
@@ -57,10 +57,10 @@ const launch = (): Promise<ElectronApplication> =>
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repo.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WHISPER_STATE_ROOT: whisperRoot,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repo.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WHISPER_STATE_ROOT: whisperRoot,
 			HOME: tempHome,
 		},
 	});

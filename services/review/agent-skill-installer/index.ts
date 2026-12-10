@@ -189,7 +189,7 @@ export class AgentSkillInstaller {
 			// E2E isolation: restrict detection to the caller-controlled PATH so
 			// stripped-PATH tests can't find (and exec) real CLIs installed at
 			// fixed absolute paths on the host. See DetectDeps.pathOnly.
-			pathOnly: process.env.AI14ALL_E2E === "1",
+			pathOnly: process.env.PHINGOO_E2E === "1",
 		});
 	}
 

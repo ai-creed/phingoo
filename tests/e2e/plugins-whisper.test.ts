@@ -38,11 +38,11 @@ function setUpAgentCliStubs(): { binDir: string; env: Record<string, string> } {
 	return {
 		binDir,
 		// PATH stubs make the spawned `claude`/`codex`/`agent` commands runnable;
-		// AI14ALL_FAKE_AGENT_CLIS makes the (PATH-ignoring) e2e probe report them
+		// PHINGOO_FAKE_AGENT_CLIS makes the (PATH-ignoring) e2e probe report them
 		// as found so the launcher chips render.
 		env: {
 			PATH: `${binDir}:${process.env.PATH ?? ""}`,
-			AI14ALL_FAKE_AGENT_CLIS: "claude,codex,cursor",
+			PHINGOO_FAKE_AGENT_CLIS: "claude,codex,cursor",
 		},
 	};
 }
@@ -96,8 +96,8 @@ async function launch(extraEnv: Record<string, string> = {}): Promise<void> {
 			...process.env,
 			...stub.env,
 			...extraEnv,
-			AI14ALL_USER_DATA_PATH: stub.userDataDir,
-			AI14ALL_E2E: "1",
+			PHINGOO_USER_DATA_PATH: stub.userDataDir,
+			PHINGOO_E2E: "1",
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });
@@ -179,7 +179,7 @@ test.describe.serial("whisper plugin (stub binary)", () => {
 
 		// Polling pinned to 60s: any UI change inside the 10s assertion window
 		// can only have come from the socket-triggered refresh.
-		await launch({ AI14ALL_WHISPER_POLL_MS: "60000" });
+		await launch({ PHINGOO_WHISPER_POLL_MS: "60000" });
 		await loadRepoAndSelectWorktree();
 
 		// The driver's one boot-time poll fires before the repo is loaded, so its
@@ -459,7 +459,7 @@ test.describe.serial("whisper plugin (stub binary)", () => {
 		});
 
 		socket = await startStubEventSocket(stub.stateRoot, "c1");
-		await launch({ AI14ALL_WHISPER_POLL_MS: "60000" });
+		await launch({ PHINGOO_WHISPER_POLL_MS: "60000" });
 		await loadRepoAndSelectWorktree();
 
 		// Off→on toggle — same stabilisation as the halted test.

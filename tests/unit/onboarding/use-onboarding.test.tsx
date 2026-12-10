@@ -121,8 +121,8 @@ describe("useOnboarding — arm-then-show", () => {
 	});
 
 	it("stays fully suppressed in E2E mode without the opt-in flag", async () => {
-		const w = window as unknown as { __ai14allSuppressOnboarding?: boolean };
-		w.__ai14allSuppressOnboarding = true;
+		const w = window as unknown as { __phingooSuppressOnboarding?: boolean };
+		w.__phingooSuppressOnboarding = true;
 		try {
 			const { result } = renderHook(() =>
 				useOnboarding({ sessionViewMounted: true }),
@@ -131,7 +131,7 @@ describe("useOnboarding — arm-then-show", () => {
 			expect(result.current.tourVisible).toBe(false);
 			expect(result.current.isCoachmarkVisible("plugins")).toBe(false);
 		} finally {
-			w.__ai14allSuppressOnboarding = undefined;
+			w.__phingooSuppressOnboarding = undefined;
 		}
 	});
 });

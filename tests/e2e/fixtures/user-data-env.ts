@@ -10,14 +10,14 @@ export function dropInheritedUserDataPath(env: NodeJS.ProcessEnv): void {
 }
 
 /**
- * The legacy-migration seam moves data under AI14ALL_E2E_APPDATA_PATH and
- * cleans logs/cache under AI14ALL_E2E_HOME_PATH. Only a launch that seeds its
+ * The legacy-migration seam moves data under PHINGOO_E2E_APPDATA_PATH and
+ * cleans logs/cache under PHINGOO_E2E_HOME_PATH. Only a launch that seeds its
  * own temp folders may set them; one inherited from the shell would reach every
  * ordinary launch through `...process.env`. Called by the e2e global setup.
  */
 export function dropInheritedE2eSeam(env: NodeJS.ProcessEnv): void {
-	delete env.AI14ALL_E2E_APPDATA_PATH;
-	delete env.AI14ALL_E2E_HOME_PATH;
-	delete env.AI14ALL_E2E_LEGACY_RUNNING;
-	delete env.AI14ALL_E2E_AUTO_ACK_NOTICES;
+	delete env.PHINGOO_E2E_APPDATA_PATH;
+	delete env.PHINGOO_E2E_HOME_PATH;
+	delete env.PHINGOO_E2E_LEGACY_RUNNING;
+	delete env.PHINGOO_E2E_AUTO_ACK_NOTICES;
 }

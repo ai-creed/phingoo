@@ -13,7 +13,7 @@ describe("buildInsightsTestBridge memory seams", () => {
 
 	it("memorySample invokes the seam channel with type memorySample", async () => {
 		const invoke = vi.fn().mockResolvedValue({ ok: true });
-		const bridge = buildInsightsTestBridge({ AI14ALL_E2E: "1" }, invoke);
+		const bridge = buildInsightsTestBridge({ PHINGOO_E2E: "1" }, invoke);
 		await expect(bridge!.memorySample()).resolves.toEqual({ ok: true });
 		expect(invoke).toHaveBeenCalledWith(INSIGHTS_TEST_CHANNEL, {
 			type: "memorySample",
@@ -22,7 +22,7 @@ describe("buildInsightsTestBridge memory seams", () => {
 
 	it("seedMemoryFinding invokes the seam channel with type seedMemoryFinding", async () => {
 		const invoke = vi.fn().mockResolvedValue({ ok: true });
-		const bridge = buildInsightsTestBridge({ AI14ALL_E2E: "1" }, invoke);
+		const bridge = buildInsightsTestBridge({ PHINGOO_E2E: "1" }, invoke);
 		await expect(bridge!.seedMemoryFinding()).resolves.toEqual({ ok: true });
 		expect(invoke).toHaveBeenCalledWith(INSIGHTS_TEST_CHANNEL, {
 			type: "seedMemoryFinding",

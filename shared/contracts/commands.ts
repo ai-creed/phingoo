@@ -1052,7 +1052,7 @@ export type PhingooDesktopApi = {
 		onStatusChanged(handler: (status: PhoneBridgeStatus) => void): () => void;
 	};
 	/**
-	 * E2E-only collector seam. Present ONLY when AI14ALL_E2E is set; `undefined`
+	 * E2E-only collector seam. Present ONLY when PHINGOO_E2E is set; `undefined`
 	 * in a production build (see shared/models/insights-test-seam.ts).
 	 */
 	__insightsTest?: {

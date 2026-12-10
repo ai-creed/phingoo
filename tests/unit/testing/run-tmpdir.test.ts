@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // when the run ends, so tests do not need their own cleanup.
 describe("test run temp folder", () => {
 	it("points tmpdir() at a folder owned by this run", () => {
-		expect(basename(tmpdir())).toMatch(/^ai14all-test-run-/);
-		expect(basename(dirname(tmpdir()))).not.toMatch(/^ai14all-test-run-/);
+		expect(basename(tmpdir())).toMatch(/^phingoo-test-run-/);
+		expect(basename(dirname(tmpdir()))).not.toMatch(/^phingoo-test-run-/);
 	});
 });

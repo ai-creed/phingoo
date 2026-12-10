@@ -107,8 +107,8 @@ export class UsageHost {
 		if (this.proc) return;
 
 		// E2E seam: when a fixture snapshot is provided, emit it and skip forking a
-		// real worker (mirrors the AI14ALL_E2E_UPDATE_* pattern in update-notifier).
-		const forced = process.env.AI14ALL_E2E_USAGE_SNAPSHOT;
+		// real worker (mirrors the PHINGOO_E2E_UPDATE_* pattern in update-notifier).
+		const forced = process.env.PHINGOO_E2E_USAGE_SNAPSHOT;
 		if (forced) {
 			try {
 				const snapshot = JSON.parse(forced) as UsageSnapshot;

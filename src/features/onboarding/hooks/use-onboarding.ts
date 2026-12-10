@@ -25,14 +25,14 @@ import {
  * In E2E runs the first-launch onboarding is suppressed by default so its
  * overlay/coachmarks never cover unrelated e2e flows (which all start from a
  * fresh profile and load a repo). A spec that exercises onboarding opts in with
- * AI14ALL_E2E_ONBOARDING=1, which flips this flag off in the preload. Always
+ * PHINGOO_E2E_ONBOARDING=1, which flips this flag off in the preload. Always
  * false outside E2E, so real users are unaffected.
  */
 function onboardingSuppressedInE2E(): boolean {
 	try {
 		return (
-			(window as unknown as { __ai14allSuppressOnboarding?: boolean })
-				.__ai14allSuppressOnboarding === true
+			(window as unknown as { __phingooSuppressOnboarding?: boolean })
+				.__phingooSuppressOnboarding === true
 		);
 	} catch {
 		return false;

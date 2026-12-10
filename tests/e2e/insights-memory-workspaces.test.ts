@@ -197,10 +197,10 @@ test.beforeEach(async () => {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: repoA.repoPath,
-			AI14ALL_USER_DATA_PATH: userDataDir,
-			AI14ALL_WHISPER_STATE_ROOT: whisperRoot,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: repoA.repoPath,
+			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_WHISPER_STATE_ROOT: whisperRoot,
 			HOME: tempHome,
 		},
 	});
@@ -346,11 +346,11 @@ test("terminals in a non-active workspace stay attributed; a closed one is relea
 					(id) =>
 						(
 							window as unknown as {
-								__ai14allTerminalRegistry: {
+								__phingooTerminalRegistry: {
 									entries(): { sessionId: string }[];
 								};
 							}
-						).__ai14allTerminalRegistry
+						).__phingooTerminalRegistry
 							.entries()
 							.some((e) => e.sessionId === id),
 					sessionA,

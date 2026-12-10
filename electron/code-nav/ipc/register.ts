@@ -170,8 +170,8 @@ export function registerCodeNavIpc(deps: CodeNavIpcDeps): () => void {
 	// E2E-only: ingest a cortex JSON file into a code-nav SQLite mirror. This
 	// lets Playwright seed a fixture without having to load better-sqlite3 in
 	// the host node (which has a different ABI than Electron). Gated behind
-	// the AI14ALL_E2E env so it is never registered in production builds.
-	if (process.env.AI14ALL_E2E) {
+	// the PHINGOO_E2E env so it is never registered in production builds.
+	if (process.env.PHINGOO_E2E) {
 		ipcMain.handle("code-nav:e2eIngest", async (_e, raw: unknown) => {
 			const p = raw as { cortexDbPath: string; dbPath: string };
 			return ingestCortexStore(p.cortexDbPath, p.dbPath);
@@ -192,7 +192,7 @@ export function registerCodeNavIpc(deps: CodeNavIpcDeps): () => void {
 			"code-nav:watchWorktree",
 			"code-nav:unwatchWorktree",
 		];
-		if (process.env.AI14ALL_E2E) channels.push("code-nav:e2eIngest");
+		if (process.env.PHINGOO_E2E) channels.push("code-nav:e2eIngest");
 		for (const ch of channels) {
 			ipcMain.removeHandler(ch);
 		}

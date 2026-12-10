@@ -48,14 +48,14 @@ test.beforeAll(async () => {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });
 
-	// AI14ALL_E2E_PICK_PATH fills the repo path field automatically (the
+	// PHINGOO_E2E_PICK_PATH fills the repo path field automatically (the
 	// "Browse" button seeds it), but the user still needs to click "Load".
 	await page.getByRole("button", { name: "Browse" }).click();
 	await expect(page.locator("#repo-path")).toHaveValue(testRepo.repoPath);

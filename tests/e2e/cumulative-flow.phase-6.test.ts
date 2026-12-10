@@ -46,10 +46,10 @@ test.beforeAll(async () => {
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: workspaceStatePath,
-			AI14ALL_E2E_GIT_FAULTS_PATH: gitFaultsPath,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: workspaceStatePath,
+			PHINGOO_E2E_GIT_FAULTS_PATH: gitFaultsPath,
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });

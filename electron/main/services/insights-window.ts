@@ -67,7 +67,7 @@ export function createInsightsWindowService(
 			width: size?.width ?? 1120,
 			height: size?.height ?? 720,
 			title: `${PRODUCT_NAME} — insights`,
-			show: !process.env.AI14ALL_E2E,
+			show: !process.env.PHINGOO_E2E,
 			webPreferences: {
 				preload: fileURLToPath(
 					new URL("../preload/index.cjs", import.meta.url),

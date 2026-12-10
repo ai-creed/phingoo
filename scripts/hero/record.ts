@@ -583,11 +583,11 @@ async function dispatchEvent(
 			await ctx.electronApp.evaluate((_electron, payload) => {
 				return (
 					globalThis as unknown as {
-						__AI14ALL_E2E_HOOKS__: {
+						__PHINGOO_E2E_HOOKS__: {
 							injectReviewComment: (i: unknown) => Promise<unknown>;
 						};
 					}
-				).__AI14ALL_E2E_HOOKS__.injectReviewComment(payload);
+				).__PHINGOO_E2E_HOOKS__.injectReviewComment(payload);
 			}, reviewCommentPayload(ctx.world));
 			return;
 		case "codex-burst":
@@ -1339,7 +1339,7 @@ async function main(): Promise<void> {
 			cwd: REPO_ROOT,
 			env: {
 				...process.env,
-				AI14ALL_E2E: "1",
+				PHINGOO_E2E: "1",
 				PHINGOO_USER_DATA_PATH: world.userDataDir,
 				PHINGOO_WORKSPACE_STATE_PATH: world.workspaceStatePath,
 				PHINGOO_FAKE_AGENT_CLIS: "claude,codex,cursor",

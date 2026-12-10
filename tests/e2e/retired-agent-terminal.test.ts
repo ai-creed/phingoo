@@ -46,10 +46,10 @@ async function launch(): Promise<void> {
 		env: {
 			...process.env,
 			SHELL: stubShell,
-			AI14ALL_E2E: "1",
-			AI14ALL_E2E_PICK_PATH: testRepo.repoPath,
-			AI14ALL_WORKSPACE_STATE_PATH: statePath,
-			AI14ALL_USER_DATA_PATH: dir,
+			PHINGOO_E2E: "1",
+			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
+			PHINGOO_WORKSPACE_STATE_PATH: statePath,
+			PHINGOO_USER_DATA_PATH: dir,
 		},
 	});
 	page = await app.firstWindow({ timeout: 60_000 });

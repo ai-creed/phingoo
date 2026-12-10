@@ -147,7 +147,7 @@ function watchDir(dir: string): void {
 // test can observe the read-timeout error state a user sees while a
 // replacement worker is still coming up — and then observe Retry recovering
 // once it answers. Never set in production.
-const SLOW_START_MS = Number(process.env.AI14ALL_E2E_USAGE_SLOW_START_MS ?? 0);
+const SLOW_START_MS = Number(process.env.PHINGOO_E2E_USAGE_SLOW_START_MS ?? 0);
 const slowStartUntil =
 	Number.isFinite(SLOW_START_MS) && SLOW_START_MS > 0
 		? Date.now() + SLOW_START_MS
