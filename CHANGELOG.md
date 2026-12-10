@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Removed
 
-- **The ezio agent.** ezio is discontinued, so it is gone from the launcher, the skill installer, the tell targets and the usage sources. Past ezio usage stays in your totals and is shown as "other". Files under `~/.config/ai-ezio` are left in place.
+- **The ezio agent.** ezio is discontinued, so it is gone from the launcher, the skill installer, the tell targets and the usage sources. Past ezio usage stays in your totals and is shown as "other". Files under `~/.config/ai-ezio` are left in place. A saved ezio terminal reopens as a plain shell.
 
 ### Fixed
 
@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The one-time usage insights notice now says Phingoo. In 2.0.0 it still said ai-14all.
 - The Windows zip downloads are now named `phingoo-<version>-<arch>-win.zip`, in lowercase like every other download, and the x64 zip now says `x64`. In 2.0.0 they were `Phingoo-<version>-arm64-win.zip` and `Phingoo-<version>-win.zip`.
 - The known-issues page links to the renamed GitHub repository.
+- **An unreadable usage ledger is never overwritten.** If Phingoo cannot read its saved usage file, it keeps the file and tries again instead of starting from zero. A damaged file is set aside as `usage-ledger.json.corrupt-<time>` and usage is rebuilt from the agents' logs.
+- The insights token chart legend now lists only agents with usage in the chosen range.
 
 ## [2.0.0] – 2026-12-08
 
