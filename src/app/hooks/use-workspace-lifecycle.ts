@@ -306,12 +306,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 							exitCode: null,
 						});
 
-						// A terminal saved for an agent that no longer exists reopens as
-						// a bare shell.
-						if (process.command && isRetiredLaunchCommand(process.command)) {
-							continue;
-						}
-
 						// Spec §5.5: re-validate at EVERY replay point, never trust a
 						// stored handle — it may predate a validation-rule change or have
 						// been hand-edited on disk. This is one of two mandatory
@@ -340,9 +334,13 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 								processId: process.id,
 								resumePending: true,
 							});
-						} else if (process.command) {
+						} else if (
+							process.command &&
+							!isRetiredLaunchCommand(process.command)
+						) {
 							// `off`, or `auto`/`manual` with no validated resume handle —
-							// today's behavior: replay the original launch command.
+							// today's behavior: replay the original launch command, except
+							// one saved for the removed agent, which reopens as a bare shell.
 							await sendInput(
 								terminal.id,
 								`${process.command}${commandSubmitKey()}`,

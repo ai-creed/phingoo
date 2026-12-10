@@ -274,6 +274,38 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 		},
 	);
 
+	describe("retired stored command with a valid resumeCommand", () => {
+		const input = {
+			command: "whisper collab mount ezio",
+			resumeCommand: "claude --resume abc",
+		};
+
+		it("auto: types the resume command", async () => {
+			await recreate({ ...input, agentResume: "auto" });
+			expect(sendInputMock).toHaveBeenCalledTimes(1);
+			expect(sendInputMock).toHaveBeenCalledWith(
+				"term-new",
+				expect.stringMatching(/^claude --resume abc[\r\n]/),
+			);
+		});
+
+		it("manual: types nothing and sets resumePending", async () => {
+			const harness = await recreate({ ...input, agentResume: "manual" });
+			expect(sendInputMock).not.toHaveBeenCalled();
+			expect(harness.dispatchLog).toContainEqual(
+				expect.objectContaining({
+					type: "session/setResumePending",
+					resumePending: true,
+				}),
+			);
+		});
+
+		it("off: types nothing", async () => {
+			await recreate({ ...input, agentResume: "off" });
+			expect(sendInputMock).not.toHaveBeenCalled();
+		});
+	});
+
 	it("adopt path never replays resumeCommand", async () => {
 		await recreate({
 			agentResume: "auto",
