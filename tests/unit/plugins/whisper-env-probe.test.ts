@@ -120,7 +120,7 @@ describe("probeWhisper", () => {
 		});
 	});
 
-	it("maps a too-new db schema to incompatible (update Phingoo)", async () => {
+	it("accepts db schema 9 (whisper 0.20.0 ezio removal; deletes rows, no table or column change)", async () => {
 		const report = JSON.stringify({
 			...JSON.parse(GOOD_ENV),
 			dbSchemaVersion: 9,
@@ -131,9 +131,27 @@ describe("probeWhisper", () => {
 			{ timeoutMs: 2000 },
 		);
 		expect(result).toEqual({
+			kind: "installed",
+			version: "0.6.0",
+			installPath: "/opt/homebrew/lib/node_modules/ai-whisper",
+			protocolVersion: "1",
+		});
+	});
+
+	it("maps a too-new db schema to incompatible (update Phingoo)", async () => {
+		const report = JSON.stringify({
+			...JSON.parse(GOOD_ENV),
+			dbSchemaVersion: 10,
+		});
+		const bin = fakeWhisper(`echo '${report}'`);
+		const result = await probeWhisper(
+			{ command: bin, prefixArgs: [] },
+			{ timeoutMs: 2000 },
+		);
+		expect(result).toEqual({
 			kind: "incompatible",
-			found: "db schema 9",
-			required: "db schema 8 (update Phingoo)",
+			found: "db schema 10",
+			required: "db schema 9 (update Phingoo)",
 		});
 	});
 

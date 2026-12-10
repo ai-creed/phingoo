@@ -85,13 +85,30 @@ describe("WhisperStoreReader", () => {
 		]);
 	});
 
-	it("refuses reads when user_version is above the supported range", () => {
+	it("reads a v9 db (whisper 0.20.0 ezio removal; rows deleted, read contract unchanged)", () => {
 		makeWhisperFixtureDb(dbPath, {
 			schemaVersion: 9,
 			collabs: [{ collab_id: "c1", workspace_root: "/w1" }],
 		});
 		const reader = new WhisperStoreReader(dbPath);
 		expect(reader.readSchemaVersion()).toBe(9);
+		expect(reader.readCollabs()).toEqual([
+			{
+				collabId: "c1",
+				workspaceRoot: "/w1",
+				displayName: "fixture",
+				status: "active",
+			},
+		]);
+	});
+
+	it("refuses reads when user_version is above the supported range", () => {
+		makeWhisperFixtureDb(dbPath, {
+			schemaVersion: 10,
+			collabs: [{ collab_id: "c1", workspace_root: "/w1" }],
+		});
+		const reader = new WhisperStoreReader(dbPath);
+		expect(reader.readSchemaVersion()).toBe(10);
 		expect(reader.readCollabs()).toEqual([]);
 	});
 

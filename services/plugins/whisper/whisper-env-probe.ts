@@ -8,7 +8,9 @@ import { adaptResolvedExec } from "../exec-resolved-binary.js";
 // table and column in the read contract that we consume is unchanged from v6.
 // v8 (whisper 0.16.0) added collab.archived_at (purge archives a collab and
 // keeps its ledger rows) — readers must treat archived collabs as not live.
-export const SUPPORTED_DB_SCHEMA = { min: 6, max: 8 };
+// v9 (whisper 0.20.0, ai-ezio sunset) only deletes session, session_binding
+// and attach_claim rows whose agent is ezio; no table or column changed.
+export const SUPPORTED_DB_SCHEMA = { min: 6, max: 9 };
 
 const WhisperEnvReportSchema = z.object({
 	engineVersion: z.string(),

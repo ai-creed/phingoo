@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **whisper 0.20 no longer reads as incompatible.** ai-whisper 0.20 bumped its state-db schema to v9 when it removed the ezio provider, and Phingoo's compatibility check stopped at v8, so the plugin showed "found db schema 9, requires db schema 8". The check now accepts v9; that version only deletes ezio rows and changes no table or column Phingoo reads.
 - The one-time usage insights notice now says Phingoo. In 2.0.0 it still said ai-14all.
 - The Windows zip downloads are now named `phingoo-<version>-<arch>-win.zip`, in lowercase like every other download, and the x64 zip now says `x64`. In 2.0.0 they were `Phingoo-<version>-arm64-win.zip` and `Phingoo-<version>-win.zip`.
 - The known-issues page links to the renamed GitHub repository.
