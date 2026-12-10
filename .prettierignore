@@ -8,3 +8,4 @@ docs
 pnpm-lock.yaml
 tests/stubs/whisper-stub/whisper
 assets/agent-skills
+tests/fixtures/usage-v2.0.0.mjs

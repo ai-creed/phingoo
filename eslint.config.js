@@ -13,6 +13,7 @@ export default tseslint.config(
 			"node_modules/**",
 			".worktrees/**",
 			"docs/**",
+			"tests/fixtures/usage-v2.0.0.mjs",
 		],
 	},
 	js.configs.recommended,

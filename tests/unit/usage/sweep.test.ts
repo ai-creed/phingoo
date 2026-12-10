@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
 	createSweepState,
 	loadPersistedState,
+	persistSweepState,
 	recoverCodexLimits,
 	sweepFiles,
 } from "../../../services/usage/sweep.js";
@@ -496,5 +497,39 @@ describe("sweepFiles per-file completion reporting", () => {
 		).rejects.toMatchObject({ name: "SweepFileError" });
 
 		expect(done).toEqual([join(proj, "a-good.jsonl")]);
+	});
+});
+
+describe("persistSweepState", () => {
+	it("seals stale entries except those under the retired hax root", () => {
+		const now = Date.UTC(2026, 11, 10);
+		const stale = now - 40 * 86_400_000;
+		const contribution = {
+			1: { "k\0claude\0m": { input: 1, output: 2, billable: 3, raw: 3 } },
+		};
+		const haxPath = "/h/.local/state/hax/sessions/d/a.jsonl";
+		const sealedHaxPath = "/h/.local/state/hax/sessions/d/b.jsonl";
+		const claudePath = "/h/.claude/projects/p/c.jsonl";
+		const state = createSweepState();
+		state.offsets.set(haxPath, {
+			offset: 10,
+			mtime: stale,
+			ctx: { slug: "x" },
+			contribution,
+		});
+		state.offsets.set(claudePath, { offset: 20, mtime: stale, contribution });
+		state.offsets.set(sealedHaxPath, { offset: 30, mtime: stale });
+		const haxBefore = structuredClone(state.offsets.get(haxPath));
+		const sealedBefore = structuredClone(state.offsets.get(sealedHaxPath));
+
+		const dir = mkdtempSync(join(tmpdir(), "persist-"));
+		const path = join(dir, "ledger.json");
+		persistSweepState(path, state, now);
+		const loaded = loadPersistedState(path);
+
+		expect(loaded.offsets.get(haxPath)).toEqual(haxBefore);
+		expect(loaded.offsets.get(claudePath)?.contribution).toBeUndefined();
+		expect(loaded.offsets.get(claudePath)?.offset).toBe(20);
+		expect(loaded.offsets.get(sealedHaxPath)).toEqual(sealedBefore);
 	});
 });

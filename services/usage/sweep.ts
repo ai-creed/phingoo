@@ -11,7 +11,7 @@ import {
 	createSession,
 	ingestEvent,
 } from "./ledger.js";
-import { loadState } from "./ledger-store.js";
+import { loadState, saveState } from "./ledger-store.js";
 import {
 	type OffsetCache,
 	type ScanHandlers,
@@ -20,6 +20,7 @@ import {
 } from "./scanner.js";
 import type { TelemetryDriver } from "./providers/types.js";
 import type { AgentProviderId } from "../../shared/models/agent-provider.js";
+import { isRetiredHaxPath } from "../../shared/models/retired-provider.js";
 import type { ProviderRateLimits } from "../../shared/models/usage.js";
 
 export interface SweepState {
@@ -151,6 +152,28 @@ export function loadPersistedState(statePath: string): SweepState {
 	state.ledger = st.ledger;
 	state.codexLimits = st.codexLimits; // restore the Codex-limits gauge across restarts
 	return state;
+}
+
+// Active horizon: files untouched longer than this are "sealed" (contribution
+// dropped to bound the cache). ~35 days matches the daily-series window.
+export const ACTIVE_HORIZON_MS = 35 * 86_400_000;
+
+// Seal stale entries, then write ledger + offsets as one atomic state file so a
+// crash can never leave a torn pair that would double-count on the next sweep.
+export function persistSweepState(
+	path: string,
+	state: SweepState,
+	nowMs: number,
+): void {
+	for (const [file, entry] of state.offsets) {
+		// An older app version needs `contribution` to correct a truncated file
+		// without a full rebuild, so these entries stay whole.
+		if (isRetiredHaxPath(file)) continue;
+		if (entry.contribution && nowMs - entry.mtime > ACTIVE_HORIZON_MS) {
+			entry.contribution = undefined;
+		}
+	}
+	saveState(path, state.ledger, state.offsets, state.codexLimits);
 }
 
 const LIMITS_TAIL_BYTES = 256_000;

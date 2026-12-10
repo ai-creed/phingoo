@@ -4,11 +4,11 @@ import { mergeCodexLimits } from "../../../services/usage/codex-source.js";
 import { jsonlDrivers } from "../../../services/usage/providers/index.js";
 import { buildRangeResult } from "../../../services/usage/range.js";
 import { buildSnapshot } from "../../../services/usage/snapshot.js";
-import { saveState } from "../../../services/usage/ledger-store.js";
 import {
 	type SweepState,
 	createSweepState,
 	loadPersistedState,
+	persistSweepState,
 	recoverCodexLimits,
 	sweepFiles,
 } from "../../../services/usage/sweep.js";
@@ -39,24 +39,12 @@ let rescanQueued = false;
 
 // Single combined state file (ledger + offset cache), persisted atomically.
 const LEDGER_FILE = "usage-ledger.json";
-// Active horizon: files untouched longer than this are "sealed" (contribution
-// dropped to bound the cache). ~35 days matches the daily-series window.
-const ACTIVE_HORIZON_MS = 35 * 86_400_000;
 
 const ledgerPath = (): string => join(cfg!.userDataDir, LEDGER_FILE);
 
 function persist(): void {
 	if (!cfg) return;
-	// Seal stale entries: drop their contribution detail (totals stay in the ledger).
-	const now = Date.now();
-	for (const entry of state.offsets.values()) {
-		if (entry.contribution && now - entry.mtime > ACTIVE_HORIZON_MS) {
-			entry.contribution = undefined;
-		}
-	}
-	// Write ledger + offsets together as one atomic state file — a crash can never
-	// leave a torn pair that would double-count on the next sweep (spec §4.3).
-	saveState(ledgerPath(), state.ledger, state.offsets, state.codexLimits);
+	persistSweepState(ledgerPath(), state, Date.now());
 }
 
 // Failure recovery (reload-on-failure, per-file quarantine, and the honest
