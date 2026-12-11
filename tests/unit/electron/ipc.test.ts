@@ -1158,6 +1158,7 @@ describe("registerIpcHandlers settings:write with the real SettingsService", () 
 		const firstEnable = write({ phoneBridge: { enabled: true } });
 		(await bridge.requested(0, true)).release();
 		await firstEnable;
+		const sentBeforeToggles = sentSnapshots(send).length;
 
 		const disable = track(write({ phoneBridge: { enabled: false } }));
 		const stop = await bridge.requested(1, false);
@@ -1180,9 +1181,24 @@ describe("registerIpcHandlers settings:write with the real SettingsService", () 
 		await Promise.all([disable.promise, enable.promise]);
 
 		expect(bridge.service.getStatus().enabled).toBe(true);
+		// Initial start, the held stop, then the start for the last saved value.
+		expect(bridge.service.setEnabled.mock.calls).toEqual([
+			[true],
+			[false],
+			[true],
+		]);
 		const file = readFile();
 		expect(file.phoneBridge.enabled).toBe(true);
-		expect(sentSnapshots(send).at(-1)).toEqual(file);
+		// Both toggle handlers broadcast only after the enable was saved, so
+		// nothing sent after the off write may be off — the disable handler's
+		// own broadcast included.
+		const sentAfterToggles = sentSnapshots(send).slice(sentBeforeToggles);
+		expect(sentAfterToggles).toHaveLength(2);
+		expect(sentAfterToggles.every((s) => s.phoneBridge.enabled === true)).toBe(
+			true,
+		);
+		for (const snapshot of sentAfterToggles) expect(snapshot).toEqual(file);
+		expect(await disable.promise).toEqual(file);
 		expect(await enable.promise).toEqual(file);
 	});
 

@@ -691,7 +691,7 @@ export function registerIpcHandlers(
 		// cannot loop into another settings write. The relay URL goes first so
 		// a bridge started by this patch uses it. reconcile() starts or stops
 		// the bridge to match the latest saved value (not this patch's) and
-		// never rejects; only writes that change `enabled` wait for it.
+		// never rejects; only writes that carry `enabled` wait for it.
 		if (patch.phoneBridge) {
 			const applier = getPhoneBridgeApplier?.();
 			applier?.applyRelayBaseUrl(
