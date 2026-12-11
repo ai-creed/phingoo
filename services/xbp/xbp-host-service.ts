@@ -492,18 +492,21 @@ export class XbpHostService {
 	}
 
 	// Bring up the relay control channel if a base URL is configured. Idempotent:
-	// a live registration or an empty base is a no-op. Also a no-op without a
-	// live identity/backend (e.g. setEnabled(true) set enabled before start()
-	// failed on safe-storage-unavailable, leaving identity/backend unset): a
-	// later applyRelayBaseUrl() must not throw reaching into null fields.
-	// start() calls this again once identity/backend exist, so registration
-	// correctly comes up once the bridge actually starts.
+	// a live registration or an empty base is a no-op. Also a no-op unless the
+	// bridge is fully started — a live listener and peer session, not just an
+	// identity. setEnabled(true) sets enabled before start(), and a start can
+	// fail before the identity loads or after the listener opened; registering
+	// then would advertise a host whose every relayed session is closed on
+	// arrival. The base URL is kept, and start() calls this again once the
+	// listener and session exist, so registration comes up when the bridge does.
 	private startRelayRegistration(): void {
 		if (
 			this.relayRegistration ||
 			!this.relayBaseUrl ||
 			!this.identity ||
-			!this.backend
+			!this.backend ||
+			!this.lan ||
+			!this.peerSession
 		)
 			return;
 		this.relayRegistration = createRelayRegistration({

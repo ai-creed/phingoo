@@ -5,7 +5,7 @@
 // jsdom unit default.
 // @vitest-environment node
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -1172,6 +1172,47 @@ describe("XbpHostService start failure after the listener opens", () => {
 		expect(status.lastError).toEqual(expect.any(String));
 		expectNoFrameSideEffects(svc);
 	});
+
+	it.each([
+		{ name: "listener closed", closeError: null },
+		{ name: "listener left open", closeError: new Error("EBUSY") },
+	])(
+		"a relay URL saved after the failure is not registered until a start succeeds ($name)",
+		async ({ closeError }) => {
+			const RELAY = "wss://relay.example.com";
+			const dir = mkdtempSync(join(tmpdir(), "xbp-start-failure-"));
+			const pairedDevicePath = join(dir, "paired-device.enc");
+			writeFileSync(pairedDevicePath, "not json");
+			const h = relayHarness();
+			svc = makeService({
+				dir,
+				onStatusChange,
+				relaySocketFactory: h.factory,
+				relayJitter: () => 1,
+			});
+			lanState.closeError = closeError;
+			await expect(svc.setEnabled(true)).rejects.toThrow();
+
+			svc.applyRelayBaseUrl(RELAY);
+			expect(h.dialed).toEqual([]);
+			expect(svc.getStatus().relay).toBe("off");
+
+			// Off and on again with the fault gone: the saved URL registers now.
+			lanState.closeError = null;
+			rmSync(pairedDevicePath);
+			await svc.setEnabled(false);
+			expect(h.dialed).toEqual([]);
+			await svc.setEnabled(true);
+			expect(svc.getStatus()).toMatchObject({
+				enabled: true,
+				listening: true,
+				residualListener: false,
+			});
+			expect(h.dialed).toEqual([`${RELAY}/host`]);
+			h.register();
+			expect(svc.getStatus().relay).toBe("registered");
+		},
+	);
 
 	it("turning off after either failure settles and a later start can succeed", async () => {
 		svc = makeServiceWithUnreadablePairedDevice();
