@@ -65,18 +65,22 @@ export function createXbpBridgeController(deps: {
 	}
 
 	async function run(): Promise<void> {
-		let seen: number;
-		do {
-			seen = generation;
-			await pass();
-		} while (seen !== generation);
+		try {
+			let seen: number;
+			do {
+				seen = generation;
+				await pass();
+			} while (seen !== generation);
+		} finally {
+			// Cleared in the same synchronous step as the last generation check,
+			// so a reconcile() can never join a loop that has already decided to end.
+			loop = null;
+		}
 	}
 
 	function reconcile(): Promise<void> {
 		generation += 1;
-		loop ??= run().finally(() => {
-			loop = null;
-		});
+		loop ??= run();
 		return loop;
 	}
 

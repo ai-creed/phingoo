@@ -168,6 +168,34 @@ describe("createXbpBridgeController", () => {
 		expect(state.enabled).toBe(false);
 	});
 
+	it.each([0, 1, 2, 3, 4, 5])(
+		"a reconcile() issued %i microtasks after the last pass resolved still gets its own pass",
+		async (depth) => {
+			const { controller, service, saved, state } = setup({
+				enabled: true,
+				relayBaseUrl: "a",
+			});
+			let second: Promise<void> | null = null;
+			service.setEnabled.mockImplementationOnce(() => {
+				const start = Promise.resolve().then(() => {
+					state.enabled = true;
+				});
+				let chain: Promise<unknown> = start;
+				for (let i = 0; i < depth; i += 1) chain = chain.then(() => {});
+				void chain.then(() => {
+					saved.enabled = false;
+					second = controller.reconcile();
+				});
+				return start;
+			});
+			await controller.reconcile();
+			await vi.waitFor(() => expect(second).not.toBeNull());
+			await second;
+			expect(service.setEnabled.mock.calls).toEqual([[true], [false]]);
+			expect(state.enabled).toBe(false);
+		},
+	);
+
 	it("a pass repeats nothing when the bridge already matches (setEnabled not called)", async () => {
 		const off = setup({ enabled: false, relayBaseUrl: "a" });
 		await off.controller.reconcile();
