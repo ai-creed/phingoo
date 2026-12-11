@@ -225,16 +225,4 @@ describe("PhoneBridgeSettingsSection", () => {
 		unmount();
 		expect(h.unsubscribeStatus).toHaveBeenCalledTimes(1);
 	});
-
-	it("does not set state after unmount when a write settles late", async () => {
-		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-		let rejectWrite: (e: unknown) => void = () => {};
-		install({ write: () => new Promise((_, rej) => (rejectWrite = rej)) });
-		const { unmount } = renderSection();
-		await user.click(getCheckbox());
-		unmount();
-		await act(async () => rejectWrite(new Error("late")));
-		expect(errorSpy).not.toHaveBeenCalled();
-		errorSpy.mockRestore();
-	});
 });

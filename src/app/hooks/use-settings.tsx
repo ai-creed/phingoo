@@ -40,12 +40,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 		useState<PersistedSettingsV1>(initialSettings);
 
 	// Number of settings.write calls still in flight from this provider.
-	// While > 0, external echoes are ignored so a stale broadcast can never
-	// rewind an optimistic patch (same guard as use-terminal-font-size.ts:93-107).
+	// While > 0, no arriving snapshot is applied, so an optimistic patch is not
+	// rewound mid-flight; the snapshot that arrived last is adopted once the
+	// count returns to zero.
 	const pendingWritesRef = useRef(0);
-	// Monotonic issue-id per write. Only the LATEST-issued write's resolve is
-	// ever adopted — an older write's merged result predates newer optimistic
-	// patches whether it settles in order or out of order (spec §5.3).
+	// Monotonic issue-id per write. It only decides whose failure counts: the
+	// patch of the latest-issued write is re-applied if that write failed, and
+	// an older write's failure is dropped.
 	const writeSeqRef = useRef(0);
 	// The main process sends every snapshot as the last saved state at send
 	// time, so the snapshot that arrives last is the newest. While writes are

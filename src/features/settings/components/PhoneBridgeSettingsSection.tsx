@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { PhoneBridgeStatus } from "../../../../shared/contracts/commands";
 import { useSettings } from "../../../app/hooks/use-settings";
 
@@ -12,14 +12,6 @@ export function PhoneBridgeSettingsSection() {
 	const [status, setStatus] = useState<PhoneBridgeStatus | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [writeError, setWriteError] = useState(false);
-	const mounted = useRef(true);
-
-	useEffect(() => {
-		mounted.current = true;
-		return () => {
-			mounted.current = false;
-		};
-	}, []);
 
 	useEffect(() => {
 		const bridge = window.phingoo.phoneBridge;
@@ -43,9 +35,9 @@ export function PhoneBridgeSettingsSection() {
 		try {
 			await window.phingoo.settings.write({ phoneBridge: { enabled: next } });
 		} catch {
-			if (mounted.current) setWriteError(true);
+			setWriteError(true);
 		} finally {
-			if (mounted.current) setBusy(false);
+			setBusy(false);
 		}
 	}
 

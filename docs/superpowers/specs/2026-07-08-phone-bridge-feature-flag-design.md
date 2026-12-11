@@ -2,6 +2,7 @@
 
 **Date:** 2026-07-08
 **Status:** Approved design, pending implementation plan
+**Superseded in part by** `2026-12-12-phone-bridge-toggle-design.md`: the flag is now toggled in Settings and applied live.
 **Scope:** Gate the phone-bridge / Xavier (xbp) pairing integration behind a single config flag so it is fully absent in production builds and enabled only on the developer's own machine.
 
 ## 1. Context

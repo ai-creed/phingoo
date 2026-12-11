@@ -365,7 +365,7 @@ describe("SettingsProvider optimistic update", () => {
 		expect(screen.getByTestId("font").dataset.size).toBe("14");
 	});
 
-	it("a stale onSettingsChanged echo during a pending write is ignored", async () => {
+	it("an onSettingsChanged echo during a pending write is held, then replaced by the later-arriving write result", async () => {
 		let resolveWrite!: (v: unknown) => void;
 		const { onSettingsChanged } = setupBridge({
 			write: () => new Promise((res) => (resolveWrite = res)),
@@ -379,8 +379,9 @@ describe("SettingsProvider optimistic update", () => {
 		await waitFor(() =>
 			expect(screen.getByTestId("probe").dataset.close).toBe("false"),
 		);
-		// Deliver a stale external echo (close still true) WHILE the write is
-		// pending — the provider must ignore it (spec §5.3 echo guard).
+		// Deliver an older echo (close still true) WHILE the write is pending:
+		// it is held, not applied, so the optimistic value stays on screen.
+		// The write result arrives after it, so that result is what is adopted.
 		const echoCb = onSettingsChanged.mock.calls[0][0] as (s: unknown) => void;
 		act(() => echoCb(DEFAULT_PERSISTED_SETTINGS));
 		expect(screen.getByTestId("probe").dataset.close).toBe("false");
