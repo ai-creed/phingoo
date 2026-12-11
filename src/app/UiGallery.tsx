@@ -422,16 +422,16 @@ export function UiGallery() {
 								<span className="phone-bridge__addr">
 									Listening on 192.168.1.51:52329
 								</span>
-								{/* Doubles as the visual spec's focus anchor: it is the real
-								    element that precedes Unpair in production's tab order, so
-								    Tab from here reaches Unpair with a KEYBOARD-originated
-								    focus (what :focus-visible requires) without injecting a
-								    test-only control into the device header. */}
-								<Switch
-									checked
-									onCheckedChange={() => {}}
+								{/* The visual spec's focus anchor: Tab from here reaches
+								    Unpair with a KEYBOARD-originated focus (what
+								    :focus-visible requires). Visually hidden, so it adds no
+								    control to the strip or the device header that the
+								    baselines capture. */}
+								<button
+									type="button"
+									className="sr-only"
 									data-testid="gallery-pb-focus-anchor"
-									aria-label="Enable phone bridge"
+									aria-label="Focus anchor"
 								/>
 							</div>
 
@@ -509,7 +509,7 @@ export function UiGallery() {
 											Scan with your phone
 										</span>
 										<span className="phone-bridge__hint phone-bridge__hint--tight">
-											Open ai-xavier on the same Wi-Fi network.
+											Open Phingoo on your phone, on the same Wi-Fi network.
 										</span>
 										<span className="phone-bridge__countdown">
 											Expires in 2:41

@@ -43,7 +43,6 @@ function mountBridge(
 ) {
 	const api = {
 		status: vi.fn().mockResolvedValue(status),
-		setEnabled: vi.fn().mockResolvedValue(status),
 		startPairing: vi.fn().mockResolvedValue({ offer: "{}" }),
 		confirmSas: vi.fn().mockResolvedValue(true),
 		cancelPairing: vi.fn().mockResolvedValue(status),
@@ -122,6 +121,82 @@ describe("PhoneBridgePanel state machine", () => {
 		expect(await screen.findByTestId("view-off")).toBeInTheDocument();
 		expect(screen.getByText(/bridge off/i)).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: /pair a phone/i })).toBeNull();
+	});
+
+	it("has no enable switch", async () => {
+		mountBridge(base);
+		renderPanel();
+		await screen.findByTestId("view-idle");
+		expect(
+			screen.queryByRole("switch", { name: "Enable phone bridge" }),
+		).toBeNull();
+		expect(screen.queryByRole("switch")).toBeNull();
+	});
+
+	it("the off view points at Settings", async () => {
+		mountBridge({ ...base, enabled: false, listening: false });
+		renderPanel();
+		expect(
+			await screen.findByText("The bridge is off. Turn it on in Settings."),
+		).toBeInTheDocument();
+	});
+
+	it("the pairing step names Phingoo", async () => {
+		mountBridge({
+			...base,
+			pairing: "awaiting-scan",
+			offer: JSON.stringify({ token: "t", connect: { urls: ["ws://x"] } }),
+			offerExpiresAt: Date.now() + 120_000,
+		});
+		renderPanel();
+		expect(
+			await screen.findByText(
+				"Open Phingoo on your phone, on the same Wi-Fi network.",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("an ordinary start failure still shows 'Enabled — not listening' with the Settings retry hint", async () => {
+		mountBridge({ ...base, listening: false, lastError: "EADDRINUSE" });
+		renderPanel();
+		expect(await screen.findByTestId("view-fault")).toBeInTheDocument();
+		expect(screen.getByText("Enabled — not listening")).toBeInTheDocument();
+		expect(
+			screen.getByText("Turn Phone Bridge off and on in Settings to retry."),
+		).toBeInTheDocument();
+		expect(screen.queryByText("Enabled — restart needed")).toBeNull();
+	});
+
+	it("shows the restart-needed view for a leftover listener, even when paired", async () => {
+		mountBridge({
+			...base,
+			listening: true,
+			residualListener: true,
+			paired: true,
+			pairedAt: Date.now() - 3 * 86_400_000,
+			grantedPermissions: FULL_GRANTS,
+			pairing: "awaiting-scan",
+			offer: JSON.stringify({ token: "t", connect: { urls: ["ws://x"] } }),
+			lastError: "EBUSY",
+		});
+		renderPanel();
+		expect(await screen.findByTestId("view-stuck")).toBeInTheDocument();
+		expect(screen.getByText("Enabled — restart needed")).toBeInTheDocument();
+		expect(
+			screen.getByText(
+				"Phone Bridge could not restart because its previous listener did not close. Quit and reopen Phingoo.",
+			),
+		).toBeInTheDocument();
+		// The error is shown once, not again in the bottom danger line.
+		expect(screen.getAllByText("EBUSY")).toHaveLength(1);
+		expect(screen.queryByTestId("last-error")).toBeNull();
+		expect(screen.queryByTestId("view-paired")).toBeNull();
+		expect(screen.queryByTestId("view-scan")).toBeNull();
+		expect(screen.queryByTestId("pairing-qr")).toBeNull();
+		expect(screen.queryByRole("button", { name: /unpair/i })).toBeNull();
+		expect(screen.queryByRole("button", { name: /pair a phone/i })).toBeNull();
+		expect(screen.queryByRole("button", { name: /cancel/i })).toBeNull();
+		expect(screen.queryByRole("switch")).toBeNull();
 	});
 
 	it("idle: shows the address strip and starts pairing on click without rendering a QR", async () => {
@@ -276,8 +351,7 @@ describe("PhoneBridgePanel state machine", () => {
 		]) {
 			expect(screen.getByText(label)).toBeInTheDocument();
 		}
-		// Exactly two controls: notify + pty. The bridge-enable switch lives in
-		// the strip, outside the ledger.
+		// Exactly two controls: notify + pty.
 		expect(
 			screen.getByTestId("view-paired").querySelectorAll('[role="switch"]'),
 		).toHaveLength(2);

@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Switch } from "@/components/ui/switch";
 import { useSettings } from "../../app/hooks/use-settings";
 import type { PhoneBridgeStatus } from "../../../shared/contracts/commands";
 import type { SettingsPatch } from "../../../shared/models/persisted-settings";
@@ -13,7 +12,15 @@ import {
 	type CapabilityRow,
 } from "./phone-bridge-format";
 
-type View = "loading" | "off" | "fault" | "paired" | "sas" | "scan" | "idle";
+type View =
+	| "loading"
+	| "off"
+	| "stuck"
+	| "fault"
+	| "paired"
+	| "sas"
+	| "scan"
+	| "idle";
 
 type PhoneBridgePatch = NonNullable<SettingsPatch["phoneBridge"]>;
 
@@ -46,6 +53,7 @@ function capabilityPatch(key: CapabilityKey, next: boolean): PhoneBridgePatch {
 function deriveView(status: PhoneBridgeStatus | null): View {
 	if (!status) return "loading";
 	if (!status.enabled) return "off";
+	if (status.residualListener) return "stuck";
 	if (!status.listening) return "fault";
 	if (status.paired) return "paired";
 	if (status.pairing === "awaiting-sas") return "sas";
@@ -224,7 +232,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 					className={`phone-bridge__dot phone-bridge__dot--${
 						view === "off" || view === "loading"
 							? "off"
-							: view === "fault"
+							: view === "fault" || view === "stuck"
 								? "warn"
 								: "on"
 					}`}
@@ -233,20 +241,14 @@ export function PhoneBridgePanel(): React.ReactElement {
 					{view === "loading" && "Loading…"}
 					{view === "off" && "Bridge off"}
 					{view === "fault" && "Enabled — not listening"}
+					{view === "stuck" && "Enabled — restart needed"}
 					{view !== "off" &&
 						view !== "fault" &&
+						view !== "stuck" &&
 						view !== "loading" &&
 						addrLabel != null &&
 						`Listening on ${addrLabel}`}
 				</span>
-				<Switch
-					checked={status?.enabled ?? false}
-					disabled={busy || status == null}
-					onCheckedChange={(checked) =>
-						void run(() => bridge().setEnabled(checked))
-					}
-					aria-label="Enable phone bridge"
-				/>
 			</div>
 
 			{view === "loading" && (
@@ -258,8 +260,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 			{view === "off" && (
 				<div className="phone-bridge__view" data-testid="view-off">
 					<p className="phone-bridge__hint">
-						The bridge is off. Enable it to let a phone on your local network
-						pair and monitor live agent sessions.
+						The bridge is off. Turn it on in Settings.
 					</p>
 				</div>
 			)}
@@ -296,7 +297,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 								Scan with your phone
 							</span>
 							<span className="phone-bridge__hint phone-bridge__hint--tight">
-								Open ai-xavier on the same Wi-Fi network.
+								Open Phingoo on your phone, on the same Wi-Fi network.
 							</span>
 							<span
 								className={`phone-bridge__countdown${
@@ -499,7 +500,19 @@ export function PhoneBridgePanel(): React.ReactElement {
 							</div>
 						)}
 						<div className="phone-bridge__fault-detail">
-							Toggle the bridge off and on to retry.
+							Turn Phone Bridge off and on in Settings to retry.
+						</div>
+					</div>
+				</div>
+			)}
+
+			{view === "stuck" && (
+				<div className="phone-bridge__view" data-testid="view-stuck">
+					<div className="phone-bridge__fault">
+						{status?.lastError && <div>{status.lastError}</div>}
+						<div className="phone-bridge__fault-detail">
+							Phone Bridge could not restart because its previous listener did
+							not close. Quit and reopen Phingoo.
 						</div>
 					</div>
 				</div>
@@ -512,7 +525,7 @@ export function PhoneBridgePanel(): React.ReactElement {
 			    in idle / scan / sas / paired / fault alike. Its own border-top is the
 			    single separator between the view slot and it; the status strip above
 			    keeps its own, and nothing now sits between the two borders. */}
-			{view !== "off" && view !== "loading" && (
+			{view !== "off" && view !== "loading" && view !== "stuck" && (
 				<details
 					className="phone-bridge__relay"
 					open={relayOpen}
@@ -555,11 +568,14 @@ export function PhoneBridgePanel(): React.ReactElement {
 					✕ {actionError}
 				</p>
 			)}
-			{view !== "fault" && status?.lastError && !actionError && (
-				<p className="phone-bridge__error" data-testid="last-error">
-					✕ {status.lastError}
-				</p>
-			)}
+			{view !== "fault" &&
+				view !== "stuck" &&
+				status?.lastError &&
+				!actionError && (
+					<p className="phone-bridge__error" data-testid="last-error">
+						✕ {status.lastError}
+					</p>
+				)}
 		</div>
 	);
 }

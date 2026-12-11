@@ -43,6 +43,21 @@ describe("registerXbpIpc", () => {
 		});
 	});
 
+	it("does not register a phoneBridge:setEnabled handler", async () => {
+		const ipcMain = makeIpcMain();
+		const setEnabled = vi.fn(async () => {});
+		const service = { setEnabled, getStatus: () => ({ enabled: true }) };
+		registerXbpIpc({
+			ipcMain: ipcMain as never,
+			getService: () => service as never,
+			getWebContents: () => undefined,
+		});
+		expect(
+			await ipcMain.invoke("phoneBridge:setEnabled", { enabled: false }),
+		).toBeUndefined();
+		expect(setEnabled).not.toHaveBeenCalled();
+	});
+
 	it("phoneBridge:forget invokes forgetDevice() and returns the post-forget status", async () => {
 		const ipcMain = makeIpcMain();
 		const forgetDevice = vi.fn(async () => {});

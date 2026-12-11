@@ -1047,7 +1047,6 @@ export type PhingooDesktopApi = {
 	};
 	phoneBridge: {
 		status(): Promise<PhoneBridgeStatus | undefined>;
-		setEnabled(enabled: boolean): Promise<PhoneBridgeStatus | undefined>;
 		startPairing(): Promise<{ offer: string | null }>;
 		confirmSas(ok: boolean): Promise<boolean>;
 		cancelPairing(): Promise<PhoneBridgeStatus | undefined>;

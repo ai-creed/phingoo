@@ -80,7 +80,6 @@ const PLUGINS_SAMANTHA_FOCUS_WORKTREE = "plugins:samanthaFocusWorktree";
 const PLUGINS_SAMANTHA_RECONNECT = "plugins:samanthaReconnect";
 // phoneBridge channel constants (duplicated to keep Zod out of the sandboxed preload)
 const PHONE_BRIDGE_STATUS = "phoneBridge:status";
-const PHONE_BRIDGE_SET_ENABLED = "phoneBridge:setEnabled";
 const PHONE_BRIDGE_START_PAIRING = "phoneBridge:startPairing";
 const PHONE_BRIDGE_CONFIRM_SAS = "phoneBridge:confirmSas";
 const PHONE_BRIDGE_FORGET = "phoneBridge:forget";
@@ -624,8 +623,6 @@ const api: PhingooDesktopApi = {
 	},
 	phoneBridge: {
 		status: () => ipcRenderer.invoke(PHONE_BRIDGE_STATUS),
-		setEnabled: (enabled: boolean) =>
-			ipcRenderer.invoke(PHONE_BRIDGE_SET_ENABLED, { enabled }),
 		startPairing: () => ipcRenderer.invoke(PHONE_BRIDGE_START_PAIRING),
 		confirmSas: (ok: boolean) =>
 			ipcRenderer.invoke(PHONE_BRIDGE_CONFIRM_SAS, { ok }),

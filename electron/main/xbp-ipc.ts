@@ -1,7 +1,6 @@
 import type { XbpHostService } from "../../services/xbp/xbp-host-service.js";
 
 export const PHONE_BRIDGE_STATUS = "phoneBridge:status";
-export const PHONE_BRIDGE_SET_ENABLED = "phoneBridge:setEnabled";
 export const PHONE_BRIDGE_START_PAIRING = "phoneBridge:startPairing";
 export const PHONE_BRIDGE_CONFIRM_SAS = "phoneBridge:confirmSas";
 export const PHONE_BRIDGE_FORGET = "phoneBridge:forget";
@@ -34,12 +33,6 @@ export function registerXbpIpc(deps: {
 				relay: "off" as const,
 			},
 	);
-	ipcMain.handle(PHONE_BRIDGE_SET_ENABLED, async (_e, raw) => {
-		await deps
-			.getService()
-			?.setEnabled(Boolean((raw as { enabled: boolean }).enabled));
-		return deps.getService()?.getStatus();
-	});
 	ipcMain.handle(PHONE_BRIDGE_START_PAIRING, async () => {
 		const offer = await deps.getService()?.startPairing();
 		return { offer: offer ? JSON.stringify(offer) : null };
@@ -60,7 +53,6 @@ export function registerXbpIpc(deps: {
 	return {
 		dispose() {
 			ipcMain.removeHandler(PHONE_BRIDGE_STATUS);
-			ipcMain.removeHandler(PHONE_BRIDGE_SET_ENABLED);
 			ipcMain.removeHandler(PHONE_BRIDGE_START_PAIRING);
 			ipcMain.removeHandler(PHONE_BRIDGE_CONFIRM_SAS);
 			ipcMain.removeHandler(PHONE_BRIDGE_FORGET);
