@@ -12,6 +12,10 @@ const api = {
 		write: vi.fn(),
 	},
 	events: { onSettingsChanged: vi.fn().mockReturnValue(() => {}) },
+	phoneBridge: {
+		status: vi.fn().mockResolvedValue(null),
+		onStatusChanged: vi.fn().mockReturnValue(() => {}),
+	},
 };
 
 beforeEach(() => {

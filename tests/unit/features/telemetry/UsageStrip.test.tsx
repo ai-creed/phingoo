@@ -75,6 +75,10 @@ function installApi(
 		},
 		events: { onSettingsChanged: vi.fn().mockReturnValue(() => {}) },
 		usage: { setChipRange: vi.fn() },
+		phoneBridge: {
+			status: vi.fn().mockResolvedValue(null),
+			onStatusChanged: vi.fn().mockReturnValue(() => {}),
+		},
 	};
 }
 
