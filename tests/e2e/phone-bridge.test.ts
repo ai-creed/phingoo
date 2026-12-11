@@ -3,8 +3,8 @@
  * single-view state machine driven by main-process PhoneBridgeStatus, and a
  * real end-to-end pairing against the live XbpHostService LAN listener.
  *
- * Test 1 drives the UI-only edges of the state machine: idle -> off -> idle
- * -> scan -> cancel. Test 2 drives a full pairing round trip — a second
+ * Test 1 drives the UI-only edges of the state machine: idle -> off (through
+ * the Settings checkbox) -> idle -> scan -> cancel. Test 2 drives a full pairing round trip — a second
  * process (standing in for "the phone") speaks the XBP protocol directly
  * against the app's LAN websocket, using the offer the QR encodes (read back
  * via the app's own `phoneBridge.status()` API rather than decoding the QR
@@ -63,6 +63,7 @@ import {
 	writeFileSync,
 	readFileSync,
 } from "node:fs";
+import { connect } from "node:net";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -161,10 +162,38 @@ type PhoneBridgeStatus = {
 	lastError: string | null;
 };
 
-function readStatus(): Promise<PhoneBridgeStatus> {
-	return page.evaluate(() =>
+function readStatusOn(p: Page): Promise<PhoneBridgeStatus> {
+	return p.evaluate(() =>
 		window.phingoo.phoneBridge.status(),
 	) as Promise<PhoneBridgeStatus>;
+}
+
+function readStatus(): Promise<PhoneBridgeStatus> {
+	return readStatusOn(page);
+}
+
+// Opens Settings from the sidebar gear, flips the Phone Bridge checkbox and
+// waits for the write to settle before closing. The checkbox is controlled and
+// disabled while the write and the bridge start/stop are in flight, so a plain
+// click (not check()/uncheck(), which demand an immediate state change) is
+// followed by waiting for it to be enabled again in the requested state.
+async function setPhoneBridgeInSettings(
+	p: Page,
+	enabled: boolean,
+): Promise<void> {
+	await p.getByRole("button", { name: "Settings", exact: true }).click();
+	const settingsDialog = p.getByTestId("settings-dialog");
+	await expect(settingsDialog).toBeVisible();
+	const checkbox = settingsDialog.getByRole("checkbox", {
+		name: "enable phone bridge",
+		exact: true,
+	});
+	await expect(checkbox).toBeChecked({ checked: !enabled });
+	await checkbox.click();
+	await expect(checkbox).toBeEnabled();
+	await expect(checkbox).toBeChecked({ checked: enabled });
+	await settingsDialog.getByRole("button", { name: "Close" }).click();
+	await expect(settingsDialog).toHaveCount(0);
 }
 
 // Connects to the offer's own connect.urls[0] (what a scanned phone uses)
@@ -233,7 +262,7 @@ test.afterAll(async () => {
 	testRepo?.cleanup();
 });
 
-test("dialog walks the state machine: idle -> off -> idle -> scan -> cancel", async () => {
+test("dialog walks the state machine: idle -> off via Settings -> idle -> scan -> cancel", async () => {
 	await page.getByRole("button", { name: "Open Phone Bridge panel" }).click();
 	await expect(dialog()).toBeVisible();
 
@@ -245,16 +274,27 @@ test("dialog walks the state machine: idle -> off -> idle -> scan -> cancel", as
 	// `addr`), so don't hard-require a dotted-quad IPv4 shape here.
 	await expect(dialog()).toContainText(/Listening on \S+:\d+/);
 
-	const enableSwitch = dialog().getByRole("switch", {
-		name: "Enable phone bridge",
+	// The Settings dialog is modal, so the Phone Bridge dialog is closed before
+	// the bridge is toggled there.
+	await dialog().getByRole("button", { name: "Close" }).click();
+	await expect(dialog()).toHaveCount(0);
+
+	await setPhoneBridgeInSettings(page, false);
+	await expect(
+		page.getByRole("button", { name: "Open Phone Bridge panel" }),
+	).toHaveCount(0);
+	expect(await readStatus()).toMatchObject({
+		enabled: false,
+		listening: false,
 	});
 
-	await enableSwitch.click();
-	await expect(dialog().getByTestId("view-off")).toBeVisible();
-	await expect(dialog()).toContainText("Bridge off");
+	await setPhoneBridgeInSettings(page, true);
+	expect(await readStatus()).toMatchObject({ enabled: true, listening: true });
 
-	await enableSwitch.click();
+	await page.getByRole("button", { name: "Open Phone Bridge panel" }).click();
+	await expect(dialog()).toBeVisible();
 	await expect(dialog().getByTestId("view-idle")).toBeVisible();
+	await expect(dialog()).toContainText(/Listening on \S+:\d+/);
 
 	await dialog().getByRole("button", { name: "Pair a phone" }).click();
 	await expect(dialog().getByTestId("view-scan")).toBeVisible();
@@ -436,10 +476,7 @@ test("pty-input: host disarm switch gates a paired phone's terminal input", asyn
 // select the `main` session (the chip bar that hosts the entry button only
 // mounts once a session is active). Parameterised on `p` so it can run against
 // a second/relaunched window without touching the shared module-level `page`.
-async function reachPhoneBridgeButton(
-	p: Page,
-	repoPath: string,
-): Promise<void> {
+async function reachActiveSession(p: Page, repoPath: string): Promise<void> {
 	const nav = p.getByRole("navigation", { name: "Worktree sessions" });
 	await p.getByRole("button", { name: "Browse" }).click();
 	await expect(p.locator("#repo-path")).toHaveValue(repoPath);
@@ -448,6 +485,18 @@ async function reachPhoneBridgeButton(
 		timeout: 15_000,
 	});
 	await nav.getByRole("button", { name: /main/i }).click();
+	// The Plugins button shares the chip bar with the Phone Bridge button, so
+	// once it is visible the Phone Bridge button's absence is meaningful.
+	await expect(
+		p.getByRole("button", { name: "Open Plugins panel" }),
+	).toBeVisible();
+}
+
+async function reachPhoneBridgeButton(
+	p: Page,
+	repoPath: string,
+): Promise<void> {
+	await reachActiveSession(p, repoPath);
 	await expect(
 		p.getByRole("button", { name: "Open Phone Bridge panel" }),
 	).toBeVisible();
@@ -586,4 +635,174 @@ test("relay status: off -> registered -> persists -> retrying -> off via the rea
 		rmSync(relayUserData, { recursive: true, force: true });
 		relayRepo.cleanup();
 	}
+});
+
+type ProbeOutcome =
+	| { kind: "connected" }
+	| { kind: "refused" }
+	| { kind: "timeout" }
+	| { kind: "error"; code: string };
+
+// Reports why a TCP connection failed rather than a bare boolean, so a closed
+// port (refused) can be told apart from an unreachable address (timeout).
+function probePort(addr: string, port: number): Promise<ProbeOutcome> {
+	return new Promise((resolve) => {
+		const socket = connect({ host: addr, port });
+		let settled = false;
+		const finish = (outcome: ProbeOutcome) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			socket.destroy();
+			resolve(outcome);
+		};
+		const timer = setTimeout(() => finish({ kind: "timeout" }), 1000);
+		socket.once("connect", () => finish({ kind: "connected" }));
+		socket.once("error", (err: NodeJS.ErrnoException) => {
+			finish(
+				err.code === "ECONNREFUSED"
+					? { kind: "refused" }
+					: { kind: "error", code: err.code ?? "unknown" },
+			);
+		});
+	});
+}
+
+test.describe("fresh profile: Phone Bridge toggled from Settings", () => {
+	test("off by default -> on -> relaunch -> off -> relaunch", async () => {
+		// Three full launches exceed the 60s default test timeout.
+		test.setTimeout(240_000);
+
+		const freshRepo = createTestRepo();
+		const freshStateDir = realpathSync(
+			mkdtempSync(join(tmpdir(), "ofa-bridge-fresh-")),
+		);
+		const freshUserData = realpathSync(
+			mkdtempSync(join(tmpdir(), "ofa-bridge-fresh-ud-")),
+		);
+
+		// A fresh workspace-state file per launch keeps the Browse/Load screen
+		// reachable on every boot; settings.json in freshUserData is what must
+		// persist across the relaunches.
+		let launchSeq = 0;
+		const launchFreshApp = () =>
+			electron.launch({
+				args: ["out/main/index.js"],
+				env: {
+					...process.env,
+					PHINGOO_E2E: "1",
+					PHINGOO_E2E_PICK_PATH: freshRepo.repoPath,
+					PHINGOO_WORKSPACE_STATE_PATH: join(
+						freshStateDir,
+						`workspace-state-${++launchSeq}.json`,
+					),
+					PHINGOO_USER_DATA_PATH: freshUserData,
+				},
+			});
+
+		const entryButton = (p: Page) =>
+			p.getByRole("button", { name: "Open Phone Bridge panel" });
+		const savedEnabled = (): unknown =>
+			(
+				JSON.parse(
+					readFileSync(join(freshUserData, "settings.json"), "utf8"),
+				) as { phoneBridge?: { enabled?: unknown } }
+			).phoneBridge?.enabled;
+		// The listener binds 0.0.0.0, so loopback reaches it when no LAN
+		// address was reported.
+		const endpoint = (s: PhoneBridgeStatus) => ({
+			addr: s.addr ?? "127.0.0.1",
+			port: s.port as number,
+		});
+
+		let freshApp: ElectronApplication | undefined;
+		let freshPage: Page;
+
+		try {
+			// --- Boot 1: default settings -> no button, no listener ---
+			freshApp = await launchFreshApp();
+			freshPage = await freshApp.firstWindow({ timeout: 60_000 });
+			await reachActiveSession(freshPage, freshRepo.repoPath);
+			await expect(entryButton(freshPage)).toHaveCount(0);
+			expect(await readStatusOn(freshPage)).toMatchObject({
+				enabled: false,
+				listening: false,
+			});
+
+			await freshPage
+				.getByRole("button", { name: "Settings", exact: true })
+				.click();
+			const settingsDialog = freshPage.getByTestId("settings-dialog");
+			await expect(
+				settingsDialog.getByRole("heading", {
+					name: "Phone Bridge (preview)",
+				}),
+			).toBeVisible();
+			await expect(
+				settingsDialog.getByRole("checkbox", {
+					name: "enable phone bridge",
+					exact: true,
+				}),
+			).not.toBeChecked();
+			await settingsDialog.getByRole("button", { name: "Close" }).click();
+			await expect(settingsDialog).toHaveCount(0);
+
+			// --- Turn on without relaunching ---
+			await setPhoneBridgeInSettings(freshPage, true);
+			await expect(entryButton(freshPage)).toBeVisible();
+			const onStatus = await readStatusOn(freshPage);
+			expect(onStatus).toMatchObject({ enabled: true, listening: true });
+			expect(savedEnabled()).toBe(true);
+			expect(onStatus.port).not.toBeNull();
+			const firstEndpoint = endpoint(onStatus);
+			expect(await probePort(firstEndpoint.addr, firstEndpoint.port)).toEqual({
+				kind: "connected",
+			});
+
+			// --- Relaunch: the in-app enable survives ---
+			await closeApp(freshApp);
+			freshApp = await launchFreshApp();
+			freshPage = await freshApp.firstWindow({ timeout: 60_000 });
+			await reachPhoneBridgeButton(freshPage, freshRepo.repoPath);
+			const relaunchedStatus = await readStatusOn(freshPage);
+			expect(relaunchedStatus).toMatchObject({
+				enabled: true,
+				listening: true,
+			});
+			expect(relaunchedStatus.port).not.toBeNull();
+			const { addr, port } = endpoint(relaunchedStatus);
+			expect(await probePort(addr, port)).toEqual({ kind: "connected" });
+
+			// --- Turn off without relaunching: the port is really closed ---
+			await setPhoneBridgeInSettings(freshPage, false);
+			await expect(entryButton(freshPage)).toHaveCount(0);
+			expect(await readStatusOn(freshPage)).toMatchObject({
+				enabled: false,
+				listening: false,
+			});
+			expect(savedEnabled()).toBe(false);
+			await expect
+				.poll(async () => (await probePort(addr, port)).kind, {
+					timeout: 5000,
+				})
+				.not.toBe("connected");
+			expect(await probePort(addr, port)).toEqual({ kind: "refused" });
+
+			// --- Relaunch: stays off ---
+			await closeApp(freshApp);
+			freshApp = await launchFreshApp();
+			freshPage = await freshApp.firstWindow({ timeout: 60_000 });
+			await reachActiveSession(freshPage, freshRepo.repoPath);
+			await expect(entryButton(freshPage)).toHaveCount(0);
+			expect(await readStatusOn(freshPage)).toMatchObject({
+				enabled: false,
+				listening: false,
+			});
+		} finally {
+			await closeApp(freshApp);
+			rmSync(freshStateDir, { recursive: true, force: true });
+			rmSync(freshUserData, { recursive: true, force: true });
+			freshRepo.cleanup();
+		}
+	});
 });

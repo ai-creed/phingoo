@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Phone Bridge can be turned on in Settings (preview). The phone app is invite-only for now.
+
 ## [2.0.1] – 2026-12-11
 
 Fixes the whisper plugin showing as incompatible with ai-whisper 0.20, removes the discontinued ezio agent, and finishes a few places that still said ai-14all.
