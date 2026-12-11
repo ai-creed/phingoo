@@ -559,6 +559,9 @@ export interface UpdateInfo {
 export interface PhoneBridgeStatus {
 	enabled: boolean;
 	listening: boolean;
+	// True while a listener the bridge failed to close is still open (it is
+	// inert); `listening` is then true as well.
+	residualListener: boolean;
 	addr: string | null;
 	port: number | null;
 	paired: boolean;

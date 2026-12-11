@@ -11,6 +11,7 @@ import type { PhoneBridgeStatus as Status } from "../../../shared/contracts/comm
 const base: Status = {
 	enabled: true,
 	listening: true,
+	residualListener: false,
 	addr: "10.0.0.5",
 	port: 51820,
 	paired: false,

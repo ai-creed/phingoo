@@ -103,6 +103,7 @@ describe("registerXbpIpc", () => {
 	const extendedStatus = {
 		enabled: true,
 		listening: true,
+		residualListener: false,
 		addr: "10.0.0.5",
 		port: 51820,
 		paired: false,
@@ -159,6 +160,8 @@ describe("registerXbpIpc", () => {
 		});
 		expect(await ipcMain.invoke(PHONE_BRIDGE_STATUS)).toMatchObject({
 			enabled: false,
+			listening: false,
+			residualListener: false,
 			pairing: "idle",
 			offer: null,
 			offerExpiresAt: null,

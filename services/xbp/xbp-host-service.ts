@@ -39,6 +39,9 @@ import type { PushTokenHandlers } from "./xbp-push-token-handlers.js";
 export interface XbpStatus {
 	enabled: boolean;
 	listening: boolean;
+	// A listener that a stop failed to close is still open. It is inert, and
+	// `listening` stays true while it exists.
+	residualListener: boolean;
 	addr: string | null;
 	port: number | null;
 	paired: boolean;
@@ -79,6 +82,8 @@ export class XbpHostService {
 	private audit: XbpAuditSink | null = null;
 	private pairingHost: XbpPairingHost | null = null;
 	private lan: Awaited<ReturnType<typeof createLanWebSocketHost>> | null = null;
+	// Kept apart from `lan` so nothing routes frames to it or treats it as live.
+	private residualLan: typeof this.lan = null;
 	private peerSession: XbpPeerSession | null = null;
 	private pairedStore: XbpPairedDeviceStore;
 	private pairedDevice: PairedDevice | null = null;
@@ -192,6 +197,9 @@ export class XbpHostService {
 		port: number | null;
 	}> {
 		try {
+			if (this.residualLan && !(await this.closeResidualListener())) {
+				throw new Error("previous listener did not close");
+			}
 			this.backend ??= await createNodeSodiumBackend();
 			this.audit = new XbpAuditSink({
 				dir: this.opts.dir,
@@ -224,11 +232,12 @@ export class XbpHostService {
 				now: this.opts.now,
 			});
 			this.pairingHost.killSwitch = this.killSwitchOn;
-			this.lan = await createLanWebSocketHost();
+			const lan = await createLanWebSocketHost();
+			this.lan = lan;
 			this.peerSession = new XbpPeerSession({
 				backend: this.backend,
 				identity: this.identity,
-				transport: this.lan.transport,
+				transport: lan.transport,
 				audit: this.audit,
 				getSessionReport: this.opts.getSessionReport,
 				acting: this.opts.acting,
@@ -242,10 +251,14 @@ export class XbpHostService {
 			this.peerSession.setKillSwitch(this.killSwitchOn);
 
 			// Route inbound frames to the pairing host; send its responses back, then
-			// notify the UI so a freshly-computed SAS surfaces immediately.
-			this.lan.transport.onFrame((frame) => {
-				const reply = this.pairingHost!.handle(frame);
-				if (reply) void this.lan!.transport.send(reply);
+			// notify the UI so a freshly-computed SAS surfaces immediately. A frame
+			// on a listener that is no longer this bridge's live one (stopping, or
+			// left open by a failed close) is dropped without any side effect.
+			lan.transport.onFrame((frame) => {
+				const pairingHost = this.pairingHost;
+				if (!this.enabled || this.lan !== lan || !pairingHost) return;
+				const reply = pairingHost.handle(frame);
+				if (reply) void lan.transport.send(reply);
 				this.emitStatusChange();
 			});
 
@@ -272,7 +285,7 @@ export class XbpHostService {
 			// Bring the relay control channel up alongside the LAN listener. No-op
 			// when no relay base is configured (byte-identical LAN-only path).
 			this.startRelayRegistration();
-			return { listening: true, addr: primaryLanIPv4(), port: this.lan.port };
+			return { listening: true, addr: primaryLanIPv4(), port: lan.port };
 		} catch (err) {
 			this.recordFailure(err);
 			throw err;
@@ -389,7 +402,8 @@ export class XbpHostService {
 			this.pendingOffer != null && this.pendingOffer.expiresAt > this.now();
 		return {
 			enabled: this.enabled,
-			listening: this.lan != null,
+			listening: this.lan != null || this.residualLan != null,
+			residualListener: this.residualLan != null,
 			addr: this.lan ? primaryLanIPv4() : null,
 			port: this.lan?.port ?? null,
 			paired: this.pairedDevice != null,
@@ -547,7 +561,8 @@ export class XbpHostService {
 			} else if (!on && this.enabled) {
 				await this.stop();
 			}
-			this.lastError = null;
+			// A leftover listener is still a fault; keep the error that explains it.
+			if (!this.residualLan) this.lastError = null;
 			this.emitStatusChange();
 		} catch (err) {
 			this.recordFailure(err);
@@ -555,8 +570,33 @@ export class XbpHostService {
 		}
 	}
 
-	async stop(): Promise<void> {
+	// One close attempt on a listener a stop failed to close. Resolves true when
+	// none is left, false when the close threw again; never rejects.
+	async closeResidualListener(): Promise<boolean> {
+		const residual = this.residualLan;
+		if (!residual) return true;
 		try {
+			await residual.close();
+		} catch {
+			return false;
+		}
+		if (this.residualLan === residual) this.residualLan = null;
+		this.lastError = null;
+		this.emitStatusChange();
+		return true;
+	}
+
+	async stop(): Promise<void> {
+		// Already off: only the leftover listener remains, and a close that fails
+		// again still leaves the bridge stopped.
+		if (!this.enabled && this.residualLan) {
+			await this.closeResidualListener();
+			return;
+		}
+		try {
+			// First, so frames arriving while the listener closes (or after it
+			// fails to close) are dropped.
+			this.enabled = false;
 			this.unsubscribe?.();
 			this.unsubscribe = null;
 			// Tear the relay control channel down with the bridge (child spec §5:
@@ -564,14 +604,22 @@ export class XbpHostService {
 			this.stopRelayRegistration();
 			this.peerSession?.stop();
 			this.peerSession = null;
-			if (this.lan) {
-				await this.lan.close();
-				this.lan = null;
-			}
 			this.pairingHost = null;
 			this.setPendingOffer(null);
-			this.enabled = false;
-			this.lastError = null;
+			const lan = this.lan;
+			if (lan) {
+				try {
+					await lan.close();
+				} catch (err) {
+					this.residualLan = lan;
+					throw err;
+				} finally {
+					this.lan = null;
+				}
+			} else if (this.residualLan) {
+				await this.closeResidualListener();
+			}
+			if (!this.residualLan) this.lastError = null;
 		} catch (err) {
 			this.recordFailure(err);
 			throw err;

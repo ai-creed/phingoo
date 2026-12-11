@@ -4,7 +4,7 @@
 // identity mismatch). This file needs the node environment, not the repo's
 // jsdom unit default.
 // @vitest-environment node
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,14 +15,25 @@ import {
 	fromHex,
 	generateIdentity,
 	Peer,
+	ReferenceClient,
 	toHex,
+	type Transport,
 } from "@xavier/xbp/node";
-import { sessionReportCapability } from "@ai-creed/command-contract";
+import {
+	pauseSessionCapability,
+	sessionReportCapability,
+} from "@ai-creed/command-contract";
 import {
 	XbpHostService,
 	isLiveConnection,
 	PUSH_WAKE_CONNECTED_WINDOW_MS,
 } from "../../../services/xbp/xbp-host-service";
+import { createLanWebSocketHost } from "../../../services/xbp/lan-websocket-transport";
+import { NEW_PAIRING_GRANTS } from "../../../services/xbp/xbp-grants";
+import type { XbpActingExecutor } from "../../../services/xbp/xbp-acting-executor";
+import type { XbpPtyInputExecutor } from "../../../services/xbp/xbp-pty-input-executor";
+import type { PushTokenHandlers } from "../../../services/xbp/xbp-push-token-handlers";
+import type { PtyInspectBinding } from "../../../services/xbp/xbp-peer-session";
 import { XbpSecureStorageUnavailableError } from "../../../services/xbp/xbp-identity-store";
 import { XbpAuditSink } from "../../../services/xbp/xbp-audit-sink";
 import { XbpPairedDeviceStore } from "../../../services/xbp/xbp-paired-device-store";
@@ -34,13 +45,59 @@ import type { AttachableSocket } from "../../../services/xbp/attachable-transpor
 // so a developer box with Tailscale up would grow a second offer candidate in
 // every LAN-only assertion. Default null = no Tailscale; tests opt in.
 const netState = vi.hoisted(() => ({ tailscaleIPv4: null as string | null }));
+// The LAN host stays real (a live WebSocket server), wrapped so a test can make
+// its close() reject, spy on its sends, and push a frame straight into every
+// handler currently registered through its transport.onFrame.
+const lanState = vi.hoisted(() => ({
+	closeError: null as Error | null,
+	frameHandlers: new Set<(frame: Uint8Array) => void>(),
+	realCloses: [] as Array<() => Promise<void>>,
+}));
+const lanSend = vi.hoisted(() => vi.fn());
+const lanClose = vi.hoisted(() => vi.fn());
 vi.mock("../../../services/xbp/lan-websocket-transport", async (original) => {
 	const actual =
 		await original<
 			typeof import("../../../services/xbp/lan-websocket-transport")
 		>();
-	return { ...actual, tailscaleIPv4: () => netState.tailscaleIPv4 };
+	return {
+		...actual,
+		tailscaleIPv4: () => netState.tailscaleIPv4,
+		createLanWebSocketHost: vi.fn(
+			async (opts?: Parameters<typeof actual.createLanWebSocketHost>[0]) => {
+				const host = await actual.createLanWebSocketHost(opts);
+				lanState.realCloses.push(host.close);
+				return {
+					...host,
+					transport: {
+						...host.transport,
+						send: async (frame: Uint8Array) => {
+							lanSend(frame);
+							await host.transport.send(frame);
+						},
+						onFrame: (handler: (frame: Uint8Array) => void) => {
+							lanState.frameHandlers.add(handler);
+							const off = host.transport.onFrame(handler);
+							return () => {
+								lanState.frameHandlers.delete(handler);
+								off();
+							};
+						},
+					},
+					close: async () => {
+						lanClose();
+						if (lanState.closeError) throw lanState.closeError;
+						await host.close();
+					},
+				};
+			},
+		),
+	};
 });
+
+function deliverFrame(frame: Uint8Array): void {
+	for (const handler of [...lanState.frameHandlers]) handler(frame);
+}
 
 const okStorage = {
 	isEncryptionAvailable: () => true,
@@ -159,9 +216,16 @@ function relayHarness() {
 
 let svc: XbpHostService | undefined;
 afterEach(async () => {
+	lanState.closeError = null;
 	await svc?.stop();
 	svc = undefined;
 	netState.tailscaleIPv4 = null;
+	// Close every real server, including one a test left as a leftover.
+	for (const close of lanState.realCloses.splice(0)) await close();
+	lanState.frameHandlers.clear();
+	lanSend.mockClear();
+	lanClose.mockClear();
+	vi.mocked(createLanWebSocketHost).mockClear();
 });
 
 describe("XbpHostService", () => {
@@ -170,7 +234,11 @@ describe("XbpHostService", () => {
 		const res = await svc.start();
 		expect(res.listening).toBe(true);
 		expect(res.port).toBeGreaterThan(0);
-		expect(svc.getStatus().enabled).toBe(true);
+		expect(svc.getStatus()).toMatchObject({
+			enabled: true,
+			listening: true,
+			residualListener: false,
+		});
 	});
 
 	it("fails closed when secure storage is unavailable", async () => {
@@ -742,5 +810,302 @@ describe("hasLivePhoneConnection (push-wake v2 §3 gate 2 — service-level wiri
 		await vi.waitFor(() => {
 			expect(svc!.hasLivePhoneConnection()).toBe(false);
 		});
+	});
+});
+
+describe("XbpHostService stop failure", () => {
+	const refused = { ok: false as const, code: "no-live-agent" as const };
+	let unhandledRejections: unknown[] = [];
+	const collectRejection = (reason: unknown) => {
+		unhandledRejections.push(reason);
+	};
+	const onStatusChange = vi.fn();
+	const acting = {
+		pause: vi.fn(async () => refused),
+		resume: vi.fn(async () => refused),
+		stop: vi.fn(async () => refused),
+	} satisfies XbpActingExecutor;
+	const ptyInput = {
+		handle: vi.fn(),
+	} satisfies XbpPtyInputExecutor;
+	const pushTokenHandlers = {
+		register: vi.fn(),
+		deregister: vi.fn(),
+	} satisfies PushTokenHandlers;
+	// registry and catalog stub only the methods the peer session reaches.
+	const ptyRegistry = {
+		subscribe: vi.fn(),
+		unsubscribe: vi.fn(),
+		pullRows: vi.fn(),
+		setWatchViewport: vi.fn(),
+	};
+	const ptyCatalog = { listPtys: vi.fn() };
+	const ptyInspectMethods = {
+		bindHintEmitter: vi.fn(),
+		onPeerDetach: vi.fn(),
+		onRePair: vi.fn(),
+		isKnownWorktree: vi.fn(async () => false),
+		auditRefusal: vi.fn(),
+	};
+	const ptyInspect: PtyInspectBinding = {
+		...ptyInspectMethods,
+		registry: ptyRegistry as unknown as PtyInspectBinding["registry"],
+		catalog: ptyCatalog as unknown as PtyInspectBinding["catalog"],
+	};
+	const sideEffectSpies = [
+		lanSend,
+		onStatusChange,
+		...Object.values(acting),
+		...Object.values(ptyInput),
+		...Object.values(pushTokenHandlers),
+		...Object.values(ptyRegistry),
+		...Object.values(ptyCatalog),
+		...Object.values(ptyInspectMethods),
+	];
+	let pairRequestFrame: Uint8Array;
+	let pairedPeerFrame: Uint8Array;
+
+	beforeEach(() => {
+		unhandledRejections = [];
+		process.on("unhandledRejection", collectRejection);
+		for (const spy of sideEffectSpies) spy.mockClear();
+	});
+	afterEach(() => {
+		process.off("unhandledRejection", collectRejection);
+	});
+
+	// A frame sealed by the paired phone, captured instead of sent, so the test
+	// can deliver it to whatever is still subscribed to the host transport.
+	function sealPauseCall(
+		backend: Awaited<ReturnType<typeof createNodeSodiumBackend>>,
+		phone: ReturnType<typeof generateIdentity>,
+		hostSignPubHex: string,
+		hostBoxPubHex: string,
+	): Uint8Array {
+		const sent: Uint8Array[] = [];
+		const capture: Transport = {
+			send: async (frame) => {
+				sent.push(frame);
+			},
+			onFrame: () => () => {},
+			close: async () => {},
+		};
+		const client = new Peer({ backend, identity: phone, transport: capture });
+		const hostNode = client.addPeer(
+			fromHex(hostSignPubHex),
+			fromHex(hostBoxPubHex),
+			[],
+		);
+		client
+			.call(hostNode, pauseSessionCapability, { worktreeId: "wt-1" })
+			.catch(() => {});
+		client.stop();
+		expect(sent).toHaveLength(1);
+		return sent[0];
+	}
+
+	async function startPairedService(): Promise<XbpHostService> {
+		const backend = await createNodeSodiumBackend();
+		const dir = mkdtempSync(join(tmpdir(), "xbp-stop-failure-"));
+		const phone = generateIdentity(backend);
+		new XbpPairedDeviceStore({ dir, secureStorage: okStorage }).save({
+			signPubHex: toHex(phone.sign.publicKey),
+			boxPubHex: toHex(phone.box.publicKey),
+			pairedAt: 1,
+			grantedPermissions: [...NEW_PAIRING_GRANTS],
+		});
+		const service = new XbpHostService({
+			dir,
+			secureStorage: okStorage,
+			getSessionReport: async () => ({
+				mode: "ready",
+				focus: null,
+				sessions: [],
+			}),
+			subscribeChanges: () => () => {},
+			onStatusChange,
+			acting,
+			ptyInput,
+			ptyInspect,
+			pushTokenHandlers,
+		});
+		await service.setEnabled(true);
+		const offer = await service.startPairing();
+		pairRequestFrame = new ReferenceClient({
+			backend,
+			identity: generateIdentity(backend),
+		}).buildPairRequest(offer.token);
+		pairedPeerFrame = sealPauseCall(
+			backend,
+			phone,
+			offer.signPubHex,
+			offer.boxPubHex,
+		);
+		return service;
+	}
+
+	async function failStop(service: XbpHostService): Promise<void> {
+		lanState.closeError = new Error("EBUSY");
+		await expect(service.setEnabled(false)).rejects.toThrow("EBUSY");
+	}
+
+	async function flushMicrotasksAndTimers(): Promise<void> {
+		for (let i = 0; i < 5; i++) {
+			await new Promise((resolve) => setImmediate(resolve));
+		}
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+
+	async function expectLeftoverListenerInert(service: XbpHostService) {
+		const statusCalls = onStatusChange.mock.calls.length;
+		const statusBefore = service.getStatus();
+		for (const frame of [pairRequestFrame, pairedPeerFrame]) {
+			expect(() => deliverFrame(frame)).not.toThrow();
+		}
+		await flushMicrotasksAndTimers();
+		expect(unhandledRejections).toEqual([]);
+		expect(lanSend).not.toHaveBeenCalled();
+		for (const spy of [
+			...Object.values(acting),
+			...Object.values(ptyInput),
+			...Object.values(pushTokenHandlers),
+			...Object.values(ptyRegistry),
+			...Object.values(ptyCatalog),
+			...Object.values(ptyInspectMethods),
+		]) {
+			expect(spy).not.toHaveBeenCalled();
+		}
+		expect(onStatusChange).toHaveBeenCalledTimes(statusCalls);
+		expect(service.getStatus()).toEqual(statusBefore);
+	}
+
+	function clearSideEffectSpies(): void {
+		for (const spy of sideEffectSpies) spy.mockClear();
+	}
+
+	it("finishes teardown, reports off with a leftover listener, and rejects", async () => {
+		svc = await startPairedService();
+		await failStop(svc);
+		expect(svc.getStatus()).toMatchObject({
+			enabled: false,
+			listening: true,
+			residualListener: true,
+			addr: null,
+			port: null,
+			lastError: "EBUSY",
+			relay: "off",
+			pairing: "idle",
+		});
+	});
+
+	it("control: on a live bridge the pairing and paired-peer frames do reach their handlers", async () => {
+		svc = await startPairedService();
+		deliverFrame(pairRequestFrame);
+		expect(svc.getStatus().sas).not.toBeNull();
+		deliverFrame(pairedPeerFrame);
+		await vi.waitFor(() => expect(acting.pause).toHaveBeenCalledTimes(1));
+	});
+
+	it("after a failed stop, pairing and paired-peer frames are dropped with no side effects", async () => {
+		svc = await startPairedService();
+		await failStop(svc);
+		clearSideEffectSpies();
+		await expectLeftoverListenerInert(svc);
+	});
+
+	it("re-enable with a listener that still will not close opens no new listener, and frames are still dropped", async () => {
+		svc = await startPairedService();
+		await failStop(svc);
+		await expect(svc.setEnabled(true)).rejects.toThrow(
+			"previous listener did not close",
+		);
+		expect(createLanWebSocketHost).toHaveBeenCalledTimes(1);
+		expect(svc.getStatus()).toMatchObject({
+			enabled: true,
+			listening: true,
+			residualListener: true,
+			addr: null,
+			port: null,
+			lastError: "previous listener did not close",
+		});
+		clearSideEffectSpies();
+		await expectLeftoverListenerInert(svc);
+	});
+
+	it("re-enable after the leftover close succeeds starts normally", async () => {
+		svc = await startPairedService();
+		await failStop(svc);
+		lanState.closeError = null;
+		await svc.setEnabled(true);
+		expect(createLanWebSocketHost).toHaveBeenCalledTimes(2);
+		expect(svc.getStatus()).toMatchObject({
+			enabled: true,
+			listening: true,
+			residualListener: false,
+			lastError: null,
+		});
+	});
+
+	it("closeResidualListener() resolves true when there is nothing to close", async () => {
+		svc = makeService();
+		expect(await svc.closeResidualListener()).toBe(true);
+		await svc.start();
+		expect(await svc.closeResidualListener()).toBe(true);
+		expect(lanClose).not.toHaveBeenCalled();
+	});
+
+	it("closeResidualListener() clears the leftover and lastError and emits status when the close succeeds", async () => {
+		svc = await startPairedService();
+		await failStop(svc);
+		lanState.closeError = null;
+		const statusCalls = onStatusChange.mock.calls.length;
+		expect(await svc.closeResidualListener()).toBe(true);
+		expect(svc.getStatus()).toMatchObject({
+			enabled: false,
+			listening: false,
+			residualListener: false,
+			lastError: null,
+		});
+		expect(onStatusChange).toHaveBeenCalledTimes(statusCalls + 1);
+	});
+
+	it("closeResidualListener() resolves false without rejecting when the close throws again", async () => {
+		svc = await startPairedService();
+		await failStop(svc);
+		await expect(svc.closeResidualListener()).resolves.toBe(false);
+		expect(svc.getStatus()).toMatchObject({
+			listening: true,
+			residualListener: true,
+		});
+	});
+
+	it("a second stop() with a leftover listener retries the close once and does not throw", async () => {
+		svc = await startPairedService();
+		await failStop(svc);
+		await expect(svc.stop()).resolves.toBeUndefined();
+		expect(lanClose).toHaveBeenCalledTimes(2);
+		expect(svc.getStatus()).toMatchObject({
+			enabled: false,
+			listening: true,
+			residualListener: true,
+		});
+	});
+
+	it("turning off after a failed re-enable settles off, keeping the leftover and its error", async () => {
+		svc = await startPairedService();
+		await failStop(svc);
+		await expect(svc.setEnabled(true)).rejects.toThrow(
+			"previous listener did not close",
+		);
+		await expect(svc.setEnabled(false)).resolves.toBeUndefined();
+		expect(lanClose).toHaveBeenCalledTimes(3);
+		expect(svc.getStatus()).toMatchObject({
+			enabled: false,
+			listening: true,
+			residualListener: true,
+			lastError: "previous listener did not close",
+		});
+		clearSideEffectSpies();
+		await expectLeftoverListenerInert(svc);
 	});
 });

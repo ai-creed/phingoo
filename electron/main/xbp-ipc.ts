@@ -20,6 +20,7 @@ export function registerXbpIpc(deps: {
 			deps.getService()?.getStatus() ?? {
 				enabled: false,
 				listening: false,
+				residualListener: false,
 				addr: null,
 				port: null,
 				paired: false,
