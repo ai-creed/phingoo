@@ -184,7 +184,7 @@ describe("PhoneBridgeSettingsSection", () => {
 		expect(screen.queryByRole("alert")).toBeNull();
 	});
 
-	it("shows only the write failure line when both errors apply", async () => {
+	it("keeps the could-not-stop line when a write also fails, and shows both", async () => {
 		install({
 			status: async () => status({ residualListener: true }),
 			write: async () => {
@@ -194,9 +194,26 @@ describe("PhoneBridgeSettingsSection", () => {
 		renderSection();
 		expect(await screen.findByRole("alert")).toHaveTextContent(COULD_NOT_STOP);
 		await user.click(getCheckbox());
-		const alerts = await screen.findAllByRole("alert");
-		expect(alerts).toHaveLength(1);
-		expect(alerts[0]).toHaveTextContent(WRITE_FAILED);
+		expect(await screen.findByText(WRITE_FAILED)).toBeInTheDocument();
+		const alerts = screen.getAllByRole("alert").map((el) => el.textContent);
+		expect(alerts).toEqual([COULD_NOT_STOP, WRITE_FAILED]);
+	});
+
+	it("a status change that arrives before the initial status response is not overwritten by it", async () => {
+		let resolveInitial: (s: PhoneBridgeStatus | null) => void = () => {};
+		const h = install({
+			status: () =>
+				new Promise<PhoneBridgeStatus | null>((resolve) => {
+					resolveInitial = resolve;
+				}),
+		});
+		renderSection();
+		h.pushStatus(status({ residualListener: true }));
+		expect(await screen.findByRole("alert")).toHaveTextContent(COULD_NOT_STOP);
+		await act(async () => {
+			resolveInitial(status({ residualListener: false }));
+		});
+		expect(screen.getByRole("alert")).toHaveTextContent(COULD_NOT_STOP);
 	});
 
 	it("shows no error line while status is still null", async () => {

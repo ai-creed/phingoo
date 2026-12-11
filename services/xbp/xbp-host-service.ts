@@ -287,8 +287,34 @@ export class XbpHostService {
 			this.startRelayRegistration();
 			return { listening: true, addr: primaryLanIPv4(), port: lan.port };
 		} catch (err) {
+			await this.abandonPartialStart();
 			this.recordFailure(err);
 			throw err;
+		}
+	}
+
+	// A start that fails after its listener opened must not leave that listener
+	// serving: tear down what the attempt built and close the listener. One that
+	// will not close is kept as an inert leftover, like after a failed stop.
+	// `enabled` is left alone so a failed start still reads as on-but-faulted.
+	private async abandonPartialStart(): Promise<void> {
+		this.unsubscribe?.();
+		this.unsubscribe = null;
+		this.stopRelayRegistration();
+		this.peerSession?.stop();
+		this.peerSession = null;
+		this.pairingHost = null;
+		this.pairedDevice = null;
+		this.setPendingOffer(null);
+		const lan = this.lan;
+		if (!lan) return;
+		// Cleared before the close so the frame guard drops anything arriving
+		// while it is in flight.
+		this.lan = null;
+		try {
+			await lan.close();
+		} catch {
+			this.residualLan = lan;
 		}
 	}
 

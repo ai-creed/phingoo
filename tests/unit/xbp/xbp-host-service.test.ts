@@ -5,7 +5,7 @@
 // jsdom unit default.
 // @vitest-environment node
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -1107,5 +1107,88 @@ describe("XbpHostService stop failure", () => {
 		});
 		clearSideEffectSpies();
 		await expectLeftoverListenerInert(svc);
+	});
+});
+
+describe("XbpHostService start failure after the listener opens", () => {
+	const onStatusChange = vi.fn();
+
+	// An unreadable paired-device file makes start() throw after the LAN
+	// listener already exists.
+	function makeServiceWithUnreadablePairedDevice(): XbpHostService {
+		const dir = mkdtempSync(join(tmpdir(), "xbp-start-failure-"));
+		writeFileSync(join(dir, "paired-device.enc"), "not json");
+		return makeService({ dir, onStatusChange });
+	}
+
+	function expectNoFrameSideEffects(service: XbpHostService): void {
+		const statusCalls = onStatusChange.mock.calls.length;
+		const statusBefore = service.getStatus();
+		expect(() => deliverFrame(new Uint8Array([1, 2, 3]))).not.toThrow();
+		expect(lanSend).not.toHaveBeenCalled();
+		expect(onStatusChange).toHaveBeenCalledTimes(statusCalls);
+		expect(service.getStatus()).toEqual(statusBefore);
+	}
+
+	beforeEach(() => {
+		onStatusChange.mockClear();
+	});
+
+	it("closes the listener it opened and reports enabled but not listening", async () => {
+		svc = makeServiceWithUnreadablePairedDevice();
+		await expect(svc.setEnabled(true)).rejects.toThrow();
+		expect(createLanWebSocketHost).toHaveBeenCalledTimes(1);
+		expect(lanClose).toHaveBeenCalledTimes(1);
+		const status = svc.getStatus();
+		expect(status).toMatchObject({
+			enabled: true,
+			listening: false,
+			residualListener: false,
+			addr: null,
+			port: null,
+			paired: false,
+			pairing: "idle",
+			relay: "off",
+		});
+		expect(status.lastError).toEqual(expect.any(String));
+		expectNoFrameSideEffects(svc);
+	});
+
+	it("keeps a listener it cannot close as an inert leftover", async () => {
+		svc = makeServiceWithUnreadablePairedDevice();
+		lanState.closeError = new Error("EBUSY");
+		await expect(svc.setEnabled(true)).rejects.toThrow();
+		expect(lanClose).toHaveBeenCalledTimes(1);
+		const status = svc.getStatus();
+		expect(status).toMatchObject({
+			enabled: true,
+			listening: true,
+			residualListener: true,
+			addr: null,
+			port: null,
+		});
+		// The start error explains the fault, not the close error.
+		expect(status.lastError).not.toBe("EBUSY");
+		expect(status.lastError).toEqual(expect.any(String));
+		expectNoFrameSideEffects(svc);
+	});
+
+	it("turning off after either failure settles and a later start can succeed", async () => {
+		svc = makeServiceWithUnreadablePairedDevice();
+		lanState.closeError = new Error("EBUSY");
+		await expect(svc.setEnabled(true)).rejects.toThrow();
+		await expect(svc.setEnabled(false)).resolves.toBeUndefined();
+		expect(svc.getStatus()).toMatchObject({
+			enabled: false,
+			listening: true,
+			residualListener: true,
+		});
+		lanState.closeError = null;
+		await expect(svc.setEnabled(true)).rejects.toThrow();
+		expect(svc.getStatus()).toMatchObject({
+			enabled: true,
+			listening: false,
+			residualListener: false,
+		});
 	});
 });
