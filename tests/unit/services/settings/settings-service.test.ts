@@ -1,9 +1,13 @@
 // @vitest-environment node
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SettingsService } from "../../../../services/settings/settings-service.js";
+import {
+	SettingsService,
+	type PersistenceFsAdapter,
+} from "../../../../services/settings/settings-service.js";
 import { DEFAULT_PERSISTED_SETTINGS } from "../../../../shared/models/persisted-settings.js";
 
 let dir: string;
@@ -229,5 +233,83 @@ describe("SettingsService.readStateSync", () => {
 		expect(firstRun).toBe(false);
 		expect(settings).toEqual(DEFAULT_PERSISTED_SETTINGS);
 		expect(readFileSync(settingsPath, "utf8")).toBe(future);
+	});
+});
+
+describe("SettingsService failure-safe writes", () => {
+	function failingRenameOnce(): PersistenceFsAdapter {
+		let failed = false;
+		return {
+			mkdir,
+			writeFile,
+			unlink,
+			rename: (async (...args: Parameters<typeof rename>) => {
+				if (!failed) {
+					failed = true;
+					throw new Error("rename failed");
+				}
+				return rename(...args);
+			}) as typeof rename,
+		};
+	}
+
+	async function loadedService(): Promise<SettingsService> {
+		const svc = new SettingsService(
+			settingsPath,
+			legacyPath,
+			failingRenameOnce(),
+		);
+		// Seed the file with a plain service so the injected failure is saved
+		// for the first write under test rather than the first-run seed.
+		await new SettingsService(settingsPath, legacyPath).readState();
+		await svc.readState();
+		return svc;
+	}
+
+	it("a failed save rejects and leaves lastSaved() unchanged", async () => {
+		const svc = await loadedService();
+		await expect(
+			svc.writeState({ phoneBridge: { enabled: true } }),
+		).rejects.toThrow();
+		expect(svc.lastSaved().phoneBridge.enabled).toBe(false);
+	});
+
+	it("a later write of another setting does not carry the failed change", async () => {
+		const svc = await loadedService();
+		await svc.writeState({ phoneBridge: { enabled: true } }).catch(() => {});
+		const merged = await svc.writeState({ theme: "dark" });
+		expect(merged.phoneBridge.enabled).toBe(false);
+		expect(
+			JSON.parse(readFileSync(settingsPath, "utf8")).phoneBridge.enabled,
+		).toBe(false);
+	});
+
+	it("a write issued while the failing one is pending does not carry it either", async () => {
+		const svc = await loadedService();
+		const failing = svc.writeState({ phoneBridge: { enabled: true } });
+		const next = svc.writeState({ theme: "dark" });
+		await failing.catch(() => {});
+		expect((await next).phoneBridge.enabled).toBe(false);
+	});
+
+	it("two successful writes issued together both land (merge happens in turn)", async () => {
+		const svc = new SettingsService(settingsPath, legacyPath);
+		await svc.readState();
+		const [, b] = await Promise.all([
+			svc.writeState({ theme: "dark" }),
+			svc.writeState({ terminalFontSize: 15 }),
+		]);
+		expect(b).toMatchObject({ theme: "dark", terminalFontSize: 15 });
+	});
+
+	it("lastSaved() returns the read state after readStateSync()", () => {
+		const svc = new SettingsService(settingsPath, legacyPath);
+		const { settings } = svc.readStateSync();
+		expect(svc.lastSaved()).toEqual(settings);
+	});
+
+	it("lastSaved() throws before anything is loaded", () => {
+		const svc = new SettingsService(settingsPath, legacyPath);
+		expect(() => svc.lastSaved()).toThrow("settings not loaded");
 	});
 });

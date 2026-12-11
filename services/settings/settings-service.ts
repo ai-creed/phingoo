@@ -105,11 +105,42 @@ export class SettingsService {
 		return { settings: outcome.settings, firstRun: false };
 	}
 
-	async writeState(patch: SettingsPatch): Promise<PersistedSettingsV1> {
+	// State of the last successful save or read.
+	lastSaved(): PersistedSettingsV1 {
 		if (!this.current) {
-			const { settings } = await this.readState();
-			this.current = settings;
+			throw new Error("settings not loaded");
 		}
+		return this.current;
+	}
+
+	async writeState(patch: SettingsPatch): Promise<PersistedSettingsV1> {
+		const previous = this.writeChain;
+		// The merge runs inside the chained turn so a write queued behind a
+		// failing one merges against state that excludes the failed change;
+		// `current` only advances once the file is actually saved.
+		const run = (async () => {
+			try {
+				await previous;
+			} catch {
+				/* prior write failed; proceed with ours */
+			}
+			const base = this.current ?? (await this.readState()).settings;
+			const merged = this.merge(base, patch);
+			await this.persist(merged);
+			this.current = merged;
+			return merged;
+		})();
+		this.writeChain = run.then(
+			() => {},
+			() => {},
+		);
+		return run;
+	}
+
+	private merge(
+		current: PersistedSettingsV1,
+		patch: SettingsPatch,
+	): PersistedSettingsV1 {
 		// usageTelemetry is nested: a shallow `{...this.current, ...patch}` would
 		// replace the whole sub-object with `patch.usageTelemetry`, and zod's
 		// per-field `.default()` on UsageTelemetrySettingsSchema would then
@@ -119,18 +150,18 @@ export class SettingsService {
 		// partial usageTelemetry patch only touches the keys it specifies. This is
 		// the single source of truth for the merge: both the settings:write IPC
 		// handler and the usage-settings-bridge funnel through writeState().
-		const merged = PersistedSettingsV1Schema.parse({
-			...this.current,
+		return PersistedSettingsV1Schema.parse({
+			...current,
 			...patch,
 			...(patch.usageTelemetry
 				? {
 						usageTelemetry: {
-							...this.current.usageTelemetry,
+							...current.usageTelemetry,
 							...patch.usageTelemetry,
 							...(patch.usageTelemetry.insights
 								? {
 										insights: {
-											...this.current.usageTelemetry.insights,
+											...current.usageTelemetry.insights,
 											...patch.usageTelemetry.insights,
 										},
 									}
@@ -141,7 +172,7 @@ export class SettingsService {
 			...(patch.phoneBridge
 				? {
 						phoneBridge: {
-							...this.current.phoneBridge,
+							...current.phoneBridge,
 							...patch.phoneBridge,
 						},
 					}
@@ -149,26 +180,13 @@ export class SettingsService {
 			...(patch.terminalConfirm
 				? {
 						terminalConfirm: {
-							...this.current.terminalConfirm,
+							...current.terminalConfirm,
 							...patch.terminalConfirm,
 						},
 					}
 				: {}),
 			version: 1,
 		});
-		this.current = merged;
-		const previous = this.writeChain;
-		const run = (async () => {
-			try {
-				await previous;
-			} catch {
-				/* prior write failed; proceed with ours */
-			}
-			return this.persist(merged);
-		})();
-		this.writeChain = run.catch(() => {});
-		await run;
-		return merged;
 	}
 
 	private async seedFromLegacy(): Promise<PersistedSettingsV1> {
