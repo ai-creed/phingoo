@@ -1,6 +1,6 @@
 # Phone Bridge toggle in Settings — design
 
-Status: approved 2026-12-12
+Status: approved 2026-12-12 · revised 2026-12-12 after spec review round 1 (failed-write safety, snapshot ordering, port and relaunch checks)
 Canonical copy: `~/.ai-pref-nsync/local-docs/phingoo/specs/2026-12-12-phone-bridge-toggle-design.md` · Repo mirror: this file.
 
 ## Goal and why
@@ -31,7 +31,7 @@ The phone app is invite-only for now (two testers). So the feature must be finda
 
 The control uses the dialog's existing row and control style.
 
-The control writes through `window.phingoo.settings.write({ phoneBridge: { enabled } })` directly, not through `useSettings().update()`. `update()` applies the change optimistically and swallows a failed write; for a control that opens a network listener, the row must only show "on" once the value is saved. A failed write leaves the control unchanged and shows an error line in the section. While a write is in flight the control is disabled. After a successful write the control takes its value from the `settings:changed` broadcast, the same way the capability switches in `PhoneBridgePanel.tsx` do.
+The control writes through `window.phingoo.settings.write({ phoneBridge: { enabled } })` directly, not through `useSettings().update()`. `update()` applies the change optimistically and swallows a failed write; for a control that opens a network listener, the row must only show "on" once the value is saved. A failed write leaves the control unchanged and shows an error line in the section; the failed value is also discarded in the main process (see "Settings writes and snapshots"), so no later write can save it. While a write is in flight the control is disabled. After a successful write the control takes its value from the `settings:changed` broadcast, the same way the capability switches in `PhoneBridgePanel.tsx` do.
 
 ### What the setting does
 
@@ -51,17 +51,44 @@ The control writes through `window.phingoo.settings.write({ phoneBridge: { enabl
 
 ### Main process
 
-- The bridge is applied from the `settings:write` funnel in `electron/main/ipc.ts`, next to the existing `applyRelayBaseUrl` call: after `writeState` has saved, when the patch carries `phoneBridge.enabled`, the bridge is started or stopped to match the merged value. The applier does not write settings, so it cannot loop.
-- The handler waits for the start or stop to finish before it returns and before it broadcasts `settings:changed`. A start or stop error is recorded on the service (`lastError`) and does not reject the settings write.
-- Start and stop requests are applied one at a time, in order. Two quick toggles end in the state of the last one.
+- The bridge is applied from the `settings:write` funnel in `electron/main/ipc.ts`, next to the existing `applyRelayBaseUrl` call: after `writeState` has saved, when the patch carries `phoneBridge.enabled`, the handler asks the bridge applier to reconcile. The applier does not write settings, so it cannot loop.
+- **The applier reconciles to the saved value, not to the caller's value.** Each pass reads the latest saved `phoneBridge.enabled` when it begins and starts or stops the bridge to match. Passes run one at a time. If the saved value changed while a pass was running, another pass runs, until the bridge matches the saved value. Two quick toggles therefore end in the state of the last saved one, whatever order their handlers resume in.
+- A handler whose patch carries `phoneBridge.enabled` returns, and broadcasts, only after a pass that began after its own save has finished. A start or stop error is recorded on the service (`lastError`) and does not reject the settings write.
+- A settings write that does not carry `phoneBridge.enabled` never waits for the bridge.
 - `electron/main/xbp-boot.ts` stays the only place that constructs `XbpHostService`. It gains the ability to create the service after launch, with the same options `index.ts` passes today. `index.ts` still must not call `new XbpHostService`.
 - The guarantee in that file is kept: while the setting is off, no LAN pairing listener is open. This holds on a fresh install, and again after the setting is turned off.
 - Everything in `electron/main/index.ts` that uses the service must see one created after launch: `registerXbpIpc` and `getPhoneBridgeApplier` (getters today), and the push-wake watcher, the shutdown `stop()` and the `onStatusChange` callback (which close over the variable today). `onStatusChange` must not send an undefined status while the service is being created.
 - A relay URL saved while the bridge was off is used when the bridge is next turned on: the service is created with the relay URL from the current settings, not the value read at launch. When one patch carries both `enabled` and `relayBaseUrl`, the relay URL is applied first.
-- The applier acts only when the merged `enabled` value differs from the bridge's current state. A patch that repeats the current value does nothing.
+- A pass acts only when the saved `enabled` value differs from the bridge's current state. A patch that repeats the current value does nothing.
 - **Stop failure.** If stopping throws, the settings write still succeeds and the setting is saved as off. The applier makes a best effort to close the listener and logs the error. If the status still reports `listening: true` while the setting is off, the Settings section shows an error line saying the bridge could not be stopped and that quitting Phingoo closes it.
-- No timeout is added for a start or stop that never settles.
-- A different settings write that lands while a start is in flight may broadcast `enabled: true` before the bridge is listening. That is accepted; the dialog shows its loading or fault state until the status arrives.
+- No timeout is added for a start or stop that never settles. Only writes that carry `phoneBridge.enabled` wait behind it.
+- A different settings write that lands while a start is in flight may broadcast `enabled: true` before the bridge is listening. That is accepted, because the value is saved; the dialog shows its loading or fault state until the status arrives. The opposite — a snapshot older than one already sent — cannot happen (next section).
+
+### Settings writes and snapshots
+
+These rules apply to every settings write, not only the bridge's. They close two gaps in today's code that this feature would otherwise expose.
+
+**A failed write changes nothing.** Today `SettingsService.writeState` (`services/settings/settings-service.ts`) merges the patch into its in-memory `current` before saving and does not undo that when the save fails. A failed "enable" would then ride along with the next successful write of any other setting: saved as on, broadcast as on, never applied to the bridge, and started at the next launch. The service changes so that:
+
+- Writes are saved one at a time, in call order (as today).
+- Each write merges its patch into the last *saved* state when its turn comes, not when it is called.
+- The in-memory state advances only after the save succeeds. A failed save leaves it untouched and rejects that write only.
+- The `settings:write` handler does nothing after a rejected write: no applier, no broadcast.
+
+**Snapshots sent to the renderer are never stale.** Today each handler broadcasts and returns its own merged snapshot. Once a handler waits for the bridge, an older snapshot can be sent after a newer one. The rule becomes:
+
+- The service exposes the last saved state synchronously.
+- Every `settings:changed` broadcast, and the value `settings:write` returns, is the last saved state read at the moment of sending, not the snapshot the handler merged earlier. The handler broadcasts and returns in the same synchronous step.
+- All broadcast sites use one helper for this: the `settings:write` funnel and `broadcastSettingsChanged` in `electron/main/index.ts` (used by the usage settings bridge).
+- Result: broadcasts arrive in an order where each one is at least as new as the one before, and every successful write is followed by a broadcast that includes it.
+
+**The renderer converges on the last broadcast.** `SettingsProvider` (`src/app/hooks/use-settings.tsx`) ignores broadcasts while one of its own `update()` writes is in flight, and the Settings control's direct write is not counted there. A bridge broadcast that arrives in that window is dropped today, and if the `update()` write then fails nothing replaces it. The provider changes so that:
+
+- A broadcast that arrives while writes are in flight is remembered instead of dropped (only the newest one).
+- When the last in-flight write settles, the provider adopts the snapshot that arrived last since the window opened, whether that is the remembered broadcast or the latest-issued write's result. Arrival order is enough, because the main process never sends an older snapshot after a newer one. If the latest-issued write failed, its optimistic patch is re-applied on top, which keeps today's "keep the optimistic value for this session" behaviour.
+- Outside such a window, a broadcast is adopted at once, as today.
+
+With these three rules, after any interleaving of bridge writes and other settings writes settles, `settings.json`, the bridge and the renderer's settings agree.
 
 ### Phone Bridge dialog
 
@@ -97,6 +124,9 @@ One entry under `## [Unreleased]` → `### Added`: the Phone Bridge can be turne
 | 10 | Remove the `phoneBridge:setEnabled` channel | Remove; keep unused. | Remove | My call. Leaving it would keep an unsaved way to start the listener. |
 | 12 | Builder-check clarifications: retry wording, stop failure, relay URL at creation, no timeout, dialog open state reset, gallery switch, test placement | — | As in Behavior and Verification | My call, after a fresh reader listed what a builder would have to guess. |
 | 11 | Pairing text names Phingoo | — | "Open Phingoo on your phone, on the same Wi-Fi network." | My call. The phone app calls itself Phingoo. |
+| 13 | How a failed settings write is kept from leaking | A: fix `SettingsService` so in-memory state advances only after a successful save. B: roll back in the `settings:write` handler. C: reconcile the bridge on every write. | A | Review round 1 finding. The leak is in the service, and it has other callers (usage bridge, insights) that B would miss. C would start the listener from a value the user saw rejected. |
+| 14 | How bridge state, saved state and renderer state are kept in step | A: applier reconciles to the latest saved value; every snapshot sent is the latest saved state; the provider keeps the newest broadcast. B: one queue for save, apply and broadcast across all settings writes. C: a revision number on every snapshot. | A | Review round 1 finding. B would stall every settings write behind a bridge start that never settles (no timeout is added). C changes the `settings:changed` and `settings:write` payload for every consumer. |
+| 15 | Port and relaunch checks in e2e | Status call only; real connection attempt. Relaunch after disable only; after enable and after disable. | Real connection; both relaunches | Review round 1 finding. `listening` in the status is derived from the service's own reference, so it cannot prove the socket closed, and a profile seeded as enabled does not test an in-app enable surviving a relaunch. |
 
 ## Acceptance criteria
 
@@ -105,12 +135,12 @@ One entry under `## [Unreleased]` → `### Added`: the Phone Bridge can be turne
 1. On a fresh profile, the Settings dialog shows a "Phone Bridge (preview)" section with one control that is off, and the help text above.
 2. On a fresh profile the top-bar "Phone Bridge" button is absent and no bridge listener is open.
 3. Turning the control on, without relaunching: the top-bar button appears, `window.phingoo.phoneBridge.status()` reports `enabled: true` and `listening: true`, and `settings.json` holds `phoneBridge.enabled: true`.
-4. Turning the control off, without relaunching: the button disappears, status reports `enabled: false` and `listening: false`, the listener's port no longer accepts connections, and `settings.json` holds `phoneBridge.enabled: false`.
+4. Turning the control off, without relaunching: the button disappears, status reports `enabled: false` and `listening: false`, a new connection to the address and port the listener had is refused, and `settings.json` holds `phoneBridge.enabled: false`.
 5. After criterion 3 and a relaunch, the bridge is listening and the button is shown. After criterion 4 and a relaunch, neither is.
 6. A phone paired before the bridge is turned off is still reported as paired after it is turned on again, with no new pairing.
-7. If the settings write fails, the control stays in its previous position, an error line is shown, and the bridge state does not change.
+7. If the settings write fails, the control stays in its previous position, an error line is shown, and the bridge state does not change. A later successful write of a different setting does not save, broadcast or apply the failed change: `settings.json` and every snapshot still hold the previous `phoneBridge.enabled`, and a relaunch starts in that previous state.
 8. If the bridge fails to start, the settings write resolves, the setting is saved as on, the button is shown, and the dialog shows "Enabled — not listening".
-9. Turning the control on and off in quick succession ends with the bridge in the state of the last change.
+9. Turning the control on and off in quick succession ends with the bridge, `settings.json` and the renderer's settings all in the state of the last change. This holds when a write of a different setting lands in between, and whatever order the start, stop and saves finish in. No snapshot sent to the renderer is older than one sent before it.
 10. With the Phone Bridge dialog open, a change of the setting to off closes the dialog, and it stays closed when the setting is turned on again. (The Settings dialog is modal, so this is checked in a unit test by delivering a `settings:changed` broadcast.)
 11. The Phone Bridge dialog header has no switch. `phoneBridge:setEnabled` no longer exists in the main process, the preload or the contracts.
 12. The pairing step reads "Open Phingoo on your phone, on the same Wi-Fi network." No user-facing text in `src/` says "ai-xavier".
@@ -120,11 +150,22 @@ One entry under `## [Unreleased]` → `### Added`: the Phone Bridge can be turne
 
 ## Verification
 
-- Unit tests, written first: the boot/controller module (create after launch, stop, ordering of quick toggles, start failure); the `settings:write` funnel (applies `enabled`, does not reject on a start failure, broadcasts after applying); the Settings section (off by default, direct write, failed write, disabled while in flight); the panel without its switch. Existing tests for the removed switch and channel are updated or removed, not left failing.
-- Criteria 7 and 8 are covered by unit tests; criterion 6 by an integration test beside `tests/integration/xbp/host-service-forget.test.ts`. No new e2e failure seams are added for them.
+- Unit tests, written first: the boot/controller module (create after launch, stop, reconciling to the latest saved value, start failure); the `settings:write` funnel (applies `enabled`, does not reject on a start failure, broadcasts after applying, broadcasts and returns the last saved state); the Settings section (off by default, direct write, failed write, disabled while in flight); the panel without its switch. Existing tests for the removed switch and channel are updated or removed, not left failing.
+- `SettingsService` tests, in `tests/unit/services/settings/settings-service.test.ts`, using the service's injectable file-system adapter to fail one save: the failed write rejects; the last saved state is unchanged; a following write of another setting saves a file without the failed change; a write issued while the failing one is still pending does not include it either.
+- **Failed-write regression (criterion 7)**, in `tests/unit/electron/ipc.test.ts`, with the real `SettingsService` on a temporary directory and the registered `settings:write` handler: an enable whose save fails rejects with no applier call and no broadcast; then a successful write of an unrelated setting returns and broadcasts `phoneBridge.enabled: false`, makes no applier call, and leaves `settings.json` with `enabled: false`; a new `SettingsService` reading that file reports `false`.
+- **Interleaving regression (criteria 3 and 9)**, in the same file, with the real `SettingsService`, the real applier and a fake bridge whose start and stop are promises the test resolves by hand. At least these two orders:
+  1. Enable is saved and its start is held open; disable is saved; an unrelated write is saved and returns without waiting; the start is released, then the stop. Expected: the bridge ends stopped, `settings.json` holds `enabled: false` and the unrelated value, every broadcast after the disable was saved carries `enabled: false`, and the last broadcast equals the file.
+  2. The same with enable last (off → on while a stop is held open). Expected: the bridge ends started, and file and last broadcast hold `enabled: true`.
+- **Renderer convergence**, in the `use-settings` test file: while an `update()` write is in flight, deliver a `settings:changed` broadcast with a changed `phoneBridge.enabled`; then (a) resolve the write and (b), in a second case, reject it. In both, the provider ends with the broadcast's `phoneBridge.enabled`; in (b) the failed optimistic value is still shown.
+- Criteria 7 and 8 are covered by the unit tests above; criterion 6 by an integration test beside `tests/integration/xbp/host-service-forget.test.ts`. No new e2e failure seams are added for them.
 - Existing test files are edited in place (`tests/unit/components/PhoneBridgePanel.test.tsx`, `tests/unit/settings/SettingsDialog.test.tsx`); tests for new files follow the AGENTS.md layout.
 - The existing e2e case that drives the header switch ("idle → off → idle → scan → cancel" in `tests/e2e/phone-bridge.test.ts`) is rewritten to turn the bridge off and on through Settings, keeping the end state later cases rely on.
-- E2E, added to the existing suite: on a fresh profile, turn the bridge on from Settings, check the button and a listening bridge, turn it off, check both are gone, relaunch and check the state held. The existing `tests/e2e/phone-bridge.test.ts` cases that seed `phoneBridge.enabled: true` before launch keep passing.
+- E2E, added to the existing suite as one new case on a fresh profile, in this order:
+  1. Turn the bridge on from Settings. Check the button, `status()` reporting `enabled` and `listening`, and `settings.json`. Record the `addr` and `port` from `status()` and check that a TCP connection to them from the test process succeeds.
+  2. Relaunch with the same user data directory (the relay case in `tests/e2e/phone-bridge.test.ts` already does this). Check the button is shown and the bridge is listening, and record `addr` and `port` again.
+  3. Turn the bridge off from Settings. Check the button is gone, `status()` reports `enabled: false` and `listening: false`, `settings.json` holds `false`, and a TCP connection to the recorded `addr` and `port` now fails (connection refused, polled briefly to allow the close to finish). The status call alone is not accepted as proof.
+  4. Relaunch again. Check no button and no listening bridge.
+- The existing `tests/e2e/phone-bridge.test.ts` cases that seed `phoneBridge.enabled: true` before launch keep passing.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, and the full `pnpm test:e2e`.
 - `tests/unit/models/legacy-name-scan.test.ts` still passes.
 
@@ -135,4 +176,4 @@ One entry under `## [Unreleased]` → `### Added`: the Phone Bridge can be turne
 - The name and shape of the applier that `ipc.ts` calls, and how `xbp-boot.ts` exposes create-after-launch.
 - Whether the panel's "off" view is kept as a fallback for the moment between a status change and the dialog unmounting.
 - Where the error line sits in the Settings section, its wording, and the class names for the help and error lines (the dialog has none today; add them in `src/styles/modules/dialogs.css`).
-- Whether the e2e test for criterion 4 probes the port directly or relies on the status call.
+- The names of the service's "last saved state" getter and of the shared broadcast helper, and how the provider stores the remembered broadcast.
