@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.1] – 2026-12-11
+
+Fixes the whisper plugin showing as incompatible with ai-whisper 0.20, removes the discontinued ezio agent, and finishes a few places that still said ai-14all.
+
 ### Changed
 
 - Internal names now use Phingoo. Nothing changes for users; interface preferences such as terminal font size and dismissed hints carry over.
