@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { watch } from "chokidar";
 import { createMainWindow } from "./windows.js";
 import { registerIpcHandlers } from "./ipc.js";
+import { broadcastSavedSettings } from "./settings-broadcast.js";
 import { createCloseGate } from "./close-gate.js";
 import {
 	createQuitState,
@@ -286,10 +287,10 @@ app.whenReady().then(async () => {
 	// writes bypass the settings:write IPC handler's own broadcast — see the
 	// bridge's `onPersisted` doc comment) so the Settings dialog's usage
 	// telemetry checkbox/toggles stay in sync within the same session.
-	const broadcastSettingsChanged = (settings: PersistedSettingsV1) => {
-		if (!mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
-			mainWindow.webContents.send("settings:changed", settings);
-		}
+	// The argument is ignored on purpose: every snapshot comes from the
+	// service's last saved state so a stale merge can never be sent.
+	const broadcastSettingsChanged = (_settings: PersistedSettingsV1) => {
+		broadcastSavedSettings(settingsService, [mainWindow]);
 	};
 	const usageSettings = await createUsageSettingsBridge(
 		settingsService,

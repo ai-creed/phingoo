@@ -1,5 +1,9 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { handlers, handleMock, listeners, onMock } = vi.hoisted(() => {
 	const handlers = new Map<
@@ -79,6 +83,11 @@ vi.mock("../../../services/files/file-service.js", () => {
 });
 
 import { registerIpcHandlers } from "../../../electron/main/ipc.js";
+import {
+	SettingsService,
+	type PersistenceFsAdapter,
+} from "../../../services/settings/settings-service.js";
+import type { PersistedSettingsV1 } from "../../../shared/models/persisted-settings.js";
 
 describe("registerIpcHandlers diagnostics", () => {
 	beforeEach(() => {
@@ -623,6 +632,7 @@ describe("registerIpcHandlers settings:write usage-telemetry live sync", () => {
 					readState: vi.fn(),
 					readStateSync: vi.fn(),
 					writeState: vi.fn().mockResolvedValue(writeStateResult),
+					lastSaved: vi.fn(() => writeStateResult),
 				} as never,
 				workspaceRegistry: { register: vi.fn(), get: vi.fn() } as never,
 				worktreeService: worktreeServiceInstance as never,
@@ -735,7 +745,12 @@ describe("registerIpcHandlers settings:write usage-telemetry live sync", () => {
 
 	it("still broadcasts settings:changed to every window after syncing UsageHost", async () => {
 		const send = vi.fn();
-		getAllWindowsMock.mockReturnValue([{ webContents: { send } }]);
+		getAllWindowsMock.mockReturnValue([
+			{
+				isDestroyed: () => false,
+				webContents: { isDestroyed: () => false, send },
+			},
+		]);
 		const usageHost = makeUsageHost();
 		const handler = registerWith(baseSettings, usageHost);
 
@@ -799,6 +814,7 @@ describe("registerIpcHandlers settings:write phoneBridge relayBaseUrl live sync"
 					readState: vi.fn(),
 					readStateSync: vi.fn(),
 					writeState: vi.fn().mockResolvedValue(writeStateResult),
+					lastSaved: vi.fn(() => writeStateResult),
 				} as never,
 				workspaceRegistry: { register: vi.fn(), get: vi.fn() } as never,
 				worktreeService: worktreeServiceInstance as never,
@@ -866,4 +882,123 @@ describe("registerIpcHandlers settings:write phoneBridge relayBaseUrl live sync"
 			),
 		).resolves.toEqual(baseSettings);
 	});
+});
+
+describe("registerIpcHandlers settings:write with the real SettingsService", () => {
+	let dir: string;
+	let settingsPath: string;
+	let legacyPath: string;
+
+	beforeEach(() => {
+		handlers.clear();
+		handleMock.mockClear();
+		getAllWindowsMock.mockReset();
+		dir = mkdtempSync(join(tmpdir(), "ipc-settings-"));
+		settingsPath = join(dir, "settings.json");
+		legacyPath = join(dir, "workspace-state.json");
+	});
+
+	afterEach(() => {
+		rmSync(dir, { recursive: true, force: true });
+	});
+
+	const failingRenameOnce = (): PersistenceFsAdapter => {
+		let failed = false;
+		return {
+			mkdir,
+			writeFile,
+			unlink,
+			rename: (async (...args: Parameters<typeof rename>) => {
+				if (!failed) {
+					failed = true;
+					throw new Error("rename failed");
+				}
+				return rename(...args);
+			}) as typeof rename,
+		};
+	};
+
+	const registerWithRealSettings = async (
+		fsOverrides?: PersistenceFsAdapter,
+	) => {
+		// Seed with a plain service so only later writes see the injected fs.
+		await new SettingsService(settingsPath, legacyPath).readState();
+		const settingsService = new SettingsService(
+			settingsPath,
+			legacyPath,
+			fsOverrides,
+		);
+		await settingsService.readState();
+		const send = vi.fn();
+		getAllWindowsMock.mockReturnValue([
+			{
+				isDestroyed: () => false,
+				webContents: { isDestroyed: () => false, send },
+			},
+		]);
+		const applier = {
+			applyRelayBaseUrl: vi.fn(),
+			reconcile: vi.fn(async () => {}),
+		};
+		registerIpcHandlers(
+			{
+				isDestroyed: () => false,
+				webContents: { isDestroyed: () => false, send: vi.fn() },
+			} as never,
+			{
+				workspacePersistence: {
+					readState: vi.fn(),
+					writeState: vi.fn(),
+				} as never,
+				settingsService,
+				workspaceRegistry: { register: vi.fn(), get: vi.fn() } as never,
+				worktreeService: worktreeServiceInstance as never,
+				getPhoneBridgeApplier: () => applier,
+				review: {
+					service: {
+						onChange: vi.fn(() => () => {}),
+						removeByWorktree: vi.fn(),
+						listByWorktree: vi.fn(() => []),
+						create: vi.fn(),
+						markAddressed: vi.fn(),
+						reopen: vi.fn(),
+						delete: vi.fn(),
+						rebaseWorktreeIds: vi.fn(),
+					},
+					mcpStatus: { port: null, bindError: null, getUrl: () => null },
+					worktreePathResolver: { resolve: vi.fn(), refresh: vi.fn() },
+				} as never,
+				getCortexEnabled: () => false,
+				resolveCortexBinary: async () => null,
+			},
+		);
+		const handler = handlers.get("settings:write")!;
+		const write = (patch: unknown) =>
+			handler({}, { patch }) as Promise<PersistedSettingsV1>;
+		return { write, send, applier };
+	};
+
+	it("failed enable, then unrelated write: nothing leaks (AC 7)", async () => {
+		const { write, send, applier } =
+			await registerWithRealSettings(failingRenameOnce());
+
+		await expect(write({ phoneBridge: { enabled: true } })).rejects.toThrow();
+		expect(send).not.toHaveBeenCalled();
+		expect(applier.reconcile).not.toHaveBeenCalled();
+
+		const returned = await write({ theme: "dark" });
+
+		expect(returned.phoneBridge.enabled).toBe(false);
+		expect(send).toHaveBeenLastCalledWith("settings:changed", returned);
+		expect(applier.reconcile).not.toHaveBeenCalled();
+		expect(
+			JSON.parse(readFileSync(settingsPath, "utf8")).phoneBridge.enabled,
+		).toBe(false);
+		const fresh = new SettingsService(settingsPath, legacyPath);
+		expect((await fresh.readState()).settings.phoneBridge.enabled).toBe(false);
+	});
+
+	it.todo(
+		"returns and broadcasts the last saved state, not the handler's own merge",
+	);
 });

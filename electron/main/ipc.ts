@@ -73,6 +73,7 @@ import {
 } from "../../services/diagnostics/agent-attention-logger.js";
 import type { WorkspacePersistenceService } from "../../services/workspace/workspace-persistence-service.js";
 import type { SettingsService } from "../../services/settings/settings-service.js";
+import { broadcastSavedSettings } from "./settings-broadcast.js";
 import { WorkspaceRegistryService } from "../../services/workspace/workspace-registry-service.js";
 import type { ShellEventLogService } from "../../services/diagnostics/shell-event-log-service.js";
 import type { AgentAttentionLogger } from "../../services/diagnostics/agent-attention-logger.js";
@@ -691,10 +692,10 @@ export function registerIpcHandlers(
 				merged.phoneBridge.relayBaseUrl,
 			);
 		}
-		for (const win of BrowserWindow.getAllWindows()) {
-			win.webContents.send("settings:changed", merged);
-		}
-		return merged;
+		return broadcastSavedSettings(
+			settingsService,
+			BrowserWindow.getAllWindows(),
+		);
 	});
 
 	// --- System ---
