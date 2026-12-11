@@ -7,6 +7,7 @@ import type {
 	ThemeMode,
 } from "../../../../shared/models/persisted-settings";
 import { InsightsSettingsControls } from "./InsightsSettingsControls.js";
+import { PhoneBridgeSettingsSection } from "./PhoneBridgeSettingsSection.js";
 
 type Props = {
 	open: boolean;
@@ -279,6 +280,8 @@ export function SettingsDialog({
 							</select>
 						</div>
 					</section>
+
+					<PhoneBridgeSettingsSection />
 
 					<Dialog.Close asChild>
 						<button type="button" className="settings-dialog__close">

@@ -297,6 +297,16 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
+	.settings-dialog__help {
+		margin: var(--space-1) 0 0;
+		font-size: 0.75rem;
+		color: var(--text-muted);
+	}
+	.settings-dialog__error {
+		margin: var(--space-1) 0 0;
+		font-size: 0.75rem;
+		color: var(--danger);
+	}
 	.settings-dialog__close {
 		margin-top: var(--space-3);
 		background: none;

@@ -19,10 +19,32 @@ beforeEach(() => {
 			})),
 		},
 		events: { onSettingsChanged: vi.fn().mockReturnValue(() => {}) },
+		phoneBridge: {
+			status: vi.fn().mockResolvedValue(null),
+			onStatusChanged: vi.fn().mockReturnValue(() => {}),
+		},
 	};
 });
 
 describe("SettingsDialog", () => {
+	it("shows the Phone Bridge (preview) section after Usage", () => {
+		render(
+			<SettingsProvider>
+				<SettingsDialog open onOpenChange={() => {}} />
+			</SettingsProvider>,
+		);
+		const usage = screen.getByRole("heading", { name: "Usage" });
+		const bridge = screen.getByRole("heading", {
+			name: "Phone Bridge (preview)",
+		});
+		expect(
+			usage.compareDocumentPosition(bridge) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		expect(
+			screen.getByRole("checkbox", { name: "enable phone bridge" }),
+		).toBeInTheDocument();
+	});
+
 	it("renders the four groups and writes through on change", async () => {
 		render(
 			<SettingsProvider>

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { useSettings } from "../hooks/use-settings";
 import { isPhoneBridgeEnabled } from "../../../shared/models/persisted-settings";
 import { PhoneBridgeDialog } from "../../components/settings/PhoneBridgeDialog";
@@ -13,7 +13,14 @@ export function PhoneBridgeDialogGate(props: {
 	onOpenChange: (open: boolean) => void;
 }): React.ReactElement | null {
 	const { settings } = useSettings();
-	if (!isPhoneBridgeEnabled(settings)) return null;
+	const enabled = isPhoneBridgeEnabled(settings);
+	const { open, onOpenChange } = props;
+	// Turning the bridge off unmounts the dialog, so App's open state would
+	// otherwise stay true and reopen it as soon as the bridge is enabled again.
+	useEffect(() => {
+		if (!enabled && open) onOpenChange(false);
+	}, [enabled, open, onOpenChange]);
+	if (!enabled) return null;
 	return (
 		<PhoneBridgeDialog open={props.open} onOpenChange={props.onOpenChange} />
 	);
