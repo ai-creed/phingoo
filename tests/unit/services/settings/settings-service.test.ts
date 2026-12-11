@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -311,5 +311,74 @@ describe("SettingsService failure-safe writes", () => {
 	it("lastSaved() throws before anything is loaded", () => {
 		const svc = new SettingsService(settingsPath, legacyPath);
 		expect(() => svc.lastSaved()).toThrow("settings not loaded");
+	});
+});
+
+describe("SettingsService.readState racing a save", () => {
+	// Once armed, the next settings-file read completes against the disk
+	// (signalling `readDone`) but is handed back to the service only after
+	// `release()`, so a save can land in between.
+	function holdNextRead() {
+		let armed = false;
+		let release!: () => void;
+		let markReadDone!: () => void;
+		const released = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const readDone = new Promise<void>((resolve) => {
+			markReadDone = resolve;
+		});
+		const fs: PersistenceFsAdapter = {
+			mkdir,
+			writeFile,
+			rename,
+			unlink,
+			readFile: (async (...args: Parameters<typeof readFile>) => {
+				if (!armed) return readFile(...args);
+				armed = false;
+				const result = readFile(...args);
+				await result.catch(() => {});
+				markReadDone();
+				await released;
+				return result;
+			}) as typeof readFile,
+		};
+		return { fs, arm: () => (armed = true), readDone, release };
+	}
+
+	function savedFile(): Record<string, unknown> {
+		return JSON.parse(readFileSync(settingsPath, "utf8"));
+	}
+
+	it("a save that lands while a read is in flight is not undone by the read", async () => {
+		const held = holdNextRead();
+		const svc = new SettingsService(settingsPath, legacyPath, held.fs);
+		await svc.readState();
+		held.arm();
+		const reading = svc.readState();
+		await held.readDone;
+		await svc.writeState({ theme: "dark" });
+		held.release();
+		const { settings } = await reading;
+		expect(svc.lastSaved().theme).toBe("dark");
+		expect(settings).toEqual(svc.lastSaved());
+		await svc.writeState({ terminalFontSize: 15 });
+		expect(savedFile()).toMatchObject({ theme: "dark", terminalFontSize: 15 });
+	});
+
+	it("a first-run read racing a save does not overwrite the saved patch with the seed", async () => {
+		const held = holdNextRead();
+		const svc = new SettingsService(settingsPath, legacyPath, held.fs);
+		held.arm();
+		const reading = svc.readState();
+		await held.readDone;
+		await svc.writeState({ theme: "dark" });
+		held.release();
+		const { settings } = await reading;
+		expect(svc.lastSaved().theme).toBe("dark");
+		expect(settings).toEqual(svc.lastSaved());
+		expect(savedFile()).toMatchObject({ theme: "dark" });
+		await svc.writeState({ terminalFontSize: 15 });
+		expect(savedFile()).toMatchObject({ theme: "dark", terminalFontSize: 15 });
 	});
 });

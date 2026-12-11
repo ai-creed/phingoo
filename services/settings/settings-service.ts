@@ -24,6 +24,7 @@ export type PersistenceFsAdapter = {
 	writeFile: typeof writeFile;
 	rename: typeof rename;
 	unlink: typeof unlink;
+	readFile?: typeof readFile;
 };
 const DEFAULT_FS: PersistenceFsAdapter = { mkdir, writeFile, rename, unlink };
 
@@ -35,6 +36,7 @@ export type SettingsReadResult = {
 export class SettingsService {
 	private writeChain: Promise<void> = Promise.resolve();
 	private writeCounter = 0;
+	private saves = 0;
 	private current: PersistedSettingsV1 | null = null;
 
 	constructor(
@@ -43,26 +45,36 @@ export class SettingsService {
 		private readonly fs: PersistenceFsAdapter = DEFAULT_FS,
 	) {}
 
-	async readState(): Promise<SettingsReadResult> {
+	readState(): Promise<SettingsReadResult> {
+		return this.load(false);
+	}
+
+	// A save can complete while the file read is in flight; the read then holds
+	// older contents than `current`. `saves` detects that so the read never
+	// moves `current` backwards, and the repair writes (seed, corrupt reset)
+	// run in a write turn so they cannot overwrite a save either.
+	// `inWriteTurn` is true only when called from inside writeState's turn,
+	// where queueing another turn would wait on itself.
+	private async load(inWriteTurn: boolean): Promise<SettingsReadResult> {
+		const seen = this.saves;
 		let raw: string;
 		try {
-			raw = await readFile(this.filePath, "utf8");
+			raw = await (this.fs.readFile ?? readFile)(this.filePath, "utf8");
 		} catch (error) {
 			if (isMissingFileError(error)) {
 				const seeded = await this.seedFromLegacy();
-				await this.persist(seeded);
-				this.current = seeded;
-				return { settings: seeded, firstRun: true };
+				return this.repair(seeded, true, seen, inWriteTurn);
 			}
 			throw error;
+		}
+		if (this.saves !== seen) {
+			return { settings: this.lastSaved(), firstRun: false };
 		}
 
 		const outcome = parseSettingsFile(raw);
 		if (outcome.kind === "corrupt") {
 			// Corrupt file — reset to defaults so the app can start.
-			await this.persist(DEFAULT_PERSISTED_SETTINGS);
-			this.current = DEFAULT_PERSISTED_SETTINGS;
-			return { settings: DEFAULT_PERSISTED_SETTINGS, firstRun: false };
+			return this.repair(DEFAULT_PERSISTED_SETTINGS, false, seen, inWriteTurn);
 		}
 		if (outcome.kind === "unknown") {
 			// Unknown (likely newer) schema — serve defaults, do NOT overwrite,
@@ -72,6 +84,28 @@ export class SettingsService {
 		}
 		this.current = outcome.settings;
 		return { settings: outcome.settings, firstRun: false };
+	}
+
+	private repair(
+		state: PersistedSettingsV1,
+		firstRun: boolean,
+		seen: number,
+		inWriteTurn: boolean,
+	): Promise<SettingsReadResult> {
+		const apply = async (): Promise<SettingsReadResult> => {
+			if (this.saves !== seen) {
+				return { settings: this.lastSaved(), firstRun };
+			}
+			await this.persist(state);
+			this.markSaved(state);
+			return { settings: state, firstRun };
+		};
+		return inWriteTurn ? apply() : this.inWriteTurn(apply);
+	}
+
+	private markSaved(state: PersistedSettingsV1): void {
+		this.current = state;
+		this.saves += 1;
 	}
 
 	// Synchronous twin of readState(), identical parse/seed semantics, for the
@@ -113,22 +147,28 @@ export class SettingsService {
 		return this.current;
 	}
 
-	async writeState(patch: SettingsPatch): Promise<PersistedSettingsV1> {
-		const previous = this.writeChain;
+	writeState(patch: SettingsPatch): Promise<PersistedSettingsV1> {
 		// The merge runs inside the chained turn so a write queued behind a
 		// failing one merges against state that excludes the failed change;
 		// `current` only advances once the file is actually saved.
+		return this.inWriteTurn(async () => {
+			const base = this.current ?? (await this.load(true)).settings;
+			const merged = this.merge(base, patch);
+			await this.persist(merged);
+			this.markSaved(merged);
+			return merged;
+		});
+	}
+
+	private inWriteTurn<T>(work: () => Promise<T>): Promise<T> {
+		const previous = this.writeChain;
 		const run = (async () => {
 			try {
 				await previous;
 			} catch {
 				/* prior write failed; proceed with ours */
 			}
-			const base = this.current ?? (await this.readState()).settings;
-			const merged = this.merge(base, patch);
-			await this.persist(merged);
-			this.current = merged;
-			return merged;
+			return work();
 		})();
 		this.writeChain = run.then(
 			() => {},
