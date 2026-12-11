@@ -47,10 +47,21 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 	// ever adopted — an older write's merged result predates newer optimistic
 	// patches whether it settles in order or out of order (spec §5.3).
 	const writeSeqRef = useRef(0);
+	// The main process sends every snapshot as the last saved state at send
+	// time, so the snapshot that arrives last is the newest. While writes are
+	// pending, each arriving snapshot (a broadcast or a write result) replaces
+	// this one; it is adopted when the pending count returns to zero.
+	const lastArrivedRef = useRef<PersistedSettingsV1 | null>(null);
+	// Patch of the latest-issued write if it failed, re-applied on top of the
+	// adopted snapshot so the optimistic value survives for this session.
+	const latestFailedPatchRef = useRef<SettingsPatch | null>(null);
 
 	useEffect(() => {
 		return bridge()?.events?.onSettingsChanged?.((next) => {
-			if (pendingWritesRef.current > 0) return;
+			if (pendingWritesRef.current > 0) {
+				lastArrivedRef.current = next;
+				return;
+			}
 			setSettings(next);
 		});
 	}, []);
@@ -105,28 +116,26 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 			setSettings((prev) => applyPatchLocally(prev, patch));
 			const seq = ++writeSeqRef.current;
 			pendingWritesRef.current += 1;
-			let merged: PersistedSettingsV1 | null = null;
 			try {
-				merged = await api.settings.write(patch);
+				lastArrivedRef.current = await api.settings.write(patch);
+				if (seq === writeSeqRef.current) latestFailedPatchRef.current = null;
 			} catch {
 				// Persist failed — keep the optimistic value for this session.
-				// The Settings dialog toggle remains the recovery path (spec §10).
-			} finally {
-				pendingWritesRef.current -= 1;
+				if (seq === writeSeqRef.current) latestFailedPatchRef.current = patch;
 			}
-			// Adopt only when BOTH hold (spec §5.3): this is the latest-issued
-			// write (an older write's merged result predates newer optimistic
-			// patches) AND no other write is still pending (the decremented
-			// counter reached zero). Any resolve failing either condition is
-			// discarded; convergence rides the onSettingsChanged echo once no
-			// writes are pending.
-			if (
-				merged !== null &&
-				seq === writeSeqRef.current &&
-				pendingWritesRef.current === 0
-			) {
-				setSettings(merged);
-			}
+			pendingWritesRef.current -= 1;
+			if (pendingWritesRef.current > 0) return;
+
+			const arrived = lastArrivedRef.current;
+			const failedPatch = latestFailedPatchRef.current;
+			lastArrivedRef.current = null;
+			latestFailedPatchRef.current = null;
+			if (arrived === null) return;
+			setSettings(
+				failedPatch === null
+					? arrived
+					: applyPatchLocally(arrived, failedPatch),
+			);
 		},
 		[applyPatchLocally],
 	);

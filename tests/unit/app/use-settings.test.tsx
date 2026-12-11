@@ -83,6 +83,124 @@ describe("useSettings", () => {
 	});
 });
 
+describe("SettingsProvider converges on the last arrived snapshot", () => {
+	function setup() {
+		let emit!: (s: unknown) => void;
+		const writes: Array<{
+			resolve: (v: unknown) => void;
+			reject: (e: Error) => void;
+		}> = [];
+		const initial = { ...DEFAULT_PERSISTED_SETTINGS, theme: "system" as const };
+		(window as never as { phingoo: unknown }).phingoo = {
+			settings: {
+				initial,
+				initialFirstRun: false,
+				write: vi.fn(
+					() =>
+						new Promise((resolve, reject) => {
+							writes.push({ resolve, reject });
+						}),
+				),
+			},
+			events: {
+				onSettingsChanged: (cb: (s: unknown) => void) => {
+					emit = cb;
+					return () => {};
+				},
+			},
+		};
+		const rendered = renderHook(() => useSettings(), {
+			wrapper: SettingsProvider,
+		});
+		const bridgeOn = {
+			...initial,
+			phoneBridge: { ...initial.phoneBridge, enabled: true },
+		};
+		return { ...rendered, writes, bridgeOn, emit: (s: unknown) => emit(s) };
+	}
+
+	it("a broadcast during a pending update() is adopted when the write resolves", async () => {
+		const { result, writes, bridgeOn, emit } = setup();
+		let done!: Promise<void>;
+		act(() => {
+			done = result.current.update({ theme: "dark" });
+		});
+		act(() => emit(bridgeOn));
+		// Still pending: the optimistic value stands, the broadcast is held.
+		expect(result.current.settings.theme).toBe("dark");
+		expect(result.current.settings.phoneBridge.enabled).toBe(false);
+		await act(async () => {
+			writes[0].resolve({ ...bridgeOn, theme: "dark" });
+			await done;
+		});
+		expect(result.current.settings.phoneBridge.enabled).toBe(true);
+		expect(result.current.settings.theme).toBe("dark");
+	});
+
+	it("a broadcast during a pending update() survives a rejected write, and the optimistic value stays", async () => {
+		const { result, writes, bridgeOn, emit } = setup();
+		let done!: Promise<void>;
+		act(() => {
+			done = result.current.update({ theme: "dark" });
+		});
+		act(() => emit(bridgeOn));
+		await act(async () => {
+			writes[0].reject(new Error("disk full"));
+			await done;
+		});
+		expect(result.current.settings.phoneBridge.enabled).toBe(true);
+		expect(result.current.settings.theme).toBe("dark");
+	});
+
+	it("a broadcast that arrives after the write result wins over it", async () => {
+		const { result, writes, bridgeOn, emit } = setup();
+		const resultFirst = {
+			...DEFAULT_PERSISTED_SETTINGS,
+			theme: "dark" as const,
+		};
+		let first!: Promise<void>;
+		let second!: Promise<void>;
+		act(() => {
+			first = result.current.update({ theme: "dark" });
+			second = result.current.update({ agentResume: "off" });
+		});
+		// The first write's result arrives, then a broadcast, then the second
+		// write (the last pending) settles with an older-arriving result.
+		await act(async () => {
+			writes[0].resolve(resultFirst);
+			await first;
+		});
+		act(() => emit({ ...bridgeOn, theme: "dark" }));
+		await act(async () => {
+			writes[1].reject(new Error("disk full"));
+			await second;
+		});
+		expect(result.current.settings.phoneBridge.enabled).toBe(true);
+		expect(result.current.settings.theme).toBe("dark");
+		// The failed latest write's patch is re-applied on top.
+		expect(result.current.settings.agentResume).toBe("off");
+	});
+
+	it("keeps the optimistic state when nothing arrived and the write failed", async () => {
+		const { result, writes } = setup();
+		let done!: Promise<void>;
+		act(() => {
+			done = result.current.update({ theme: "dark" });
+		});
+		await act(async () => {
+			writes[0].reject(new Error("disk full"));
+			await done;
+		});
+		expect(result.current.settings.theme).toBe("dark");
+	});
+
+	it("adopts a broadcast at once when no write is pending", () => {
+		const { result, bridgeOn, emit } = setup();
+		act(() => emit(bridgeOn));
+		expect(result.current.settings.phoneBridge.enabled).toBe(true);
+	});
+});
+
 describe("SettingsProvider optimistic update", () => {
 	function setupBridge(overrides: {
 		write?: (patch: unknown) => Promise<unknown>;
@@ -235,14 +353,16 @@ describe("SettingsProvider optimistic update", () => {
 		// merged result (fontSize 14) must NOT be adopted.
 		await act(async () => {});
 		expect(screen.getByTestId("font").dataset.size).toBe("13");
-		// Older write settles last → counter zero but not latest-issued → still
-		// not adopted; the optimistic terminalConfirm values stand.
+		// Older write settles last → counter zero → the last arrived snapshot is
+		// adopted. It is the state saved after the newer write's, so it carries
+		// the marker too.
 		resolveFirst({
 			...DEFAULT_PERSISTED_SETTINGS,
-			terminalConfirm: { restart: false, close: true },
+			terminalFontSize: 14,
+			terminalConfirm: { restart: false, close: false },
 		});
 		await act(async () => {});
-		expect(screen.getByTestId("font").dataset.size).toBe("13");
+		expect(screen.getByTestId("font").dataset.size).toBe("14");
 	});
 
 	it("a stale onSettingsChanged echo during a pending write is ignored", async () => {
