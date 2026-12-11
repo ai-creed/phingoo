@@ -74,6 +74,7 @@ import {
 import type { WorkspacePersistenceService } from "../../services/workspace/workspace-persistence-service.js";
 import type { SettingsService } from "../../services/settings/settings-service.js";
 import { broadcastSavedSettings } from "./settings-broadcast.js";
+import type { XbpBridgeController } from "./xbp-boot.js";
 import { WorkspaceRegistryService } from "../../services/workspace/workspace-registry-service.js";
 import type { ShellEventLogService } from "../../services/diagnostics/shell-event-log-service.js";
 import type { AgentAttentionLogger } from "../../services/diagnostics/agent-attention-logger.js";
@@ -191,9 +192,10 @@ export function registerIpcHandlers(
 		};
 		usageHost?: UsageHost;
 		usageSettingsBridge?: Pick<UsageSettingsBridge, "refresh">;
-		getPhoneBridgeApplier?: () => {
-			applyRelayBaseUrl(url: string): void;
-		} | null;
+		getPhoneBridgeApplier?: () => Pick<
+			XbpBridgeController,
+			"applyRelayBaseUrl" | "reconcile"
+		> | null;
 		insightsHost?: InsightsHost;
 		// E2E-only collector seam, wired in main/index.ts where the collector is
 		// constructed. registerInsightsIpc still gates it on PHINGOO_E2E, so this
@@ -685,12 +687,19 @@ export function registerIpcHandlers(
 			if (insightsHost) applyInsightsConsent(insightsHost, merged);
 		}
 		// Same live-apply funnel as usageTelemetry above: writeState() already
-		// persisted; applyRelayBaseUrl() is a NON-persisting applier, so this
-		// cannot loop into another settings write.
+		// persisted, and the bridge applier never writes settings, so this
+		// cannot loop into another settings write. The relay URL goes first so
+		// a bridge started by this patch uses it. reconcile() starts or stops
+		// the bridge to match the latest saved value (not this patch's) and
+		// never rejects; only writes that change `enabled` wait for it.
 		if (patch.phoneBridge) {
-			getPhoneBridgeApplier?.()?.applyRelayBaseUrl(
-				merged.phoneBridge.relayBaseUrl,
+			const applier = getPhoneBridgeApplier?.();
+			applier?.applyRelayBaseUrl(
+				settingsService.lastSaved().phoneBridge.relayBaseUrl,
 			);
+			if (applier && patch.phoneBridge.enabled !== undefined) {
+				await applier.reconcile();
+			}
 		}
 		return broadcastSavedSettings(
 			settingsService,

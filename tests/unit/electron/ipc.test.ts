@@ -84,6 +84,11 @@ vi.mock("../../../services/files/file-service.js", () => {
 
 import { registerIpcHandlers } from "../../../electron/main/ipc.js";
 import {
+	createXbpBridgeController,
+	type XbpBridgeController,
+} from "../../../electron/main/xbp-boot.js";
+import type { XbpHostService } from "../../../services/xbp/xbp-host-service.js";
+import {
 	SettingsService,
 	type PersistenceFsAdapter,
 } from "../../../services/settings/settings-service.js";
@@ -918,8 +923,11 @@ describe("registerIpcHandlers settings:write with the real SettingsService", () 
 		};
 	};
 
+	type Applier = Pick<XbpBridgeController, "applyRelayBaseUrl" | "reconcile">;
+
 	const registerWithRealSettings = async (
 		fsOverrides?: PersistenceFsAdapter,
+		makeApplier?: (settingsService: SettingsService) => Applier,
 	) => {
 		// Seed with a plain service so only later writes see the injected fs.
 		await new SettingsService(settingsPath, legacyPath).readState();
@@ -936,7 +944,7 @@ describe("registerIpcHandlers settings:write with the real SettingsService", () 
 				webContents: { isDestroyed: () => false, send },
 			},
 		]);
-		const applier = {
+		const applier = makeApplier?.(settingsService) ?? {
 			applyRelayBaseUrl: vi.fn(),
 			reconcile: vi.fn(async () => {}),
 		};
@@ -975,7 +983,7 @@ describe("registerIpcHandlers settings:write with the real SettingsService", () 
 		const handler = handlers.get("settings:write")!;
 		const write = (patch: unknown) =>
 			handler({}, { patch }) as Promise<PersistedSettingsV1>;
-		return { write, send, applier };
+		return { write, send, applier, settingsService };
 	};
 
 	it("failed enable, then unrelated write: nothing leaks (AC 7)", async () => {
@@ -998,7 +1006,295 @@ describe("registerIpcHandlers settings:write with the real SettingsService", () 
 		expect((await fresh.readState()).settings.phoneBridge.enabled).toBe(false);
 	});
 
-	it.todo(
-		"returns and broadcasts the last saved state, not the handler's own merge",
-	);
+	it("returns and broadcasts the last saved state, not the handler's own merge", async () => {
+		let releaseReconcile!: () => void;
+		const { write, send } = await registerWithRealSettings(undefined, () => ({
+			applyRelayBaseUrl: vi.fn(),
+			reconcile: vi.fn(
+				() =>
+					new Promise<void>((resolve) => {
+						releaseReconcile = resolve;
+					}),
+			),
+		}));
+
+		const enable = write({ phoneBridge: { enabled: true } });
+		await vi.waitFor(() => expect(releaseReconcile).toBeDefined());
+		// Saved after the enable's own merge, while it waits for the bridge.
+		await write({ theme: "dark" });
+		releaseReconcile();
+		const returned = await enable;
+
+		expect(returned).toMatchObject({
+			theme: "dark",
+			phoneBridge: { enabled: true },
+		});
+		expect(send).toHaveBeenLastCalledWith("settings:changed", returned);
+		expect(returned).toEqual(JSON.parse(readFileSync(settingsPath, "utf8")));
+	});
+
+	/**
+	 * A fake bridge service driven by the real controller. Each setEnabled call
+	 * waits until the test releases it; the enabled flag follows on release,
+	 * the way the real service reports it once the start or stop has finished.
+	 */
+	const heldBridge = () => {
+		const state = { enabled: false, residual: false };
+		const calls: Array<{ value: boolean; release: () => void }> = [];
+		const service = {
+			getStatus: vi.fn(() => ({
+				enabled: state.enabled,
+				listening: state.enabled || state.residual,
+				residualListener: state.residual,
+			})),
+			setEnabled: vi.fn(
+				(value: boolean) =>
+					new Promise<void>((resolve) => {
+						calls.push({
+							value,
+							release: () => {
+								state.enabled = value;
+								resolve();
+							},
+						});
+					}),
+			),
+			applyRelayBaseUrl: vi.fn(),
+			closeResidualListener: vi.fn(async () => !state.residual),
+			stop: vi.fn(async () => {
+				state.enabled = false;
+			}),
+		};
+		const onError = vi.fn();
+		const requested = (index: number, value: boolean) =>
+			vi.waitFor(() => {
+				expect(calls[index]?.value).toBe(value);
+				return calls[index]!;
+			});
+		const makeApplier = (settingsService: SettingsService) =>
+			createXbpBridgeController({
+				options: {} as never,
+				getSaved: () => settingsService.lastSaved().phoneBridge,
+				onError,
+				createService: () => service as unknown as XbpHostService,
+			});
+		return { state, service, calls, onError, requested, makeApplier };
+	};
+
+	const track = <T>(promise: Promise<T>) => {
+		const tracked = { settled: false, promise };
+		void promise.then(
+			() => {
+				tracked.settled = true;
+			},
+			() => {
+				tracked.settled = true;
+			},
+		);
+		return tracked;
+	};
+
+	const flushMacrotask = () => new Promise<void>((r) => setTimeout(r, 0));
+
+	const sentSnapshots = (send: ReturnType<typeof vi.fn>) =>
+		send.mock.calls
+			.filter(([channel]) => channel === "settings:changed")
+			.map(([, snapshot]) => snapshot as PersistedSettingsV1);
+
+	const readFile = () =>
+		JSON.parse(readFileSync(settingsPath, "utf8")) as PersistedSettingsV1;
+
+	it("interleaving 1: enable held, disable saved, unrelated write returns at once, start then stop released (AC 3, 9)", async () => {
+		const bridge = heldBridge();
+		const { write, send } = await registerWithRealSettings(
+			undefined,
+			bridge.makeApplier,
+		);
+
+		const enable = track(write({ phoneBridge: { enabled: true } }));
+		const start = await bridge.requested(0, true);
+		const disable = track(write({ phoneBridge: { enabled: false } }));
+		// Does not wait for the held start.
+		await expect(write({ theme: "dark" })).resolves.toMatchObject({
+			theme: "dark",
+		});
+		await flushMacrotask();
+		expect(enable.settled).toBe(false);
+		expect(disable.settled).toBe(false);
+
+		start.release();
+		const stop = await bridge.requested(1, false);
+		await flushMacrotask();
+		expect(enable.settled).toBe(false);
+		expect(disable.settled).toBe(false);
+
+		stop.release();
+		await Promise.all([enable.promise, disable.promise]);
+
+		expect(bridge.service.getStatus().enabled).toBe(false);
+		expect(bridge.service.setEnabled.mock.calls).toEqual([[true], [false]]);
+		const file = readFile();
+		expect(file).toMatchObject({
+			theme: "dark",
+			phoneBridge: { enabled: false },
+		});
+		const sent = sentSnapshots(send);
+		const firstOff = sent.findIndex((s) => s.phoneBridge.enabled === false);
+		expect(firstOff).toBeGreaterThanOrEqual(0);
+		expect(
+			sent.slice(firstOff).every((s) => s.phoneBridge.enabled === false),
+		).toBe(true);
+		expect(sent.at(-1)).toEqual(file);
+		expect(await enable.promise).toEqual(file);
+		expect(await disable.promise).toEqual(file);
+	});
+
+	it("interleaving 2: disable held, enable saved last → bridge started, file and last broadcast on", async () => {
+		const bridge = heldBridge();
+		const { write, send, settingsService } = await registerWithRealSettings(
+			undefined,
+			bridge.makeApplier,
+		);
+		const firstEnable = write({ phoneBridge: { enabled: true } });
+		(await bridge.requested(0, true)).release();
+		await firstEnable;
+
+		const disable = track(write({ phoneBridge: { enabled: false } }));
+		const stop = await bridge.requested(1, false);
+		const enable = track(write({ phoneBridge: { enabled: true } }));
+		// The enable must be saved while the stop is still held.
+		await vi.waitFor(() =>
+			expect(settingsService.lastSaved().phoneBridge.enabled).toBe(true),
+		);
+		await flushMacrotask();
+		expect(disable.settled).toBe(false);
+		expect(enable.settled).toBe(false);
+
+		stop.release();
+		const start = await bridge.requested(2, true);
+		await flushMacrotask();
+		expect(disable.settled).toBe(false);
+		expect(enable.settled).toBe(false);
+
+		start.release();
+		await Promise.all([disable.promise, enable.promise]);
+
+		expect(bridge.service.getStatus().enabled).toBe(true);
+		const file = readFile();
+		expect(file.phoneBridge.enabled).toBe(true);
+		expect(sentSnapshots(send).at(-1)).toEqual(file);
+		expect(await enable.promise).toEqual(file);
+	});
+
+	it("a start failure does not reject the write; setting saved on (AC 8)", async () => {
+		const bridge = heldBridge();
+		const startError = new Error("EADDRINUSE");
+		// The real service stays enabled after a failed start and records the error.
+		bridge.service.setEnabled.mockImplementationOnce(async () => {
+			bridge.state.enabled = true;
+			throw startError;
+		});
+		const { write, send } = await registerWithRealSettings(
+			undefined,
+			bridge.makeApplier,
+		);
+
+		const returned = await write({ phoneBridge: { enabled: true } });
+
+		expect(returned.phoneBridge.enabled).toBe(true);
+		expect(readFile().phoneBridge.enabled).toBe(true);
+		expect(send).toHaveBeenLastCalledWith("settings:changed", returned);
+		expect(bridge.onError).toHaveBeenCalledWith("start", startError);
+		expect(bridge.service.getStatus().enabled).toBe(true);
+	});
+
+	it("persistently failing stop: disable resolves and broadcasts enabled false; a following unrelated write and a following enable both resolve (AC 16)", async () => {
+		const bridge = heldBridge();
+		const { write, send } = await registerWithRealSettings(
+			undefined,
+			bridge.makeApplier,
+		);
+		const firstEnable = write({ phoneBridge: { enabled: true } });
+		(await bridge.requested(0, true)).release();
+		await firstEnable;
+
+		// Every stop fails and leaves the listener open; a start with the
+		// leftover listener still open fails too, as the real service does.
+		const stopError = new Error("close failed");
+		bridge.service.setEnabled.mockImplementation(async (value: boolean) => {
+			bridge.state.enabled = value;
+			if (!value) {
+				bridge.state.residual = true;
+				throw stopError;
+			}
+			if (bridge.state.residual) throw new Error("listener still open");
+		});
+		bridge.service.setEnabled.mockClear();
+
+		const disabled = await write({ phoneBridge: { enabled: false } });
+		expect(disabled.phoneBridge.enabled).toBe(false);
+		expect(send).toHaveBeenLastCalledWith("settings:changed", disabled);
+		expect(readFile().phoneBridge.enabled).toBe(false);
+		expect(bridge.service.getStatus()).toMatchObject({
+			enabled: false,
+			listening: true,
+			residualListener: true,
+		});
+		expect(bridge.onError).toHaveBeenCalledWith("stop", stopError);
+		expect(bridge.service.setEnabled.mock.calls).toEqual([[false]]);
+		expect(bridge.service.closeResidualListener).toHaveBeenCalledTimes(1);
+
+		await expect(write({ theme: "dark" })).resolves.toMatchObject({
+			theme: "dark",
+			phoneBridge: { enabled: false },
+		});
+		// No further stop attempt for that change.
+		expect(bridge.service.setEnabled.mock.calls).toEqual([[false]]);
+
+		const enabled = await write({ phoneBridge: { enabled: true } });
+		expect(enabled.phoneBridge.enabled).toBe(true);
+		expect(readFile().phoneBridge.enabled).toBe(true);
+		expect(send).toHaveBeenLastCalledWith("settings:changed", enabled);
+		expect(bridge.service.setEnabled.mock.calls).toEqual([[false], [true]]);
+		expect(bridge.service.getStatus()).toMatchObject({
+			enabled: true,
+			residualListener: true,
+		});
+	});
+
+	it("a patch carrying both enabled and relayBaseUrl applies the relay URL before reconciling", async () => {
+		const applier = {
+			applyRelayBaseUrl: vi.fn(),
+			reconcile: vi.fn(async () => {}),
+		};
+		const { write } = await registerWithRealSettings(undefined, () => applier);
+
+		await write({
+			phoneBridge: { enabled: true, relayBaseUrl: "wss://relay.example.com" },
+		});
+
+		expect(applier.applyRelayBaseUrl).toHaveBeenCalledTimes(1);
+		expect(applier.applyRelayBaseUrl).toHaveBeenCalledWith(
+			"wss://relay.example.com",
+		);
+		expect(applier.reconcile).toHaveBeenCalledTimes(1);
+		expect(applier.applyRelayBaseUrl.mock.invocationCallOrder[0]).toBeLessThan(
+			applier.reconcile.mock.invocationCallOrder[0],
+		);
+	});
+
+	it("a patch without phoneBridge.enabled never calls reconcile", async () => {
+		const applier = {
+			applyRelayBaseUrl: vi.fn(),
+			reconcile: vi.fn(async () => {}),
+		};
+		const { write } = await registerWithRealSettings(undefined, () => applier);
+
+		await write({ phoneBridge: { relayBaseUrl: "wss://relay.example.com" } });
+		await write({ phoneBridge: { pushWakeEnabled: false } });
+		await write({ theme: "dark" });
+
+		expect(applier.applyRelayBaseUrl).toHaveBeenCalledTimes(2);
+		expect(applier.reconcile).not.toHaveBeenCalled();
+	});
 });

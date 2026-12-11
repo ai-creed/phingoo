@@ -95,14 +95,12 @@ import { createActingTokenVerifier } from "../../services/plugins/samantha/actin
 import type { WhisperCommand } from "../../shared/contracts/plugins.js";
 import { createSessionSliceStore } from "../../services/plugins/samantha/session-slice-source.js";
 import { createSessionReportProvider } from "../../services/plugins/samantha/session-report-provider.js";
-import type { XbpHostService } from "../../services/xbp/xbp-host-service.js";
 import {
 	createWorkflowResolver,
 	createXbpActingExecutor,
 } from "../../services/xbp/xbp-acting-executor.js";
 import { registerXbpIpc, PHONE_BRIDGE_STATUS_CHANGED } from "./xbp-ipc.js";
-import { createXbpHostIfEnabled } from "./xbp-boot.js";
-import { isPhoneBridgeEnabled } from "../../shared/models/persisted-settings.js";
+import { createXbpBridgeController } from "./xbp-boot.js";
 import { XbpPushTokenStore } from "../../services/xbp/xbp-push-token-store.js";
 import { createPushTokenHandlers } from "../../services/xbp/xbp-push-token-handlers.js";
 import { createPushWakeWatcher } from "../../services/xbp/push-wake-watcher.js";
@@ -717,7 +715,8 @@ app.whenReady().then(async () => {
 	// phone that connects during early startup finds the bridge already live. All
 	// mainWindow/webContents references below are lazy + null-safe so this block is
 	// safe to run regardless of when the window is created.
-	const { settings: persistedSettings } = settingsService.readStateSync();
+	// Loads settings so the bridge controller's lastSaved() reads have a value.
+	settingsService.readStateSync();
 	const xbpDir = join(app.getPath("userData"), "phingoo", "xbp");
 
 	// --- Arc B push-wake: token store, handlers, watcher (spec Deliverables 1-5)
@@ -734,9 +733,7 @@ app.whenReady().then(async () => {
 		store: pushTokenStore,
 	});
 
-	let xbpService: XbpHostService | null = null;
-	xbpService = await createXbpHostIfEnabled({
-		enabled: isPhoneBridgeEnabled(persistedSettings),
+	const xbpBridge = createXbpBridgeController({
 		options: {
 			dir: xbpDir,
 			secureStorage: safeStorage,
@@ -746,7 +743,6 @@ app.whenReady().then(async () => {
 			pushTokenHandlers,
 			ptyInspect: ptyInspectService,
 			ptyInput: xbpPtyInputExecutor,
-			initialRelayBaseUrl: persistedSettings.phoneBridge.relayBaseUrl,
 			initialReachHost: process.env.XBP_REACH_HOST?.trim() || "",
 			subscribeChanges: (cb) => {
 				const offReviews = reviewCommentService.onChange(() => cb());
@@ -758,19 +754,26 @@ app.whenReady().then(async () => {
 					offSlice();
 				};
 			},
-			onStatusChange: () =>
+			// The service can emit while it is still being constructed, before
+			// the controller hands it out; there is no status to send yet then.
+			onStatusChange: () => {
+				const service = xbpBridge.getService();
+				if (!service) return;
 				mainWindow?.webContents?.send(
 					PHONE_BRIDGE_STATUS_CHANGED,
-					xbpService?.getStatus(),
-				),
+					service.getStatus(),
+				);
+			},
 		},
-		onStartError: (err) =>
-			console.error("[xbp] failed to start host service", err),
+		getSaved: () => settingsService.lastSaved().phoneBridge,
+		onError: (phase, err) =>
+			console.error(`[xbp] failed to ${phase} host service`, err),
 	});
+	await xbpBridge.reconcile();
 
 	const xbpIpc = registerXbpIpc({
 		ipcMain,
-		getService: () => xbpService,
+		getService: () => xbpBridge.getService(),
 		getWebContents: () => mainWindow?.webContents,
 	});
 
@@ -782,9 +785,10 @@ app.whenReady().then(async () => {
 		getSessionReport: xbpSessionReport,
 		stateStore: new PushWakeStateStore({ dir: xbpDir }),
 		isEnabled: () =>
-			(xbpService?.getStatus().enabled ?? false) && isPushWakeOn(),
+			(xbpBridge.getService()?.getStatus().enabled ?? false) && isPushWakeOn(),
 		hasToken: () => pushTokenStore.exists(),
-		hasLivePhoneConnection: () => xbpService?.hasLivePhoneConnection() ?? false,
+		hasLivePhoneConnection: () =>
+			xbpBridge.getService()?.hasLivePhoneConnection() ?? false,
 		send: createPushWakeSender({
 			loadToken: () => {
 				try {
@@ -1010,7 +1014,7 @@ app.whenReady().then(async () => {
 		},
 		usageHost,
 		usageSettingsBridge: usageSettings,
-		getPhoneBridgeApplier: () => xbpService,
+		getPhoneBridgeApplier: () => xbpBridge,
 		insightsHost,
 		openInsightsWindow: () => insightsWindows.open(),
 		closeInsightsWindow: (reattach: boolean) => insightsWindows.close(reattach),
@@ -1096,7 +1100,7 @@ app.whenReady().then(async () => {
 		offRegistry();
 		void deleteLivenessFile(livenessPath);
 		void mcpServer?.stop().catch(() => {});
-		void xbpService?.stop().catch(() => {});
+		void xbpBridge.stop();
 		pushWakeWatcher.stop();
 		sessionNoteBridge.dispose();
 		agentAttentionBridge.dispose();

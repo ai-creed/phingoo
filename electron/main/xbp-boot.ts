@@ -2,6 +2,8 @@ import { XbpHostService } from "../../services/xbp/xbp-host-service.js";
 
 type XbpHostServiceOptions = ConstructorParameters<typeof XbpHostService>[0];
 
+export type XbpBridgeErrorPhase = "start" | "stop" | "reconcile";
+
 export type XbpBridgeController = {
 	/** The service, once one has been created. Null on a profile that never enabled the bridge. */
 	getService(): XbpHostService | null;
@@ -15,7 +17,7 @@ export type XbpBridgeController = {
 
 /**
  * Reconciles the bridge service to the last saved setting, one pass at a time.
- * This is the SOLE XbpHostService construction site in the main process:
+ * This is the only place in the main process that constructs XbpHostService:
  * index.ts supplies the options but must never call `new XbpHostService`.
  * The service is only constructed once the saved setting is on, so a profile
  * that never enables the bridge opens no LAN pairing listener (the listener
@@ -24,7 +26,7 @@ export type XbpBridgeController = {
 export function createXbpBridgeController(deps: {
 	options: Omit<XbpHostServiceOptions, "initialRelayBaseUrl">;
 	getSaved: () => { enabled: boolean; relayBaseUrl: string };
-	onError?: (phase: "start" | "stop", err: unknown) => void;
+	onError?: (phase: XbpBridgeErrorPhase, err: unknown) => void;
 	createService?: (options: XbpHostServiceOptions) => XbpHostService;
 }): XbpBridgeController {
 	const createService =
@@ -33,6 +35,15 @@ export function createXbpBridgeController(deps: {
 	let stopped = false;
 	let generation = 0;
 	let loop: Promise<void> | null = null;
+
+	// A throwing error callback must not turn a handled failure into a rejection.
+	function report(phase: XbpBridgeErrorPhase, err: unknown): void {
+		try {
+			deps.onError?.(phase, err);
+		} catch {
+			/* nothing left to report to */
+		}
+	}
 
 	async function pass(): Promise<void> {
 		if (stopped) return;
@@ -51,16 +62,18 @@ export function createXbpBridgeController(deps: {
 				// the same saved value does not retry it.
 				if (!service.getStatus().enabled) await service.setEnabled(true);
 			} catch (err) {
-				deps.onError?.("start", err);
+				report("start", err);
 			}
 			return;
 		}
-		if (!service?.getStatus().enabled) return;
+		const current = service;
+		if (!current) return;
 		try {
-			await service.setEnabled(false);
+			if (!current.getStatus().enabled) return;
+			await current.setEnabled(false);
 		} catch (err) {
-			deps.onError?.("stop", err);
-			await service.closeResidualListener().catch(() => false);
+			report("stop", err);
+			await current.closeResidualListener().catch(() => false);
 		}
 	}
 
@@ -69,7 +82,11 @@ export function createXbpBridgeController(deps: {
 			let seen: number;
 			do {
 				seen = generation;
-				await pass();
+				try {
+					await pass();
+				} catch (err) {
+					report("reconcile", err);
+				}
 			} while (seen !== generation);
 		} finally {
 			// Cleared in the same synchronous step as the last generation check,
@@ -96,27 +113,8 @@ export function createXbpBridgeController(deps: {
 			try {
 				await service?.stop();
 			} catch (err) {
-				deps.onError?.("stop", err);
+				report("stop", err);
 			}
 		},
 	};
-}
-
-/**
- * Legacy single-shot boot helper, still used by index.ts until it moves to
- * the controller. It is also a construction site; do not add callers.
- */
-export async function createXbpHostIfEnabled(deps: {
-	enabled: boolean;
-	options: XbpHostServiceOptions;
-	onStartError?: (err: unknown) => void;
-}): Promise<XbpHostService | null> {
-	if (!deps.enabled) return null;
-	const service = new XbpHostService(deps.options);
-	try {
-		await service.setEnabled(true);
-	} catch (err) {
-		deps.onStartError?.(err);
-	}
-	return service;
 }

@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { XbpHostService } from "../../../services/xbp/xbp-host-service.js";
-import {
-	createXbpBridgeController,
-	createXbpHostIfEnabled,
-} from "../../../electron/main/xbp-boot";
+import { createXbpBridgeController } from "../../../electron/main/xbp-boot";
 
 vi.mock("../../../services/xbp/xbp-host-service.js", () => ({
 	XbpHostService: vi.fn(),
@@ -11,10 +8,6 @@ vi.mock("../../../services/xbp/xbp-host-service.js", () => ({
 
 const MockXbpHostService = vi.mocked(XbpHostService);
 type Options = ConstructorParameters<typeof XbpHostService>[0];
-
-function fakeService(setEnabledImpl?: () => Promise<void>) {
-	return { setEnabled: vi.fn(setEnabledImpl ?? (async () => {})) };
-}
 
 beforeEach(() => {
 	MockXbpHostService.mockReset();
@@ -289,47 +282,111 @@ describe("createXbpBridgeController", () => {
 		await controller.reconcile();
 		expect(createService).not.toHaveBeenCalled();
 	});
-});
 
-describe("createXbpHostIfEnabled", () => {
-	it("does NOT construct the service (and opens no LAN listener) when disabled", async () => {
-		const result = await createXbpHostIfEnabled({
-			enabled: false,
-			options: {} as Options,
-		});
-		expect(MockXbpHostService).not.toHaveBeenCalled();
-		expect(result).toBeNull();
-	});
-
-	it("constructs exactly once with the options and awaits setEnabled(true) when enabled", async () => {
-		const svc = fakeService();
+	it("without a createService seam, constructs XbpHostService with the options and the saved relay URL", async () => {
+		const { service } = controllerService();
 		MockXbpHostService.mockImplementation(function () {
-			return svc as unknown as XbpHostService;
+			return service as unknown as XbpHostService;
 		});
-		const options = { dir: "/tmp/xbp" } as unknown as Options;
-		const result = await createXbpHostIfEnabled({ enabled: true, options });
+		const controller = createXbpBridgeController({
+			options: { dir: "/tmp/xbp" } as unknown as Omit<
+				Options,
+				"initialRelayBaseUrl"
+			>,
+			getSaved: () => ({ enabled: true, relayBaseUrl: "https://relay.test" }),
+		});
+		await controller.reconcile();
 		expect(MockXbpHostService).toHaveBeenCalledTimes(1);
-		expect(MockXbpHostService).toHaveBeenCalledWith(options);
-		expect(svc.setEnabled).toHaveBeenCalledTimes(1);
-		expect(svc.setEnabled).toHaveBeenCalledWith(true);
-		expect(result).toBe(svc);
+		expect(MockXbpHostService).toHaveBeenCalledWith({
+			dir: "/tmp/xbp",
+			initialRelayBaseUrl: "https://relay.test",
+		});
+		expect(controller.getService()).toBe(service);
 	});
 
-	it("routes a setEnabled(true) failure to onStartError and still returns the service", async () => {
-		const boom = new Error("bind failed");
-		const svc = fakeService(async () => {
+	it("getSaved() throwing: reconcile() resolves, reports the error, and a later reconcile() still runs a pass", async () => {
+		const { service } = controllerService();
+		const onError = vi.fn();
+		const boom = new Error("settings not loaded");
+		const getSaved = vi
+			.fn(() => ({ enabled: true, relayBaseUrl: "a" }))
+			.mockImplementationOnce(() => {
+				throw boom;
+			});
+		const controller = createXbpBridgeController({
+			options: {} as Omit<Options, "initialRelayBaseUrl">,
+			getSaved,
+			onError,
+			createService: () => service as unknown as XbpHostService,
+		});
+		await expect(controller.reconcile()).resolves.toBeUndefined();
+		expect(onError).toHaveBeenCalledWith("reconcile", boom);
+		expect(service.setEnabled).not.toHaveBeenCalled();
+		await expect(controller.reconcile()).resolves.toBeUndefined();
+		expect(getSaved).toHaveBeenCalledTimes(2);
+		expect(service.setEnabled).toHaveBeenCalledWith(true);
+	});
+
+	it("getStatus() throwing on the stop path: reconcile() resolves and reports the error", async () => {
+		const { controller, service, saved, onError } = setup({
+			enabled: true,
+			relayBaseUrl: "a",
+		});
+		await controller.reconcile();
+		const boom = new Error("status failed");
+		service.getStatus.mockImplementationOnce(() => {
 			throw boom;
 		});
-		MockXbpHostService.mockImplementation(function () {
-			return svc as unknown as XbpHostService;
-		});
-		const onStartError = vi.fn();
-		const result = await createXbpHostIfEnabled({
+		saved.enabled = false;
+		await expect(controller.reconcile()).resolves.toBeUndefined();
+		expect(onError).toHaveBeenCalledWith("stop", boom);
+	});
+
+	it("onError throwing on a failed stop: reconcile() resolves and the leftover-listener close is still attempted", async () => {
+		const { controller, service, saved, state, onError } = setup({
 			enabled: true,
-			options: {} as Options,
-			onStartError,
+			relayBaseUrl: "a",
 		});
-		expect(onStartError).toHaveBeenCalledWith(boom);
-		expect(result).toBe(svc);
+		await controller.reconcile();
+		onError.mockImplementation(() => {
+			throw new Error("logger broke");
+		});
+		service.setEnabled.mockImplementationOnce(async () => {
+			state.enabled = false;
+			throw new Error("close failed");
+		});
+		service.closeResidualListener.mockResolvedValueOnce(false);
+		saved.enabled = false;
+		await expect(controller.reconcile()).resolves.toBeUndefined();
+		expect(onError).toHaveBeenCalledWith("stop", expect.any(Error));
+		expect(service.closeResidualListener).toHaveBeenCalledTimes(1);
+	});
+
+	it("onError throwing on a failed start: reconcile() resolves", async () => {
+		const { controller, service, onError } = setup({
+			enabled: true,
+			relayBaseUrl: "a",
+		});
+		onError.mockImplementation(() => {
+			throw new Error("logger broke");
+		});
+		service.setEnabled.mockRejectedValueOnce(new Error("bind failed"));
+		await expect(controller.reconcile()).resolves.toBeUndefined();
+		expect(onError).toHaveBeenCalledWith("start", expect.any(Error));
+	});
+
+	it("stop(): a throwing service.stop() and a throwing onError still resolve", async () => {
+		const { controller, service, onError } = setup({
+			enabled: true,
+			relayBaseUrl: "a",
+		});
+		await controller.reconcile();
+		const boom = new Error("stop failed");
+		service.stop.mockRejectedValueOnce(boom);
+		onError.mockImplementation(() => {
+			throw new Error("logger broke");
+		});
+		await expect(controller.stop()).resolves.toBeUndefined();
+		expect(onError).toHaveBeenCalledWith("stop", boom);
 	});
 });
