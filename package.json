@@ -1,6 +1,6 @@
 {
 	"name": "phingoo",
-	"version": "2.0.0",
+	"version": "2.0.1",
 	"private": true,
 	"description": "Mission-control desktop app for running AI coding agents in parallel across Git worktrees",
 	"author": "Vu Phan <vu.phan.se@gmail.com>",
