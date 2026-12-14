@@ -6,9 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.1.0] – 2026-12-14
+
 ### Added
 
-- Phone Bridge can be turned on in Settings (preview). The phone app is invite-only for now.
+- **Phone Bridge (preview).** Turn it on in Settings to follow your agent sessions from a paired phone. The switch takes effect immediately, and turning it off keeps your phone paired for next time. Phone Bridge is off by default. The phone app is invite-only for now.
+
+### Fixed
+
+- If Phingoo fails to save a setting, a later change no longer saves the failed change along with it.
+- An older settings read can no longer undo a newer change on screen.
 
 ## [2.0.1] – 2026-12-11
 
