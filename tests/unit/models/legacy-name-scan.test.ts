@@ -89,9 +89,6 @@ const ALLOWED: Record<string, Allowed> = {
 	"services/plugins/samantha/observe-types.ts": {
 		reason: "step 5: Samantha contract comment",
 	},
-	"scripts/ci/update-ai-creed-downloads.mjs": {
-		reason: "step 4: website downloads module name",
-	},
 	"services/usage/worktree-map.ts": {
 		reason: "comment about the operator's folder",
 		comment: {

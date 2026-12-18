@@ -220,52 +220,49 @@ jobs:
           bash scripts/ci/release-create-upload.sh "v${{ steps.resolve.outputs.version }}" \
             release/*.dmg release/*.zip release/latest-mac.yml
 
-      - name: Wait for the Windows installer on the Release
-        # The site links the Windows installer too, and its deploy runs
-        # check:downloads (every asset must resolve). release-windows.yml uploads
-        # it from its own run on the same tag, so wait for it before touching
-        # the site rather than deploying a page with a dead link.
+      - name: Wait for every download on the Release
+        # The site build fails if any of these is missing, and the arm64 zip comes
+        # from a separate matrix leg in release-windows.yml, so wait for all three.
         if: github.event_name == 'push'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="v${{ steps.resolve.outputs.version }}"
-          exe="phingoo-${{ steps.resolve.outputs.version }}-x64-Setup.exe"
+          version="${{ steps.resolve.outputs.version }}"
+          tag="v$version"
+          wanted="phingoo-$version-universal.dmg phingoo-$version-x64-Setup.exe phingoo-$version-arm64-win.zip"
           for _ in $(seq 1 80); do
-            if gh release view "$tag" --json assets -q '.assets[].name' | grep -qx "$exe"; then
-              echo "found $exe"
+            # A failed upload keeps its name with state "starter", so count only
+            # finished uploads, and compare whole names literally (dots are not wildcards).
+            names=$(gh release view "$tag" --json assets -q '.assets[] | select(.state == "uploaded") | .name') || names=""
+            missing=""
+            for asset in $wanted; do
+              printf '%s\n' "$names" | grep -Fqx -- "$asset" || missing="$missing $asset"
+            done
+            if [ -z "$missing" ]; then
+              echo "all downloads on $tag"
               exit 0
             fi
             sleep 30
           done
-          echo "::error::$exe not on $tag after 40 minutes; the site was not updated. Rerun this job once release-windows has uploaded it."
+          echo "::error::still missing on $tag after 40 minutes:$missing. The site was not rebuilt. Rerun this job once they are uploaded."
           exit 1
 
-      - name: Publish manifest and downloads to ai-creed
-        # Only on a real tagged release (event_name == 'push'). A workflow_dispatch
-        # smoke/dry-run must NOT mutate the live ai-creed site or publish a manifest
-        # that points at GitHub Release assets a dispatch run never creates. Runs
-        # after the Release has every asset the site links, so the site's deploy
-        # check (asset HEAD + latest tag) passes.
+      - name: Ask phingoo-site to rebuild
         if: github.event_name == 'push'
         shell: bash
         env:
-          DEPLOY_KEY: ${{ secrets.AI_CREED_DEPLOY_KEY }}
+          DISPATCH_TOKEN: ${{ secrets.PHINGOO_SITE_DISPATCH_TOKEN }}
         run: |
-          mkdir -p ~/.ssh
-          echo "$DEPLOY_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan github.com >> ~/.ssh/known_hosts
-          git config --global user.email "release-bot@ai-creed.dev"
-          git config --global user.name "ai-creed release bot"
-          git clone git@github.com:ai-creed/ai-creed.git "$RUNNER_TEMP/ai-creed"
-          cd "$RUNNER_TEMP/ai-creed"
-          git pull --rebase origin master
-          cp "$GITHUB_WORKSPACE/release/latest-mac.published.yml" public/phingoo/latest-mac.yml
-          target="${{ steps.resolve.outputs.version }}"
-          # The site's download version and asset names live only in this module.
-          node "$GITHUB_WORKSPACE/scripts/ci/update-ai-creed-downloads.mjs" src/data/ai14all-downloads.ts "$target"
-          git add public/phingoo/latest-mac.yml src/data/ai14all-downloads.ts
-          git commit -m "chore(releases): phingoo v${{ steps.resolve.outputs.version }}"
-          git push origin master
+          version="${{ steps.resolve.outputs.version }}"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $DISPATCH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/ai-creed/phingoo-site/dispatches \
+            -d "{\"event_type\": \"phingoo-release\", \"client_payload\": {\"version\": \"$version\"}}")
+          if [ "$status" != "204" ]; then
+            echo "::error::phingoo-site dispatch answered $status, not 204. The site was not rebuilt."
+            exit 1
+          fi
+          echo "dispatched phingoo-release $version"
