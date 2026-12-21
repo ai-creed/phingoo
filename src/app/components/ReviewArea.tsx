@@ -20,6 +20,11 @@ import { ReviewProgressHeader } from "../../features/review/components/ReviewPro
 import { CommentMinimap } from "../../features/review/components/CommentMinimap";
 import { ReviewRail } from "../../features/review/components/ReviewRail";
 import { DiffViewerPane } from "../../features/review/components/DiffViewerPane";
+import {
+	stepChangedFile,
+	stepCommit,
+} from "../../features/review/logic/viewer-stepping";
+import { guardSubjectChange } from "../../features/review/logic/guard-subject-change";
 import { runCommentJump } from "../../features/review/logic/queue-jump";
 import { filterHideAddressed } from "../../features/review/logic/group-comments";
 import { usePendingCommentJump } from "../../features/review/hooks/use-pending-comment-jump";
@@ -263,54 +268,51 @@ export function ReviewArea(props: Props): React.ReactElement {
 	// Whether the active mode carries comment chrome (Changes/Commits — never Files).
 	const hasCommentChrome = activeSession?.reviewMode !== "files";
 
+	const commitEntries = commitHistoryState.data?.entries;
 	const stepFile = useCallback(
 		(direction: 1 | -1, e?: KeyboardEvent) => {
+			let change: (() => void) | null = null;
 			if (activeSession?.reviewMode === "changes") {
-				if (changes.length < 2) return;
-				const currentPath = activeSession.selectedChangedFilePath;
-				const idx = changes.findIndex((c) => c.path === currentPath);
-				const nextIdx =
-					idx === -1
-						? direction > 0
-							? 0
-							: changes.length - 1
-						: (idx + direction + changes.length) % changes.length;
-				const next = changes[nextIdx];
-				if (!next) return;
-				e?.preventDefault();
-				dispatch({
-					type: "session/selectChangedFile",
-					worktreeId: activeWorktree.id,
-					relativePath: next.path,
-				});
+				const nextPath = stepChangedFile(
+					changes,
+					activeSession.selectedChangedFilePath,
+					direction,
+				);
+				if (nextPath !== null) {
+					change = () =>
+						dispatch({
+							type: "session/selectChangedFile",
+							worktreeId: activeWorktree.id,
+							relativePath: nextPath,
+						});
+				}
 			} else if (activeSession?.reviewMode === "commits") {
-				const files = commitDetailState.data?.files ?? [];
-				if (files.length < 2) return;
-				const currentPath = activeSession.selectedCommitFilePath;
-				const idx = files.findIndex((f) => f.path === currentPath);
-				const nextIdx =
-					idx === -1
-						? direction > 0
-							? 0
-							: files.length - 1
-						: (idx + direction + files.length) % files.length;
-				const next = files[nextIdx];
-				if (!next) return;
-				e?.preventDefault();
-				dispatch({
-					type: "session/selectCommitFile",
-					worktreeId: activeWorktree.id,
-					relativePath: next.path,
-				});
+				// The key steps commits, not files inside one: the header's step
+				// buttons and ⌘. ⌘, share this path.
+				const nextSha = stepCommit(
+					commitEntries ?? [],
+					activeSession.selectedCommitSha,
+					direction,
+				);
+				if (nextSha !== null) {
+					change = () =>
+						dispatch({
+							type: "session/selectCommit",
+							worktreeId: activeWorktree.id,
+							sha: nextSha,
+						});
+				}
 			}
-			// reviewMode === "files" → no-op (no ordered list to navigate)
+			if (!change) return;
+			e?.preventDefault();
+			void guardSubjectChange(change);
 		},
 		[
 			activeSession?.reviewMode,
 			activeSession?.selectedChangedFilePath,
-			activeSession?.selectedCommitFilePath,
+			activeSession?.selectedCommitSha,
 			changes,
-			commitDetailState.data,
+			commitEntries,
 			activeWorktree.id,
 			dispatch,
 		],
@@ -484,11 +486,13 @@ export function ReviewArea(props: Props): React.ReactElement {
 		<Tabs
 			value={activeSession?.reviewMode ?? "files"}
 			onValueChange={(value) =>
-				dispatch({
-					type: "session/setReviewMode",
-					worktreeId: activeWorktree.id,
-					reviewMode: value as "files" | "changes" | "commits",
-				})
+				void guardSubjectChange(() =>
+					dispatch({
+						type: "session/setReviewMode",
+						worktreeId: activeWorktree.id,
+						reviewMode: value as "files" | "changes" | "commits",
+					}),
+				)
 			}
 			className="shell-review-shell"
 		>

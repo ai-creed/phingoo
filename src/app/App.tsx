@@ -163,6 +163,7 @@ import { AgentAttentionBanner } from "./components/AgentAttentionBanner";
 import { OnboardingLayer } from "../features/onboarding/components/OnboardingLayer";
 import { useOnboarding } from "../features/onboarding/hooks/use-onboarding";
 import { installCtaVisible } from "../features/review/logic/install-cta";
+import { guardSubjectChange } from "../features/review/logic/guard-subject-change";
 import { IncompleteInstallBanner } from "../features/review/components/IncompleteInstallBanner";
 import { normalizeTerminalTitle } from "./normalize-terminal-title";
 import { CommandPalette } from "../features/command-palette/components/CommandPalette";
@@ -639,17 +640,19 @@ function AppContent() {
 				if (!wid) return;
 				// Open the review overlay's Files tab in Symbols sub-mode and focus
 				// the search input (FilesPane focuses on entering symbols mode).
-				dispatch({
-					type: "session/setReviewMode",
-					worktreeId: wid,
-					reviewMode: "files",
+				void guardSubjectChange(() => {
+					dispatch({
+						type: "session/setReviewMode",
+						worktreeId: wid,
+						reviewMode: "files",
+					});
+					dispatch({
+						type: "session/setFilesPaneMode",
+						worktreeId: wid,
+						filesPaneMode: "symbols",
+					});
+					openViewer();
 				});
-				dispatch({
-					type: "session/setFilesPaneMode",
-					worktreeId: wid,
-					filesPaneMode: "symbols",
-				});
-				openViewer();
 			}
 		};
 		window.addEventListener("keydown", onKey);
@@ -671,6 +674,19 @@ function AppContent() {
 				dispose = registerCodeNavProviders({
 					dispatch: dispatch as unknown as (action: unknown) => void,
 					toast: (msg) => console.warn(`[code-nav] ${msg}`),
+					// A jump inside the file the open editor already shows keeps its
+					// buffer, so it needs no prompt.
+					confirmLeave: async (targetFile) => {
+						const session = wtId
+							? workspaceStateRef.current.sessionsByWorktreeId[wtId]
+							: undefined;
+						if (
+							session?.reviewMode === "files" &&
+							session.selectedFilePath === targetFile
+						)
+							return "proceed";
+						return runInlineEditorDirtyGate();
+					},
 					getActive: () => {
 						if (!wsId || !wtId || !sessId) return null;
 						// Read nav state off the live ref so a state change since
@@ -1543,12 +1559,14 @@ function AppContent() {
 			const currentState = workspaceStateRef.current;
 			const currentWorktreeId = currentState.selectedWorktreeId;
 			if (!currentWorktreeId) return;
-			dispatch({
-				type: "session/setReviewMode",
-				worktreeId: currentWorktreeId,
-				reviewMode,
+			void guardSubjectChange(() => {
+				dispatch({
+					type: "session/setReviewMode",
+					worktreeId: currentWorktreeId,
+					reviewMode,
+				});
+				openViewer();
 			});
-			openViewer();
 		},
 		[dispatch, openViewer],
 	);
@@ -2134,14 +2152,16 @@ function AppContent() {
 	}
 
 	const handleOpenFilesChip = useCallback(() => {
-		if (filesChipTarget && activeWorktree) {
-			dispatch({
-				type: "session/selectFile",
-				worktreeId: activeWorktree.id,
-				relativePath: filesChipTarget.path,
-			});
-		}
-		openViewer();
+		void guardSubjectChange(() => {
+			if (filesChipTarget && activeWorktree) {
+				dispatch({
+					type: "session/selectFile",
+					worktreeId: activeWorktree.id,
+					relativePath: filesChipTarget.path,
+				});
+			}
+			openViewer();
+		});
 	}, [filesChipTarget, activeWorktree, dispatch, openViewer]);
 
 	const { handleRemoveWorkspace } = useWorkspaceRemoval({

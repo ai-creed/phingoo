@@ -328,7 +328,9 @@ function isReviewFileNextShortcut(
 	// Cmd/Ctrl+. (no Shift) — on US/most layouts e.key === "."
 	if (e.key !== ".") return false;
 	if (e.shiftKey || e.altKey) return false;
-	if (targetOwnsTyping(e.target as HTMLElement | null)) return false;
+	// allowXterm: the terminal binds no Cmd+. so stepping works while it has focus.
+	if (targetOwnsTyping(e.target as HTMLElement | null, { allowXterm: true }))
+		return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
 }
@@ -340,7 +342,8 @@ function isReviewFilePrevShortcut(
 	if (e.defaultPrevented) return false;
 	if (e.key !== ",") return false;
 	if (e.shiftKey || e.altKey) return false;
-	if (targetOwnsTyping(e.target as HTMLElement | null)) return false;
+	if (targetOwnsTyping(e.target as HTMLElement | null, { allowXterm: true }))
+		return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
 }

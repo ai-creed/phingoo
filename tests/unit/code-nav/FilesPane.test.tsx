@@ -47,14 +47,19 @@ vi.mock(
 vi.mock("../../../src/features/code-nav/nav/active-worktree-ref.js", () => ({
 	getActiveWorktreeRef: () => ({ workspaceId: "ws1", worktreeId: "wt1" }),
 }));
+const routerOverride = vi.hoisted(() => ({
+	current: null as null | { navigate: (t: never) => Promise<void> },
+}));
 vi.mock("../../../src/features/code-nav/nav/router-singleton.js", () => ({
-	getNavRouter: () => ({ navigate }),
+	getNavRouter: () => routerOverride.current ?? { navigate },
 }));
 vi.mock("../../../src/features/code-nav/ipc/client.js", () => ({
 	codeNavClient: { refreshWorktree: vi.fn() },
 }));
 
 import { FilesPane } from "../../../src/app/components/FilesPane";
+import { NavHistory } from "../../../src/features/code-nav/nav/nav-history";
+import { NavRouter } from "../../../src/features/code-nav/nav/nav-router";
 
 const baseProps = {
 	workspaceId: "ws1",
@@ -114,6 +119,53 @@ describe("FilesPane", () => {
 			}),
 		);
 		symbolResults.mockReturnValue([]);
+	});
+
+	it("symbol pick is gated", async () => {
+		symbolResults.mockReturnValue([
+			{
+				id: 1,
+				qualified_name: "foo",
+				bare_name: "foo",
+				file: "src/foo.ts",
+				line: 12,
+				exported: 1,
+				is_default: 0,
+				is_declaration_only: 0,
+				col: 5,
+				end_line: 12,
+				end_col: 8,
+			},
+		]);
+		const dispatch = vi.fn();
+		const confirmLeave = vi.fn().mockResolvedValue("cancel");
+		routerOverride.current = new NavRouter({
+			history: new NavHistory({ capacity: 5 }),
+			dispatch,
+			toast: () => {},
+			getActive: () => ({
+				workspaceId: "ws1",
+				worktreeId: "wt1",
+				sessionId: "s1",
+				currentLocation: null,
+				paneTransient: false,
+			}),
+			confirmLeave,
+		});
+		try {
+			render(
+				<FilesPane {...baseProps} mode="symbols" onModeChange={() => {}} />,
+			);
+			await userEvent.type(
+				screen.getByPlaceholderText("Search symbols…"),
+				"foo{Enter}",
+			);
+			expect(confirmLeave).toHaveBeenCalledWith("src/foo.ts");
+			expect(dispatch).not.toHaveBeenCalled();
+		} finally {
+			routerOverride.current = null;
+			symbolResults.mockReturnValue([]);
+		}
 	});
 
 	it("ArrowDown/ArrowUp move the cursor; Enter picks the cursor row", async () => {

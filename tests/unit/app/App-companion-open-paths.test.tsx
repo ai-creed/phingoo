@@ -99,6 +99,7 @@ vi.mock("../../../src/features/code-nav/monaco/register", async () => {
 			dispatch: (action: unknown) => void;
 			toast: (message: string) => void;
 			getActive: () => never;
+			confirmLeave: (file: string) => Promise<"proceed" | "cancel">;
 		}) => {
 			setNavRouter(
 				new NavRouter({ ...deps, history: new NavHistory({ capacity: 50 }) }),

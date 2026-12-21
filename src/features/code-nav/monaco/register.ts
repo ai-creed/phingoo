@@ -166,6 +166,7 @@ export function registerCodeNavProviders(deps: {
 	dispatch: (action: unknown) => void;
 	toast: (msg: string) => void;
 	getActive: () => ActiveContext | null;
+	confirmLeave: (targetFile: string) => Promise<"proceed" | "cancel">;
 }): () => void {
 	toastFn = deps.toast;
 	setCodeNavToast(deps.toast);
@@ -174,6 +175,7 @@ export function registerCodeNavProviders(deps: {
 		dispatch: deps.dispatch,
 		toast: deps.toast,
 		getActive: deps.getActive,
+		confirmLeave: deps.confirmLeave,
 	});
 	setNavRouter(navRouter);
 	const provisioner = new ModelProvisioner(

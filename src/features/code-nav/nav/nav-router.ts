@@ -23,6 +23,8 @@ export interface NavRouterDeps {
 	dispatch: (action: unknown) => void;
 	toast: (message: string) => void;
 	getActive: () => ActiveContext | null;
+	/** Asked before any history or selection change; "cancel" leaves both untouched. */
+	confirmLeave: (targetFile: string) => Promise<"proceed" | "cancel">;
 }
 
 export class NavRouter {
@@ -41,6 +43,7 @@ export class NavRouter {
 			this.d.toast("Cross-worktree navigation is not supported in this MVP.");
 			return;
 		}
+		if ((await this.d.confirmLeave(target.file)) !== "proceed") return;
 		// A transient preview pane (prior jump from a definition) is replaced
 		// in place rather than pushed onto history. Spec §299, §304.
 		const shouldPush =
@@ -58,6 +61,9 @@ export class NavRouter {
 	}
 
 	async back(worktreeId: string): Promise<void> {
+		const peeked = this.d.history.peekBack(worktreeId);
+		if (!peeked) return;
+		if ((await this.d.confirmLeave(peeked.file)) !== "proceed") return;
 		const prev = this.d.history.back(worktreeId);
 		const active = this.d.getActive();
 		if (prev && active)
@@ -69,6 +75,9 @@ export class NavRouter {
 	}
 
 	async forward(worktreeId: string): Promise<void> {
+		const peeked = this.d.history.peekForward(worktreeId);
+		if (!peeked) return;
+		if ((await this.d.confirmLeave(peeked.file)) !== "proceed") return;
 		const next = this.d.history.forward(worktreeId);
 		const active = this.d.getActive();
 		if (next && active)

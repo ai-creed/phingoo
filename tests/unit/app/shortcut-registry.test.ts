@@ -307,15 +307,17 @@ describe("terminal-first ownership — all shortcuts", () => {
 	};
 
 	// Shortcuts that must fire even when focus is inside the terminal pane.
-	// Cmd+P (Files), Cmd+J (Review), and Cmd+/ (Shortcuts help) are global
-	// navigation — the terminal binds none of these keys.
+	// Cmd+P (Files), Cmd+J (Review), Cmd+/ (Shortcuts help) and Cmd+. / Cmd+,
+	// (step) are global navigation — the terminal binds none of these keys.
 	const xtermShouldFire = new Set([
 		"files-overlay",
 		"review.open",
+		"review.fileNext",
+		"review.filePrev",
 		"shortcuts-help",
 	]);
 
-	it("only files-overlay, review.open and shortcuts-help fire when focus is inside .xterm; the rest stay blocked", () => {
+	it("only files-overlay, review.open, the step keys and shortcuts-help fire when focus is inside .xterm; the rest stay blocked", () => {
 		const target = xtermTarget();
 		for (const id of Object.keys(macTriggers)) {
 			const s = entry(id);
@@ -324,6 +326,15 @@ describe("terminal-first ownership — all shortcuts", () => {
 			expect(s.predicate(evt({ ...trigger, target }), "mac")).toBe(
 				xtermShouldFire.has(id),
 			);
+		}
+	});
+
+	it("the step keys stay blocked when focus is in a text input", () => {
+		const target = inputTarget();
+		for (const id of ["review.fileNext", "review.filePrev"]) {
+			expect(
+				entry(id).predicate(evt({ ...macTriggers[id], target }), "mac"),
+			).toBe(false);
 		}
 	});
 
