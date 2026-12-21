@@ -3802,8 +3802,24 @@ describe("workspaceReducer — companion viewer state", () => {
 	});
 
 	it("viewer actions leave layout and selection untouched", () => {
-		const state = initial();
-		const before = state.sessionsByWorktreeId[id];
+		const base = initial();
+		// Every protected field holds a non-default value, so a reset would show.
+		const before = {
+			...base.sessionsByWorktreeId[id],
+			terminalLayoutId: "2-v" as const,
+			slotProcessIds: ["p1", "p2"],
+			reviewMode: "commits" as const,
+			viewerMode: "commit" as const,
+			selectedFilePath: "src/a.ts",
+			selectedChangedFilePath: "src/b.ts",
+			selectedCommitSha: "abc1234",
+			selectedCommitFilePath: "src/c.ts",
+			pendingReveal: { line: 7, column: 2, capturedAt: 123 },
+		};
+		const state = {
+			...base,
+			sessionsByWorktreeId: { ...base.sessionsByWorktreeId, [id]: before },
+		};
 		const opened = open(state);
 		expect(opened.sessionsByWorktreeId[id]).toEqual({
 			...before,
@@ -3818,6 +3834,15 @@ describe("workspaceReducer — companion viewer state", () => {
 		expect(full.sessionsByWorktreeId[id]).toEqual({
 			...before,
 			viewerOpen: true,
+			viewerFull: true,
+		});
+		const closed = workspaceReducer(full, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		expect(closed.sessionsByWorktreeId[id]).toEqual({
+			...before,
+			viewerOpen: false,
 			viewerFull: true,
 		});
 	});
