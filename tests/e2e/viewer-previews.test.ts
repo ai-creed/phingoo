@@ -99,6 +99,19 @@ test.afterAll(async () => {
 	}
 });
 
+// The rail is hidden until pinned; the tree rows these tests click live in it.
+async function ensureRailShown() {
+	if (
+		!(await page
+			.locator(".shell-review-rail")
+			.isVisible()
+			.catch(() => false))
+	) {
+		await page.getByTestId("viewer-rail-toggle").click();
+	}
+	await expect(page.locator(".shell-review-rail")).toBeVisible();
+}
+
 test.describe.serial("Files-mode viewer previews", () => {
 	test("loads the repo and navigates to Files tab on feature-a", async () => {
 		test.setTimeout(60_000);
@@ -112,6 +125,7 @@ test.describe.serial("Files-mode viewer previews", () => {
 		await featureA.click();
 		await ensureReviewOverlayOpen(page);
 		await page.getByRole("tab", { name: "Files" }).click({ force: true });
+		await ensureRailShown();
 		const readmeRow = page
 			.locator(".shell-list__item--tree")
 			.filter({ hasText: /^README\.md/ });
@@ -215,9 +229,9 @@ test.describe.serial("Files-mode viewer previews", () => {
 		expect(lightColor).not.toBe(darkColor);
 	});
 
-	test("clicking Source mounts Monaco", async () => {
+	test("clicking Edit source mounts Monaco", async () => {
 		test.setTimeout(30_000);
-		await page.getByRole("button", { name: "Source" }).click();
+		await page.getByRole("button", { name: "Edit source" }).click();
 		await expect(page.locator(".monaco-editor")).toHaveCount(1, {
 			timeout: 10_000,
 		});
@@ -250,10 +264,9 @@ test.describe.serial("Files-mode viewer previews", () => {
 		// Cancel must keep Source active — Monaco (and the dirty bar) still shown.
 		await expect(page.locator(".monaco-editor")).toHaveCount(1);
 		await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
-		await expect(page.getByRole("button", { name: "Source" })).toHaveAttribute(
-			"aria-pressed",
-			"true",
-		);
+		await expect(
+			page.getByRole("button", { name: "Edit source" }),
+		).toHaveAttribute("aria-pressed", "true");
 
 		// Clean up: discard the typed edit so README.md is no longer dirty.
 		// Otherwise the next test's file-tree click (a different file) would
@@ -271,6 +284,7 @@ test.describe.serial("Files-mode viewer previews", () => {
 
 	test("selecting logo.png renders the image preview with a data:image/png src, no Monaco", async () => {
 		test.setTimeout(30_000);
+		await ensureRailShown();
 		const logoRow = page
 			.locator(".shell-list__item--tree")
 			.filter({ hasText: /^logo\.png/ });

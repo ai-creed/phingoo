@@ -103,8 +103,70 @@ export function persistedSplitRatio(userDataDir: string): number | null {
 	}
 }
 
+export type PersistedCompanionSettings = {
+	splitRatio?: number;
+	railPinned?: boolean;
+	railWidth?: number;
+};
+
+export function persistedCompanionSettings(
+	userDataDir: string,
+): PersistedCompanionSettings | null {
+	try {
+		const settings = JSON.parse(
+			readFileSync(join(userDataDir, "settings.json"), "utf8"),
+		) as { companionViewer?: PersistedCompanionSettings };
+		return settings.companionViewer ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/** Writes app-wide companion settings through the same IPC the app uses. */
+export function writeCompanionSettings(
+	page: Page,
+	patch: PersistedCompanionSettings,
+): Promise<unknown> {
+	return page.evaluate(
+		(companionViewer) =>
+			(
+				window as never as {
+					phingoo: { settings: { write(p: unknown): Promise<unknown> } };
+				}
+			).phingoo.settings.write({ companionViewer }),
+		patch,
+	);
+}
+
 // Selectors that later tasks may need to retarget live here, in one place.
+// Test ids named in the plan's Task 13 are real; entries marked "assumed" are
+// this task's guess at markup Task 13 or 15 still has to build.
 export const sel = {
+	modeTab: (mode: "files" | "changes" | "commits") =>
+		`[data-testid="viewer-mode-${mode}"]`,
+	railToggle: '[data-testid="viewer-rail-toggle"]',
+	rail: ".shell-review-rail",
+	refresh: '[data-testid="viewer-refresh"]',
+	stepPrev: '[data-testid="viewer-step-prev"]',
+	stepNext: '[data-testid="viewer-step-next"]',
+	stepCounter: '[data-testid="viewer-step-counter"]',
+	subject: '[data-testid="viewer-subject"]',
+	subjectList: '[data-testid="viewer-subject-list"]',
+	diffUnified: '[data-testid="viewer-diff-unified"]',
+	diffSide: '[data-testid="viewer-diff-side"]',
+	state: '[data-testid="viewer-state"]',
+	option: '[role="option"]',
+	currentOption: '[role="option"][aria-current]',
+	// assumed: the pinned caption of the dropdown, a sibling of the scrolling list
+	subjectCaption: '[data-testid="viewer-subject-caption"]',
+	// assumed: the check mark inside a picker row whose file is marked viewed
+	viewedMark: '[data-testid="viewer-viewed-mark"]',
+	// the visible glyph span <Icon> renders (the sibling fallback span is hidden)
+	icon: ".app-nf",
+	diffEditor: ".monaco-diff-editor",
+	diffOriginal: ".monaco-diff-editor .editor.original",
+	diffModified: ".monaco-diff-editor .editor.modified",
+
 	workArea: ".shell-work-area",
 	terminalArea: ".shell-work-area__terminals",
 	viewer: '[data-testid="review-expanded-portal"]',
@@ -230,8 +292,10 @@ export async function launchCompanionApp(opts: {
 export async function restartCompanionApp(
 	launched: LaunchedApp,
 	opts: { repoPath: string; userDataDir: string },
+	whileClosed?: () => void,
 ): Promise<LaunchedApp> {
 	await closeApp(launched.app);
+	whileClosed?.();
 	const next = await launchCompanionApp(opts);
 	await expect(next.page.getByTestId("shell-layout")).toBeVisible({
 		timeout: 30_000,
@@ -325,3 +389,119 @@ export async function expectLine(
 
 export const activeElementIn = (page: Page, selector: string) =>
 	page.evaluate((s) => !!document.activeElement?.closest(s), selector);
+
+export const inViewer = (page: Page, selector: string) =>
+	viewerLocator(page).locator(selector);
+export const subjectLabel = (page: Page) => inViewer(page, sel.subject);
+export const subjectList = (page: Page) => inViewer(page, sel.subjectList);
+export const subjectOptions = (page: Page) =>
+	subjectList(page).locator(sel.option);
+export const viewerState = (page: Page) => inViewer(page, sel.state);
+export const viewedButton = (page: Page) =>
+	viewerLocator(page)
+		.locator(sel.viewerHeader)
+		.getByRole("button", { name: /^(mark )?viewed$/i });
+
+export async function openSubjectList(page: Page): Promise<void> {
+	if (!(await subjectList(page).isVisible())) {
+		await subjectLabel(page).click();
+	}
+	await expect(subjectList(page)).toBeVisible();
+}
+
+export async function closeSubjectList(page: Page): Promise<void> {
+	// Picking a row may or may not close the list; both end in a closed list.
+	const closed = await expect(subjectList(page))
+		.toBeHidden({ timeout: 1_000 })
+		.then(
+			() => true,
+			() => false,
+		);
+	if (!closed) await subjectLabel(page).click();
+	await expect(subjectList(page)).toBeHidden();
+}
+
+export async function pickSubject(
+	page: Page,
+	rowText: string | RegExp,
+): Promise<void> {
+	await openSubjectList(page);
+	await subjectOptions(page).filter({ hasText: rowText }).first().click();
+	await closeSubjectList(page);
+}
+
+export async function openViewerInMode(
+	page: Page,
+	mode: "files" | "changes" | "commits",
+): Promise<void> {
+	await openViewer(page);
+	await inViewer(page, sel.modeTab(mode)).click();
+	await expect(inViewer(page, sel.modeTab(mode))).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+	// The repository was changed on disk by the test; Refresh reads it again.
+	await inViewer(page, sel.refresh).click();
+}
+
+/**
+ * Where the characters of `text` (found inside the element at `selector`) are
+ * drawn, against the element's own box. Both in viewport pixels.
+ */
+export function textRangeInBox(
+	page: Page,
+	selector: string,
+	text: string,
+): Promise<{
+	found: boolean;
+	range: { left: number; right: number };
+	box: { left: number; right: number };
+	clipped: boolean;
+}> {
+	return page.evaluate(
+		({ selector: css, text: needle }) => {
+			const root = document.querySelector(css)!;
+			const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+			const nodes: Text[] = [];
+			for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+				nodes.push(n as Text);
+			}
+			const full = nodes.map((n) => n.data).join("");
+			const start = full.indexOf(needle);
+			const box = root.getBoundingClientRect();
+			const empty = { left: 0, right: 0 };
+			if (start < 0) {
+				return {
+					found: false,
+					range: empty,
+					box: { left: box.left, right: box.right },
+					clipped: false,
+				};
+			}
+			const locate = (offset: number) => {
+				let rest = offset;
+				for (const n of nodes) {
+					if (rest <= n.data.length) return { node: n, offset: rest };
+					rest -= n.data.length;
+				}
+				return { node: nodes[nodes.length - 1]!, offset: 0 };
+			};
+			const range = document.createRange();
+			const from = locate(start);
+			const to = locate(start + needle.length);
+			range.setStart(from.node, from.offset);
+			range.setEnd(to.node, to.offset);
+			const rects = [...range.getClientRects()];
+			return {
+				found: true,
+				range: {
+					left: Math.min(...rects.map((r) => r.left)),
+					right: Math.max(...rects.map((r) => r.right)),
+				},
+				box: { left: box.left, right: box.right },
+				clipped: root.scrollWidth > root.clientWidth,
+			};
+		},
+		{ selector, text },
+	);
+}

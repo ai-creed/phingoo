@@ -7,11 +7,18 @@
 import {
 	test,
 	expect,
+	_electron as electron,
 	type ElectronApplication,
 	type Page,
 } from "@playwright/test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { closeApp } from "./fixtures/close-app";
@@ -24,31 +31,46 @@ import {
 	allPaneSessionIds,
 	boxOf,
 	closeButton,
+	closeSubjectList,
 	ensureViewerClosed,
 	expectLine,
 	expectPresentation,
 	featureSessionButton,
 	focusSlot,
 	fullToggle,
+	inViewer,
 	launchCompanionApp,
 	logicalLines,
 	mainSessionButton,
+	openSubjectList,
 	openViewer,
+	openViewerInMode,
+	persistedCompanionSettings,
 	persistedSession,
 	persistedSplitRatio,
+	pickSubject,
 	resizeCounts,
 	restartCompanionApp,
 	sel,
 	selectSession,
 	setTheme,
 	setWorkAreaWidth,
+	subjectLabel,
+	subjectList,
+	subjectOptions,
+	textRangeInBox,
 	useLayout,
+	viewedButton,
 	viewerLocator,
 	viewerRatio,
+	viewerState,
 	visibleTerminalSessionId,
 	workAreaLocator,
+	writeCompanionSettings,
 	type LaunchedApp,
 } from "./helpers/companion";
+import { git, makeCommitChain, resetRepo, shortSha } from "./helpers/repo-git";
+import { makeCortexFixtureDb } from "../unit/code-nav/helpers/make-cortex-fixture-db";
 
 let repo: TestRepo;
 let userDataDir: string;
@@ -777,3 +799,738 @@ test("focus toggle: the shortcut moves focus between the terminal and the viewer
 	await page.keyboard.press(`${MOD}+'`);
 	await expect.poll(() => activeElementIn(page, ".xterm")).toBe(true);
 });
+
+// ---------------------------------------------------------------------------
+// Slice 2: viewer chrome. Written before the header, picker, stepping, rail
+// pin, diff layout and states exist; every test below fails until Tasks 13-15.
+// ---------------------------------------------------------------------------
+
+test.describe("viewer chrome (slice 2)", () => {
+	const mainRepoPath = () => repo.repoPath;
+	let baseSha: string;
+
+	test.beforeAll(() => {
+		baseSha = git(mainRepoPath(), "rev-parse", "HEAD");
+	});
+
+	// Each test edits the main worktree's files and history on disk, so every
+	// test starts from, and leaves, the one commit the fixture was created with.
+	test.beforeEach(async () => {
+		resetRepo(mainRepoPath(), baseSha);
+		await writeCompanionSettings(page, { railPinned: false, splitRatio: 0.5 });
+		await expect
+			.poll(() => persistedCompanionSettings(userDataDir))
+			.toMatchObject({ railPinned: false, splitRatio: 0.5 });
+	});
+
+	test.afterEach(() => {
+		resetRepo(mainRepoPath(), baseSha);
+	});
+
+	const inlineDiff = () => inViewer(page, sel.diffOriginal);
+	const modifiedPane = () => inViewer(page, sel.diffModified);
+
+	test("AC15: a diff is unified in split; Side by side switches to Full; narrow forced Full renders two panes", async () => {
+		test.setTimeout(180_000);
+		writeFileSync(
+			join(mainRepoPath(), "src", "index.ts"),
+			'export const hello = "ac15";\n',
+		);
+		await openViewerInMode(page, "changes");
+		await pickSubject(page, "src/index.ts");
+		await expectPresentation(page, "split");
+		await expect(modifiedPane()).toBeVisible();
+		await expect(inlineDiff()).toBeHidden();
+
+		await inViewer(page, sel.diffSide).click();
+		await expectPresentation(page, "full");
+		await expect(inlineDiff()).toBeVisible();
+		await expect(modifiedPane()).toBeVisible();
+		await expect
+			.poll(() => persistedSession(userDataDir, mainId())?.viewerFull)
+			.toBe(true);
+
+		await fullToggle(page).click();
+		await expectPresentation(page, "split");
+		await expect
+			.poll(() => persistedSession(userDataDir, mainId())?.viewerFull)
+			.toBe(false);
+		await expect(modifiedPane()).toBeVisible();
+		await expect(inlineDiff()).toBeHidden();
+
+		await setWorkAreaWidth(app, page, NARROW_WORK_AREA);
+		await expectPresentation(page, "forced-full");
+		await expect(fullToggle(page)).toBeDisabled();
+		await expect(modifiedPane()).toBeVisible();
+		await expect(inlineDiff()).toBeHidden();
+
+		await inViewer(page, sel.diffSide).click();
+		await expect(inlineDiff()).toBeVisible();
+		await expect(modifiedPane()).toBeVisible();
+		await expectPresentation(page, "forced-full");
+		await expect
+			.poll(() => persistedSession(userDataDir, mainId())?.viewerFull)
+			.toBe(false);
+
+		await setWorkAreaWidth(app, page, WIDE_WORK_AREA);
+		await expectPresentation(page, "split");
+		await expect(modifiedPane()).toBeVisible();
+		await expect(inlineDiff()).toBeHidden();
+		await expect
+			.poll(() => persistedSession(userDataDir, mainId())?.viewerFull)
+			.toBe(false);
+	});
+
+	test("AC16: the rail is hidden on first open, the Tree toggle pins it, and it stays pinned after a restart", async () => {
+		test.setTimeout(240_000);
+		await openViewer(page);
+		await expect(inViewer(page, sel.railToggle)).toBeVisible();
+		await expect(inViewer(page, sel.rail)).toHaveCount(0);
+
+		await inViewer(page, sel.railToggle).click();
+		await expect(inViewer(page, sel.rail)).toBeVisible();
+		await expect
+			.poll(() => persistedCompanionSettings(userDataDir)?.railPinned)
+			.toBe(true);
+		await expect
+			.poll(() => persistedSession(userDataDir, mainId())?.viewerOpen)
+			.toBe(true);
+
+		adopt(await restartCompanionApp(launched, launchOpts()));
+		await expect(viewerLocator(page)).toBeVisible({ timeout: 20_000 });
+		await expect(inViewer(page, sel.rail)).toBeVisible();
+
+		await inViewer(page, sel.railToggle).click();
+		await expect(inViewer(page, sel.rail)).toHaveCount(0);
+		await expect
+			.poll(() => persistedCompanionSettings(userDataDir)?.railPinned)
+			.toBe(false);
+	});
+
+	test("AC17: the Changes picker lists every changed file with its status and viewed mark, and choosing one shows its diff", async () => {
+		test.setTimeout(180_000);
+		const root = mainRepoPath();
+		writeFileSync(
+			join(root, "src", "index.ts"),
+			'export const ac17Marker = "modified";\n',
+		);
+		rmSync(join(root, "README.md"));
+		writeFileSync(
+			join(root, "src", "added.ts"),
+			"export const ac17Added = true;\n",
+		);
+		git(root, "add", "src/added.ts");
+		const expected = [
+			{ path: "src/index.ts", status: "M", diff: "ac17Marker" },
+			{ path: "README.md", status: "D", diff: "Test Repo" },
+			{ path: "src/added.ts", status: "A", diff: "ac17Added" },
+		];
+
+		await openViewerInMode(page, "changes");
+		await pickSubject(page, "src/index.ts");
+		await viewedButton(page).click();
+		await expect(inViewer(page, sel.viewerHeader)).toContainText("1/3 viewed");
+
+		await openSubjectList(page);
+		const rows = subjectOptions(page);
+		await expect(rows).toHaveCount(3);
+		for (const file of expected) {
+			const row = rows.filter({ hasText: file.path });
+			await expect(row).toHaveCount(1);
+			await expect(row).toHaveText(
+				new RegExp(`^\\s*${file.status}\\s*${file.path.replace(".", "\\.")}`),
+			);
+		}
+		await expect(subjectList(page).locator(sel.viewedMark)).toHaveCount(1);
+		await expect(
+			rows.filter({ hasText: "src/index.ts" }).locator(sel.viewedMark),
+		).toHaveCount(1);
+
+		const secondText = await rows.nth(1).innerText();
+		const second = expected.find((file) => secondText.includes(file.path))!;
+		await rows.nth(1).click();
+		await closeSubjectList(page);
+		await expect(subjectLabel(page)).toContainText(second.path);
+		await expect(inViewer(page, sel.diffEditor)).toContainText(second.diff);
+	});
+
+	test("AC18: stepping commits with the buttons and the keys stops at both ends, and Files has no step controls", async () => {
+		test.setTimeout(240_000);
+		await useLayout(page, "1", 1);
+		const root = mainRepoPath();
+		const [c1, c2, c3] = makeCommitChain(root, [
+			"ac18 first",
+			"ac18 second",
+			"ac18 third",
+		]) as [string, string, string];
+		const short = {
+			c1: shortSha(root, c1),
+			c2: shortSha(root, c2),
+			c3: shortSha(root, c3),
+		};
+		const expectSelected = async (which: keyof typeof short) => {
+			await expect(subjectLabel(page)).toContainText(short[which]);
+			for (const other of Object.keys(short) as Array<keyof typeof short>) {
+				if (other !== which) {
+					await expect(subjectLabel(page)).not.toContainText(short[other]);
+				}
+			}
+		};
+		const prev = inViewer(page, sel.stepPrev);
+		const next = inViewer(page, sel.stepNext);
+
+		await openViewerInMode(page, "commits");
+		await pickSubject(page, "ac18 third");
+		await expectSelected("c3");
+		await expect(inViewer(page, sel.stepCounter)).toBeVisible();
+		await expect(subjectList(page)).toBeHidden();
+		await expect(prev).toBeDisabled();
+		await expect(next).toBeEnabled();
+
+		await next.click();
+		await expectSelected("c2");
+		await expect(prev).toBeEnabled();
+
+		await page.keyboard.press(`${MOD}+.`);
+		await expectSelected("c1");
+		await expect(next).toBeDisabled();
+		await expect(prev).toBeEnabled();
+
+		await prev.click();
+		await expectSelected("c2");
+		await expect(next).toBeEnabled();
+
+		await page.keyboard.press(`${MOD}+,`);
+		await expectSelected("c3");
+		await expect(prev).toBeDisabled();
+
+		await page.locator(`${sel.visiblePane} .xterm`).click();
+		await expect.poll(() => activeElementIn(page, ".xterm")).toBe(true);
+		await page.keyboard.press(`${MOD}+.`);
+		await expectSelected("c2");
+		await expect(subjectList(page)).toBeHidden();
+
+		await inViewer(page, sel.modeTab("files")).click();
+		await expect(inViewer(page, sel.modeTab("files"))).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(prev).toHaveCount(0);
+		await expect(next).toHaveCount(0);
+		await expect(inViewer(page, sel.stepCounter)).toHaveCount(0);
+	});
+
+	test("AC19: the commit dropdown is capped, scrolls inside, opens on the current row and keeps rows and caption in place", async () => {
+		test.setTimeout(240_000);
+		const root = mainRepoPath();
+		const shas = makeCommitChain(
+			root,
+			Array.from(
+				{ length: 60 },
+				(_, i) => `ac19 commit ${String(i + 1).padStart(2, "0")}`,
+			),
+		);
+
+		await openViewerInMode(page, "commits");
+		await pickSubject(page, "ac19 commit 15");
+		await expect(subjectLabel(page)).toContainText(shortSha(root, shas[14]!));
+
+		await openSubjectList(page);
+		const list = subjectList(page);
+		await expect(subjectOptions(page)).toHaveCount(60);
+		const measure = () =>
+			list.evaluate(
+				(el, selectors) => {
+					const box = el.getBoundingClientRect();
+					const rows = [...el.querySelectorAll(selectors.option)];
+					const current = el
+						.querySelector(selectors.current)
+						?.getBoundingClientRect();
+					return {
+						clientHeight: el.clientHeight,
+						scrollHeight: el.scrollHeight,
+						rowHeight: rows[0]!.getBoundingClientRect().height,
+						rowsPastRightEdge: rows.filter(
+							(row) => row.getBoundingClientRect().right > box.right + 0.5,
+						).length,
+						currentInBox:
+							!!current &&
+							current.top >= box.top - 0.5 &&
+							current.bottom <= box.bottom + 0.5,
+					};
+				},
+				{ option: sel.option, current: sel.currentOption },
+			);
+
+		await expect.poll(async () => (await measure()).currentInBox).toBe(true);
+		const size = await measure();
+		expect(size.clientHeight).toBeLessThanOrEqual(14 * size.rowHeight + 2);
+		expect(size.scrollHeight).toBeGreaterThan(size.clientHeight);
+		expect(size.rowsPastRightEdge).toBe(0);
+
+		const caption = inViewer(page, sel.subjectCaption);
+		await expect(caption).toBeVisible();
+		const captionBox = await caption.boundingBox();
+		await list.evaluate((el) => {
+			el.scrollTop = 0;
+		});
+		await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
+		expect(await caption.boundingBox()).toEqual(captionBox);
+		await list.evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+		});
+		await expect
+			.poll(() => list.evaluate((el) => el.scrollTop))
+			.toBeGreaterThan(0);
+		expect(await caption.boundingBox()).toEqual(captionBox);
+	});
+
+	test("AC19: a long path keeps its file name inside the header label and a long commit subject keeps its start", async () => {
+		test.setTimeout(240_000);
+		const root = mainRepoPath();
+		const fileName = "deeply-nested-component-name.tsx";
+		const deepPath = `src/a/very/long/path/with/many/nested/segments/to/overflow/the/header/${fileName}`;
+		mkdirSync(join(root, dirname(deepPath)), { recursive: true });
+		writeFileSync(join(root, deepPath), "export const deep = 1;\n");
+		await writeCompanionSettings(page, { splitRatio: 0.3 });
+
+		const label = `${sel.viewer} ${sel.subject}`;
+		const expectInsideLabel = async (text: string) => {
+			const measured = await textRangeInBox(page, label, text);
+			expect(measured.found, `${text} is in the label`).toBe(true);
+			expect(measured.clipped).toBe(true);
+			expect(measured.range.left).toBeGreaterThanOrEqual(
+				measured.box.left - 0.5,
+			);
+			expect(measured.range.right).toBeLessThanOrEqual(
+				measured.box.right + 0.5,
+			);
+		};
+
+		await openViewerInMode(page, "changes");
+		await expect.poll(() => viewerRatio(page)).toBeCloseTo(0.3, 1);
+		await pickSubject(page, fileName);
+		await expect(subjectLabel(page)).toContainText(fileName);
+		await expectInsideLabel(fileName);
+
+		const longSubject = `ZQlong ${"a commit subject wider than the header ".repeat(8)}`;
+		makeCommitChain(root, ["ac19 base", longSubject.trim()]);
+		await inViewer(page, sel.modeTab("commits")).click();
+		await inViewer(page, sel.refresh).click();
+		await pickSubject(page, "ZQlong");
+		await expect(subjectLabel(page)).toContainText("ZQlong");
+		await expectInsideLabel("ZQlong");
+	});
+
+	test("AC20: an inline comment is added on a unified diff and is still there after the viewer is closed and reopened", async () => {
+		test.setTimeout(180_000);
+		writeFileSync(
+			join(mainRepoPath(), "src", "index.ts"),
+			'export const hello = "ac20";\n',
+		);
+		const commentText = "ac20 unified diff comment";
+		const thread = () =>
+			inViewer(page, ".shell-inline-thread__body").filter({
+				hasText: commentText,
+			});
+
+		await openViewerInMode(page, "changes");
+		await pickSubject(page, "src/index.ts");
+		await expect(modifiedPane()).toBeVisible();
+		await expect(inlineDiff()).toBeHidden();
+
+		const firstLine = inViewer(
+			page,
+			".modified-in-monaco-diff-editor .view-lines:not(.line-delete) .view-line",
+		).first();
+		await expect(firstLine).toBeVisible();
+		const box = (await firstLine.boundingBox())!;
+		await page.mouse.click(box.x + 60, box.y + box.height / 2);
+		await page.mouse.move(box.x - 10, box.y + box.height / 2);
+		const glyph = page.locator(".shell-review-plus-decoration").first();
+		if (await glyph.isVisible().catch(() => false)) {
+			await glyph.click();
+		} else {
+			await page.keyboard.press("Meta+Shift+A");
+		}
+		const draft = inViewer(page, '.shell-inline-thread[data-draft="true"]');
+		await expect(draft).toBeVisible();
+		await draft.locator(".shell-inline-thread__textarea").fill(commentText);
+		// Monaco's view-lines overlay intercepts pointer events over the zone.
+		await draft.getByRole("button", { name: "Save" }).dispatchEvent("click");
+		await expect(thread()).toBeVisible();
+
+		await page.keyboard.press(`${MOD}+j`);
+		await expect(viewerLocator(page)).toHaveCount(0);
+		await openViewer(page);
+		await expect(inlineDiff()).toBeHidden();
+		await expect(thread()).toBeVisible();
+	});
+
+	for (const theme of THEMES) {
+		test(`AC21 [${theme}]: each mode tab shows a visible icon`, async () => {
+			test.setTimeout(120_000);
+			await setTheme(page, theme);
+			await openViewer(page);
+			for (const mode of ["files", "changes", "commits"] as const) {
+				const icon = inViewer(page, sel.modeTab(mode))
+					.locator(sel.icon)
+					.first();
+				await expect(icon).toBeVisible();
+				const drawn = await icon.evaluate((el) => {
+					const rect = el.getBoundingClientRect();
+					return {
+						width: rect.width,
+						height: rect.height,
+						glyph: getComputedStyle(el, "::before").content,
+					};
+				});
+				expect(drawn.width, `${mode} icon width`).toBeGreaterThan(0);
+				expect(drawn.height, `${mode} icon height`).toBeGreaterThan(0);
+				expect(drawn.glyph, `${mode} icon glyph`).not.toMatch(
+					/^(none|normal|"")$/,
+				);
+			}
+		});
+	}
+
+	test("AC22: a clean worktree shows Working tree is clean", async () => {
+		test.setTimeout(120_000);
+		await openViewerInMode(page, "changes");
+		await expect(viewerState(page)).toContainText("Working tree is clean");
+		await expect(viewerState(page)).not.toContainText("master");
+	});
+
+	test("AC22: a file reverted on disk shows No changes in this file, the other file stays listed, and Show the file opens Files", async () => {
+		test.setTimeout(180_000);
+		const root = mainRepoPath();
+		writeFileSync(join(root, "README.md"), "# Test Repo\n\nac22 edit\n");
+		writeFileSync(
+			join(root, "src", "index.ts"),
+			'export const hello = "ac22";\n',
+		);
+
+		await openViewerInMode(page, "changes");
+		await pickSubject(page, "README.md");
+		await expect(subjectLabel(page)).toContainText("README.md");
+		await expect(inViewer(page, sel.diffEditor)).toContainText("ac22 edit");
+
+		git(root, "checkout", "--", "README.md");
+		await inViewer(page, sel.refresh).click();
+		const state = viewerState(page);
+		await expect(state).toContainText("No changes in this file");
+		await expect(state).toContainText("README.md");
+		await expect(state).toContainText("HEAD");
+		await expect(state).not.toContainText("master");
+
+		await openSubjectList(page);
+		await expect(subjectOptions(page)).toHaveCount(1);
+		await expect(
+			subjectOptions(page).filter({ hasText: "src/index.ts" }),
+		).toHaveCount(1);
+		await closeSubjectList(page);
+
+		await state.getByRole("button", { name: "Show the file" }).click();
+		await expect(inViewer(page, sel.modeTab("files"))).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(subjectLabel(page)).toContainText("README.md");
+		await expect(inViewer(page, ".shell-md-preview")).toContainText(
+			"Test Repo",
+		);
+	});
+
+	const PNG_1X1 = Buffer.from(
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+		"base64",
+	);
+	const deletedKinds = [
+		{ ext: "txt", content: "text that will be deleted\n" },
+		{ ext: "md", content: "# Deleted note\n" },
+		{ ext: "png", content: PNG_1X1 },
+	];
+
+	for (const kind of deletedKinds) {
+		test(`AC22: a restored session whose .${kind.ext} file was deleted shows File not found with working Search files and Close`, async () => {
+			test.setTimeout(240_000);
+			const root = mainRepoPath();
+			const name = `gone-file.${kind.ext}`;
+			writeFileSync(join(root, name), kind.content);
+			git(root, "add", name);
+			git(root, "commit", "-q", "-m", `ac22 add ${name}`);
+
+			await openViewerInMode(page, "files");
+			if (!(await inViewer(page, sel.rail).isVisible())) {
+				await inViewer(page, sel.railToggle).click();
+			}
+			const row = inViewer(page, ".shell-list__item--tree").filter({
+				hasText: new RegExp(`^${name.replace(".", "\\.")}`),
+			});
+			await expect(row).toBeVisible({ timeout: 15_000 });
+			await row.click();
+			await expect(subjectLabel(page)).toContainText(name);
+			await expect
+				.poll(() => persistedSession(userDataDir, mainId()))
+				.toMatchObject({
+					selectedFilePath: name,
+					reviewMode: "files",
+					viewerOpen: true,
+				});
+
+			adopt(
+				await restartCompanionApp(launched, launchOpts(), () =>
+					rmSync(join(root, name)),
+				),
+			);
+			await selectSession(page, mainSessionButton(page));
+			await expect(viewerLocator(page)).toBeVisible({ timeout: 20_000 });
+			const state = viewerState(page);
+			await expect(state).toContainText("File not found", { timeout: 15_000 });
+			await expect(state).toContainText(name);
+
+			await state.getByRole("button", { name: "Search files ⌘P" }).click();
+			await expect(page.getByTestId("files-overlay")).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(page.getByTestId("files-overlay")).toHaveCount(0);
+			await expect(viewerLocator(page)).toBeVisible();
+			await expect(state).toContainText("File not found");
+
+			await state.getByRole("button", { name: "Close", exact: true }).click();
+			await expect(viewerLocator(page)).toHaveCount(0);
+		});
+	}
+
+	test("dirty gate on symbol pick: the prompt appears when a symbol in another file is picked over unsaved text, and Cancel keeps both", async () => {
+		test.setTimeout(240_000);
+		const cortex = await launchCortexApp();
+		try {
+			const cp = cortex.page;
+			const nav = cp.getByRole("navigation", { name: "Worktree sessions" });
+			await nav.getByRole("button", { name: /feature-a/i }).click();
+			await cp.keyboard.press(`${MOD}+j`);
+			await expect(cp.locator(sel.viewer)).toBeVisible();
+			await cp.waitForFunction(() =>
+				Boolean(
+					(window as unknown as { __codeNavTestRef?: object }).__codeNavTestRef,
+				),
+			);
+			await cp.evaluate(async () => {
+				const w = window as unknown as {
+					__codeNavTestRef: { workspaceId: string; worktreeId: string };
+					__codeNavTestRouter: {
+						navigate(t: unknown): Promise<void>;
+					};
+				};
+				await w.__codeNavTestRouter.navigate({
+					source: "palette",
+					...w.__codeNavTestRef,
+					file: "src/index.ts",
+					line: 1,
+				});
+			});
+			const editor = cp.getByTestId("inline-editor");
+			await expect(editor).toBeVisible({ timeout: 15_000 });
+			await expect(cp.locator(`${sel.viewer} ${sel.subject}`)).toContainText(
+				"src/index.ts",
+			);
+			const prompt = cp.getByRole("heading", { name: /unsaved changes/i });
+			const bufferText = () =>
+				cp.evaluate(
+					() =>
+						(
+							window as unknown as {
+								__codeNavTestInlineEditor?: {
+									getModel(): { getValue(): string } | null;
+								};
+							}
+						).__codeNavTestInlineEditor
+							?.getModel()
+							?.getValue() ?? "",
+				);
+			await expect.poll(bufferText).toContain("parseConfig");
+
+			await cp.keyboard.press(`${MOD}+t`);
+			const search = cp.getByTestId("symbol-search-input");
+			await expect(search).toBeFocused({ timeout: 10_000 });
+			await expect(prompt).toHaveCount(0);
+			const searchBox = (await search.boundingBox())!;
+			const editorBox = (await editor.boundingBox())!;
+			expect(
+				searchBox.x + searchBox.width <= editorBox.x + 1 ||
+					editorBox.x + editorBox.width <= searchBox.x + 1,
+				"the symbol search sits beside the editor",
+			).toBe(true);
+
+			await editor.locator(".monaco-editor .view-lines").first().click();
+			await cp.keyboard.type("DIRTYTEXT");
+			await expect(cp.getByTestId("editor-dirty-bar")).toBeVisible();
+			await expect(prompt).toHaveCount(0);
+			await expect.poll(bufferText).toContain("DIRTYTEXT");
+
+			await search.click();
+			await cp.keyboard.type("pars");
+			await cp
+				.getByRole("option")
+				.filter({ hasText: "parseConfig" })
+				.first()
+				.click();
+			await expect(prompt).toBeVisible({ timeout: 10_000 });
+
+			await cp.getByRole("button", { name: "Cancel" }).click();
+			await expect(prompt).toHaveCount(0);
+			await expect(cp.locator(`${sel.viewer} ${sel.subject}`)).toContainText(
+				"src/index.ts",
+			);
+			await expect.poll(bufferText).toContain("DIRTYTEXT");
+			await expect(cp.getByTestId("editor-dirty-bar")).toBeVisible();
+		} finally {
+			await cortex.close();
+		}
+	});
+});
+
+type CortexApp = { page: Page; close(): Promise<void> };
+
+/** A second app with a seeded code-nav index, so the symbol search has results. */
+async function launchCortexApp(): Promise<CortexApp> {
+	const cortexRepo = createTestRepo();
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "cv-cn-")));
+	const cacheRoot = join(root, "c");
+	const navRoot = join(root, "n");
+	const dataDir = join(root, "u");
+	const repoKey = "cv-repo";
+	const worktreeKey = "cv-wt";
+	let cortexApp: ElectronApplication | undefined;
+	try {
+		for (const dir of [
+			join(cacheRoot, repoKey),
+			join(navRoot, repoKey),
+			dataDir,
+		]) {
+			mkdirSync(dir, { recursive: true });
+		}
+		const wt = cortexRepo.worktreePath;
+		writeFileSync(
+			join(wt, "src", "utils.ts"),
+			"export function parseConfig(input) {\n  return JSON.parse(input);\n}\n",
+		);
+		writeFileSync(
+			join(wt, "src", "index.ts"),
+			'import { parseConfig } from "./utils";\nexport function render() {\n  return parseConfig("{}");\n}\n',
+		);
+		const cortexDb = join(cacheRoot, repoKey, `${worktreeKey}.db`);
+		makeCortexFixtureDb(cortexDb, {
+			meta: {
+				schemaVersion: "3.1",
+				fingerprint: "cv-fp",
+				indexedAt: "2026-06-04T00:00:00Z",
+				dirtyAtIndex: "0",
+				worktreePath: wt,
+				repoKey,
+				worktreeKey,
+			},
+			functions: [
+				{
+					qualified_name: "parseConfig",
+					file: "src/utils.ts",
+					line: 1,
+					col: 1,
+					end_line: 3,
+					end_col: 1,
+					exported: 1,
+				},
+				{
+					qualified_name: "render",
+					file: "src/index.ts",
+					line: 2,
+					col: 1,
+					end_line: 4,
+					end_col: 1,
+					exported: 1,
+				},
+			],
+			calls: [],
+			imports: [{ from_path: "src/index.ts", to_path: "src/utils.ts" }],
+			files: [
+				{ path: "src/utils.ts", kind: "file" },
+				{ path: "src/index.ts", kind: "file" },
+			],
+		});
+		writeFileSync(
+			join(cacheRoot, repoKey, `${worktreeKey}.meta.json`),
+			JSON.stringify({
+				worktreePath: wt,
+				repoKey,
+				worktreeKey,
+				fingerprint: "cv-fp",
+			}),
+		);
+		// install_path names a file that does not exist so the app does not run the
+		// real indexer against this throwaway repo and race the seeded index.
+		writeFileSync(
+			join(dataDir, "config.toml"),
+			[
+				"[plugins.cortex]",
+				"enabled = true",
+				`install_path = "${join(dataDir, "no-such-ai-cortex")}"`,
+				"",
+			].join("\n"),
+		);
+		cortexApp = await electron.launch({
+			args: ["out/main/index.js"],
+			env: {
+				...process.env,
+				PHINGOO_E2E: "1",
+				PHINGOO_E2E_PICK_PATH: cortexRepo.repoPath,
+				PHINGOO_USER_DATA_PATH: dataDir,
+				PHINGOO_WORKSPACE_STATE_PATH: join(dataDir, "workspace-state.json"),
+				PHINGOO_CORTEX_CACHE_ROOT: cacheRoot,
+				PHINGOO_CODE_NAV_CACHE_ROOT: navRoot,
+			},
+		});
+		const cortexPage = await cortexApp.firstWindow({ timeout: 60_000 });
+		await cortexPage.waitForFunction(() => "phingoo" in window);
+		await cortexPage.evaluate(
+			async (args) =>
+				await (
+					window as unknown as {
+						__codeNavE2eIngest: (a: unknown) => Promise<unknown>;
+					}
+				).__codeNavE2eIngest(args),
+			{
+				cortexDbPath: cortexDb,
+				dbPath: join(navRoot, repoKey, `${worktreeKey}.sqlite`),
+			},
+		);
+		await cortexPage.getByRole("button", { name: "Browse" }).click();
+		await expect(cortexPage.locator("#repo-path")).toHaveValue(
+			cortexRepo.repoPath,
+		);
+		await cortexPage.getByRole("button", { name: "Load" }).click();
+		await expect(
+			cortexPage
+				.getByRole("navigation", { name: "Worktree sessions" })
+				.getByRole("button", { name: /feature-a/i }),
+		).toBeVisible({ timeout: 15_000 });
+		return {
+			page: cortexPage,
+			close: async () => {
+				try {
+					await closeApp(cortexApp);
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+					cortexRepo.cleanup();
+				}
+			},
+		};
+	} catch (error) {
+		try {
+			await closeApp(cortexApp);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+			cortexRepo.cleanup();
+		}
+		throw error;
+	}
+}
