@@ -4,7 +4,7 @@ import {
 	type ElectronApplication,
 	type Page,
 } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { closeApp } from "../fixtures/close-app";
 
@@ -207,10 +207,17 @@ export async function launchCompanionApp(opts: {
 	repoPath: string;
 	userDataDir: string;
 }): Promise<LaunchedApp> {
+	// An empty ZDOTDIR makes zsh load no rc files. A developer's powerline-style
+	// prompt redraws on every SIGWINCH and can blank cells of the wrapped line
+	// above it, which fails the logical-line equality checks (AC6) intermittently.
+	// It lives under userDataDir, which the test removes in afterAll.
+	const zdotdir = join(opts.userDataDir, ".zdotdir");
+	mkdirSync(zdotdir, { recursive: true });
 	const app = await electron.launch({
 		args: ["out/main/index.js"],
 		env: {
 			...process.env,
+			ZDOTDIR: zdotdir,
 			PHINGOO_E2E: "1",
 			PHINGOO_E2E_PICK_PATH: opts.repoPath,
 			PHINGOO_USER_DATA_PATH: opts.userDataDir,
