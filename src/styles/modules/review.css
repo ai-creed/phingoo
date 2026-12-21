@@ -712,7 +712,10 @@
 		cursor: pointer;
 	}
 
+	/* A block, not a flex container: text-overflow and text-align only apply
+	   to the element's own inline content. */
 	.shell-viewer-picker__label {
+		display: block;
 		padding: var(--space-1) var(--space-2);
 		overflow: hidden;
 		white-space: nowrap;

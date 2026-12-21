@@ -167,7 +167,7 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 								aria-pressed={props.diffLayout === "unified"}
 								onClick={() => props.onDiffLayout("unified")}
 							>
-								<Icon name="columns" />
+								<Icon name="list" />
 								<span>Unified</span>
 							</button>
 							<button
@@ -198,7 +198,6 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 					<button
 						type="button"
 						className="shell-viewer-header__button"
-						aria-label="Edit source"
 						onClick={props.onEdit}
 					>
 						<Icon name="edit" />

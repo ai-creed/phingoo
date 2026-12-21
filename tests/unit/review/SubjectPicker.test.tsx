@@ -110,6 +110,19 @@ describe("SubjectPicker", () => {
 		);
 	});
 
+	it("the label's text sits inside the clipping element", () => {
+		const { rerender } = render(<SubjectPicker {...changes} />);
+		const label = screen.getByTestId("viewer-subject");
+		expect(label.querySelector("bdi")).toHaveTextContent("src/b.ts");
+		rerender(<SubjectPicker {...commits} />);
+		expect(screen.getByTestId("viewer-subject")).toHaveTextContent(
+			"5d6e7f8 second commit",
+		);
+		expect(
+			screen.getByTestId("viewer-subject").querySelector("bdi"),
+		).toBeNull();
+	});
+
 	it("subject label truncation direction", () => {
 		const { rerender } = render(<SubjectPicker {...changes} />);
 		expect(screen.getByTestId("viewer-subject")).toHaveAttribute(

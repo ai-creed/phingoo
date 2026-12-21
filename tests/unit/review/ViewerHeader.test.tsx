@@ -127,6 +127,9 @@ describe("ViewerHeader", () => {
 		expect(screen.getByTestId("viewer-step-next")).toBeInTheDocument();
 		expect(screen.getByTestId("viewer-step-counter")).toHaveTextContent("2/5");
 		expect(screen.getByTestId("viewer-diff-unified")).toBeInTheDocument();
+		expect(
+			screen.getByTestId("viewer-diff-unified").querySelector(".app-nf"),
+		).toHaveAttribute("data-nf", "");
 		expect(screen.getByTestId("viewer-diff-side")).toHaveTextContent(
 			"Side by side",
 		);
@@ -198,7 +201,11 @@ describe("ViewerHeader", () => {
 		expect(screen.queryByTestId("viewer-step-next")).toBeNull();
 		expect(screen.queryByTestId("viewer-step-counter")).toBeNull();
 		expect(screen.queryByTestId("viewer-diff-side")).toBeNull();
-		await user.click(screen.getByRole("button", { name: /edit/i }));
+		const edit = screen.getByRole("button", { name: /edit/i });
+		// "Edit source" belongs to the file viewer's own toggle.
+		expect(edit).not.toHaveAttribute("aria-label");
+		expect(edit).toHaveTextContent(/^\S*\s*Edit$/);
+		await user.click(edit);
 		expect(props.onEdit).toHaveBeenCalledTimes(1);
 	});
 
