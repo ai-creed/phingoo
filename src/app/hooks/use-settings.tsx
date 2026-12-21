@@ -105,6 +105,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 				...prev.terminalConfirm,
 				...(patch.terminalConfirm ?? {}),
 			},
+			companionViewer: {
+				...prev.companionViewer,
+				...(patch.companionViewer ?? {}),
+			},
 			version: 1,
 		}),
 		[],
