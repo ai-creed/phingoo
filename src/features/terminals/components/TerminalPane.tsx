@@ -414,6 +414,7 @@ export function TerminalPane({
 	// mount run is skipped: the first fit after an attach is the measured one.
 	const lastVisibleRef = useRef(visible);
 	const transitionMountedRef = useRef(false);
+	const lastResizeSignalRef = useRef(resizeSignal);
 	useEffect(() => {
 		const justShown = visible && !lastVisibleRef.current;
 		lastVisibleRef.current = visible;
@@ -426,7 +427,12 @@ export function TerminalPane({
 			cancelMeasureRef.current = null;
 			return;
 		}
-		gate.arm();
+		// A bare show must not arm: a pane hidden while the viewer was open still
+		// has its grid size, so closing the viewer sends it nothing.
+		if (lastResizeSignalRef.current !== resizeSignal) {
+			lastResizeSignalRef.current = resizeSignal;
+			gate.arm();
+		}
 		const handle = handleRef.current;
 		if (!handle || !terminalRegistry.isCurrent(handle)) return;
 		if (justShown) startMeasure(handle);

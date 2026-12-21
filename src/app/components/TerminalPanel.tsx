@@ -98,19 +98,32 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 		companion = false,
 	} = props;
 
-	// Counts companion on/off transitions; only the shown pane receives it, so a
-	// transition fits and resizes that one pane once.
-	const [companionTransitions, setCompanionTransitions] = useState(0);
-	const [lastCompanion, setLastCompanion] = useState(companion);
-	if (lastCompanion !== companion) {
-		setLastCompanion(companion);
-		setCompanionTransitions((n) => n + 1);
-	}
-
 	const activeProcessId = activeSession?.activeProcessSessionId ?? null;
 	const resolved = resolveCompanionSlot(slotProcessIds, activeProcessId);
 	const shown = companion ? resolved : null;
 	const shownProcessId = shown?.processId ?? null;
+
+	// Sticky per process: a pane's signal only changes when it is the shown pane
+	// at a companion on/off transition or a tab selection, never on an
+	// active-slot change in the grid, which would force a fit with no layout change.
+	const [resize, setResize] = useState({
+		signals: {} as Record<string, number>,
+		companion,
+		shownProcessId,
+	});
+	if (
+		resize.companion !== companion ||
+		(companion && resize.shownProcessId !== shownProcessId)
+	) {
+		const target = resolved?.processId;
+		setResize({
+			signals: target
+				? { ...resize.signals, [target]: (resize.signals[target] ?? 0) + 1 }
+				: resize.signals,
+			companion,
+			shownProcessId,
+		});
+	}
 	useEffect(() => {
 		if (shownProcessId && shownProcessId !== activeProcessId) {
 			selectActiveProcess(shownProcessId);
@@ -349,9 +362,7 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 								<TerminalPane
 									session={termSession}
 									visible={panelVisible && isShown}
-									resizeSignal={
-										processId === resolved?.processId ? companionTransitions : 0
-									}
+									resizeSignal={resize.signals[processId] ?? 0}
 									fitSignal={fitSignals[processId] ?? 0}
 									fontSize={terminalFontSize}
 									theme={terminalTheme}

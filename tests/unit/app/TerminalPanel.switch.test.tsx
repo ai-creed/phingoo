@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TerminalPanel } from "../../../src/app/components/TerminalPanel";
 import { DEFAULT_PERSISTED_SETTINGS } from "../../../shared/models/persisted-settings";
 
-const { resizeMock, fits, measureRuns, makeHandle, noWatch } = vi.hoisted(
-	() => {
+const { resizeMock, fits, measureRuns, makeHandle, noWatch, terms } =
+	vi.hoisted(() => {
 		const noWatch = { chip: null, pleat: null };
+		const terms: Record<string, { cols: number }> = {};
 		const fits: Record<string, ReturnType<typeof vi.fn>> = {};
 		const measureRuns: Record<string, Array<() => void>> = {};
 		const makeHandle = (sessionId: string, container: HTMLElement) => {
@@ -13,21 +14,23 @@ const { resizeMock, fits, measureRuns, makeHandle, noWatch } = vi.hoisted(
 			measureRuns[sessionId] ??= [];
 			const element = document.createElement("div");
 			container.appendChild(element);
+			const term = {
+				cols: 80,
+				rows: 24,
+				element,
+				buffer: { active: { viewportY: 0, baseY: 0, cursorY: 0 } },
+				options: {},
+				onTitleChange: () => ({ dispose: () => {} }),
+				attachCustomKeyEventHandler: () => {},
+				focus: () => {},
+				scrollToBottom: () => {},
+				_core: { viewport: { reset: () => {} } },
+			};
+			terms[sessionId] = term;
 			return {
 				token: Symbol(sessionId),
 				sessionId,
-				term: {
-					cols: 80,
-					rows: 24,
-					element,
-					buffer: { active: { viewportY: 0, baseY: 0, cursorY: 0 } },
-					options: {},
-					onTitleChange: () => ({ dispose: () => {} }),
-					attachCustomKeyEventHandler: () => {},
-					focus: () => {},
-					scrollToBottom: () => {},
-					_core: { viewport: { reset: () => {} } },
-				},
+				term,
 				fitAddon: {
 					fit: fits[sessionId],
 					proposeDimensions: () => ({ cols: 80, rows: 24 }),
@@ -46,9 +49,9 @@ const { resizeMock, fits, measureRuns, makeHandle, noWatch } = vi.hoisted(
 			measureRuns,
 			makeHandle,
 			noWatch,
+			terms,
 		};
-	},
-);
+	});
 
 vi.mock("../../../src/lib/desktop-client", () => ({
 	terminals: {
@@ -168,5 +171,97 @@ describe("TerminalPanel tab switching", () => {
 		const resized = resizeMock.mock.calls as unknown as string[][];
 		expect(resized.filter(([id]) => id === "t-a")).toHaveLength(0);
 		expect(resized.filter(([id]) => id === "t-b")).toHaveLength(1);
+	});
+
+	function runMeasures() {
+		for (const id of ["t-a", "t-b"]) {
+			for (const run of measureRuns[id]) act(() => run());
+		}
+	}
+	const resizesFor = (id: string) =>
+		(resizeMock.mock.calls as unknown as string[][]).filter(
+			([sessionId]) => sessionId === id,
+		).length;
+	function clearCounts() {
+		fits["t-a"].mockClear();
+		fits["t-b"].mockClear();
+		resizeMock.mockClear();
+	}
+	function setBox(slot: number, width: number, height: number) {
+		const viewport = document.querySelector(
+			`[data-testid="slot-${slot}"] .shell-terminal-pane__viewport`,
+		)!;
+		Object.defineProperty(viewport, "clientWidth", {
+			configurable: true,
+			value: width,
+		});
+		Object.defineProperty(viewport, "clientHeight", {
+			configurable: true,
+			value: height,
+		});
+	}
+
+	it("an active-slot change in the grid after a transition changes no signal and sends nothing", () => {
+		const { rerender } = render(panel("a", false));
+		runMeasures();
+		rerender(panel("a", true));
+		rerender(panel("a", false));
+		clearCounts();
+
+		rerender(panel("b", false));
+		rerender(panel("a", false));
+
+		expect(fits["t-a"]).not.toHaveBeenCalled();
+		expect(fits["t-b"]).not.toHaveBeenCalled();
+		expect(resizeMock).not.toHaveBeenCalled();
+	});
+
+	it("closing the viewer fits and sends once for the shown pane and nothing for the formerly hidden one", () => {
+		const { rerender } = render(panel("a", false));
+		runMeasures();
+		rerender(panel("a", true));
+		runMeasures();
+		clearCounts();
+
+		rerender(panel("a", false));
+		runMeasures();
+
+		expect(fits["t-a"]).toHaveBeenCalledTimes(1);
+		expect(resizesFor("t-a")).toBe(1);
+		expect(fits["t-b"]).not.toHaveBeenCalled();
+		expect(resizesFor("t-b")).toBe(0);
+	});
+
+	it("a formerly hidden pane whose box changed while hidden fits once and sends once", () => {
+		const { rerender } = render(panel("a", false));
+		runMeasures();
+		rerender(panel("a", true));
+		runMeasures();
+		clearCounts();
+		setBox(1, 1000, 500);
+		fits["t-b"].mockImplementation(() => {
+			terms["t-b"].cols = 120;
+		});
+
+		rerender(panel("a", false));
+		runMeasures();
+
+		expect(fits["t-b"]).toHaveBeenCalledTimes(1);
+		expect(resizesFor("t-b")).toBe(1);
+	});
+
+	it("selecting a tab with companion on from mount fits and sends once for the new pane only", () => {
+		const { rerender } = render(panel("a", true));
+		runMeasures();
+		clearCounts();
+
+		fireEvent.click(screen.getAllByRole("tab")[1]);
+		rerender(panel("b", true));
+		runMeasures();
+
+		expect(fits["t-b"]).toHaveBeenCalledTimes(1);
+		expect(resizesFor("t-b")).toBe(1);
+		expect(fits["t-a"]).not.toHaveBeenCalled();
+		expect(resizesFor("t-a")).toBe(0);
 	});
 });

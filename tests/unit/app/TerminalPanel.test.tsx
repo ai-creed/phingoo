@@ -456,6 +456,28 @@ describe("TerminalPanel companion", () => {
 		expect(pane("a")).toHaveAttribute("data-resize-signal", "0");
 	});
 
+	it("an active-slot change in the grid never changes a resizeSignal", () => {
+		const props = companionProps("a");
+		const { rerender } = render(<TerminalPanel {...props} companion={false} />);
+		rerender(<TerminalPanel {...props} companion />);
+		rerender(<TerminalPanel {...props} companion={false} />);
+		const before = [pane("a"), pane("b")].map((p) =>
+			p.getAttribute("data-resize-signal"),
+		);
+
+		rerender(
+			<TerminalPanel
+				{...props}
+				activeSession={{ activeProcessSessionId: "b" } as never}
+				companion={false}
+			/>,
+		);
+
+		expect(
+			[pane("a"), pane("b")].map((p) => p.getAttribute("data-resize-signal")),
+		).toEqual(before);
+	});
+
 	it("companion fallback", () => {
 		const props = companionProps("gone");
 		render(<TerminalPanel {...props} />);

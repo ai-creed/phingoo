@@ -347,6 +347,8 @@ describe("TerminalPane", () => {
 		xtermBufferMock.active = { viewportY: 40, baseY: 140, cursorY: 23 };
 		expect(whenMeasuredMock).toHaveBeenCalledTimes(1);
 
+		// The box changed while hidden, so the show fits (a bare show arms nothing).
+		setPaneBox(1000, 500);
 		rerender(<TerminalPane session={session} visible={true} />);
 		expect(whenMeasuredMock).toHaveBeenCalledTimes(2);
 		runLatestMeasure();
@@ -1116,6 +1118,43 @@ describe("TerminalPane", () => {
 
 			expect(fitMock).toHaveBeenCalledTimes(1);
 			expect(resizeMock).toHaveBeenCalledTimes(1);
+		});
+
+		it("a bare show at an unchanged box fits nothing and sends nothing", () => {
+			const session = live();
+			const { rerender } = render(paneElement(session, { visible: true }));
+			runLatestMeasure();
+			rerender(paneElement(session, { visible: false }));
+			fitMock.mockClear();
+			resizeMock.mockClear();
+
+			rerender(paneElement(session, { visible: true }));
+			runLatestMeasure();
+			fireObserver();
+
+			expect(fitMock).not.toHaveBeenCalled();
+			expect(resizeMock).not.toHaveBeenCalled();
+		});
+
+		it("a bare show after the box changed while hidden fits once and sends once", () => {
+			const session = live();
+			const { rerender } = render(paneElement(session, { visible: true }));
+			runLatestMeasure();
+			rerender(paneElement(session, { visible: false }));
+			fitMock.mockClear();
+			resizeMock.mockClear();
+			setPaneBox(1000, 500);
+			fitMock.mockImplementation(() => {
+				fakeTerm.cols = 120;
+			});
+
+			rerender(paneElement(session, { visible: true }));
+			runLatestMeasure();
+			fireObserver();
+
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledWith("term-1", 120, 24);
 		});
 
 		it("no cell metrics yet: a callback does not fit and leaves the gate armed", () => {
