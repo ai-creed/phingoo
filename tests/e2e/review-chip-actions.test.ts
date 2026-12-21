@@ -116,7 +116,7 @@ test.describe.serial("Review chip actions", () => {
 			timeout: 15_000,
 		});
 		const viewLines = page.locator(
-			".modified-in-monaco-diff-editor .view-line",
+			".modified-in-monaco-diff-editor .view-lines:not(.line-delete) .view-line",
 		);
 		await expect(viewLines.first()).toBeVisible({ timeout: 10_000 });
 		const box = await viewLines.first().boundingBox();
@@ -160,6 +160,7 @@ test.describe.serial("Review chip actions", () => {
 		// --- Assert: the review chip is a non-interactive label reporting the
 		// worktree-wide unresolved/all comment count. With a single open comment it
 		// reads "1/1" and is a <span>, not a button. ---
+		await page.getByRole("button", { name: "Close viewer" }).click();
 		const commentsChip = page.getByTestId("review-chipbar-comments");
 		await expect(commentsChip).toBeVisible({ timeout: 15_000 });
 		await expect(commentsChip).toContainText("1/1", { timeout: 15_000 });

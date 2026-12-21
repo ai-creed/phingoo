@@ -337,7 +337,7 @@ describe("App — degraded commit history read", () => {
 
 		failHistory = true;
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		);
@@ -395,7 +395,7 @@ describe("App — degraded commit history read", () => {
 		// Refresh with the commit removed
 		currentEntries = [];
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		);

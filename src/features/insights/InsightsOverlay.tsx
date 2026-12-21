@@ -1,8 +1,8 @@
 // Overlay host for the shared `InsightsDashboard` surface (design spec §2
 // decision 1: "expanded overlay replacing the main column, the
 // review-expanded-portal pattern"). A slimmed sibling of
-// `ReviewExpandedPortal` (src/features/review/components/ReviewExpandedPortal.tsx):
-// same `createPortal` + `mainColRef` rect-measuring technique, but there is no
+// former `ReviewExpandedPortal`: same `createPortal` + `mainColRef`
+// rect-measuring technique, but there is no
 // chip-bar handle to dock under and no slide-in/out animation — App mounts
 // this component only while `insightsOpen` is true, so open/close is a plain
 // mount/unmount.

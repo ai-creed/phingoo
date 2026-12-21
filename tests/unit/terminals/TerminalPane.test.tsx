@@ -888,6 +888,40 @@ describe("TerminalPane", () => {
 		expect(xtermFocusMock).toHaveBeenCalled();
 	});
 
+	it("lifting suppressAutoFocus alone does not focus", () => {
+		const session = makeSession();
+		const { rerender } = render(
+			<TerminalPane
+				session={session}
+				visible={true}
+				focused={true}
+				suppressAutoFocus={true}
+				focusSignal={1}
+			/>,
+		);
+		expect(xtermFocusMock).not.toHaveBeenCalled();
+		rerender(
+			<TerminalPane
+				session={session}
+				visible={true}
+				focused={true}
+				suppressAutoFocus={false}
+				focusSignal={1}
+			/>,
+		);
+		expect(xtermFocusMock).not.toHaveBeenCalled();
+		rerender(
+			<TerminalPane
+				session={session}
+				visible={true}
+				focused={true}
+				suppressAutoFocus={false}
+				focusSignal={2}
+			/>,
+		);
+		expect(xtermFocusMock).toHaveBeenCalledTimes(1);
+	});
+
 	it("notifies blur when focus leaves the pane", () => {
 		const { container } = renderPane();
 		const section = container.querySelector(".shell-terminal-pane")!;

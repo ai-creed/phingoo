@@ -82,7 +82,7 @@ type Props = {
 	updateAddingDraftBody: (body: string) => void;
 	pendingCommentJump: number;
 	onConsumePendingCommentJump: () => void;
-	onCloseReview: () => void;
+	onOpenViewer: () => void;
 };
 
 /**
@@ -123,6 +123,7 @@ export function ReviewArea(props: Props): React.ReactElement {
 		updateAddingDraftBody,
 		pendingCommentJump,
 		onConsumePendingCommentJump,
+		onOpenViewer,
 	} = props;
 
 	// Always show addressed comments inline now that the overview (which owned the
@@ -185,8 +186,9 @@ export function ReviewArea(props: Props): React.ReactElement {
 	// budget) and the chip jump (COLD_JUMP_TIMEOUT_MS, since the overlay may have
 	// just opened and the diff is still loading).
 	const jumpToComment = useCallback(
-		(c: ReviewComment, opts?: { editorTimeoutMs?: number }) =>
-			runCommentJump(c, {
+		(c: ReviewComment, opts?: { editorTimeoutMs?: number }) => {
+			onOpenViewer();
+			return runCommentJump(c, {
 				dispatch,
 				getEditor: () => diffEditorRegistry.get(c.filePath) ?? null,
 				onResolved: (editor) => {
@@ -195,8 +197,9 @@ export function ReviewArea(props: Props): React.ReactElement {
 				},
 				onMissing: () => toast.show("File no longer in this diff"),
 				editorTimeoutMs: opts?.editorTimeoutMs,
-			}),
-		[dispatch, diffEditorRegistry, toast],
+			});
+		},
+		[dispatch, diffEditorRegistry, toast, onOpenViewer],
 	);
 
 	// React to the review-chip "open comments" signal: jump to the first open
@@ -523,7 +526,6 @@ export function ReviewArea(props: Props): React.ReactElement {
 					requestFileSwitch={async () =>
 						(await inlineEditorRef.current?.requestSwitch?.()) ?? "proceed"
 					}
-					onCloseReview={props.onCloseReview}
 					installCtaVisible={installCtaVisible}
 					onOpenInstall={onOpenInstall}
 					onToggleViewed={() => handleMarkFileViewed()}

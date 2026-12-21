@@ -504,25 +504,61 @@
 	/* ── Review expanded portal ──────────────────────────── */
 
 	.shell-review-expanded-portal {
-		position: fixed;
-		/* left/top/right set via inline style — never hard-code right: 0 because
-	   .shell-layout has viewport padding; the main column does not reach the edge */
-		bottom: 0;
-		z-index: 30;
 		display: flex;
 		flex-direction: column;
 		background: var(--panel-bg);
 		border: var(--shell-border-width) solid var(--pane-border-review);
-		border-bottom: 0;
-		border-radius: var(--radius-md) var(--radius-md) 0 0;
-		box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.4);
-		transform: translateY(0);
-		transition: transform 220ms ease-out;
+		border-radius: var(--radius-md);
 		overflow: hidden;
 	}
 
-	.shell-review-expanded-portal[data-leaving="true"] {
-		transform: translateY(100%);
+	/* ── Work area: terminals and the companion viewer side by side ── */
+
+	.shell-work-area {
+		position: relative;
+		display: flex;
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.shell-work-area__terminals {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	/* The terminal box is the same in split, full and forced-full, so opening
+	   Full never resizes it. No width transition: a split snaps. */
+	.shell-work-area:not([data-presentation="closed"])
+		> .shell-work-area__terminals {
+		flex: 0 0 calc((1 - var(--viewer-ratio)) * 100%);
+	}
+
+	.shell-terminal-dim {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
+
+	.shell-companion-viewer {
+		min-width: 0;
+		min-height: 0;
+	}
+
+	.shell-companion-viewer[data-presentation="split"] {
+		flex: 1;
+	}
+
+	.shell-companion-viewer:is(
+		[data-presentation="full"],
+		[data-presentation="forced-full"]
+	) {
+		position: absolute;
+		inset: 0;
 	}
 
 	.shell-review-expanded-portal .shell-review-expanded-portal__body {

@@ -1,5 +1,5 @@
 // Shared rectangle text button used by both `ReviewChipBar` (collapsed) and
-// `ReviewExpandedPortal` (expanded). Keeps the two review-header rows
+// `CompanionViewer` (open). Keeps the two review-header rows
 // visually consistent — same shape, same padding, same icon+label rhythm.
 
 import { Icon, type IconName } from "@/components/ui/icon";

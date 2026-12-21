@@ -567,9 +567,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 		// otherwise intercept clicks on the terminal toolbar.
 		const portal = page.getByTestId("review-expanded-portal");
 		if (await portal.isVisible().catch(() => false)) {
-			await portal
-				.getByRole("button", { name: /collapse full review/i })
-				.click();
+			await portal.getByRole("button", { name: "Close viewer" }).click();
 			await expect(portal).toBeHidden();
 		}
 

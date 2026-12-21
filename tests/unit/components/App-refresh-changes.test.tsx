@@ -325,7 +325,7 @@ describe("App — refresh changes button", () => {
 		await loadRepoAndSwitchToChanges();
 
 		expect(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		).toBeInTheDocument();
@@ -338,7 +338,7 @@ describe("App — refresh changes button", () => {
 		fireEvent.click(screen.getByRole("tab", { name: "Files" }));
 
 		expect(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		).toBeInTheDocument();
@@ -350,7 +350,7 @@ describe("App — refresh changes button", () => {
 		const callCountBefore = mockReadSummary.mock.calls.length;
 
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		);
@@ -422,7 +422,7 @@ describe("App — refresh changes button", () => {
 
 		const before = mockReadSummary.mock.calls.length;
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		);
@@ -489,7 +489,7 @@ describe("App — refresh changes button", () => {
 		};
 
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		);
@@ -580,7 +580,7 @@ describe("App — refresh changes button", () => {
 		// Override the mock so subsequent calls (triggered by Refresh) throw
 		mockReadSummary.mockRejectedValue(new Error("git error"));
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		);
@@ -629,7 +629,7 @@ describe("App — refresh changes button", () => {
 
 		mockReadSummary.mockRejectedValueOnce(new Error("git error"));
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		);
@@ -680,7 +680,7 @@ describe("App — refresh changes button", () => {
 		expect(screen.getAllByText("feature-a").length).toBeGreaterThan(0);
 
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
 				name: /refresh review/i,
 			}),
 		);

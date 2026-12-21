@@ -67,7 +67,6 @@ const baseProps = {
 	onExpandedPathsChange: () => {},
 	showIgnored: false,
 	onToggleShowIgnored: () => {},
-	onRequestClose: () => {},
 };
 
 describe("FilesPane", () => {
@@ -103,17 +102,15 @@ describe("FilesPane", () => {
 			},
 		]);
 		navigate.mockClear();
-		const onRequestClose = vi.fn();
-		render(
-			<FilesPane
-				{...baseProps}
-				mode="symbols"
-				onModeChange={() => {}}
-				onRequestClose={onRequestClose}
-			/>,
-		);
+		const escapes: KeyboardEvent[] = [];
+		const listener = (e: KeyboardEvent) => {
+			if (e.key === "Escape") escapes.push(e);
+		};
+		document.addEventListener("keydown", listener);
+		render(<FilesPane {...baseProps} mode="symbols" onModeChange={() => {}} />);
 		const input = screen.getByPlaceholderText("Search symbols…");
 		await userEvent.type(input, "foo{Enter}");
+		document.removeEventListener("keydown", listener);
 		expect(navigate).toHaveBeenCalledWith(
 			expect.objectContaining({
 				file: "src/foo.ts",
@@ -123,7 +120,7 @@ describe("FilesPane", () => {
 			}),
 		);
 		// Navigation lands in this overlay's editor — the overlay must stay open.
-		expect(onRequestClose).not.toHaveBeenCalled();
+		expect(escapes).toHaveLength(0);
 		symbolResults.mockReturnValue([]);
 	});
 
@@ -171,21 +168,25 @@ describe("FilesPane", () => {
 		symbolResults.mockReturnValue([]);
 	});
 
-	it("closes the overlay on Escape in symbols mode", async () => {
-		const onRequestClose = vi.fn();
-		render(
-			<FilesPane
-				{...baseProps}
-				mode="symbols"
-				onModeChange={() => {}}
-				onRequestClose={onRequestClose}
-			/>,
-		);
-		await userEvent.type(
-			screen.getByPlaceholderText("Search symbols…"),
-			"{Escape}",
-		);
-		expect(onRequestClose).toHaveBeenCalled();
+	it("Escape in the symbol input is left to the viewer", async () => {
+		const seen: KeyboardEvent[] = [];
+		const listener = (e: KeyboardEvent) => {
+			if (e.key === "Escape") seen.push(e);
+		};
+		document.addEventListener("keydown", listener);
+		try {
+			render(
+				<FilesPane {...baseProps} mode="symbols" onModeChange={() => {}} />,
+			);
+			await userEvent.type(
+				screen.getByPlaceholderText("Search symbols…"),
+				"{Escape}",
+			);
+		} finally {
+			document.removeEventListener("keydown", listener);
+		}
+		expect(seen).toHaveLength(1);
+		expect(seen[0].defaultPrevented).toBe(false);
 	});
 
 	it("skips the symbol search and shows the unavailable banner when the worktree has no index", () => {

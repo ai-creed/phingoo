@@ -124,12 +124,7 @@ test.describe.serial("Cumulative flow — Phase 5", () => {
 		// Phase 6: force clicks in the review panel because the xterm pane in
 		// the same column keeps the accessibility tree in flux.
 		await ensureReviewOverlayOpen(page);
-		// Wait for the portal entry animation to finish so the Changes tab is
-		// inside the viewport when we click it.
 		await expect(page.getByTestId("review-expanded-portal")).toBeVisible();
-		await expect(
-			page.getByTestId("review-expanded-portal"),
-		).not.toHaveAttribute("data-leaving", "true");
 		await page.getByRole("tab", { name: "Changes" }).click({ force: true });
 		await page
 			.getByRole("button", { name: /src\/index\.ts/ })

@@ -445,7 +445,32 @@ export function TerminalPane({
 	// event — even when focused stays true (e.g. re-clicking the active tab
 	// after focus drifted to the tab bar button).
 	// Skip if the find bar is open — the find input holds focus in that case.
+	// Leaving Full only lifts suppressAutoFocus; taking focus then would pull it
+	// out of the viewer, so the next Esc would reach the terminal instead.
+	const prevAutoFocusInputsRef = useRef({
+		focusSignal,
+		focused,
+		visible,
+		findOpen,
+		suppressAutoFocus,
+	});
 	useEffect(() => {
+		const prev = prevAutoFocusInputsRef.current;
+		prevAutoFocusInputsRef.current = {
+			focusSignal,
+			focused,
+			visible,
+			findOpen,
+			suppressAutoFocus,
+		};
+		const onlySuppressLifted =
+			prev.suppressAutoFocus &&
+			!suppressAutoFocus &&
+			prev.focusSignal === focusSignal &&
+			prev.focused === focused &&
+			prev.visible === visible &&
+			prev.findOpen === findOpen;
+		if (onlySuppressLifted) return;
 		if (!focused || !visible || findOpen || suppressAutoFocus) return;
 		handleRef.current?.term.focus();
 	}, [focusSignal, focused, visible, findOpen, suppressAutoFocus]);

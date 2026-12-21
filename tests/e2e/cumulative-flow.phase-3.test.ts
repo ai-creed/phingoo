@@ -119,7 +119,7 @@ test.describe.serial("Cumulative flow — Phase 3", () => {
 		// grid. Collapse it so slot-header actions are clickable.
 		const portal = page.getByTestId("review-expanded-portal");
 		if (await portal.isVisible().catch(() => false)) {
-			await page.getByRole("button", { name: /collapse full review/i }).click();
+			await page.getByRole("button", { name: "Close viewer" }).click();
 		}
 		await expect(portal).toHaveCount(0, { timeout: 10_000 });
 		// The default shell occupies slot 0 (Claude preset is in slot 1).

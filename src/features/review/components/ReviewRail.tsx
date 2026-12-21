@@ -39,7 +39,6 @@ type Props = {
 	setDiscardPath: (next: string | null) => void;
 	handlePushBranch: (force: boolean) => Promise<void>;
 	requestFileSwitch: () => Promise<"proceed" | "cancel">;
-	onCloseReview: () => void;
 	/** Whether the in-pane install nudge should be shown at the bottom of the rail. */
 	installCtaVisible: boolean;
 	/** Opens the agent install modal from the in-pane install nudge. */
@@ -80,7 +79,6 @@ export function ReviewRail(props: Props): React.ReactElement {
 		setDiscardPath,
 		handlePushBranch,
 		requestFileSwitch,
-		onCloseReview,
 		installCtaVisible,
 		onOpenInstall,
 		onToggleViewed,
@@ -209,7 +207,6 @@ export function ReviewRail(props: Props): React.ReactElement {
 										filesPaneMode,
 									})
 								}
-								onRequestClose={onCloseReview}
 							/>
 						</>
 					) : (
