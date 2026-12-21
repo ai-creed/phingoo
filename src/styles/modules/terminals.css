@@ -379,6 +379,93 @@
 		color: var(--text-muted);
 	}
 
+	/* A hidden slot keeps its wrapper (and so its mounted pane) in the DOM; the
+	   flex display above would otherwise override the UA [hidden] rule. */
+	.shell-terminal-slot[hidden] {
+		display: none;
+	}
+
+	/* ---- Companion presentation: one terminal plus a tab strip ---- */
+	.shell-terminal-section[data-companion="true"] {
+		grid-template-rows: auto minmax(0, 1fr);
+	}
+	.shell-companion-strip {
+		display: flex;
+		align-items: stretch;
+		min-width: 0;
+		background: color-mix(
+			in srgb,
+			var(--panel-border-strong) 40%,
+			var(--panel-bg-elevated)
+		);
+		border-bottom: var(--shell-border-width) solid var(--panel-border-strong);
+	}
+	.shell-companion-strip__tabs {
+		display: flex;
+		flex: 1;
+		min-width: 0;
+		overflow-x: auto;
+	}
+	.shell-companion-tab {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		flex: 0 0 auto;
+		max-width: 200px;
+		padding: 5px 10px;
+		font-size: 11px;
+		line-height: 1;
+		color: var(--foreground);
+		background: transparent;
+		border: none;
+		border-top: 2px solid transparent;
+		cursor: pointer;
+	}
+	.shell-companion-tab[aria-selected="true"] {
+		background: var(--panel-bg-elevated);
+		border-top-color: var(--primary);
+	}
+	.shell-companion-tab:focus-visible {
+		outline: var(--shell-border-width) solid var(--accent);
+		outline-offset: -2px;
+	}
+	.shell-companion-tab__label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--foreground);
+	}
+	.shell-companion-strip__actions {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		padding: 0 6px;
+		font-size: 11px;
+	}
+	.shell-companion-strip__actions button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 18px;
+		height: 18px;
+		padding: 2px;
+		background: none;
+		border: none;
+		border-radius: var(--radius-sm);
+		color: var(--text-secondary);
+		cursor: pointer;
+		font-size: inherit;
+		line-height: 1;
+	}
+	.shell-companion-strip__actions button:hover {
+		background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+		color: var(--text-primary);
+	}
+	.shell-companion-strip__actions button:focus-visible {
+		outline: var(--shell-border-width) solid var(--accent);
+		outline-offset: 1px;
+	}
+
 	/* Positioning context so the floating-shell popover (position: absolute;
 	   top: 100%) anchors directly beneath the terminal chrome header. */
 	.terminal-chrome-header-anchor {
