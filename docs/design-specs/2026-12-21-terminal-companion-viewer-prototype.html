@@ -1,0 +1,1150 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<title>Phingoo prototype: terminal + companion viewer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+/* ── Tokens: mirrored verbatim from src/styles/tokens.css (2026-12-21).
+ *    Dark is :root in the app; it is also matched by [data-theme="dark"] here
+ *    so the switcher can name it. Tailwind at-rules are not copied. ── */
+:root,
+[data-theme="dark"] {
+	/* Sharp, square corners across all themes (docs/superpowers/specs/
+	 * 2026-06-23-tui-traits-to-all-themes-design.md §3.1). light/warm inherit
+	 * this; tui already declares 0. Zeros every border-radius: var(--radius*)
+	 * and rounded-sm/md/lg utility. Pills (rounded-full/999px) and dots (50%)
+	 * are deliberate shapes and keep their radius. */
+	--radius: 0rem;
+	--background: oklch(0.129 0.042 264.695);
+	--foreground: oklch(0.984 0.003 247.858);
+	--card: oklch(0.208 0.042 265.755);
+	--card-foreground: oklch(0.984 0.003 247.858);
+	--popover: oklch(0.208 0.042 265.755);
+	--popover-foreground: oklch(0.984 0.003 247.858);
+	--primary: oklch(0.929 0.013 255.508);
+	--primary-foreground: oklch(0.208 0.042 265.755);
+	--secondary: oklch(0.279 0.041 260.031);
+	--secondary-foreground: oklch(0.984 0.003 247.858);
+	--muted: oklch(0.279 0.041 260.031);
+	--muted-foreground: oklch(0.704 0.04 256.788);
+	--accent: oklch(0.279 0.041 260.031);
+	--accent-foreground: oklch(0.984 0.003 247.858);
+	--destructive: oklch(0.704 0.191 22.216);
+	--border: oklch(1 0 0 / 10%);
+	--input: oklch(1 0 0 / 15%);
+	--ring: oklch(0.551 0.027 264.364);
+
+	/* ---- legacy bridge: existing shell.css names -> shadcn tokens ---- */
+	--app-bg: var(--background);
+	--panel-bg: var(--card);
+	--panel-bg-elevated: var(--popover);
+	--panel-border: var(--border);
+	--panel-border-strong: var(--ring);
+	--text-primary: var(--foreground);
+	--text-secondary: var(--muted-foreground);
+	--text-muted: var(--muted-foreground);
+	--accent-strong: var(--secondary);
+	--warning: oklch(0.828 0.122 75);
+	--info: oklch(0.72 0.13 235);
+	--success: oklch(0.72 0.15 155);
+	--danger: var(--destructive);
+	--ready: oklch(0.72 0.1 220);
+	--accent: var(--primary);
+
+	--radius-sm: max(0px, calc(var(--radius) - 4px));
+	--radius-md: max(0px, calc(var(--radius) - 3px));
+	--radius-lg: max(0px, calc(var(--radius) - 2px));
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+
+	/* Chrome border + pane separator + provider identity tokens. Defaults
+	 * live here WITH their per-theme overrides (spec §4.1: a custom property
+	 * overridden by any theme is a theme token). */
+	--shell-border-width: 1px;
+	--pane-border-sessions: var(--panel-border);
+	--pane-border-session-info: var(--panel-border);
+	--pane-border-terminal: var(--panel-border);
+	--pane-border-review: var(--panel-border);
+	/* Inline comment-thread textarea surface (review module, slice 6):
+	 * tokenized out of shell.css's `[data-theme="light"] .shell-inline-thread__
+	 * textarea` rule — a real per-theme color swap (dark/warm/tui write on the
+	 * app background; light instead uses the elevated popover surface for
+	 * contrast against its flat-white body), which spec §4.2 reserves for
+	 * tokens.css rather than a module's [data-theme] block. */
+	--inline-thread-textarea-bg: var(--app-bg);
+	--sha-color: #a78bfa;
+	--provider-claude: #d97706;
+	--provider-codex: #2563eb;
+	--provider-other: var(--muted-foreground);
+	--provider-cursor: #0891b2;
+	--provider-antigravity: #7c3aed;
+
+	/* Character-grid tokens: defaults mirror the tui values (1ch/1lh are
+	 * theme-agnostic units; no non-tui consumer exists today), so every
+	 * [data-theme]-declared token has its :root default here. */
+	--cell-w: 1ch;
+	--cell-h: 1lh;
+
+	/* Workspace panel type ladder (docs/design-specs/2026-06-24-workspace-panel-rework-design.md §5) */
+	--ws-fs-header: 11px;
+	--ws-fs-repo: 15px;
+	--ws-fs-branch: 13px;
+	--ws-fs-path: 12px;
+	--ws-fs-chip: 11px;
+	--rail: oklch(0.42 0.02 256); /* solid tree-rail (dark default) */
+
+	/* Syntax-highlighting tokens for markdown code blocks (spec D15/D16):
+	 * the GitHub-dark palette on the themed --popover code background.
+	 * --hljs-section lifted #1f6feb → #58a6ff (3.9:1 → 7.0:1) to clear the
+	 * 4.5:1 gate (hljs-contrast.test.ts); all others carried verbatim. */
+	--hljs-fg: #c9d1d9;
+	--hljs-comment: #8b949e;
+	--hljs-keyword: #ff7b72;
+	--hljs-entity: #d2a8ff;
+	--hljs-constant: #79c0ff;
+	--hljs-string: #a5d6ff;
+	--hljs-builtin: #ffa657;
+	--hljs-name: #7ee787;
+	--hljs-section: #58a6ff;
+	--hljs-bullet: #f2cc60;
+	--hljs-addition-fg: #aff5b4;
+	--hljs-addition-bg: #033a16;
+	--hljs-deletion-fg: #ffdcd7;
+	--hljs-deletion-bg: #67060c;
+
+	color: var(--foreground);
+	background: var(--background);
+}
+
+[data-theme="light"] {
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.129 0.042 264.695);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.129 0.042 264.695);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.129 0.042 264.695);
+	--primary: oklch(0.208 0.042 265.755);
+	--primary-foreground: oklch(0.984 0.003 247.858);
+	--secondary: oklch(0.968 0.007 247.896);
+	--secondary-foreground: oklch(0.208 0.042 265.755);
+	--muted: oklch(0.968 0.007 247.896);
+	/* WCAG AAA (docs/theme-wcag-aaa-spec.md): secondary text — labels,
+	 * placeholders, timestamps, metadata. 0.5 was 5.99:1 (AA only); 0.42 ->
+	 * 8.46:1 on the flat-white surface, clearing AAA's 7:1. Most pervasive muted
+	 * text, so the highest-impact legibility fix; also lifts placeholders,
+	 * blockquotes and table headers (which bridge to it). */
+	--muted-foreground: oklch(0.42 0.046 257.417);
+	--accent-foreground: oklch(0.208 0.042 265.755);
+	/* AAA: 0.52 was ~6.26:1 (AA); 0.45 -> 8.48:1. --danger bridges to this. */
+	--destructive: oklch(0.45 0.24 27.325);
+	--border: oklch(0.929 0.013 255.508);
+	/* control border (inputs/textareas via border-input): 0.929 was 1.23:1.
+	 * 0.6 -> ~3.9:1 (WCAG 1.4.11). --border (decorative pane dividers) is left
+	 * lighter on purpose so the UI does not turn boxy. */
+	--input: oklch(0.6 0.04 257);
+	/* focus ring: 0.704 was 2.63:1; 0.55 -> 4.85:1 (WCAG 2.4.11). */
+	--ring: oklch(0.55 0.04 256.788);
+	--rail: oklch(0.8 0.012 256);
+	--accent: var(--primary);
+	/* AAA: 0.52 was ~5.54:1 (AA); 0.42 -> 8.58:1. */
+	--info: oklch(0.42 0.17 250);
+	/* light did NOT define --warning, so it inherited dark's gold (0.828) =
+	 * 1.73:1. AAA accessible amber: 0.55 was ~5.07:1 on white but only 4.31:1 on
+	 * the old gradient top (sub-AA); 0.43 -> 8.51:1 on the flat-white surface. */
+	--warning: oklch(0.43 0.14 60);
+	/* AAA: darker green for the reviewed marker on the flat-white surface. */
+	--success: oklch(0.52 0.15 155);
+	--ready: oklch(0.55 0.11 230);
+
+	/* GitHub-light palette (migrated from the deleted hljs-light.css).
+	 * --hljs-builtin darkened #e36209 → #953800 (3.5:1 → 7.4:1) and
+	 * --hljs-addition-fg #22863a → #116329 (4.5:1 → 7.1:1 on its bg) to
+	 * clear the gate; all others carried verbatim. Keyword (4.57:1) and
+	 * name (4.65:1) pass with slim margin — do not darken the background. */
+	--hljs-fg: #24292e;
+	--hljs-comment: #6a737d;
+	--hljs-keyword: #d73a49;
+	--hljs-entity: #6f42c1;
+	--hljs-constant: #005cc5;
+	--hljs-string: #032f62;
+	--hljs-builtin: #953800;
+	--hljs-name: #22863a;
+	--hljs-section: #005cc5;
+	--hljs-bullet: #735c0f;
+	--hljs-addition-fg: #116329;
+	--hljs-addition-bg: #f0fff4;
+	--hljs-deletion-fg: #b31d28;
+	--hljs-deletion-bg: #ffeef0;
+
+	/* Neutral pane separators — match --panel-border (like the tui theme). */
+	--pane-border-sessions: var(--panel-border);
+	--pane-border-session-info: var(--panel-border);
+	--pane-border-terminal: var(--panel-border);
+	--pane-border-review: var(--panel-border);
+	/* Elevated popover surface reads better than the flat-white app background
+	 * for the inline-thread textarea (review module, slice 6). */
+	--inline-thread-textarea-bg: var(--panel-bg-elevated);
+	--sha-color: #6d4cbc;
+	--provider-claude: #b45309;
+	--provider-codex: #1d4ed8;
+	--provider-other: var(--muted-foreground);
+	--provider-cursor: #0e7490;
+	--provider-antigravity: #6d28d9;
+}
+
+[data-theme="warm"] {
+	--background: #221c15;
+	--foreground: #f6efe4;
+	--card: #2a231b;
+	--card-foreground: #f6efe4;
+	--popover: #342c22;
+	--popover-foreground: #f6efe4;
+	--border: #4a3f31;
+	/* focus ring: #6d5b46 was 2.60:1; #9a8266 -> 4.63:1 (WCAG 2.4.11). Control
+	 * borders (--input) are inherited white/15% = 3.38:1, already AA. */
+	--ring: #9a8266;
+	--rail: #6b5d48;
+	--primary: #e58a5e;
+	--primary-foreground: #221c15;
+	--secondary: #3d2817;
+	--secondary-foreground: #f6efe4;
+	--muted: #3d2817;
+	--muted-foreground: #cab999;
+	--accent: #e58a5e;
+	--accent-foreground: #221c15;
+	--destructive: #d97058;
+	--warning: #dda85e;
+	--success: oklch(0.74 0.14 150);
+	--danger: #d97058;
+	--ready: #4f9d8f;
+	/* warm did not define --info -> inherited dark's blue. Pinned explicitly so
+	 * a future :root edit cannot silently change it (passes at 6.95:1). */
+	--info: oklch(0.72 0.13 235);
+
+	/* Warm-native code palette (spec D16): amber keyword family around
+	 * --primary #e58a5e, sand strings, khaki comments — every value picked
+	 * ≥ 4.5:1 on the warm --popover #342c22 (hljs-contrast.test.ts). */
+	--hljs-fg: #f6efe4;
+	--hljs-comment: #cab999;
+	--hljs-keyword: #e58a5e;
+	--hljs-entity: #e8a9a0;
+	--hljs-constant: #7cc0b0;
+	--hljs-string: #d9c39a;
+	--hljs-builtin: #dda85e;
+	--hljs-name: #a3c585;
+	--hljs-section: #f0a06c;
+	--hljs-bullet: #d9b573;
+	--hljs-addition-fg: #b8e0b9;
+	--hljs-addition-bg: #1e3620;
+	--hljs-deletion-fg: #f0c4b8;
+	--hljs-deletion-bg: #4a201a;
+
+	/* Warm theme: a dark espresso/umber take on the terminal surfaces — keeps
+	 * the terminal-ish dark feel but trades the cool blue-grey for warm
+	 * browns, ivory text, and a terracotta accent. Preview with
+	 * document.documentElement.setAttribute("data-theme", "warm"). */
+	/* Neutral pane separators — match --panel-border (like the tui theme). */
+	--pane-border-sessions: var(--panel-border);
+	--pane-border-session-info: var(--panel-border);
+	--pane-border-terminal: var(--panel-border);
+	--pane-border-review: var(--panel-border);
+	--sha-color: #c4a0db;
+	--provider-claude: #e58a5e;
+	--provider-codex: #5a9bd6;
+	--provider-other: var(--muted-foreground);
+	--provider-cursor: #22b8d0;
+	--provider-antigravity: #8b5cf6;
+}
+
+[data-theme="tui"] {
+	--radius: 0rem;
+	--background: oklch(0.16 0.015 240);
+	--foreground: oklch(0.96 0.01 200);
+	--card: oklch(0.2 0.015 240);
+	--card-foreground: var(--foreground);
+	--popover: oklch(0.2 0.015 240);
+	--popover-foreground: var(--foreground);
+	--primary: oklch(0.78 0.13 175);
+	--primary-foreground: oklch(0.16 0.015 240);
+	--secondary: oklch(0.26 0.015 240);
+	--secondary-foreground: var(--foreground);
+	--muted: oklch(0.26 0.015 240);
+	--muted-foreground: oklch(0.68 0.02 230);
+	--accent: oklch(0.26 0.015 240);
+	--accent-foreground: var(--foreground);
+	--destructive: oklch(0.704 0.191 22.216);
+	/* tui did not define these -> inherited dark's values (both pass on the tui
+	 * dark surface). Pinned explicitly so a future :root edit can't break tui. */
+	--warning: oklch(0.828 0.122 75);
+	--info: oklch(0.72 0.13 235);
+	--success: oklch(0.74 0.13 165);
+	--ready: oklch(0.75 0.1 200);
+	--border: oklch(0.34 0.015 240);
+	--input: oklch(0.26 0.015 240);
+	--ring: var(--primary);
+	--rail: oklch(0.44 0.015 240);
+
+	/* Ladder-conformant code palette (spec D16, docs/tui-css-spec.md):
+	 * cursor-teal keywords + xterm-style accents on the bg1 --popover.
+	 * Literal oklch values (no var() — the contrast test parses literals);
+	 * keyword deliberately equals --primary's value. */
+	--hljs-fg: oklch(0.96 0.01 200);
+	--hljs-comment: oklch(0.7 0.02 230);
+	--hljs-keyword: oklch(0.78 0.13 175);
+	--hljs-entity: oklch(0.85 0.08 300);
+	--hljs-constant: oklch(0.8 0.1 235);
+	--hljs-string: oklch(0.87 0.06 140);
+	--hljs-builtin: oklch(0.8 0.11 65);
+	--hljs-name: oklch(0.85 0.12 145);
+	--hljs-section: oklch(0.75 0.12 210);
+	--hljs-bullet: oklch(0.83 0.1 90);
+	--hljs-addition-fg: oklch(0.85 0.1 150);
+	--hljs-addition-bg: oklch(0.3 0.05 150);
+	--hljs-deletion-fg: oklch(0.85 0.08 25);
+	--hljs-deletion-bg: oklch(0.3 0.08 25);
+
+	/* Character-grid tokens (spec §4.6): pin line-height so 1lh is
+	 * deterministic for cell-sized layout and box-drawing borders. */
+	line-height: 1.4;
+	--cell-w: 1ch;
+	--cell-h: 1lh;
+
+	/* Pane accent borders become solid full-opacity lines instead of rgba
+	 * washes — crisp 1px lines read as box-drawing (spec D3). */
+	--pane-border-sessions: var(--panel-border);
+	--pane-border-session-info: var(--panel-border);
+	--pane-border-terminal: var(--panel-border);
+	--pane-border-review: var(--panel-border);
+	/* Heavier chrome borders read as box-drawing rules. The 1px default for
+	 * `--shell-border-width` is declared above in :root block, and chrome
+	 * borders draw with `var(--shell-border-width) solid …`; here it widens to 2px. */
+	--shell-border-width: 2px;
+}
+
+/* Font tokens: mirrored from src/styles/base.css, with system fallbacks only
+ * (Meslo and Hanken Grotesk are not embedded). Icons are the app's real glyphs:
+ * a 14-glyph subset of src/assets/fonts/SymbolsNerdFontMono-Regular.ttf is
+ * inlined below, drawn the way <Icon> does it (.app-nf::before, data-nf). */
+@font-face { font-family: "Symbols Nerd Font"; src: url(data:font/ttf;base64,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) format("truetype"); font-display: block; }
+.app-nf { font-family: "Symbols Nerd Font", var(--font-ui); font-style: normal; font-weight: 400; line-height: 1; -webkit-font-smoothing: antialiased; }
+.app-nf::before { content: attr(data-nf); }
+.ib .app-nf, .seg .app-nf, .reviewbar .app-nf { margin-right: var(--space-1); }
+.ib.solo .app-nf { margin-right: 0; }
+:root {
+	--font-ui: "SF Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, monospace;
+	--font-terminal: "Meslo LG M DZ for Powerline", "Meslo LG M for Powerline", "Hack", ui-monospace, Menlo, Monaco, monospace;
+	--font-reading: "Hanken Grotesk Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-size-body: 13px;
+	/* Prototype-local type ladder for the viewer chrome. */
+	--cv-fs-chrome: 12px;
+	--cv-fs-meta: 11px;
+	--cv-fs-code: 12.5px;
+}
+
+* { box-sizing: border-box; border-color: var(--border); }
+html, body { height: 100%; margin: 0; }
+body {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	font-family: var(--font-ui);
+	font-size: var(--font-size-body);
+	color: var(--foreground);
+	background: var(--background);
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+/* ── Prototype control bar (not part of the app) ── */
+.proto {
+	display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4);
+	padding: var(--space-1) var(--space-3);
+	background: var(--muted); border-bottom: 1px solid var(--border);
+	font-size: var(--cv-fs-meta); color: var(--muted-foreground);
+}
+.proto b { color: var(--foreground); font-weight: 600; letter-spacing: 0.06em; }
+.proto .grp { display: flex; align-items: center; gap: var(--space-1); }
+.proto .grp button {
+	padding: 2px var(--space-2); border: 1px solid var(--border); color: var(--muted-foreground);
+}
+.proto .grp button:hover { color: var(--foreground); }
+.proto .grp button[aria-pressed="true"] { background: var(--background); color: var(--foreground); border-color: var(--ring); }
+.proto .hint { margin-left: auto; }
+
+/* ── App shell ── */
+.app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 0; }
+.app[data-sidebar="off"] { grid-template-columns: minmax(0, 1fr); }
+.app[data-sidebar="off"] .sidebar { display: none; }
+
+.sidebar {
+	border-right: var(--shell-border-width) solid var(--pane-border-sessions);
+	background: var(--card); padding: var(--space-3); overflow: auto; min-width: 0;
+}
+.sidebar h2 { margin: 0 0 var(--space-3); font-size: var(--ws-fs-header); font-weight: 600; letter-spacing: 0.08em; color: var(--muted-foreground); }
+.ws-repo { font-size: var(--ws-fs-repo); margin-bottom: var(--space-2); }
+.ws-tree { margin: 0 0 var(--space-4) var(--space-1); padding: 0 0 0 var(--space-3); border-left: 2px solid var(--rail); list-style: none; }
+.ws-tree li { padding: var(--space-1) var(--space-2); font-size: var(--ws-fs-branch); color: var(--muted-foreground); display: flex; gap: var(--space-2); align-items: center; }
+.ws-tree li[aria-current="true"] { color: var(--foreground); background: var(--muted); }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted-foreground); }
+.dot[data-s="active"] { background: var(--success); }
+.dot[data-s="waiting"] { background: var(--warning); }
+.dot[data-s="ready"] { background: var(--ready); }
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+.chipbar {
+	display: flex; align-items: center; gap: var(--space-3);
+	padding: var(--space-1) var(--space-3); min-height: 30px;
+	border-bottom: var(--shell-border-width) solid var(--pane-border-session-info);
+	background: var(--card); font-size: var(--cv-fs-chrome); white-space: nowrap; overflow: hidden;
+}
+.chipbar .title { font-weight: 600; }
+.chipbar .muted, .muted { color: var(--muted-foreground); }
+.chipbar .sp { flex: 1; }
+.chip { padding: 1px var(--space-2); border: 1px solid var(--border); color: var(--muted-foreground); }
+.chip:hover { color: var(--foreground); border-color: var(--ring); }
+.chip[data-state="dirty"] { color: var(--warning); }
+kbd { font: inherit; font-size: var(--cv-fs-meta); color: var(--muted-foreground); }
+
+/* ── Work area: terminals | divider | viewer ── */
+.work { --split: 50%; flex: 1; display: flex; min-height: 0; min-width: 0; }
+.terms { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.work[data-open="true"] .terms { flex: 0 0 calc(100% - var(--split)); }
+.work[data-open="true"] .viewer { flex: 1 1 0; }
+.work[data-max="true"] .terms, .work[data-max="true"] .divider { display: none; }
+
+/* Viewer open, second terminal folded into tabs: one pane, tab strip on top. */
+.work[data-open="true"][data-second="tabs"] .terms { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+.work[data-open="true"][data-second="tabs"] .term:not([data-active="true"]) { display: none; }
+.work[data-open="true"][data-second="tabs"] .term-head { display: none; }
+.work[data-open="true"][data-second="tabs"] .term-tabs { display: flex; }
+/* Viewer open, both terminals kept: stacked in one column. */
+.work[data-open="true"][data-second="stacked"] .terms { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+.work[data-open="true"][data-second="stacked"] .term + .term { border-left: 0; border-top: var(--shell-border-width) solid var(--pane-border-terminal); }
+
+.term-tabs { display: none; border-bottom: 1px solid var(--border); background: var(--card); min-width: 0; }
+.term-tab {
+	display: flex; align-items: center; gap: var(--space-2);
+	padding: var(--space-1) var(--space-3); font-size: var(--cv-fs-chrome);
+	color: var(--muted-foreground); border-right: 1px solid var(--border); min-width: 0;
+}
+.term-tab:hover { color: var(--foreground); background: var(--muted); }
+.term-tab[aria-selected="true"] { color: var(--foreground); background: color-mix(in oklab, var(--primary) 22%, var(--card)); }
+.term-tab .st { font-size: var(--cv-fs-meta); color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-tab .st[data-s="waiting"] { color: var(--warning); }
+
+.term { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); }
+.term + .term { border-left: var(--shell-border-width) solid var(--pane-border-terminal); }
+.term-head {
+	display: flex; align-items: center; gap: var(--space-2);
+	padding: var(--space-1) var(--space-3); font-size: var(--cv-fs-chrome);
+	border-bottom: 1px solid var(--border); background: var(--card); color: var(--muted-foreground);
+}
+.term[data-active="true"] .term-head { color: var(--foreground); background: linear-gradient(90deg, color-mix(in oklab, var(--primary) 22%, var(--card)) 50%, var(--card) 50%); }
+.prov { width: 8px; height: 8px; flex: none; }
+.prov[data-p="claude"] { background: var(--provider-claude); }
+.prov[data-p="codex"] { background: var(--provider-codex); }
+.term-out {
+	flex: 1; min-height: 0; overflow: auto; margin: 0; padding: var(--space-3);
+	font-family: var(--font-terminal); font-size: var(--cv-fs-code); line-height: 1.5;
+	white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.term-out .dim { color: var(--muted-foreground); }
+.term-out .ok { color: var(--success); }
+.term-out .warn { color: var(--warning); }
+.term-out .me { color: var(--info); }
+/* Verified path: plain hover shows a faint underline; holding the modifier makes it a link. */
+.tpath { color: inherit; text-decoration: none; text-underline-offset: 3px; cursor: text; }
+.tpath:hover { text-decoration: underline; text-decoration-color: var(--rail); }
+body[data-mod="true"] .tpath:hover { color: var(--primary); text-decoration-color: var(--primary); cursor: pointer; }
+.tpath[data-current="true"] { color: var(--primary); text-decoration: underline; text-decoration-color: var(--primary); }
+.tpath[data-current="true"] { background: var(--muted); }
+.term-in { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); font-family: var(--font-terminal); font-size: var(--cv-fs-code); }
+.term-in span { color: var(--primary); }
+.term-in input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; }
+.term-in input::placeholder { color: var(--muted-foreground); }
+
+/* Zero-width divider with a 7px hit strip over the viewer's left edge, so a
+ * shadow cast by the viewer is not interrupted by a separate bar. */
+.divider { flex: 0 0 0; position: relative; z-index: 3; display: none; }
+.work[data-open="true"] .divider { display: block; }
+.divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: -3px; width: 7px; cursor: col-resize; }
+.divider:hover::before, .divider[data-drag="true"]::before { background: var(--ring); }
+
+/* Viewer elevation. The shadow is cast in the theme's FOREGROUND colour, so it
+ * is a light halo on the dark themes and a dark shadow on light: one rule, no
+ * per-theme value. --cv-lift is a NEW token (prototype only). The halo only
+ * falls left onto the terminal; top, bottom and right edges stay flush. */
+:root { --cv-lift: color-mix(in oklab, var(--foreground) 26%, transparent); --cv-lift-strong: color-mix(in oklab, var(--foreground) 42%, transparent); }
+.work { overflow: hidden; }
+.viewer { position: relative; z-index: 2; border-left: var(--shell-border-width) solid var(--pane-border-review); }
+.work[data-elev="lifted"] .viewer { border-left-color: var(--ring); box-shadow: -18px 0 36px -14px var(--cv-lift), -3px 0 8px -2px var(--cv-lift); }
+/* "raised": the way dark interfaces usually lift a panel. No glow: the panel
+ * surface is a ladder step lighter than the terminal, its header rows another
+ * step, and the edge is a bright hairline. --cv-drop is a NEW per-theme token. */
+:root, [data-theme="dark"], [data-theme="warm"], [data-theme="tui"] { --cv-drop: oklch(0 0 0 / 0.6); }
+[data-theme="light"] { --cv-drop: color-mix(in oklab, var(--foreground) 22%, transparent); }
+.work[data-elev^="raised"] .viewer { background: var(--popover); border-left: 1px solid var(--muted-foreground); box-shadow: -14px 0 28px -10px var(--cv-drop); }
+.work[data-elev^="raised"] .v-row { background: var(--secondary); }
+/* "dim": the terminal recedes while you are in the viewer (like tmux dimming
+ * inactive panes) and comes back the moment you return to it. */
+.terms { position: relative; }
+.terms::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--background); opacity: 0; }
+.work[data-elev="raised-dim"][data-open="true"]:has(.viewer:hover, .viewer:focus-within) .terms::after { opacity: 0.45; }
+@media (prefers-reduced-motion: no-preference) { .terms::after { transition: opacity 120ms linear; } }
+
+/* ── Viewer ── */
+.viewer { display: none; flex-direction: column; min-width: 0; min-height: 0; background: var(--card); }
+.work[data-open="true"] .viewer { display: flex; }
+.v-row { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); min-height: 30px; border-bottom: 1px solid var(--border); font-size: var(--cv-fs-chrome); white-space: nowrap; min-width: 0; }
+.v-row .sp { flex: 1; min-width: var(--space-2); }
+.seg { display: flex; align-self: stretch; }
+.seg button { padding: 0 var(--space-3); color: var(--muted-foreground); border-bottom: 2px solid transparent; }
+.seg button:hover { color: var(--foreground); background: var(--muted); }
+.seg button[aria-pressed="true"] { color: var(--foreground); border-bottom-color: var(--primary); }
+.seg .n { color: var(--warning); margin-left: var(--space-1); }
+.ib { padding: 2px var(--space-2); color: var(--muted-foreground); border: 1px solid transparent; }
+.ib:hover { color: var(--foreground); background: var(--muted); }
+.ib[aria-pressed="true"] { color: var(--foreground); border-color: var(--ring); background: var(--muted); }
+.ib:disabled { color: var(--border); cursor: default; background: none; }
+.vsep { align-self: stretch; width: 1px; background: var(--border); margin: var(--space-1) 0; }
+
+.v-row { position: relative; }
+.picker { min-width: 0; display: flex; }
+.picker > button { display: flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-2); min-width: 0; }
+.picker > button:hover { background: var(--muted); }
+.picker .name { overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.picker .name bdi { direction: ltr; }
+/* A commit keeps its hash and loses the end of its subject; a path keeps its filename. */
+.picker .name[data-kind="commit"] { direction: ltr; }
+.menu { position: absolute; top: 100%; left: var(--space-2); right: var(--space-2); z-index: 5; max-width: 560px; max-height: min(336px, 60vh); overflow-y: auto; overscroll-behavior: contain; background: var(--popover); border: 1px solid var(--ring); padding: var(--space-1) 0; }
+.menu button .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu button > span:first-child { flex: none; }
+.menu button { display: flex; gap: var(--space-2); width: 100%; padding: var(--space-1) var(--space-3); text-align: left; color: var(--muted-foreground); }
+.menu button:hover { background: var(--muted); color: var(--foreground); }
+.menu button[aria-current="true"] { color: var(--foreground); background: var(--muted); }
+.menu .cap { position: sticky; top: calc(-1 * var(--space-1)); background: var(--popover); padding: var(--space-1) var(--space-3); font-size: var(--cv-fs-meta); letter-spacing: 0.08em; color: var(--muted-foreground); }
+.stt { width: 1ch; flex: none; }
+.stt[data-s="M"] { color: var(--warning); }
+.stt[data-s="A"] { color: var(--success); }
+.seen { margin-left: auto; color: var(--success); }
+
+.v-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.v-body[data-rail="true"] { grid-template-columns: 220px minmax(0, 1fr); }
+.rail { border-right: 1px solid var(--border); overflow: auto; padding: var(--space-2) 0; font-size: var(--cv-fs-chrome); }
+.rail .cap { padding: var(--space-1) var(--space-3); font-size: var(--cv-fs-meta); letter-spacing: 0.08em; color: var(--muted-foreground); }
+.rail button { display: flex; gap: var(--space-2); width: 100%; padding: 3px var(--space-3); text-align: left; color: var(--muted-foreground); }
+.rail button span.nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail button:hover { background: var(--muted); color: var(--foreground); }
+.rail button[aria-current="true"] { background: var(--muted); color: var(--foreground); }
+.rail .dir { padding: 3px var(--space-3); color: var(--muted-foreground); }
+
+.content { overflow: auto; min-width: 0; min-height: 0; }
+.code { font-family: var(--font-terminal); font-size: var(--cv-fs-code); line-height: 1.55; tab-size: 2; min-width: max-content; padding-bottom: var(--space-4); }
+.ln { display: flex; white-space: pre; min-height: 1lh; }
+.ln .g { flex: none; width: 4ch; padding-right: 1ch; text-align: right; color: var(--muted-foreground); user-select: none; }
+.ln .s { flex: none; width: 2ch; text-align: center; user-select: none; }
+.ln .t { flex: 1; padding-right: var(--space-4); }
+.ln[data-k="+"] { background: var(--hljs-addition-bg); color: var(--hljs-addition-fg); }
+.ln[data-k="-"] { background: var(--hljs-deletion-bg); color: var(--hljs-deletion-fg); }
+.ln[data-k="+"] .g, .ln[data-k="-"] .g { color: inherit; }
+.hunk { padding: 2px var(--space-3); color: var(--muted-foreground); background: var(--muted); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: var(--cv-fs-meta); position: sticky; left: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-width: 0; }
+.split > div:not(.hunk) { overflow-x: auto; }
+.split > div + div { border-left: 1px solid var(--border); }
+.split .ln[data-k="_"] { background: var(--muted); }
+.split .hunk { grid-column: 1 / -1; }
+
+.thread { position: sticky; left: 0; width: min(100%, 560px); margin: var(--space-2) var(--space-3); border: 1px solid var(--ring); background: var(--popover); font-family: var(--font-ui); font-size: var(--cv-fs-chrome); white-space: normal; }
+.thread header { display: flex; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: var(--cv-fs-meta); }
+.thread header .open { color: var(--warning); }
+.thread p { margin: 0; padding: var(--space-2); line-height: 1.5; }
+
+.md { font-family: var(--font-reading); font-size: 15px; line-height: 1.6; padding: var(--space-4) var(--space-6) var(--space-6); max-width: 76ch; }
+.md h1 { font-size: 24px; margin: 0 0 var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.md h2 { font-size: 18px; margin: var(--space-5) 0 var(--space-2); }
+.md code { font-family: var(--font-terminal); font-size: 0.86em; background: var(--muted); padding: 1px 4px; }
+.md pre { background: var(--popover); border: 1px solid var(--border); padding: var(--space-3); overflow: auto; }
+.md pre code { background: none; padding: 0; color: var(--hljs-fg); }
+.md table { border-collapse: collapse; width: 100%; }
+.md th, .md td { border: 1px solid var(--border); padding: var(--space-1) var(--space-2); text-align: left; }
+.md th { color: var(--muted-foreground); font-weight: 600; }
+.edit { display: block; width: 100%; height: 100%; min-height: 240px; resize: none; border: 0; outline: 0; padding: var(--space-3); background: var(--inline-thread-textarea-bg); font-family: var(--font-terminal); font-size: var(--cv-fs-code); line-height: 1.55; tab-size: 2; }
+.dirty { color: var(--warning); }
+
+.state { display: grid; place-content: center; gap: var(--space-2); height: 100%; padding: var(--space-6); text-align: center; color: var(--muted-foreground); }
+.state strong { color: var(--foreground); font-weight: 600; }
+.state .err { color: var(--danger); }
+.state .acts { display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-2); }
+.btn { padding: var(--space-1) var(--space-3); border: 1px solid var(--border); color: var(--foreground); }
+.btn:hover { border-color: var(--ring); background: var(--muted); }
+
+.reviewbar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-3); min-height: 30px; border-top: var(--shell-border-width) solid var(--pane-border-review); background: var(--card); font-size: var(--cv-fs-chrome); }
+.reviewbar .lbl { letter-spacing: 0.08em; color: var(--muted-foreground); font-size: var(--cv-fs-meta); }
+.reviewbar .sp { flex: 1; }
+.main[data-open="true"] .reviewbar { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+	.tpath, .ib, .seg button { transition: color 80ms linear; }
+}
+</style>
+</head>
+<body>
+
+<div class="proto">
+	<b>PROTOTYPE</b>
+	<span class="grp" id="themes">theme
+		<button data-theme-btn="dark">dark</button><button data-theme-btn="light">light</button><button data-theme-btn="warm">warm</button><button data-theme-btn="tui">tui</button>
+	</span>
+	<span class="grp" id="second">second terminal while viewing
+		<button data-second="tabs">tabs</button><button data-second="stacked">stacked</button>
+	</span>
+	<span class="grp" id="elev">viewer elevation
+		<button data-elev="flat">flat</button><button data-elev="lifted">halo</button><button data-elev="raised">raised</button><button data-elev="raised-dim">raised + dim terminal</button>
+	</span>
+	<span class="grp" id="vstate">viewer state
+		<button data-vstate="content">content</button><button data-vstate="loading">loading</button><button data-vstate="clean">no changes</button>
+	</span>
+	<span class="grp"><button id="sbtoggle">toggle sidebar</button></span>
+	<span class="hint">⌘-click a path in the terminal · press . or , to step files or commits · drag the divider · type in the terminal · Esc closes</span>
+</div>
+
+<div class="app" id="app">
+	<aside class="sidebar">
+		<h2>WORKSPACES</h2>
+		<div class="ws-repo">phingoo</div>
+		<ul class="ws-tree">
+			<li aria-current="true"><span class="dot" data-s="ready"></span>master</li>
+			<li><span class="dot" data-s="active"></span>feat/companion-viewer</li>
+			<li><span class="dot" data-s="waiting"></span>fix/xbp-relay-retry</li>
+		</ul>
+		<div class="ws-repo">phingoo-site</div>
+		<ul class="ws-tree">
+			<li><span class="dot"></span>main</li>
+		</ul>
+	</aside>
+
+	<section class="main" id="main">
+		<div class="chipbar">
+			<span class="title">comment chip helpers</span>
+			<span class="muted">phingoo · master</span>
+			<button class="chip" data-state="dirty" id="chip-dirty">5 changed</button>
+			<button class="chip" id="chip-files">Files <kbd>⌘P</kbd></button>
+			<span class="chip">Commands <kbd>⌘K</kbd></span>
+			<span class="chip">Note</span>
+			<span class="sp"></span>
+			<span class="muted">Plugins · Insights</span>
+		</div>
+
+		<div class="work" id="work" data-open="false" data-max="false" data-second="tabs">
+			<div class="terms" id="terms">
+				<div class="term-tabs" role="tablist" id="termtabs"></div>
+
+				<div class="term" data-term="claude" data-active="true">
+					<div class="term-head"><span class="prov" data-p="claude"></span>claude <span class="muted">· ready for review</span></div>
+<pre class="term-out"><span class="me">&gt; pull the comment chip strings out of ReviewChipBar into helpers, with tests</span>
+
+<span class="ok">●</span> Done. The label strings now live in pure helpers and the chip bar calls them.
+
+  <b>Changes</b>
+  • <a class="tpath" data-path="src/features/review/logic/comment-count-label.ts">src/features/review/logic/comment-count-label.ts</a> <span class="dim">(new)</span>
+      totalComments, commentChipText, commentChipTitle
+  • <a class="tpath" data-path="src/app/components/ReviewChipBar.tsx">src/app/components/ReviewChipBar.tsx</a>
+      calls the helpers; the files button title now includes the count
+  • <a class="tpath" data-path="tests/unit/review/comment-count-label.test.ts">tests/unit/review/comment-count-label.test.ts</a> <span class="dim">(new)</span>
+      4 tests, all passing
+  • <a class="tpath" data-path="README.md">README.md</a>
+      two wording edits in the feature list
+
+  <span class="warn">Check this:</span> the chip title now reads "All 4 comments resolved"
+  when nothing is open. The old text was "0 unresolved of 4 comments".
+
+  My notes are in <a class="tpath" data-path="docs/design-specs/THROWAWAY-review-sample.md">docs/design-specs/THROWAWAY-review-sample.md</a>.
+
+<span class="ok">●</span> One manual step. Add these two lines to <a class="tpath" data-path=".env.local">.env.local</a>:
+
+    PHINGOO_RELAY_URL=wss://relay.example.dev/v2
+    PHINGOO_RELAY_TOKEN=rk_test_7f3a9c21d0
+
+  <span class="dim">The earlier draft lived in <a class="tpath" data-path="src/features/review/logic/comment-label.ts">src/features/review/logic/comment-label.ts</a>, which I removed.</span>
+</pre>
+					<label class="term-in"><span>&gt;</span><input placeholder="Reply to claude…" aria-label="claude prompt" /></label>
+				</div>
+
+				<div class="term" data-term="codex" data-active="false">
+					<div class="term-head"><span class="prov" data-p="codex"></span>codex <span class="muted" style="color:var(--warning)">· waiting for you</span></div>
+<pre class="term-out"><span class="me">&gt; review the working tree against master</span>
+
+<span class="ok">●</span> Reviewed 5 files. Two findings.
+
+  1. <a class="tpath" data-path="src/app/components/ReviewChipBar.tsx">src/app/components/ReviewChipBar.tsx</a>:58
+     "Open 1 changed files" is wrong for a single file.
+
+  2. <a class="tpath" data-path="src/app/components/ReviewChipBar.tsx">src/app/components/ReviewChipBar.tsx</a>:40
+     counts is a new object on every render. Harmless today.
+
+<span class="warn">?</span> Apply the plural fix now? (y/n)
+</pre>
+					<label class="term-in"><span>&gt;</span><input placeholder="Reply to codex…" aria-label="codex prompt" /></label>
+				</div>
+			</div>
+
+			<div class="divider" id="divider" title="Drag to resize · double-click to reset"></div>
+			<div class="viewer" id="viewer"></div>
+		</div>
+
+		<div class="reviewbar">
+			<span class="lbl">REVIEW</span>
+			<span>Changes</span>
+			<button class="chip" data-state="dirty" id="rb-changed">5 changed</button>
+			<span class="muted">1/1 comments</span>
+			<span class="sp"></span>
+			<button class="ib" id="rb-open"><span class="app-nf" data-nf="&#xf4b4;" aria-hidden="true"></span>Open beside terminal</button>
+		</div>
+	</section>
+</div>
+
+<script>
+const T = "\t";
+// Icon glyphs. file/close/edit/check/chevrons/caret are already in the app's icon
+// registry; diff (oct-diff), commit (oct-git_commit), tree (md-file_tree), list,
+// expand, columns and table-columns would be NEW registry entries.
+const NF = { file: 0xf15b, diff: 0xf440, commit: 0xf417, tree: 0xf0645, list: 0xf03a, expand: 0xf065, columns: 0xf4b4, close: 0xf00d, edit: 0xf040, sbs: 0xf0db, check: 0xf00c, left: 0xf104, right: 0xf105, caret: 0xf0d7 };
+const ic = (n) => `<span class="app-nf" data-nf="&#x${NF[n].toString(16)};" aria-hidden="true"></span>`;
+const FILES = {
+	"src/app/components/ReviewChipBar.tsx": { st: "M", hunks: [
+		{ o: 1, n: 1, l: [
+			' import type { ReviewMode } from "../../../shared/models/worktree-session";',
+			' import { ReviewBarButton } from "../../features/review/components/ReviewBarButton";',
+			"+import {", "+" + T + "commentChipText,", "+" + T + "commentChipTitle,",
+			'+} from "../../features/review/logic/comment-count-label";',
+			' import { Icon } from "@/components/ui/icon";' ] },
+		{ o: 33, n: 37, l: [
+			" " + T + "onOpenFiles,", " }: Props): React.ReactElement {",
+			"+" + T + "const counts = { open: openCommentCount, addressed: addressedCommentCount };",
+			" " + T + "const hasComments = openCommentCount > 0 || addressedCommentCount > 0;",
+			" " + T + "return (" ] },
+		{ o: 50, n: 55, l: [
+			" " + T.repeat(6) + 'data-state="dirty"',
+			" " + T.repeat(6) + 'data-testid="review-chipbar-files"',
+			"-" + T.repeat(6) + 'title="Open changed files"',
+			"+" + T.repeat(6) + "title={`Open ${changedFileCount} changed files`}",
+			"#Reads “Open 1 changed files” when a single file changed. Needs a plural rule.",
+			" " + T.repeat(6) + "onClick={onOpenFiles}" ] },
+		{ o: 68, n: 73, l: [
+			" " + T.repeat(5) + 'data-testid="review-chipbar-comments"',
+			"-" + T.repeat(5) + "title={`${openCommentCount} unresolved of ${openCommentCount + addressedCommentCount} comments`}",
+			"-" + T.repeat(5) + "aria-label={`${openCommentCount} unresolved of ${openCommentCount + addressedCommentCount} comments`}",
+			"+" + T.repeat(5) + "title={commentChipTitle(counts)}",
+			"+" + T.repeat(5) + "aria-label={commentChipTitle(counts)}",
+			" " + T.repeat(4) + ">",
+			"-" + T.repeat(5) + "{openCommentCount}/{openCommentCount + addressedCommentCount}",
+			"+" + T.repeat(5) + "{commentChipText(counts)}",
+			" " + T.repeat(4) + "</span>" ] } ] },
+	"src/features/review/logic/comment-count-label.ts": { st: "A", hunks: [ { o: 0, n: 1, l: [
+		"+export type CommentCounts = {", "+" + T + "open: number;", "+" + T + "addressed: number;", "+};", "+",
+		"+export function totalComments({ open, addressed }: CommentCounts): number {", "+" + T + "return open + addressed;", "+}", "+",
+		"+export function commentChipText(counts: CommentCounts): string {", "+" + T + "return `${counts.open}/${totalComments(counts)}`;", "+}", "+",
+		"+export function commentChipTitle(counts: CommentCounts): string {", "+" + T + "const total = totalComments(counts);",
+		"+" + T + "if (counts.open === 0) return `All ${total} comments resolved`;",
+		"+" + T + "return `${counts.open} unresolved of ${total} comments`;", "+}" ] } ] },
+	"tests/unit/review/comment-count-label.test.ts": { st: "A", hunks: [ { o: 0, n: 1, l: [
+		'+import { describe, expect, it } from "vitest";', "+import {", "+" + T + "commentChipText,", "+" + T + "commentChipTitle,", "+" + T + "totalComments,",
+		'+} from "../../../src/features/review/logic/comment-count-label";', "+",
+		'+describe("comment-count-label", () => {', "+" + T + 'it("sums open and addressed comments", () => {',
+		"+" + T + T + "expect(totalComments({ open: 2, addressed: 3 })).toBe(5);", "+" + T + "});", "+",
+		"+" + T + 'it("says so when every comment is resolved", () => {',
+		"+" + T + T + 'expect(commentChipTitle({ open: 0, addressed: 4 })).toBe("All 4 comments resolved");', "+" + T + "});", "+});" ] } ] },
+	"README.md": { st: "M", md: "readme", hunks: [
+		{ o: 29, n: 29, l: [
+			" - **Terminal-first** — real PTY shells, a slot-based multi-terminal layout, find-in-terminal.",
+			"-- **Lightweight review in-window** — inspect changed files, author inline diff comments, and walk commit history on demand.",
+			"+- **Lightweight review in-window** — inspect changed files beside the terminal that produced them, author inline diff comments, and walk commit history on demand.",
+			"+- **Open what the agent names** — click a path in terminal output to read the file without losing your place.",
+			" - **Token telemetry** — per-agent token usage for Claude and Codex, surfaced live." ] },
+		{ o: 36, n: 37, l: [
+			" A live session view: the worktree rail and per-agent attention on the left, the",
+			"-terminal-first main column, and on-demand review without leaving the window.",
+			"+terminal-first main column, and on-demand review that stays next to the terminal." ] } ] },
+	"docs/design-specs/THROWAWAY-review-sample.md": { st: "A", md: "sample", hunks: [ { o: 0, n: 1, l: [
+		"+# Throwaway review sample", "+", "+This file exists only to exercise the review flow.", "+", "+## What changed", "+",
+		"+| File | Change |", "+| --- | --- |", "+| `ReviewChipBar.tsx` | uses the new label helpers |", "+| `comment-count-label.ts` | new pure helpers |", "+",
+		"+## Things a reviewer should catch", "+", "+1. `commentChipTitle` changes the title text when nothing is open.",
+		'+2. The chip bar title now says "Open 1 changed files" for a single file.', "+3. `counts` is rebuilt on every render." ] } ] },
+	".env.local": { st: "", hunks: [ { o: 1, n: 1, l: [
+		" # Local overrides. Not committed.", " PHINGOO_DEBUG=1", " PHINGOO_UPDATE_CHANNEL=beta", " " ] } ] },
+};
+const MD = {
+	sample: `<h1>Throwaway review sample</h1><p>This file exists only to exercise the review flow.</p>
+<h2>What changed</h2><table><tr><th>File</th><th>Change</th></tr><tr><td><code>ReviewChipBar.tsx</code></td><td>uses the new label helpers</td></tr><tr><td><code>comment-count-label.ts</code></td><td>new pure helpers</td></tr></table>
+<h2>Things a reviewer should catch</h2><ol><li><code>commentChipTitle</code> changes the title text when nothing is open.</li><li>The chip bar title now says “Open 1 changed files” for a single file.</li><li><code>counts</code> is rebuilt on every render.</li></ol>
+<pre><code>commentChipTitle({ open: 0, addressed: 4 }); // "All 4 comments resolved"</code></pre>`,
+	readme: `<h1>Phingoo</h1><p>Phingoo is a mission-control desktop app for running AI coding agents in parallel across Git worktrees.</p>
+<h2>Magic moment</h2><ul><li><strong>Terminal-first</strong>: real PTY shells, a slot-based multi-terminal layout, find-in-terminal.</li><li><strong>Lightweight review in-window</strong>: inspect changed files beside the terminal that produced them, author inline diff comments, and walk commit history on demand.</li><li><strong>Open what the agent names</strong>: click a path in terminal output to read the file without losing your place.</li><li><strong>Token telemetry</strong>: per-agent token usage for Claude and Codex, surfaced live.</li></ul>`,
+};
+const CHANGED = Object.keys(FILES).filter((p) => FILES[p].st);
+const COMMITS = [
+	[
+	 "64b7ef9f",
+	 "ci(release): trigger a phingoo-site rebuild instead of pushing to ai-creed"
+	],
+	[
+	 "fe8f43c6",
+	 "chore: release v2.1.0"
+	],
+	[
+	 "801c2fcb",
+	 "docs(changelog): 2.1.0"
+	],
+	[
+	 "9077ec59",
+	 "fix(xbp): register with the relay only when the bridge is fully started"
+	],
+	[
+	 "d739fcf2",
+	 "fix(phone-bridge): clean up a failed start and keep the could-not-stop warning visible"
+	],
+	[
+	 "faa1b40e",
+	 "chore: correct stale comments and remove a test that cannot fail"
+	],
+	[
+	 "9a0b4e45",
+	 "fix(settings): never let an async read move the saved state backwards"
+	],
+	[
+	 "dbc9ef6f",
+	 "test(e2e): toggle the phone bridge from Settings; changelog"
+	],
+	[
+	 "a4e9a261",
+	 "test(settings): stub phoneBridge in tests that render the Settings dialog"
+	],
+	[
+	 "f68b5245",
+	 "test(xbp): pairing is kept across bridge off and on"
+	],
+	[
+	 "08671b6c",
+	 "feat(settings): Phone Bridge (preview) section"
+	],
+	[
+	 "5f06763b",
+	 "test(visual): regenerate phone-bridge baselines"
+	],
+	[
+	 "9aa95918",
+	 "feat(phone-bridge): remove the dialog switch and add the restart-needed view"
+	],
+	[
+	 "6dde7540",
+	 "fix(settings): keep the newest broadcast that arrives during a pending write"
+	],
+	[
+	 "1fc4a8c2",
+	 "test(phone-bridge): assert the broadcast sequence in the disable-then-enable interleaving"
+	],
+	[
+	 "fbc16020",
+	 "feat(phone-bridge): apply phoneBridge.enabled live from settings:write"
+	],
+	[
+	 "8b3bdd75",
+	 "fix(xbp): clear the controller loop synchronously so a late reconcile gets its own pass"
+	],
+	[
+	 "126b586a",
+	 "feat(xbp): bridge controller that reconciles to the saved setting"
+	],
+	[
+	 "9c318ef2",
+	 "fix(xbp): stop() ends off and keeps an unclosable listener inert"
+	],
+	[
+	 "26d23194",
+	 "fix(settings): send the last saved state in every settings snapshot"
+	],
+	[
+	 "5b8ff2bc",
+	 "fix(settings): advance in-memory settings only after a successful save"
+	],
+	[
+	 "f58fac26",
+	 "docs(spec): phone bridge toggle — inert leftover listener and distinct restart-needed fault"
+	],
+	[
+	 "65ee51fd",
+	 "docs(spec): phone bridge toggle — terminating stop-failure outcome"
+	],
+	[
+	 "328d899a",
+	 "docs(spec): name the use-settings test file"
+	],
+	[
+	 "d421de8a",
+	 "docs(spec): phone bridge toggle — failed-write safety, snapshot ordering, port and relaunch checks"
+	],
+	[
+	 "53b7f51e",
+	 "docs(spec): phone bridge toggle in Settings"
+	],
+	[
+	 "79ff6bec",
+	 "chore: release v2.0.1"
+	],
+	[
+	 "7ea47419",
+	 "docs(changelog): 2.0.1"
+	],
+	[
+	 "dc43eecb",
+	 "test: find comments from syntax so a type-only old-name use fails the guard"
+	],
+	[
+	 "4d0391b7",
+	 "test: bind the permitted old-name use in worktree-map.ts to its comment"
+	]
+];
+
+const S = { open: false, max: false, mode: "changes", file: CHANGED[1], missing: null, commit: 0, rail: false, diff: "unified", second: "tabs", elev: "raised-dim", active: "claude", edit: false, dirty: false, menu: false, vstate: "content", viewed: new Set() };
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const base = (p) => p.split("/").pop();
+const isMd = (p) => p.endsWith(".md");
+
+function line(k, o, n, t) {
+	return `<div class="ln" data-k="${k}"><span class="g">${o ?? ""}</span><span class="g">${n ?? ""}</span><span class="s">${k === " " || k === "_" ? "" : k}</span><span class="t">${esc(t)}</span></div>`;
+}
+function half(k, n, t) {
+	return `<div class="ln" data-k="${k}"><span class="g">${n ?? ""}</span><span class="s">${k === " " || k === "_" ? "" : k}</span><span class="t">${esc(t)}</span></div>`;
+}
+function thread(t) {
+	return `<div class="thread"><header><span class="open">● open</span><span>you · line 58</span></header><p>${esc(t)}</p></div>`;
+}
+function unified(f) {
+	let h = "";
+	for (const k of f.hunks) {
+		let o = k.o, n = k.n;
+		h += `<div class="hunk">@@ -${k.o} +${k.n} @@</div>`;
+		for (const raw of k.l) {
+			const c = raw[0], t = raw.slice(1);
+			if (c === "#") h += thread(t);
+			else if (c === "+") h += line("+", null, n++, t);
+			else if (c === "-") h += line("-", o++, null, t);
+			else h += line(" ", o++, n++, t);
+		}
+	}
+	return `<div class="code">${h}</div>`;
+}
+function split(f) {
+	let L = "", R = "", out = "";
+	const flush = () => { if (L || R) out += `<div>${L}</div><div>${R}</div>`; L = R = ""; };
+	for (const k of f.hunks) {
+		flush();
+		out += `<div class="hunk">@@ -${k.o} +${k.n} @@</div>`;
+		let o = k.o, n = k.n, dels = [], adds = [];
+		const pair = () => {
+			for (let i = 0; i < Math.max(dels.length, adds.length); i++) {
+				L += dels[i] != null ? half("-", o++, dels[i]) : half("_", null, "");
+				R += adds[i] != null ? half("+", n++, adds[i]) : half("_", null, "");
+			}
+			dels = []; adds = [];
+		};
+		for (const raw of k.l) {
+			const c = raw[0], t = raw.slice(1);
+			if (c === "-") dels.push(t);
+			else if (c === "+") adds.push(t);
+			else if (c === "#") { pair(); }
+			else { pair(); L += half(" ", o++, t); R += half(" ", n++, t); }
+		}
+		pair();
+	}
+	flush();
+	return `<div class="code split">${out}</div>`;
+}
+function fileText(f) {
+	return f.hunks.flatMap((k) => k.l.filter((r) => r[0] === " " || r[0] === "+").map((r) => r.slice(1))).join("\n");
+}
+function fileView(f) {
+	let h = "";
+	f.hunks.forEach((k, i) => {
+		if (i) h += `<div class="hunk">⋯</div>`;
+		let n = k.n;
+		for (const raw of k.l) if (raw[0] === " " || raw[0] === "+") h += line(" ", null, n++, raw.slice(1));
+	});
+	return `<div class="code">${h}</div>`;
+}
+
+function listFor() { return S.mode === "changes" ? CHANGED : Object.keys(FILES); }
+function rows(list, cls) {
+	return list.map((p) => `<button data-open="${p}" ${p === S.file ? 'aria-current="true"' : ""}><span class="stt" data-s="${FILES[p].st}">${FILES[p].st || "·"}</span><span class="nm">${cls === "rail" ? base(p) : p}</span>${S.viewed.has(p) ? `<span class="seen">${ic("check")}</span>` : ""}</button>`).join("");
+}
+function commitRows() {
+	return COMMITS.map((c, i) => `<button data-commit="${i}" ${i === S.commit ? 'aria-current="true"' : ""}><span style="color:var(--sha-color)">${c[0]}</span><span class="nm">${esc(c[1])}</span></button>`).join("");
+}
+
+function body() {
+	if (S.vstate === "loading") return `<div class="state"><strong>Loading ${esc(base(S.file))}…</strong><span>Reading from the worktree</span></div>`;
+	if (S.missing) return `<div class="state"><strong class="err">File not found</strong><span>${esc(S.missing)}</span><span>It is not in this worktree. It may have been moved or deleted.</span><div class="acts"><button class="btn" data-act="search">Search files ⌘P</button><button class="btn" data-act="close">Close</button></div></div>`;
+	if (S.mode === "changes" && S.vstate === "clean") return `<div class="state"><strong>Working tree is clean</strong><span>No changes to review on master.</span><div class="acts"><button class="btn" data-mode="commits">Browse commits</button></div></div>`;
+	if (S.mode === "commits") return `<div class="hunk">${COMMITS[S.commit][0]} · ${esc(COMMITS[S.commit][1])} · 2 files</div>` + unified(FILES["README.md"]);
+	const f = FILES[S.file];
+	if (S.mode === "changes") return f.st ? (S.diff === "split" ? split(f) : unified(f)) : `<div class="state"><strong>No changes in this file</strong><span>${esc(S.file)} matches master.</span><div class="acts"><button class="btn" data-mode="files">Show the file</button></div></div>`;
+	if (S.edit) return `<textarea class="edit" spellcheck="false" aria-label="Edit ${esc(S.file)}">${esc(fileText(f))}</textarea>`;
+	if (f.md) return `<div class="md">${MD[f.md]}</div>`;
+	return fileView(f);
+}
+
+function render() {
+	const w = $("#work");
+	w.dataset.open = S.open; w.dataset.max = S.max; w.dataset.second = S.second; w.dataset.elev = S.elev;
+	$("#main").dataset.open = S.open;
+	$$(".term").forEach((t) => (t.dataset.active = t.dataset.term === S.active));
+	$("#termtabs").innerHTML = [["claude", "ready for review", "ready"], ["codex", "waiting for you", "waiting"]]
+		.map(([n, st, s]) => `<button class="term-tab" role="tab" data-tab="${n}" aria-selected="${n === S.active}"><span class="prov" data-p="${n}"></span>${n}<span class="st" data-s="${s}">${st}</span></button>`).join("");
+	$$("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.themeBtn === document.documentElement.dataset.theme));
+	$$("[data-second]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.second === S.second));
+	$$("#elev [data-elev]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.elev === S.elev));
+	$$("[data-vstate]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.vstate === S.vstate));
+	$$(".tpath").forEach((a) => (a.dataset.current = S.open && (a.dataset.path === S.file && !S.missing || a.dataset.path === S.missing)));
+	if (!S.open) return;
+
+	const list = listFor();
+	const idx = list.indexOf(S.file);
+	const f = FILES[S.file];
+	const inFiles = S.mode === "files", inChanges = S.mode === "changes", inCommits = S.mode === "commits";
+	const name = S.missing ? S.missing : inCommits ? COMMITS[S.commit][0] + " " + COMMITS[S.commit][1] : S.file;
+	const canEdit = inFiles && !S.missing;
+	$("#viewer").innerHTML = `
+		<div class="v-row">
+			<div class="seg" role="group" aria-label="Viewer mode">
+				<button data-mode="files" aria-pressed="${inFiles}">${ic("file")}Files</button>
+				<button data-mode="changes" aria-pressed="${inChanges}">${ic("diff")}Changes<span class="n">${CHANGED.length}</span></button>
+				<button data-mode="commits" aria-pressed="${inCommits}">${ic("commit")}Commits</button>
+			</div>
+			<span class="sp"></span>
+			${inChanges ? `<span class="muted">${S.viewed.size}/${CHANGED.length} viewed</span><span class="vsep"></span>` : ""}
+			<button class="ib" data-act="rail" aria-pressed="${S.rail}" title="${inCommits ? "Commit list" : "File tree"}">${ic(inCommits ? "list" : "tree")}${inCommits ? "List" : "Tree"}</button>
+			<button class="ib" data-act="max" aria-pressed="${S.max}" title="${S.max ? "Back beside the terminal" : "Use the full width"}">${S.max ? ic("columns") + "Split" : ic("expand") + "Full"}</button>
+			<button class="ib solo" data-act="close" title="Close (Esc)" aria-label="Close">${ic("close")}</button>
+		</div>
+		<div class="v-row">
+			<button class="ib solo" data-act="prev" title="${inCommits ? "Newer commit" : "Previous file"} ⌘," aria-label="${inCommits ? "Newer commit" : "Previous file"}" ${S.missing || (inCommits && S.commit === 0) ? "disabled" : ""}>${ic("left")}</button>
+			<button class="ib solo" data-act="next" title="${inCommits ? "Older commit" : "Next file"} ⌘." aria-label="${inCommits ? "Older commit" : "Next file"}" ${S.missing || (inCommits && S.commit === COMMITS.length - 1) ? "disabled" : ""}>${ic("right")}</button>
+			<div class="picker">
+				<button data-act="menu" aria-expanded="${S.menu}" title="${esc(name)}">
+					${!inCommits && !S.missing && f.st ? `<span class="stt" data-s="${f.st}">${f.st}</span>` : ""}
+					<span class="name" data-kind="${inCommits ? "commit" : "path"}"><bdi>${esc(name)}</bdi></span><span class="muted">${ic("caret")}</span>
+				</button>
+				${S.menu ? `<div class="menu"><div class="cap">${inCommits ? "COMMITS" : inChanges ? "CHANGED FILES" : "RECENT FILES"}</div>${inCommits ? commitRows() : rows(list)}</div>` : ""}
+			</div>
+			${inCommits ? `<span class="muted">${S.commit + 1}/${COMMITS.length}</span>` : !S.missing && idx >= 0 ? `<span class="muted">${idx + 1}/${list.length}</span>` : ""}
+			${S.dirty ? `<span class="dirty">● unsaved</span>` : ""}
+			<span class="sp"></span>
+			${inChanges && f.st && !S.missing ? `<button class="ib" data-act="diff" title="Side-by-side needs the full width">${S.diff === "split" ? ic("sbs") + "Side by side" : ic("list") + "Unified"}</button><button class="ib" data-act="viewed" aria-pressed="${S.viewed.has(S.file)}">${S.viewed.has(S.file) ? ic("check") + "Viewed" : "Viewed"}</button>` : ""}
+			${canEdit ? `<button class="ib" data-act="edit" aria-pressed="${S.edit}">${ic("edit")}${S.edit ? "Editing" : isMd(S.file) ? "Edit source" : "Edit"}</button>` : ""}
+			${canEdit && S.edit ? `<button class="ib" data-act="save">Save ⌘S</button>` : ""}
+		</div>
+		<div class="v-body" data-rail="${S.rail}">
+			${S.rail ? `<div class="rail"><div class="cap">${inCommits ? "COMMITS" : inChanges ? "CHANGED FILES" : "WORKTREE"}</div>${inCommits ? commitRows() : rows(list, "rail")}</div>` : ""}
+			<div class="content">${body()}</div>
+		</div>`;
+	$(".menu [aria-current='true']")?.scrollIntoView({ block: "nearest" });
+	const ta = $("textarea.edit");
+	if (ta) ta.addEventListener("input", () => { if (!S.dirty) { S.dirty = true; const v = ta.value, p = ta.selectionStart; render(); const t2 = $("textarea.edit"); t2.value = v; t2.focus(); t2.setSelectionRange(p, p); } });
+}
+
+function openPath(p) {
+	S.open = true; S.menu = false; S.edit = false; S.dirty = false;
+	if (!FILES[p]) { S.missing = p; render(); return; }
+	S.missing = null; S.file = p;
+	S.mode = FILES[p].st ? "changes" : "files";
+	render();
+}
+// Files and Changes wrap around; the commit list is long and ordered, so it stops at each end.
+function step(d) {
+	if (S.missing) return;
+	if (S.mode === "commits") { S.commit = Math.min(COMMITS.length - 1, Math.max(0, S.commit + d)); return; }
+	const list = listFor(), i = list.indexOf(S.file);
+	S.file = list[(i + d + list.length) % list.length];
+}
+function closeViewer() { S.open = false; S.max = false; S.diff = "unified"; S.menu = false; render(); $(`.term[data-term="${S.active}"] input`).focus(); }
+
+document.addEventListener("click", (e) => {
+	const t = e.target.closest("[data-theme-btn],#elev [data-elev],[data-second],[data-vstate],.tpath,[data-tab],[data-mode],[data-act],[data-open],[data-commit],.term,#chip-dirty,#rb-changed,#rb-open,#chip-files,#sbtoggle");
+	if (S.menu && !e.target.closest(".picker")) { S.menu = false; render(); }
+	if (!t) return;
+	if (t.dataset.themeBtn) { document.documentElement.dataset.theme = t.dataset.themeBtn; return render(); }
+	if (t.dataset.elev && t.closest("#elev")) { S.elev = t.dataset.elev; return render(); }
+	if (t.dataset.second) { S.second = t.dataset.second; return render(); }
+	if (t.dataset.vstate) { S.vstate = t.dataset.vstate; if (!S.open) S.open = true; return render(); }
+	if (t.id === "sbtoggle") { const a = $("#app"); a.dataset.sidebar = a.dataset.sidebar === "off" ? "on" : "off"; return; }
+	if (t.classList.contains("tpath")) { if (!(e.metaKey || e.ctrlKey)) { S.active = t.closest(".term").dataset.term; return render(); } e.preventDefault(); S.active = t.closest(".term").dataset.term; return openPath(t.dataset.path); }
+	if (t.dataset.tab) { S.active = t.dataset.tab; render(); return $(`.term[data-term="${S.active}"] input`).focus(); }
+	if (t.id === "chip-dirty" || t.id === "rb-changed" || t.id === "rb-open") { S.open = true; S.mode = "changes"; S.missing = null; if (!FILES[S.file].st) S.file = CHANGED[0]; return render(); }
+	if (t.id === "chip-files") { S.open = true; S.mode = "files"; S.missing = null; S.menu = true; return render(); }
+	if (t.dataset.mode) { S.mode = t.dataset.mode; S.menu = false; S.edit = false; S.dirty = false; S.missing = null; if (S.mode === "changes" && S.vstate !== "clean" && !FILES[S.file].st) S.file = CHANGED[0]; return render(); }
+	if (t.dataset.open) { S.file = t.dataset.open; S.menu = false; S.edit = false; S.dirty = false; S.missing = null; return render(); }
+	if (t.dataset.commit) { S.commit = +t.dataset.commit; S.menu = false; return render(); }
+	if (t.dataset.act) {
+		const a = t.dataset.act, list = listFor(), i = list.indexOf(S.file);
+		if (a === "close") return closeViewer();
+		if (a === "max") { S.max = !S.max; if (!S.max) S.diff = "unified"; }
+		if (a === "rail") S.rail = !S.rail;
+		if (a === "menu" || a === "search") { S.menu = !S.menu; if (a === "search") { S.missing = null; S.mode = "files"; S.menu = true; } }
+		if (a === "diff") { S.diff = S.diff === "split" ? "unified" : "split"; if (S.diff === "split") S.max = true; }
+		if (a === "viewed") S.viewed.has(S.file) ? S.viewed.delete(S.file) : S.viewed.add(S.file);
+		if (a === "edit") { S.edit = !S.edit; S.dirty = false; }
+		if (a === "save") { S.dirty = false; S.edit = false; }
+		if (a === "prev" || a === "next") step(a === "next" ? 1 : -1);
+		render();
+		if (a === "edit" && S.edit) $("textarea.edit").focus();
+		return;
+	}
+	if (t.classList.contains("term") && S.active !== t.dataset.term) { S.active = t.dataset.term; render(); }
+});
+
+document.addEventListener("keydown", (e) => {
+	if (e.key === "Escape") {
+		if (S.menu) { S.menu = false; return render(); }
+		if (S.max) { S.max = false; S.diff = "unified"; return render(); }
+		if (S.open) return closeViewer();
+	}
+	// The app's shortcuts are ⌘. and ⌘, (the browser keeps ⌘, for itself, so the
+	// prototype also takes the bare keys when you are not typing).
+	if ((e.key === "." || e.key === ",") && S.open && !e.target.matches("input, textarea")) { e.preventDefault(); step(e.key === "." ? 1 : -1); return render(); }
+	if (e.key === "Enter" && e.target.matches(".term-in input") && e.target.value.trim()) {
+		const out = e.target.closest(".term").querySelector(".term-out");
+		const s = document.createElement("span"); s.className = "me"; s.textContent = "\n> " + e.target.value + "\n";
+		out.append(s); e.target.value = ""; out.scrollTop = out.scrollHeight;
+	}
+});
+
+const div = $("#divider"), work = $("#work");
+div.addEventListener("mousedown", (e) => {
+	e.preventDefault(); div.dataset.drag = "true";
+	const move = (ev) => { const r = work.getBoundingClientRect(); const pct = 100 - ((ev.clientX - r.left) / r.width) * 100; work.style.setProperty("--split", Math.min(70, Math.max(30, pct)) + "%"); };
+	const up = () => { div.dataset.drag = "false"; removeEventListener("mousemove", move); removeEventListener("mouseup", up); };
+	addEventListener("mousemove", move); addEventListener("mouseup", up);
+});
+div.addEventListener("dblclick", () => work.style.setProperty("--split", "50%"));
+
+const mod = (e) => (document.body.dataset.mod = e.metaKey || e.ctrlKey);
+addEventListener("keydown", mod); addEventListener("keyup", mod); addEventListener("blur", () => (document.body.dataset.mod = false));
+$$(".tpath").forEach((a) => (a.title = "⌘-click to open"));
+const q = new URLSearchParams(location.search);
+if (q.get("theme")) document.documentElement.dataset.theme = q.get("theme");
+if (q.get("second")) S.second = q.get("second");
+if (q.get("elev")) S.elev = q.get("elev");
+render();
+if (q.get("open")) openPath(q.get("open"));
+if (q.get("mode")) { S.mode = q.get("mode"); render(); }
+</script>
+</body>
+</html>
