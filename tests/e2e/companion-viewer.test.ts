@@ -12,6 +12,7 @@ import {
 	type Page,
 } from "@playwright/test";
 import {
+	appendFileSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
@@ -811,6 +812,15 @@ test.describe("viewer chrome (slice 2)", () => {
 
 	test.beforeAll(() => {
 		baseSha = git(mainRepoPath(), "rev-parse", "HEAD");
+		// The fixture's linked worktree sits inside the repo, which would show up
+		// as an untracked entry and keep the main worktree from ever being clean.
+		appendFileSync(
+			join(mainRepoPath(), ".git", "info", "exclude"),
+			"\n.worktrees/\n",
+		);
+		expect(
+			git(mainRepoPath(), "status", "--short", "--untracked-files=all"),
+		).toBe("");
 	});
 
 	// Each test edits the main worktree's files and history on disk, so every
@@ -896,9 +906,22 @@ test.describe("viewer chrome (slice 2)", () => {
 			.poll(() => persistedSession(userDataDir, mainId())?.viewerOpen)
 			.toBe(true);
 
+		// The pin is app-wide: another session's viewer draws the rail too.
+		const expectRailInFeatureSession = async () => {
+			await selectSession(page, featureSessionButton(page));
+			await ensureViewerClosed(page);
+			await openViewer(page);
+			await expect(inViewer(page, sel.rail)).toBeVisible();
+			await ensureViewerClosed(page);
+			await selectSession(page, mainSessionButton(page));
+			await expect(viewerLocator(page)).toBeVisible();
+		};
+		await expectRailInFeatureSession();
+
 		adopt(await restartCompanionApp(launched, launchOpts()));
 		await expect(viewerLocator(page)).toBeVisible({ timeout: 20_000 });
 		await expect(inViewer(page, sel.rail)).toBeVisible();
+		await expectRailInFeatureSession();
 
 		await inViewer(page, sel.railToggle).click();
 		await expect(inViewer(page, sel.rail)).toHaveCount(0);
