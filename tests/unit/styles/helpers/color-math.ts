@@ -18,10 +18,6 @@ export function srgbToLinear(c: number): number {
 	return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 }
 
-function linearToSrgb(c: number): number {
-	return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
-}
-
 export function hexToLinearRgb(hex: string): LinearRgb {
 	const h = hex.replace("#", "");
 	const full =
@@ -62,9 +58,15 @@ export function oklchToLinearRgb(
 function toLinearRgb(value: ColorInput): LinearRgb {
 	if (typeof value !== "string") return value;
 	const oklch = value.match(/^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/);
-	return oklch
-		? oklchToLinearRgb(Number(oklch[1]), Number(oklch[2]), Number(oklch[3]))
-		: hexToLinearRgb(value);
+	if (oklch)
+		return oklchToLinearRgb(
+			Number(oklch[1]),
+			Number(oklch[2]),
+			Number(oklch[3]),
+		);
+	if (!/^#([\da-f]{3}|[\da-f]{6})$/i.test(value))
+		throw new Error(`Unsupported colour value: ${value}`);
+	return hexToLinearRgb(value);
 }
 
 export function luminance(value: ColorInput): number {
@@ -78,16 +80,15 @@ export function contrast(fg: ColorInput, bg: ColorInput): number {
 }
 
 /**
- * Composites `overlay` at `alpha` over `color`. Browsers blend in gamma-encoded
- * sRGB, so the mix happens there even though the inputs and result are linear.
+ * Composites `overlay` at `alpha` over `color` in linear RGB, the method of
+ * theme-wcag-aa-spec.md section 2 that the viewer spec's dim numbers use.
  */
 export function mixLinear(
 	color: LinearRgb,
 	overlay: LinearRgb,
 	alpha: number,
 ): LinearRgb {
-	const mix = (c: number, o: number) =>
-		srgbToLinear(linearToSrgb(c) * (1 - alpha) + linearToSrgb(o) * alpha);
+	const mix = (c: number, o: number) => c * (1 - alpha) + o * alpha;
 	return [
 		mix(color[0], overlay[0]),
 		mix(color[1], overlay[1]),
@@ -130,6 +131,43 @@ export function parseThemeToken(
 		new RegExp(`(?:^|[\\s;{])${name}:\\s*([^;]+);`),
 	);
 	return m?.[1]?.trim();
+}
+
+/**
+ * Resolves a token or a `var(--x)` chain to a colour for a theme: the theme's
+ * own block first, then the `:root` default, as the cascade would.
+ */
+export function resolveThemeColor(
+	css: string,
+	theme: ThemeName,
+	valueOrName: string,
+): LinearRgb {
+	let value = valueOrName.trim();
+	for (let depth = 0; depth < 8; depth++) {
+		const ref = value.match(/^var\(\s*(--[\w-]+)\s*\)$/);
+		if (!ref) return toLinearRgb(value);
+		const next =
+			parseThemeToken(css, theme, ref[1]!) ??
+			parseThemeToken(css, "dark", ref[1]!);
+		if (next === undefined) throw new Error(`${ref[1]} not declared`);
+		value = next;
+	}
+	throw new Error(`var() chain too deep: ${valueOrName}`);
+}
+
+/** The value a rule with exactly this selector gives `property`, or undefined. */
+export function ruleDeclaration(
+	source: string,
+	selector: string,
+	property: string,
+): string | undefined {
+	const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const rule = source.match(
+		new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`, "m"),
+	);
+	return rule?.[1]
+		?.match(new RegExp(`(?:^|[\\s;])${property}:\\s*([^;]+);`))?.[1]
+		?.trim();
 }
 
 export function themeColor(

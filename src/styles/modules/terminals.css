@@ -393,11 +393,7 @@
 		display: flex;
 		align-items: stretch;
 		min-width: 0;
-		background: color-mix(
-			in srgb,
-			var(--panel-border-strong) 40%,
-			var(--panel-bg-elevated)
-		);
+		background: var(--secondary);
 		border-bottom: var(--shell-border-width) solid var(--panel-border-strong);
 	}
 	.shell-companion-strip__tabs {
