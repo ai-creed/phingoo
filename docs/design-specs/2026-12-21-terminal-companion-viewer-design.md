@@ -296,7 +296,8 @@ Each slice is shippable alone, in this order.
 
 ### 1. Agent redraw
 
-Status: **waiting for the owner's run.** Slice 1 does not start until both tables below are filled in.
+Status: **passed on 2026-12-21.** The owner ran the procedure with both agents and reported the result in
+words; slice 1 may start.
 
 This spike runs before the viewer exists, so a DevTools script reproduces the geometry of opening and
 closing it on the real app: the other terminal slots are hidden, the active slot spans the grid, and the
@@ -353,10 +354,18 @@ Procedure, run once with Claude in the active slot and once with Codex:
 
 | Agent | Duplicated lines | Lost lines | Mis-wrapped lines | Screenshots (before, after) | Run on |
 | --- | --- | --- | --- | --- | --- |
-| Claude | | | | | |
-| Codex | | | | | |
+| Claude | no | no | no | none attached | 2026-12-21 |
+| Codex | no | no | no | none attached | 2026-12-21 |
 
 If any cell is "yes", work stops and waits for the user's decision, as "Spikes to run first" says.
+
+Notes on the run:
+
+- It was run in the installed Phingoo 2.1.0, not `pnpm dev`, with ten half-width open/close cycles per agent.
+- For both agents the scrollback read the same before and after.
+- No screenshots were attached; the owner reported the result in words.
+- The script the owner pasted had its first query split into two lines (the host element first, then
+  `host.parentElement` and `host.querySelector`). Its behavior is the same as the script above.
 
 ### 2. Links under mouse reporting
 
