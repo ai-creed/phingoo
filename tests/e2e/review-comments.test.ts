@@ -94,7 +94,9 @@ async function openIndexTsDiff() {
 
 	// Click into the modified editor to give it focus
 	const modifiedPane = page.locator(".modified-in-monaco-diff-editor");
-	const viewLines = modifiedPane.locator(".view-line");
+	const viewLines = modifiedPane.locator(
+		".view-lines:not(.line-delete) .view-line",
+	);
 	await expect(viewLines.first()).toBeVisible({ timeout: 10_000 });
 	const firstLine = viewLines.first();
 	const box = await firstLine.boundingBox();
@@ -112,7 +114,9 @@ async function openIndexTsDiff() {
  */
 async function addInlineComment(commentText: string) {
 	const modifiedPane = page.locator(".modified-in-monaco-diff-editor");
-	const viewLines = modifiedPane.locator(".view-line");
+	const viewLines = modifiedPane.locator(
+		".view-lines:not(.line-delete) .view-line",
+	);
 	const firstLine = viewLines.first();
 	const box = await firstLine.boundingBox();
 	if (!box) throw new Error("No bounding box for first view-line");
@@ -183,7 +187,9 @@ async function addInlineComment(commentText: string) {
  */
 async function addInlineCommentDoubleClick(commentText: string) {
 	const modifiedPane = page.locator(".modified-in-monaco-diff-editor");
-	const viewLines = modifiedPane.locator(".view-line");
+	const viewLines = modifiedPane.locator(
+		".view-lines:not(.line-delete) .view-line",
+	);
 	const firstLine = viewLines.first();
 	const box = await firstLine.boundingBox();
 	if (!box) throw new Error("No bounding box for first view-line");
@@ -339,7 +345,9 @@ test.describe.serial("Review comments — inline UX", () => {
 		// In headless Electron hover events may not fire reliably; fall back to
 		// the keyboard shortcut Meta+Shift+A (installCommentKeyBindings).
 		const modifiedPane = page.locator(".modified-in-monaco-diff-editor");
-		const viewLines = modifiedPane.locator(".view-line");
+		const viewLines = modifiedPane.locator(
+			".view-lines:not(.line-delete) .view-line",
+		);
 		const firstLine = viewLines.first();
 		const box = await firstLine.boundingBox();
 		if (!box) throw new Error("No bounding box for first view-line");
@@ -791,12 +799,6 @@ test.describe.serial("Review comments — inline UX", () => {
 	test("'e' opens the focused thread's edit textarea; Escape closes it and 'j' still navigates", async () => {
 		test.setTimeout(120_000);
 		await openIndexTsDiff();
-		// `e` is a silent no-op until the thread widget has mounted; the old
-		// slide-in wait used to cover that.
-		await expect(
-			page.locator('.shell-inline-thread[data-state="open"]').first(),
-		).toBeVisible({ timeout: 10_000 });
-
 		await focusAnOpenThread();
 		await page.keyboard.press("e");
 

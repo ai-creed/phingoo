@@ -329,6 +329,26 @@ describe("App companion viewer focus", () => {
 		expect(document.activeElement).toBe(toggle);
 	});
 
+	it("a terminal spawned by ⌘T does not take focus from the symbol input", async () => {
+		await loadRepository();
+		await addShell();
+		const before = terms.size;
+		clearFocusSpies();
+		const mac = detectPlatform() === "mac";
+		fireEvent.keyDown(document.body, {
+			key: "t",
+			code: "KeyT",
+			metaKey: mac,
+			ctrlKey: !mac,
+		});
+		const input = await screen.findByTestId("symbol-search-input");
+		await waitFor(() => expect(terms.size).toBeGreaterThan(before));
+		await waitFor(() => expect(document.activeElement).toBe(input));
+		await new Promise((r) => setTimeout(r, 50));
+		expect(document.activeElement).toBe(input);
+		expect(totalFocusCalls()).toBe(0);
+	});
+
 	it("opening the split does not move focus to the terminal", async () => {
 		await loadRepository();
 		await addShell();

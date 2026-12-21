@@ -472,6 +472,20 @@ export function TerminalPane({
 			prev.findOpen === findOpen;
 		if (onlySuppressLifted) return;
 		if (!focused || !visible || findOpen || suppressAutoFocus) return;
+		// ⌘T opens symbol search and, sharing the key with terminal.new, also
+		// spawns a terminal. Auto-focus is no longer suppressed beside a split
+		// viewer, so that new pane must not pull focus out of a text field the
+		// user is typing in. Checking the focused element (rather than a flag from
+		// the ⌘T handler) also covers any other late-mounting pane.
+		const active = document.activeElement;
+		if (
+			active instanceof HTMLElement &&
+			(active instanceof HTMLInputElement ||
+				active instanceof HTMLTextAreaElement) &&
+			!active.closest(".shell-terminal-pane")
+		) {
+			return;
+		}
 		handleRef.current?.term.focus();
 	}, [focusSignal, focused, visible, findOpen, suppressAutoFocus]);
 

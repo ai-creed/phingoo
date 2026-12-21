@@ -258,6 +258,20 @@ export async function useLayout(
 	layoutId: "1" | "2-v" | "2-h",
 	slotCount: number,
 ): Promise<void> {
+	// A layout tile is disabled while more shells run than it has slots, so a
+	// test that follows a two-slot test in the same app would wait on it forever.
+	const badges = activePanel(page).locator('[data-testid^="slot-badge-"]');
+	while ((await badges.count()) > slotCount) {
+		const before = await badges.count();
+		const index = (await badges.last().getAttribute("data-testid"))!.replace(
+			"slot-badge-",
+			"",
+		);
+		await activePanel(page).getByTestId(`slot-close-${index}`).click();
+		const confirm = page.getByRole("button", { name: "Close", exact: true });
+		if (await confirm.isVisible().catch(() => false)) await confirm.click();
+		await expect(badges).toHaveCount(before - 1);
+	}
 	await page.getByRole("button", { name: "Choose layout" }).click();
 	await page.getByTestId(`layout-tile-${layoutId}`).click();
 	await expect(page.locator('[data-testid^="layout-tile-"]')).toHaveCount(0);
