@@ -24,7 +24,11 @@ import {
 } from "../features/workspace/logic/workspace-state";
 import { PresetManager } from "../features/terminals/components/PresetManager";
 import { CompanionViewer } from "../features/review/components/CompanionViewer";
-import { resolveViewerPresentation } from "../features/review/logic/companion-layout";
+import { CompanionDivider } from "../features/review/components/CompanionDivider";
+import {
+	resolveViewerPresentation,
+	VIEWER_RATIO_DEFAULT,
+} from "../features/review/logic/companion-layout";
 import { useWorkAreaWidth } from "./hooks/use-work-area-width";
 import { useReviewComments } from "../features/review/hooks/use-review-comments";
 import { CodeNavHygiene } from "../features/code-nav/CodeNavHygiene";
@@ -598,6 +602,25 @@ function AppContent() {
 		full: activeSession?.viewerFull ?? false,
 		workAreaWidth,
 	});
+
+	// Live ratio while the divider is dragged; only the commit writes settings.
+	const [dragRatio, setDragRatio] = useState<number | null>(null);
+	const storedSplitRatio = settings.companionViewer.splitRatio;
+	useEffect(() => {
+		setDragRatio(null);
+	}, [storedSplitRatio]);
+	const commitSplitRatio = useCallback(
+		(ratio: number) => {
+			void updateSettings({ companionViewer: { splitRatio: ratio } });
+		},
+		[updateSettings],
+	);
+	const resetSplitRatio = useCallback(() => {
+		setDragRatio(null);
+		void updateSettings({
+			companionViewer: { splitRatio: VIEWER_RATIO_DEFAULT },
+		});
+	}, [updateSettings]);
 
 	// cmd+T (mac) / ctrl+T opens the code-nav symbol palette.
 	useEffect(() => {
@@ -1907,6 +1930,32 @@ function AppContent() {
 		[toggleReview],
 	);
 
+	// Cmd+' / Ctrl+' — move focus between the active terminal and the viewer.
+	// Only in a split: Full covers the terminal, so focusing it would type blind.
+	useKeyboardShortcut(
+		"viewer.focusToggle",
+		appPlatform,
+		(e) => {
+			if (presentation !== "split") return;
+			e.preventDefault();
+			const viewer = document.querySelector<HTMLElement>(
+				".shell-companion-viewer",
+			);
+			if (viewer && !viewer.contains(document.activeElement)) {
+				viewer.focus();
+				return;
+			}
+			// Focus the xterm input directly: TerminalPane's auto-focus declines
+			// while a viewer text field holds focus, so a signal bump would not land.
+			document
+				.querySelector<HTMLElement>(
+					'.shell-terminal-host[data-active="true"] .shell-terminal-pane[aria-hidden="false"] .xterm-helper-textarea',
+				)
+				?.focus();
+		},
+		[presentation],
+	);
+
 	// Cmd+Shift+R / Ctrl+Alt+R — rename active session
 	useKeyboardShortcut(
 		"rename-session",
@@ -2580,7 +2629,7 @@ function AppContent() {
 									data-presentation={presentation}
 									style={
 										{
-											"--viewer-ratio": settings.companionViewer.splitRatio,
+											"--viewer-ratio": dragRatio ?? storedSplitRatio,
 										} as React.CSSProperties
 									}
 								>
@@ -2679,6 +2728,14 @@ function AppContent() {
 										</div>
 										<div className="shell-terminal-dim" />
 									</div>
+									{presentation === "split" && activeWorktree && (
+										<CompanionDivider
+											workAreaRef={workAreaRef}
+											onRatio={setDragRatio}
+											onCommit={commitSplitRatio}
+											onReset={resetSplitRatio}
+										/>
+									)}
 									{presentation !== "closed" && activeWorktree && (
 										<CompanionViewer
 											presentation={presentation}

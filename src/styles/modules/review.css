@@ -544,6 +544,33 @@
 		pointer-events: none;
 	}
 
+	/* Starts at the terminal/viewer boundary and overlaps the viewer's first
+	   6px, so the terminal keeps its full width and no flex space is taken. */
+	.shell-companion-divider {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: calc((1 - var(--viewer-ratio)) * 100%);
+		width: 6px;
+		z-index: 2;
+		cursor: col-resize;
+	}
+
+	.shell-companion-divider::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 50%;
+		width: 2px;
+		transform: translateX(-50%);
+		background: transparent;
+	}
+
+	.shell-companion-divider:hover::before {
+		background: var(--primary);
+	}
+
 	.shell-companion-viewer {
 		min-width: 0;
 		min-height: 0;

@@ -378,6 +378,22 @@ function isReviewMarkViewedShortcut(
 	return e.ctrlKey && !e.metaKey;
 }
 
+// ⌘' / Ctrl+' — move focus between the active terminal and the viewer.
+// allowXterm so it works from a terminal. Ctrl+\ was rejected: a terminal
+// reads it as SIGQUIT.
+function isViewerFocusToggleShortcut(
+	e: KeyboardEvent,
+	platform: Platform,
+): boolean {
+	if (e.defaultPrevented) return false;
+	if (e.key !== "'") return false;
+	if (e.altKey || e.shiftKey) return false;
+	if (targetOwnsTyping(e.target as HTMLElement | null, { allowXterm: true }))
+		return false;
+	if (platform === "mac") return e.metaKey && !e.ctrlKey;
+	return e.ctrlKey && !e.metaKey;
+}
+
 export const SHORTCUT_REGISTRY: AppShortcut[] = [
 	{
 		id: "worktree.selectNext",
@@ -546,6 +562,13 @@ export const SHORTCUT_REGISTRY: AppShortcut[] = [
 		mac: "⌘J",
 		other: "Ctrl+J",
 		predicate: isReviewOpenShortcut,
+	},
+	{
+		id: "viewer.focusToggle",
+		label: "Focus terminal / viewer",
+		mac: "⌘'",
+		other: "Ctrl+'",
+		predicate: isViewerFocusToggleShortcut,
 	},
 	{
 		id: "rename-session",

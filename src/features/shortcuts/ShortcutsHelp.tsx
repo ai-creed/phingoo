@@ -46,6 +46,7 @@ const SHORTCUT_GROUPS: { label: string; ids: string[] }[] = [
 		label: "Review",
 		ids: [
 			"review.open",
+			"viewer.focusToggle",
 			"review.files",
 			"review.changes",
 			"review.commits",
