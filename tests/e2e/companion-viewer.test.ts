@@ -749,6 +749,19 @@ test("focus toggle from a text field inside the viewer reaches the terminal and 
 		.toBe(true);
 });
 
+test("the open shortcut closes the viewer from its symbol search field", async () => {
+	test.setTimeout(120_000);
+	await useLayout(page, "1", 1);
+	await openViewer(page);
+	await page.keyboard.press(`${MOD}+t`);
+	await expect(page.getByTestId("symbol-search-input")).toBeFocused({
+		timeout: 10_000,
+	});
+
+	await page.keyboard.press(`${MOD}+j`);
+	await expect(viewerLocator(page)).toHaveCount(0);
+});
+
 test("focus toggle: the shortcut moves focus between the terminal and the viewer", async () => {
 	test.setTimeout(120_000);
 	await useLayout(page, "1", 1);

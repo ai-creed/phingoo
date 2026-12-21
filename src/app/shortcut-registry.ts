@@ -41,14 +41,23 @@ function isNoteSheetShortcut(e: KeyboardEvent, platform: Platform): boolean {
 	return e.ctrlKey && !e.metaKey;
 }
 
+function isInsideCompanionViewer(target: HTMLElement | null): boolean {
+	return !!target?.closest?.(".shell-companion-viewer");
+}
+
 function isReviewOpenShortcut(e: KeyboardEvent, platform: Platform): boolean {
 	if (e.defaultPrevented) return false;
 	const keyIsJ = e.key === "j" || e.key === "J";
 	if (!keyIsJ) return false;
 	if (e.altKey || e.shiftKey) return false;
 	// allowXterm: Cmd+J (Open Review) is global navigation and must fire even when
-	// focus is inside the terminal pane.
-	if (targetOwnsTyping(e.target as HTMLElement | null, { allowXterm: true }))
+	// focus is inside the terminal pane. It also closes the viewer, so the
+	// viewer's own text fields must not swallow it.
+	const target = e.target as HTMLElement | null;
+	if (
+		!isInsideCompanionViewer(target) &&
+		targetOwnsTyping(target, { allowXterm: true })
+	)
 		return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
@@ -391,8 +400,11 @@ function isViewerFocusToggleShortcut(
 	const target = e.target as HTMLElement | null;
 	// A chord types no character, and the viewer's text fields (editor, picker,
 	// symbol search, comment box) are exactly where focus must be able to leave.
-	const inViewer = !!target?.closest?.(".shell-companion-viewer");
-	if (!inViewer && targetOwnsTyping(target, { allowXterm: true })) return false;
+	if (
+		!isInsideCompanionViewer(target) &&
+		targetOwnsTyping(target, { allowXterm: true })
+	)
+		return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
 }

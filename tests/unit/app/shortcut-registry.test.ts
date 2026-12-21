@@ -419,6 +419,31 @@ describe("review.open predicate", () => {
 			),
 		).toBe(false);
 	});
+
+	it("matches from text fields inside the viewer but not outside it", () => {
+		const viewer = document.createElement("div");
+		viewer.className = "shell-companion-viewer";
+		const input = document.createElement("input");
+		const area = document.createElement("textarea");
+		viewer.append(input, area);
+		document.body.appendChild(viewer);
+		for (const target of [input, area]) {
+			expect(
+				entry("review.open").predicate(
+					evt({ metaKey: true, key: "j", target }),
+					"mac",
+				),
+			).toBe(true);
+		}
+		const outside = document.createElement("input");
+		document.body.appendChild(outside);
+		expect(
+			entry("review.open").predicate(
+				evt({ metaKey: true, key: "j", target: outside }),
+				"mac",
+			),
+		).toBe(false);
+	});
 });
 
 describe("review.fileNext predicate", () => {
