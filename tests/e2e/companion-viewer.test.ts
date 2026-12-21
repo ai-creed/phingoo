@@ -732,6 +732,23 @@ test("AC14: the REVIEW bar is hidden while the viewer is open and back when it c
 	await expect(bar).toBeVisible();
 });
 
+test("focus toggle from a text field inside the viewer reaches the terminal and back", async () => {
+	test.setTimeout(120_000);
+	await useLayout(page, "1", 1);
+	await openViewer(page);
+	await page.keyboard.press(`${MOD}+t`);
+	const input = page.getByTestId("symbol-search-input");
+	await expect(input).toBeFocused({ timeout: 10_000 });
+
+	await page.keyboard.press(`${MOD}+'`);
+	await expect.poll(() => activeElementIn(page, ".xterm")).toBe(true);
+
+	await page.keyboard.press(`${MOD}+'`);
+	await expect
+		.poll(() => activeElementIn(page, ".shell-companion-viewer"))
+		.toBe(true);
+});
+
 test("focus toggle: the shortcut moves focus between the terminal and the viewer", async () => {
 	test.setTimeout(120_000);
 	await useLayout(page, "1", 1);

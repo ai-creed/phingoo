@@ -388,8 +388,11 @@ function isViewerFocusToggleShortcut(
 	if (e.defaultPrevented) return false;
 	if (e.key !== "'") return false;
 	if (e.altKey || e.shiftKey) return false;
-	if (targetOwnsTyping(e.target as HTMLElement | null, { allowXterm: true }))
-		return false;
+	const target = e.target as HTMLElement | null;
+	// A chord types no character, and the viewer's text fields (editor, picker,
+	// symbol search, comment box) are exactly where focus must be able to leave.
+	const inViewer = !!target?.closest?.(".shell-companion-viewer");
+	if (!inViewer && targetOwnsTyping(target, { allowXterm: true })) return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
 }

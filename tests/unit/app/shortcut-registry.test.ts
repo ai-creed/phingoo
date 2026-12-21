@@ -79,6 +79,21 @@ describe("viewer.focusToggle predicate", () => {
 		).toBe(true);
 	});
 
+	it("fires from text fields inside the viewer", () => {
+		const s = entry("viewer.focusToggle");
+		const viewer = document.createElement("div");
+		viewer.className = "shell-companion-viewer";
+		const input = document.createElement("input");
+		const area = document.createElement("textarea");
+		viewer.append(input, area);
+		document.body.appendChild(viewer);
+		for (const target of [input, area]) {
+			expect(s.predicate(evt({ metaKey: true, key: "'", target }), "mac")).toBe(
+				true,
+			);
+		}
+	});
+
 	it("rejects the wrong modifier, extra modifiers and other keys", () => {
 		const s = entry("viewer.focusToggle");
 		expect(s.predicate(evt({ ctrlKey: true, key: "'" }), "mac")).toBe(false);
