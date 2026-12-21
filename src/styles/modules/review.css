@@ -541,7 +541,23 @@
 	.shell-terminal-dim {
 		position: absolute;
 		inset: 0;
+		background: var(--background);
+		opacity: 0;
 		pointer-events: none;
+		transition: opacity 120ms;
+	}
+
+	.shell-work-area[data-presentation="split"]:has(
+			.shell-companion-viewer:focus-within
+		)
+		.shell-terminal-dim {
+		opacity: var(--viewer-dim-opacity);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.shell-terminal-dim {
+			transition: none;
+		}
 	}
 
 	/* Starts at the terminal/viewer boundary and overlaps the viewer's first
@@ -561,9 +577,8 @@
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		left: 50%;
+		left: 0;
 		width: 2px;
-		transform: translateX(-50%);
 		background: transparent;
 	}
 
@@ -576,8 +591,29 @@
 		min-height: 0;
 	}
 
+	/* Raised surface: the edge line and the left-only shadow exist only beside
+	   the terminal. The shadow's negative spread cancels its blur vertically,
+	   so it never reaches above or below the work area. */
 	.shell-companion-viewer[data-presentation="split"] {
 		flex: 1;
+		border-left: 1px solid var(--muted-foreground);
+		box-shadow: -12px 0 16px -8px var(--viewer-edge-shadow);
+	}
+
+	.shell-companion-viewer:is(
+		[data-presentation="full"],
+		[data-presentation="forced-full"]
+	) {
+		border-left: none;
+		box-shadow: none;
+	}
+
+	.shell-companion-viewer .shell-review-expanded-portal__header {
+		background: var(--secondary);
+	}
+
+	.shell-companion-viewer .shell-review-expanded-portal__body {
+		background: var(--popover);
 	}
 
 	.shell-companion-viewer:is(
@@ -1482,8 +1518,7 @@
 	 * cross-feature group; see modules/files.css, modules/terminals.css,
 	 * modules/viewer.css, modules/primitives.css ×2, modules/dialogs.css and
 	 * modules/usage.css ×2 for the rest). */
-	[data-theme="tui"]
-		:is(.shell-review-selection-pill, .shell-review-expanded-portal) {
+	[data-theme="tui"] .shell-review-selection-pill {
 		box-shadow: none;
 	}
 
