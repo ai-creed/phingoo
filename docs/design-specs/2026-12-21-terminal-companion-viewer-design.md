@@ -292,6 +292,76 @@ Each slice is shippable alone, in this order.
    while a TUI has mouse tracking on (Codex does). If it does not, report it; links then work only where
    mouse tracking is off, and the spec is amended.
 
+## Spike results
+
+### 1. Agent redraw
+
+Status: **waiting for the owner's run.** Slice 1 does not start until both tables below are filled in.
+
+This spike runs before the viewer exists, so a DevTools script reproduces the geometry of opening and
+closing it on the real app: the other terminal slots are hidden, the active slot spans the grid, and the
+terminal layer is narrowed to 50% of its width, then everything is restored. Only the active terminal
+changes size. One run is ten complete open/close pairs, with two seconds to settle after each change.
+
+Procedure, run once with Claude in the active slot and once with Codex:
+
+1. Start `pnpm dev` and open a worktree session with two terminal slots.
+2. In the active slot, hold a conversation with the agent until there are at least two screens of output.
+   Leave the agent mid-conversation.
+3. Take a screenshot of the terminal, scrolled so the earlier output is visible.
+4. Open DevTools, paste the script below into the console and wait for it to print `done`.
+5. Take a second screenshot, then scroll back through the whole conversation and compare it with the first
+   screenshot.
+6. Fill in the agent's row: for each of duplicated lines, lost lines and mis-wrapped lines, write yes or no,
+   and attach both screenshots.
+
+```js
+(async () => {
+	const layer = document.querySelector('.shell-terminal-host[data-active="true"]').parentElement;
+	const grid = document.querySelector('.shell-terminal-host[data-active="true"] .shell-terminal-panel__grid');
+	const slots = [...grid.querySelectorAll(".shell-terminal-slot")];
+	// Empty slots carry no data-focus, so require the attribute before reading it.
+	const active = slots.find((s) => s.dataset.focus && s.dataset.focus !== "none") ?? slots[0];
+	const saved = {
+		cols: grid.style.gridTemplateColumns,
+		rows: grid.style.gridTemplateRows,
+		col: active.style.gridColumn,
+		row: active.style.gridRow,
+	};
+	const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+	for (let i = 0; i < 10; i++) {
+		// open: one-terminal geometry at half width
+		for (const s of slots) if (s !== active) s.style.display = "none";
+		grid.style.gridTemplateColumns = "minmax(0, 1fr)";
+		grid.style.gridTemplateRows = "minmax(0, 1fr)";
+		active.style.gridColumn = "1";
+		active.style.gridRow = "1";
+		layer.style.maxWidth = "50%";
+		await wait(2000);
+		// close: restore the grid
+		for (const s of slots) s.style.display = "";
+		grid.style.gridTemplateColumns = saved.cols;
+		grid.style.gridTemplateRows = saved.rows;
+		active.style.gridColumn = saved.col;
+		active.style.gridRow = saved.row;
+		layer.style.maxWidth = "";
+		await wait(2000);
+	}
+	console.log("done");
+})();
+```
+
+| Agent | Duplicated lines | Lost lines | Mis-wrapped lines | Screenshots (before, after) | Run on |
+| --- | --- | --- | --- | --- | --- |
+| Claude | | | | | |
+| Codex | | | | | |
+
+If any cell is "yes", work stops and waits for the user's decision, as "Spikes to run first" says.
+
+### 2. Links under mouse reporting
+
+Not run yet. It runs before slice 3.
+
 ## Decision log
 
 | # | Decision | Options considered | Choice | Reason |
