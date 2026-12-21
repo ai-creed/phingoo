@@ -400,8 +400,19 @@ test("AC8: viewer state is per session, with mode and file, and survives a resta
 	await selectSession(page, featureSessionButton(page));
 	await ensureViewerClosed(page);
 	await openViewer(page);
-	await page.keyboard.press(`${MOD}+2`);
-	await page.keyboard.press(`${MOD}+.`);
+	await viewerLocator(page)
+		.getByRole("tab", { name: /^Changes/ })
+		.click();
+	// The rail lists the changed files today; once it is hidden by default,
+	// stepping with the shortcut selects the first one.
+	const row = viewerLocator(page)
+		.locator(".shell-list__item", { hasText: "src/index.ts" })
+		.first();
+	if (await row.isVisible({ timeout: 5_000 }).catch(() => false)) {
+		await row.click();
+	} else {
+		await page.keyboard.press(`${MOD}+.`);
+	}
 	await expect
 		.poll(
 			() => persistedSession(userDataDir, featureId())?.selectedChangedFilePath,
@@ -420,16 +431,30 @@ test("AC8: viewer state is per session, with mode and file, and survives a resta
 	};
 	const expected = recordA();
 	expect(expected.mode).toBe("changes");
+	const file = expected.file!;
+
+	// What the viewer shows: the Changes tab is the selected mode tab, and the
+	// selected changed file's path is on screen inside the viewer.
+	const expectViewerShowsChangesOn = async () => {
+		await expect(
+			viewerLocator(page).getByRole("tab", { name: /^Changes/ }),
+		).toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
+		await expect(
+			viewerLocator(page).getByText(file, { exact: false }).first(),
+		).toBeVisible({ timeout: 15_000 });
+		await expect.poll(recordA).toEqual(expected);
+	};
+	await expectViewerShowsChangesOn();
 
 	await selectSession(page, mainSessionButton(page));
 	await expect(viewerLocator(page)).toHaveCount(0);
 	await selectSession(page, featureSessionButton(page));
 	await expect(viewerLocator(page)).toBeVisible();
-	expect(recordA()).toEqual(expected);
+	await expectViewerShowsChangesOn();
 
 	adopt(await restartCompanionApp(launched, launchOpts()));
 	await expect(viewerLocator(page)).toBeVisible({ timeout: 20_000 });
-	expect(recordA()).toEqual(expected);
+	await expectViewerShowsChangesOn();
 	await selectSession(page, mainSessionButton(page));
 	await expect(viewerLocator(page)).toHaveCount(0);
 });
