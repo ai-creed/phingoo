@@ -38,14 +38,29 @@ export const repository: PhingooDesktopApi["repository"] = {
 		getDesktopClient().repository.refreshRemote(workspaceId),
 };
 
+type PtyResizeCountWindow = Window & {
+	__phingooE2eTerminalDebug?: boolean;
+	__phingooPtyResizeCounts?: Record<string, number>;
+};
+
+/** E2e seam: per-session count of resize IPC calls, only under the debug flag. */
+function countPtyResizeForE2e(sessionId: string): void {
+	const win = window as PtyResizeCountWindow;
+	if (win.__phingooE2eTerminalDebug !== true) return;
+	const counts = (win.__phingooPtyResizeCounts ??= {});
+	counts[sessionId] = (counts[sessionId] ?? 0) + 1;
+}
+
 export const terminals: PhingooDesktopApi["terminals"] = {
 	create: (workspaceId, worktreeId, cwd) =>
 		getDesktopClient().terminals.create(workspaceId, worktreeId, cwd),
 	list: (workspaceId) => getDesktopClient().terminals.list(workspaceId),
 	sendInput: (sessionId, data) =>
 		getDesktopClient().terminals.sendInput(sessionId, data),
-	resize: (sessionId, cols, rows) =>
-		getDesktopClient().terminals.resize(sessionId, cols, rows),
+	resize: (sessionId, cols, rows) => {
+		countPtyResizeForE2e(sessionId);
+		return getDesktopClient().terminals.resize(sessionId, cols, rows);
+	},
 	stop: (sessionId) => getDesktopClient().terminals.stop(sessionId),
 	onOutput: (listener) => getDesktopClient().terminals.onOutput(listener),
 	onExit: (listener) => getDesktopClient().terminals.onExit(listener),

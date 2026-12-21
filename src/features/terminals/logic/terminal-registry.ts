@@ -128,6 +128,7 @@ type E2eWindow = Window & {
 	__phingooTerminalRegistry?: {
 		entries: TerminalRegistry["debugEntries"];
 		holdAttach: TerminalRegistry["setAttachHold"];
+		logicalLines(sessionId: string): string[];
 	};
 };
 
@@ -172,6 +173,25 @@ export function createTerminalRegistry(
 		win.__phingooTerminalRegistry = {
 			entries: () => registry.debugEntries(),
 			holdAttach: (on) => registry.setAttachHold(on),
+			logicalLines: (sessionId) => {
+				const buffer = entries.get(sessionId)?.term.buffer.active;
+				if (!buffer) return [];
+				const lines: string[] = [];
+				for (let y = 0; y < buffer.length; y++) {
+					const row = buffer.getLine(y);
+					if (!row) continue;
+					// Untrimmed so a space at a wrap boundary survives the join.
+					const text = row.translateToString(false);
+					if (row.isWrapped && lines.length > 0)
+						lines[lines.length - 1] += text;
+					else lines.push(text);
+				}
+				const trimmed = lines.map((line) => line.trimEnd());
+				while (trimmed.length > 0 && trimmed[trimmed.length - 1] === "") {
+					trimmed.pop();
+				}
+				return trimmed;
+			},
 		};
 	};
 
