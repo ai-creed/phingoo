@@ -24,6 +24,8 @@ function makeSession(worktreeId: string, note: string) {
 		title: "t",
 		note,
 		reviewMode: "files" as const,
+		viewerOpen: false,
+		viewerFull: false,
 		filesPaneMode: "files" as const,
 		viewerMode: "file" as const,
 		gitSummary: null,

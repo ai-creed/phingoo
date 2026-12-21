@@ -87,6 +87,9 @@ export function worktreeTerminalProcessIds(
 	return [...session.processSessionIds, ...session.floatingShellIds];
 }
 
+// A fresh open is always the split; Full survives a close but never a reopen.
+const openViewerFields = { viewerOpen: true, viewerFull: false } as const;
+
 export type WorkspaceAction =
 	| { type: "workspace/loadWorktrees"; worktrees: Worktree[] }
 	| { type: "session/selectWorktree"; worktreeId: string }
@@ -96,6 +99,9 @@ export type WorkspaceAction =
 			worktreeId: string;
 			reviewMode: ReviewMode;
 	  }
+	| { type: "session/openViewer"; worktreeId: string }
+	| { type: "session/closeViewer"; worktreeId: string }
+	| { type: "session/setViewerFull"; worktreeId: string; full: boolean }
 	| {
 			type: "session/setFilesPaneMode";
 			worktreeId: string;
@@ -353,6 +359,8 @@ function createSession(worktree: Worktree): WorktreeSession {
 		title: "",
 		note: "",
 		reviewMode: "files",
+		viewerOpen: false,
+		viewerFull: false,
 		filesPaneMode: "files",
 		viewerMode: "file",
 		gitSummary: null,
@@ -528,6 +536,8 @@ function restorePersistedSession(
 		title: snapshot.title ?? "",
 		note: snapshot.note,
 		reviewMode: snapshot.reviewMode,
+		viewerOpen: snapshot.viewerOpen,
+		viewerFull: snapshot.viewerFull,
 		filesPaneMode: snapshot.filesPaneMode ?? "files",
 		viewerMode: snapshot.viewerMode,
 		selectedFilePath: snapshot.selectedFilePath,
@@ -1630,6 +1640,13 @@ export function workspaceReducer(
 		nextSession = { ...session, note: action.note };
 	} else if (action.type === "session/setReviewMode") {
 		nextSession = { ...session, reviewMode: action.reviewMode };
+	} else if (action.type === "session/openViewer") {
+		if (session.viewerOpen) return state;
+		nextSession = { ...session, ...openViewerFields };
+	} else if (action.type === "session/closeViewer") {
+		nextSession = { ...session, viewerOpen: false };
+	} else if (action.type === "session/setViewerFull") {
+		nextSession = { ...session, viewerFull: action.full };
 	} else if (action.type === "session/setFilesPaneMode") {
 		nextSession = { ...session, filesPaneMode: action.filesPaneMode };
 	} else if (action.type === "session/setReviewSidebarWidth") {
@@ -1664,6 +1681,7 @@ export function workspaceReducer(
 	} else if (action.type === "session/selectFileAtLocation") {
 		nextSession = {
 			...session,
+			...(session.viewerOpen ? {} : openViewerFields),
 			reviewMode: "files",
 			viewerMode: "file",
 			selectedFilePath: action.relativePath,

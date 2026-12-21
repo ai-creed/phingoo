@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { WorkspaceSnapshotSchema } from "../../../shared/models/persisted-workspace-state";
+import {
+	PersistedWorktreeSessionSchema,
+	WorkspaceSnapshotSchema,
+} from "../../../shared/models/persisted-workspace-state";
 
 function snapshotWith(preset: Record<string, unknown>) {
 	return {
@@ -28,5 +31,22 @@ describe("WorkspaceSnapshotSchema command preset target", () => {
 			}),
 		);
 		expect(parsed.commandPresets[0].target).toBe("throwaway");
+	});
+});
+
+describe("PersistedWorktreeSessionSchema viewer fields", () => {
+	it("viewer fields default to false on a snapshot written before this feature", () => {
+		const parsed = PersistedWorktreeSessionSchema.parse({
+			worktreeId: "main",
+			note: "",
+			reviewMode: "files",
+			viewerMode: "file",
+			selectedFilePath: null,
+			selectedChangedFilePath: null,
+			activeProcessSessionId: null,
+			nextAdHocNumber: 1,
+			processSessions: [],
+		});
+		expect([parsed.viewerOpen, parsed.viewerFull]).toEqual([false, false]);
 	});
 });

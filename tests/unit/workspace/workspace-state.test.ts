@@ -1238,6 +1238,8 @@ describe("workspaceReducer — Phase 5 persistence restore", () => {
 						title: "",
 						note: "resume here",
 						reviewMode: "changes",
+						viewerOpen: false,
+						viewerFull: false,
 						filesPaneMode: "files",
 						viewerMode: "diff",
 						selectedFilePath: null,
@@ -1289,6 +1291,8 @@ describe("workspaceReducer — Phase 5 persistence restore", () => {
 				title: "",
 				note: "later",
 				reviewMode: "files",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "file",
 				selectedFilePath: "src/new-file.ts",
@@ -1331,6 +1335,8 @@ describe("workspaceReducer — Phase 5 persistence restore", () => {
 				title: "",
 				note: "",
 				reviewMode: "commits",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "commit",
 				selectedFilePath: null,
@@ -1363,6 +1369,8 @@ describe("workspaceReducer — Phase 5 persistence restore", () => {
 				title: "",
 				note: "",
 				reviewMode: "files",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "file",
 				selectedFilePath: null,
@@ -2773,6 +2781,8 @@ describe("restore resets agentAttentionReasons", () => {
 						title: "",
 						note: "restored",
 						reviewMode: "files",
+						viewerOpen: false,
+						viewerFull: false,
 						filesPaneMode: "files",
 						viewerMode: "file",
 						selectedFilePath: null,
@@ -2842,6 +2852,8 @@ describe("restore resets agentAttentionReasons", () => {
 						title: "",
 						note: "",
 						reviewMode: "files",
+						viewerOpen: false,
+						viewerFull: false,
 						filesPaneMode: "files",
 						viewerMode: "file",
 						selectedFilePath: null,
@@ -2901,6 +2913,8 @@ describe("restore resets agentAttentionReasons", () => {
 				title: "",
 				note: "lazy restore",
 				reviewMode: "files",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "file",
 				selectedFilePath: null,
@@ -2960,6 +2974,8 @@ describe("restore resets agentAttentionReasons", () => {
 				title: "",
 				note: "",
 				reviewMode: "files",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "file",
 				selectedFilePath: null,
@@ -3771,5 +3787,119 @@ describe("worktreeTerminalProcessIds", () => {
 				floatingShellIds: [],
 			}),
 		).toEqual([]);
+	});
+});
+
+describe("workspaceReducer — companion viewer state", () => {
+	const id = "main";
+	const initial = () => createWorkspaceState(worktrees);
+	const open = (state: ReturnType<typeof initial>) =>
+		workspaceReducer(state, { type: "session/openViewer", worktreeId: id });
+
+	it("starts closed and not Full", () => {
+		const session = initial().sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([false, false]);
+	});
+
+	it("viewer actions leave layout and selection untouched", () => {
+		const state = initial();
+		const before = state.sessionsByWorktreeId[id];
+		const opened = open(state);
+		expect(opened.sessionsByWorktreeId[id]).toEqual({
+			...before,
+			viewerOpen: true,
+			viewerFull: false,
+		});
+		const full = workspaceReducer(opened, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		expect(full.sessionsByWorktreeId[id]).toEqual({
+			...before,
+			viewerOpen: true,
+			viewerFull: true,
+		});
+	});
+
+	it("closeViewer keeps viewerFull", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		const session = state.sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([false, true]);
+	});
+
+	it("openViewer clears viewerFull when the viewer was closed", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		const session = open(state).sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([true, false]);
+	});
+
+	it("openViewer on an open viewer in Full changes nothing", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		expect(open(state)).toBe(state);
+	});
+
+	it("selectFileAtLocation opens a closed viewer in split", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		state = workspaceReducer(state, {
+			type: "session/selectFileAtLocation",
+			worktreeId: id,
+			relativePath: "src/a.ts",
+			revealLine: 3,
+			transient: false,
+		});
+		const session = state.sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([true, false]);
+		expect(session.selectedFilePath).toBe("src/a.ts");
+	});
+
+	it("selectFileAtLocation keeps an open Full viewer in Full", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/selectFileAtLocation",
+			worktreeId: id,
+			relativePath: "src/a.ts",
+			revealLine: 3,
+			transient: false,
+		});
+		const session = state.sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([true, true]);
 	});
 });

@@ -14,6 +14,8 @@ function wtSession(id: string): PersistedWorktreeSession {
 		title: "",
 		note: "",
 		reviewMode: "files",
+		viewerOpen: false,
+		viewerFull: false,
 		filesPaneMode: "files",
 		viewerMode: "file",
 		selectedFilePath: null,

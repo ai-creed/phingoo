@@ -16,6 +16,10 @@ export type WorktreeSession = {
 	title: string;
 	note: string;
 	reviewMode: ReviewMode;
+	/** Companion viewer beside the terminal is open. */
+	viewerOpen: boolean;
+	/** Viewer fills the work area instead of splitting it. */
+	viewerFull: boolean;
 	/**
 	 * Files-tab sub-mode: browse files (tree) vs search symbols. Persisted in
 	 * the session snapshot, mirroring `reviewMode`. Default `"files"`.

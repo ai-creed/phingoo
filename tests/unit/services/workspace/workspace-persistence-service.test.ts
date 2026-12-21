@@ -71,6 +71,8 @@ describe("WorkspacePersistenceService", () => {
 								title: "",
 								note: "resume here",
 								reviewMode: "changes" as const,
+								viewerOpen: false,
+								viewerFull: false,
 								filesPaneMode: "files" as const,
 								viewerMode: "diff" as const,
 								selectedFilePath: null,
