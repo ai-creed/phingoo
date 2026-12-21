@@ -616,6 +616,174 @@
 		background: var(--popover);
 	}
 
+	/* ── Viewer header: two rows, then the subject picker ── */
+
+	.shell-viewer-header {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		font-family: var(--font-ui);
+		font-size: 12px;
+		color: var(--foreground);
+		background: var(--secondary);
+	}
+
+	.shell-viewer-header__row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-width: 0;
+		padding: var(--space-1) var(--space-2);
+	}
+
+	.shell-viewer-header__row + .shell-viewer-header__row {
+		border-top: var(--shell-border-width) solid var(--border);
+	}
+
+	.shell-viewer-header__tabs,
+	.shell-viewer-header__segment {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.shell-viewer-header__spacer {
+		flex: 1;
+	}
+
+	.shell-viewer-header__tab,
+	.shell-viewer-header__button {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		flex: none;
+		padding: var(--space-1) var(--space-2);
+		font: inherit;
+		color: var(--foreground);
+		background: transparent;
+		border: var(--shell-border-width) solid transparent;
+		border-radius: var(--radius-sm);
+		cursor: pointer;
+	}
+
+	.shell-viewer-header__tab:hover:not(:disabled),
+	.shell-viewer-header__button:hover:not(:disabled) {
+		background: var(--accent);
+	}
+
+	.shell-viewer-header__tab[aria-selected="true"],
+	.shell-viewer-header__button[aria-pressed="true"] {
+		border-color: var(--primary);
+	}
+
+	.shell-viewer-header__button:disabled {
+		color: var(--muted-foreground);
+		cursor: default;
+	}
+
+	.shell-viewer-header__count,
+	.shell-viewer-header__counter,
+	.shell-viewer-header__progress {
+		flex: none;
+		color: var(--muted-foreground);
+	}
+
+	/* The dropdown is absolutely positioned inside the viewer, not a body
+	   portal, so it moves and clips with the viewer. */
+	.shell-viewer-picker {
+		--viewer-row-height: 28px;
+		position: relative;
+		flex: 1;
+		min-width: 0;
+	}
+
+	.shell-viewer-picker__label,
+	.shell-viewer-picker__row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		min-width: 0;
+		font: inherit;
+		color: var(--foreground);
+		text-align: left;
+		background: transparent;
+		border: none;
+		cursor: pointer;
+	}
+
+	.shell-viewer-picker__label {
+		padding: var(--space-1) var(--space-2);
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		border: var(--shell-border-width) solid var(--border);
+		border-radius: var(--radius-sm);
+	}
+
+	/* rtl puts the ellipsis at the front so the file name stays visible; the
+	   <bdi> inside keeps the characters in reading order. */
+	.shell-viewer-picker [data-truncate="start"] {
+		direction: rtl;
+		text-align: left;
+	}
+
+	.shell-viewer-picker__dropdown {
+		position: absolute;
+		top: 100%;
+		left: 0;
+		right: 0;
+		z-index: 5;
+		display: flex;
+		flex-direction: column;
+		margin-top: var(--space-1);
+		background: var(--popover);
+		border: var(--shell-border-width) solid var(--border);
+	}
+
+	.shell-viewer-picker__caption {
+		padding: var(--space-1) var(--space-2);
+		color: var(--muted-foreground);
+		border-bottom: var(--shell-border-width) solid var(--border);
+	}
+
+	.shell-viewer-picker__list {
+		max-height: calc(14 * var(--viewer-row-height));
+		overflow-y: auto;
+	}
+
+	.shell-viewer-picker__row {
+		height: var(--viewer-row-height);
+		padding: 0 var(--space-2);
+	}
+
+	.shell-viewer-picker__row:hover {
+		background: var(--accent);
+	}
+
+	.shell-viewer-picker__row[aria-current] {
+		background: var(--secondary);
+		box-shadow: inset 2px 0 0 var(--primary);
+	}
+
+	.shell-viewer-picker__status {
+		flex: none;
+		color: var(--muted-foreground);
+	}
+
+	.shell-viewer-picker__text {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.shell-viewer-picker__viewed {
+		flex: none;
+		color: var(--success);
+	}
+
 	.shell-companion-viewer:is(
 		[data-presentation="full"],
 		[data-presentation="forced-full"]
