@@ -47,6 +47,45 @@ vi.mock("@tanstack/react-virtual", () => ({
 	}),
 }));
 
+const symbolRows = vi.hoisted(() => [
+	{
+		id: 1,
+		qualified_name: "foo",
+		bare_name: "foo",
+		file: "src/foo.ts",
+		line: 12,
+		exported: 1,
+		is_default: 0,
+		is_declaration_only: 0,
+		col: 5,
+		end_line: 12,
+		end_col: 8,
+	},
+]);
+vi.mock("../../../src/features/code-nav/palette/use-symbol-search.js", () => ({
+	useSymbolSearch: (ref: unknown) => ({
+		results: ref ? symbolRows : [],
+		loading: false,
+		error: null,
+	}),
+}));
+vi.mock(
+	"../../../src/features/code-nav/palette/use-worktree-status.js",
+	() => ({
+		useWorktreeStatus: (ref: unknown) =>
+			ref
+				? {
+						available: true,
+						ready: true,
+						reason: null,
+						dirtyAtIndex: false,
+						sourceFingerprint: null,
+						sourceIndexedAt: null,
+					}
+				: null,
+	}),
+);
+
 // Monaco cannot load in jsdom; build the real router over the same deps App passes.
 vi.mock("../../../src/features/code-nav/monaco/register", async () => {
 	const { NavRouter } =
@@ -480,6 +519,33 @@ describe("App companion viewer open paths", () => {
 			await waitFor(() => expect(presentationOf()).toBe("split"));
 			fireEvent.keyDown(input, { key: "Escape" });
 			await waitFor(() => expect(presentationOf()).toBe("closed"));
+		});
+
+		it("picking a symbol with Enter navigates and keeps the split open", async () => {
+			await loadRepository();
+			await waitFor(() => expect(getNavRouter()).not.toBeNull());
+			const navigate = vi.spyOn(getNavRouter()!, "navigate");
+			const input = await openSymbolSearch();
+			await waitFor(() => expect(presentationOf()).toBe("split"));
+			await screen.findByText("foo");
+
+			fireEvent.change(input, { target: { value: "foo" } });
+			fireEvent.keyDown(input, { key: "Enter" });
+
+			await waitFor(() =>
+				expect(navigate).toHaveBeenCalledWith(
+					expect.objectContaining({
+						file: "src/foo.ts",
+						line: 12,
+						column: 5,
+						source: "palette",
+					}),
+				),
+			);
+			// A close dispatched by the pick would land after this flush.
+			await act(async () => {});
+			expect(presentationOf()).toBe("split");
+			expect(screen.getByTestId("review-expanded-portal")).toBeInTheDocument();
 		});
 
 		it("split: one Esc closes", async () => {

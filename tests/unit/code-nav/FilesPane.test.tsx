@@ -85,7 +85,7 @@ describe("FilesPane", () => {
 		expect(onModeChange).toHaveBeenCalledWith("symbols");
 	});
 
-	it("navigates on Enter in symbols mode WITHOUT closing the overlay", async () => {
+	it("navigates on Enter in symbols mode", async () => {
 		symbolResults.mockReturnValue([
 			{
 				id: 1,
@@ -102,15 +102,9 @@ describe("FilesPane", () => {
 			},
 		]);
 		navigate.mockClear();
-		const escapes: KeyboardEvent[] = [];
-		const listener = (e: KeyboardEvent) => {
-			if (e.key === "Escape") escapes.push(e);
-		};
-		document.addEventListener("keydown", listener);
 		render(<FilesPane {...baseProps} mode="symbols" onModeChange={() => {}} />);
 		const input = screen.getByPlaceholderText("Search symbols…");
 		await userEvent.type(input, "foo{Enter}");
-		document.removeEventListener("keydown", listener);
 		expect(navigate).toHaveBeenCalledWith(
 			expect.objectContaining({
 				file: "src/foo.ts",
@@ -119,8 +113,6 @@ describe("FilesPane", () => {
 				source: "palette",
 			}),
 		);
-		// Navigation lands in this overlay's editor — the overlay must stay open.
-		expect(escapes).toHaveLength(0);
 		symbolResults.mockReturnValue([]);
 	});
 
