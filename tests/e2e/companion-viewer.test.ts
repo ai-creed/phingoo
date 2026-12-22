@@ -1742,11 +1742,33 @@ test.describe("terminal path links (slice 3)", () => {
 		await expect(terminalElement()).toHaveAttribute("title", HINT, { timeout });
 	}
 
+	type SentCandidate = { kind: string; value: string };
+
+	async function candidatesSince(before: number): Promise<SentCandidate[]> {
+		return (await linkRequests(page)).slice(before).flat() as SentCandidate[];
+	}
+
+	// The candidate the renderer sends for a token inside the worktree (plan
+	// decision 17 and the classifyCandidate table): a leading `./` is dropped, and
+	// a token with a separator is a path, any other a name. Matching kind as well
+	// as value keeps `./leak.txt` (path) and `leak.txt` (name) apart.
+	function sentFor(token: string): SentCandidate {
+		const value = token.startsWith("./") ? token.slice(2) : token;
+		return { kind: value.includes("/") ? "path" : "name", value };
+	}
+
+	// What must never reach main for a path outside the worktree: the path with
+	// its leading `/` and `../` steps removed, so neither the written form nor a
+	// re-rooted `etc/hosts` can be sent.
+	const outsideCore = (token: string) => token.replace(/^(\/|\.\.\/)+/, "");
+
 	// terminalUnderlineAt is false for "no link" and for "text not found", so the
 	// text is proven on screen first.
 	// `sent` says whether the hover must send a candidate that main then rejects
 	// (wait for that request, so a slow answer cannot be mistaken for "no link")
-	// or must send nothing at all.
+	// or must send nothing at all. hoverTerminalText overshoots across other rows
+	// and each entry onto a candidate sends a fresh request (decision 12), so both
+	// modes look for the hovered token's own candidate, never at request counts.
 	async function expectNoLinkAt(
 		id: string,
 		text: string,
@@ -1759,16 +1781,17 @@ test.describe("terminal path links (slice 3)", () => {
 		await hoverTerminalText(page, id, text);
 		if (sent === "answered-no") {
 			await expect
-				.poll(async () => (await linkRequests(page)).length, {
-					message: `hovering "${text}" sends a verification request`,
+				.poll(() => candidatesSince(before), {
+					message: `hovering "${text}" sends its own verification request`,
 					timeout: 5_000,
 				})
-				.toBeGreaterThan(before);
+				.toContainEqual(sentFor(text));
 			await page.waitForTimeout(400);
 		} else {
 			await page.waitForTimeout(700);
-			expect((await linkRequests(page)).length, `"${text}" is never sent`).toBe(
-				before,
+			const values = (await candidatesSince(before)).map((c) => c.value);
+			expect(values.join("\n"), `"${text}" is never sent`).not.toContain(
+				outsideCore(text),
 			);
 		}
 		expect(await terminalUnderlineAt(page, id, text)).toBe(false);
@@ -2188,11 +2211,9 @@ test.describe("terminal path links (slice 3)", () => {
 		await expectNoLinkAt(id, "/etc/hosts", "never-sent");
 		await expectNoLinkAt(id, "../../etc/hosts", "never-sent");
 
-		const candidates = (await linkRequests(page))
-			.slice(before)
-			.flat() as Array<{ kind: string; value: string }>;
+		const candidates = await candidatesSince(before);
 		expect(candidates.map((c) => c.value).join("\n")).not.toContain(
-			"etc/hosts",
+			outsideCore("/etc/hosts"),
 		);
 		expect(candidates).toContainEqual({ kind: "path", value: "src/index.ts" });
 		for (const candidate of candidates) {
