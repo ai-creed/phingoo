@@ -259,4 +259,44 @@ describe("ViewerHeader", () => {
 		expect(screen.getByTestId("viewer-step-prev")).toBeDisabled();
 		expect(screen.getByTestId("viewer-step-next")).toBeEnabled();
 	});
+
+	it("every control keeps its name and a tooltip when a narrow header hides its text", () => {
+		render(<ViewerHeader {...makeProps()} />);
+		const header = document.querySelector(".shell-viewer-header")!;
+		const controls = [
+			...header.querySelectorAll<HTMLElement>(
+				"button:not(.shell-viewer-picker__label)",
+			),
+		];
+		expect(controls.length).toBeGreaterThan(8);
+		for (const control of controls) {
+			const name = control.getAttribute("aria-label");
+			expect(name, control.outerHTML).toBeTruthy();
+			expect(control.getAttribute("title"), control.outerHTML).toBe(name);
+		}
+		expect(screen.getByRole("tab", { name: "Changes 5" })).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Side by side" }),
+		).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Tree" })).toBeInTheDocument();
+	});
+
+	it("marks every text label so a narrow header can hide it", () => {
+		render(<ViewerHeader {...makeProps()} />);
+		const labels = [
+			...document.querySelectorAll(".shell-viewer-header__label"),
+		].map((el) => el.textContent);
+		expect(labels).toEqual(
+			expect.arrayContaining([
+				"Files",
+				"Changes",
+				"Commits",
+				"Tree",
+				"Full",
+				"Unified",
+				"Side by side",
+				"Mark viewed",
+			]),
+		);
+	});
 });

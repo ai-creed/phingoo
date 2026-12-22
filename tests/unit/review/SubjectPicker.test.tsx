@@ -110,6 +110,53 @@ describe("SubjectPicker", () => {
 		);
 	});
 
+	it("returns focus to the picker button after a pick", async () => {
+		const user = userEvent.setup();
+		render(<SubjectPicker {...changes} onPick={vi.fn()} />);
+		const button = screen.getByTestId("viewer-subject");
+		await user.click(button);
+		await user.click(screen.getByRole("option", { name: /src\/c\.ts/ }));
+		expect(screen.queryByTestId("viewer-subject-list")).toBeNull();
+		expect(document.activeElement).toBe(button);
+	});
+
+	it("returns focus to the picker button after a keyboard pick", async () => {
+		const user = userEvent.setup();
+		render(<SubjectPicker {...commits} onPick={vi.fn()} />);
+		const button = screen.getByTestId("viewer-subject");
+		await user.click(button);
+		screen.getAllByRole("option")[0]!.focus();
+		await user.keyboard("{Enter}");
+		expect(document.activeElement).toBe(button);
+	});
+
+	it("returns focus to the picker button after Esc from a row", async () => {
+		const user = userEvent.setup();
+		render(<SubjectPicker {...changes} />);
+		const button = screen.getByTestId("viewer-subject");
+		await user.click(button);
+		screen.getAllByRole("option")[0]!.focus();
+		await user.keyboard("{Escape}");
+		expect(screen.queryByTestId("viewer-subject-list")).toBeNull();
+		expect(document.activeElement).toBe(button);
+	});
+
+	it("keeps focus inside the viewer after an outside click that lands in it", async () => {
+		const user = userEvent.setup();
+		render(
+			<div data-testid="viewer" tabIndex={-1}>
+				<SubjectPicker {...changes} />
+				<p data-testid="body-text">diff body</p>
+			</div>,
+		);
+		await user.click(screen.getByTestId("viewer-subject"));
+		await user.click(screen.getByTestId("body-text"));
+		expect(screen.queryByTestId("viewer-subject-list")).toBeNull();
+		expect(screen.getByTestId("viewer")).toContainElement(
+			document.activeElement as HTMLElement,
+		);
+	});
+
 	it("the label's text sits inside the clipping element", () => {
 		const { rerender } = render(<SubjectPicker {...changes} />);
 		const label = screen.getByTestId("viewer-subject");

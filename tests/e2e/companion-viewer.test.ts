@@ -1145,6 +1145,133 @@ test.describe("viewer chrome (slice 2)", () => {
 		await expectInsideLabel("ZQlong");
 	});
 
+	// Spec section 3: two header rows, then the body. Child centres, not tops:
+	// controls of different heights are centred in their row.
+	const headerLines = () =>
+		page.evaluate((viewerSelector) => {
+			const header = document.querySelector(
+				`${viewerSelector} .shell-viewer-header`,
+			)!;
+			const headerBox = header.getBoundingClientRect();
+			const rows = [
+				...header.querySelectorAll<HTMLElement>(".shell-viewer-header__row"),
+			].map((row) => {
+				const rowBox = row.getBoundingClientRect();
+				const children = [...row.children]
+					.map((child) => child.getBoundingClientRect())
+					.filter((box) => box.width > 0);
+				const centres = children.map((box) => box.top + box.height / 2);
+				return {
+					height: rowBox.height,
+					tallest: Math.max(...children.map((box) => box.height)),
+					centreSpread: Math.max(...centres) - Math.min(...centres),
+					overflowRight:
+						Math.max(...children.map((box) => box.right)) - headerBox.right,
+					overflowLeft:
+						headerBox.left - Math.min(...children.map((box) => box.left)),
+					scrolls: row.scrollWidth > row.clientWidth + 1,
+				};
+			});
+			return { rows, headerHeight: headerBox.height };
+		}, sel.viewer);
+
+	async function expectTwoOneLineRows(where: string) {
+		const { rows, headerHeight } = await headerLines();
+		expect(rows, where).toHaveLength(2);
+		for (const row of rows) {
+			expect(row.centreSpread, `${where}: one line`).toBeLessThanOrEqual(2);
+			// One line of controls plus the row's padding and its separator.
+			expect(row.height, `${where}: row height`).toBeLessThanOrEqual(
+				row.tallest + 13,
+			);
+			expect(row.overflowRight, `${where}: right edge`).toBeLessThanOrEqual(
+				0.5,
+			);
+			expect(row.overflowLeft, `${where}: left edge`).toBeLessThanOrEqual(0.5);
+			expect(row.scrolls, `${where}: nothing clipped`).toBe(false);
+		}
+		expect(headerHeight, `${where}: header height`).toBeCloseTo(
+			rows[0]!.height + rows[1]!.height,
+			0,
+		);
+	}
+
+	test("the header is two one-line rows in Changes at the default split, the narrowest split and Full", async () => {
+		test.setTimeout(240_000);
+		writeFileSync(
+			join(mainRepoPath(), "src", "index.ts"),
+			'export const hello = "header-lines";\n',
+		);
+		await setWorkAreaWidth(app, page, WIDE_WORK_AREA);
+		await openViewerInMode(page, "changes");
+		await pickSubject(page, "src/index.ts");
+		await expectPresentation(page, "split");
+		await expect(viewedButton(page)).toBeVisible();
+		await expectTwoOneLineRows("changes, default split");
+		await expect(subjectLabel(page)).toContainText("index.ts");
+
+		// The smallest work area that still splits, with the divider at its minimum.
+		await setWorkAreaWidth(app, page, 880);
+		await writeCompanionSettings(page, { splitRatio: 0.3 });
+		await expect.poll(() => viewerRatio(page)).toBeCloseTo(0.3, 1);
+		await expectPresentation(page, "split");
+		await expectTwoOneLineRows("changes, narrowest split");
+		await expect(subjectLabel(page)).toContainText("index.ts");
+		await expect(inViewer(page, sel.modeTab("changes"))).toBeVisible();
+		await expect(inViewer(page, sel.railToggle)).toBeVisible();
+		await expect(closeButton(page)).toBeVisible();
+
+		await inViewer(page, sel.modeTab("commits")).click();
+		await expectTwoOneLineRows("commits, narrowest split");
+		await inViewer(page, sel.modeTab("files")).click();
+		await expectTwoOneLineRows("files, narrowest split");
+
+		await setWorkAreaWidth(app, page, WIDE_WORK_AREA);
+		await writeCompanionSettings(page, { splitRatio: 0.5 });
+		await inViewer(page, sel.modeTab("changes")).click();
+		await fullToggle(page).click();
+		await expectPresentation(page, "full");
+		await expectTwoOneLineRows("changes, full");
+		await fullToggle(page).click();
+		await expectPresentation(page, "split");
+	});
+
+	test("choosing a picker row keeps focus in the viewer, so the terminal stays dimmed", async () => {
+		test.setTimeout(180_000);
+		writeFileSync(
+			join(mainRepoPath(), "src", "index.ts"),
+			'export const hello = "focus-after-pick";\n',
+		);
+		await useLayout(page, "1", 1);
+		await openViewerInMode(page, "changes");
+		await expectPresentation(page, "split");
+
+		const dimOpacity = () =>
+			page.evaluate(
+				(dimSelector) =>
+					Number.parseFloat(
+						getComputedStyle(document.querySelector(dimSelector)!).opacity,
+					),
+				sel.dim,
+			);
+
+		await openSubjectList(page);
+		await subjectOptions(page)
+			.filter({ hasText: "src/index.ts" })
+			.first()
+			.click();
+		await expect(subjectList(page)).toBeHidden();
+		expect(await activeElementIn(page, sel.viewer)).toBe(true);
+		await expect.poll(dimOpacity).toBeGreaterThan(0);
+
+		await openSubjectList(page);
+		await page.keyboard.press("Escape");
+		await expect(subjectList(page)).toBeHidden();
+		await expectPresentation(page, "split");
+		expect(await activeElementIn(page, sel.viewer)).toBe(true);
+		await expect.poll(dimOpacity).toBeGreaterThan(0);
+	});
+
 	test("AC20: an inline comment is added on a unified diff and is still there after the viewer is closed and reopened", async () => {
 		test.setTimeout(180_000);
 		writeFileSync(

@@ -96,6 +96,29 @@ export function mixLinear(
 	];
 }
 
+function linearToSrgb(c: number): number {
+	return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
+}
+
+/**
+ * Composites `overlay` at `alpha` over `color` the way a browser blends
+ * `color-mix(in srgb, <overlay> N%, transparent)` on a surface: per channel in
+ * gamma-encoded sRGB, not in linear light.
+ */
+export function mixSrgb(
+	color: LinearRgb,
+	overlay: LinearRgb,
+	alpha: number,
+): LinearRgb {
+	const mix = (c: number, o: number) =>
+		srgbToLinear(linearToSrgb(c) * (1 - alpha) + linearToSrgb(o) * alpha);
+	return [
+		mix(color[0], overlay[0]),
+		mix(color[1], overlay[1]),
+		mix(color[2], overlay[2]),
+	];
+}
+
 const THEME_SELECTORS: Record<ThemeName, string> = {
 	dark: ":root",
 	light: '[data-theme="light"]',
@@ -168,6 +191,34 @@ export function ruleDeclaration(
 	return rule?.[1]
 		?.match(new RegExp(`(?:^|[\\s;])${property}:\\s*([^;]+);`))?.[1]
 		?.trim();
+}
+
+/**
+ * Every declaration block whose comma-separated selector list names exactly
+ * `selector`, in source order. Unlike `ruleDeclaration` it finds grouped rules.
+ */
+export function listedRuleBodies(source: string, selector: string): string[] {
+	const bodies: string[] = [];
+	const rule = /([^{}]+)\{([^{}]*)\}/g;
+	const bare = source.replace(/\/\*[\s\S]*?\*\//g, "");
+	for (const match of bare.matchAll(rule)) {
+		const selectors = match[1]!.split(",").map((s) => s.trim());
+		if (selectors.includes(selector)) bodies.push(match[2]!);
+	}
+	return bodies;
+}
+
+/** The last value any listed rule for `selector` gives `property`. */
+export function listedRuleDeclaration(
+	source: string,
+	selector: string,
+	property: string,
+): string | undefined {
+	const pattern = new RegExp(`(?:^|[\\s;])${property}:\\s*([^;]+?)\\s*(?:;|$)`);
+	return listedRuleBodies(source, selector)
+		.map((body) => body.match(pattern)?.[1])
+		.filter((value): value is string => value !== undefined)
+		.at(-1);
 }
 
 export function themeColor(

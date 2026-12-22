@@ -69,6 +69,7 @@ export function SubjectPicker(props: SubjectPickerProps) {
 	const [open, setOpen] = useState(false);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const currentRef = useRef<HTMLButtonElement>(null);
+	const buttonRef = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
 		if (open) currentRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -97,10 +98,17 @@ export function SubjectPicker(props: SubjectPickerProps) {
 			? `${rows.length} changed ${rows.length === 1 ? "file" : "files"}`
 			: `${rows.length} ${rows.length === 1 ? "commit" : "commits"}`;
 
+	// The focused row unmounts with the list; without this focus falls to
+	// <body>, which drops the viewer's focus and switches the terminal dim off.
+	const closeToButton = () => {
+		setOpen(false);
+		buttonRef.current?.focus();
+	};
+
 	const pick = (id: string) => {
 		if (props.kind === "files") return;
 		props.onPick(id);
-		setOpen(false);
+		closeToButton();
 	};
 
 	return (
@@ -110,12 +118,13 @@ export function SubjectPicker(props: SubjectPickerProps) {
 			onKeyDown={(event) => {
 				if (open && event.key === "Escape") {
 					event.stopPropagation();
-					setOpen(false);
+					closeToButton();
 				}
 			}}
 		>
 			<button
 				type="button"
+				ref={buttonRef}
 				className="shell-viewer-picker__label"
 				data-testid="viewer-subject"
 				data-truncate={truncate}

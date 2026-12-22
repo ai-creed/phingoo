@@ -43,6 +43,9 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 	const { mode, step } = props;
 	const isFull = props.presentation !== "split";
 	const stepNoun = mode === "commits" ? "commit" : "file";
+	const railLabel = mode === "commits" ? "List" : "Tree";
+	const fullLabel = isFull ? "Exit full" : "Full";
+	const viewedLabel = props.fileViewed ? "Viewed" : "Mark viewed";
 
 	return (
 		<div className="shell-viewer-header">
@@ -70,29 +73,35 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 						props.onMode(target.mode);
 					}}
 				>
-					{MODES.map(({ mode: tabMode, label, icon }) => (
-						<button
-							key={tabMode}
-							type="button"
-							role="tab"
-							tabIndex={mode === tabMode ? 0 : -1}
-							aria-selected={mode === tabMode}
-							className="shell-viewer-header__tab"
-							data-testid={`viewer-mode-${tabMode}`}
-							onClick={() => props.onMode(tabMode)}
-						>
-							<Icon name={icon} />
-							<span>{label}</span>
-							{tabMode === "changes" ? (
-								<>
-									{" "}
-									<span className="shell-viewer-header__count">
-										{props.changedCount}
-									</span>
-								</>
-							) : null}
-						</button>
-					))}
+					{MODES.map(({ mode: tabMode, label, icon }) => {
+						const name =
+							tabMode === "changes" ? `${label} ${props.changedCount}` : label;
+						return (
+							<button
+								key={tabMode}
+								type="button"
+								role="tab"
+								tabIndex={mode === tabMode ? 0 : -1}
+								aria-selected={mode === tabMode}
+								aria-label={name}
+								title={name}
+								className="shell-viewer-header__tab"
+								data-testid={`viewer-mode-${tabMode}`}
+								onClick={() => props.onMode(tabMode)}
+							>
+								<Icon name={icon} />
+								<span className="shell-viewer-header__label">{label}</span>
+								{tabMode === "changes" ? (
+									<>
+										{" "}
+										<span className="shell-viewer-header__count">
+											{props.changedCount}
+										</span>
+									</>
+								) : null}
+							</button>
+						);
+					})}
 				</div>
 				{mode === "changes" ? (
 					<span className="shell-viewer-header__progress">
@@ -105,16 +114,19 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 					className="shell-viewer-header__button"
 					data-testid="viewer-rail-toggle"
 					aria-pressed={props.railPinned}
+					aria-label={railLabel}
+					title={railLabel}
 					onClick={props.onToggleRail}
 				>
 					<Icon name={mode === "commits" ? "list" : "file-tree"} />
-					<span>{mode === "commits" ? "List" : "Tree"}</span>
+					<span className="shell-viewer-header__label">{railLabel}</span>
 				</button>
 				<button
 					type="button"
 					className="shell-viewer-header__button"
 					data-testid="viewer-refresh"
 					aria-label="Refresh"
+					title="Refresh"
 					onClick={props.onRefresh}
 				>
 					<Icon name="refresh" />
@@ -123,18 +135,20 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 					type="button"
 					className="shell-viewer-header__button"
 					data-testid="viewer-full-toggle"
-					aria-label={isFull ? "Exit full" : "Full"}
+					aria-label={fullLabel}
+					title={fullLabel}
 					aria-pressed={isFull}
 					disabled={props.presentation === "forced-full"}
 					onClick={props.onToggleFull}
 				>
 					<Icon name="expand" />
-					<span>Full</span>
+					<span className="shell-viewer-header__label">Full</span>
 				</button>
 				<button
 					type="button"
 					className="shell-viewer-header__button"
 					aria-label="Close viewer"
+					title="Close viewer"
 					onClick={props.onClose}
 				>
 					<Icon name="close" />
@@ -148,6 +162,7 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 							className="shell-viewer-header__button"
 							data-testid="viewer-step-prev"
 							aria-label={`Previous ${stepNoun}`}
+							title={`Previous ${stepNoun}`}
 							disabled={!step.canPrev}
 							onClick={() => props.onStep(-1)}
 						>
@@ -158,6 +173,7 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 							className="shell-viewer-header__button"
 							data-testid="viewer-step-next"
 							aria-label={`Next ${stepNoun}`}
+							title={`Next ${stepNoun}`}
 							disabled={!step.canNext}
 							onClick={() => props.onStep(1)}
 						>
@@ -185,33 +201,41 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 								type="button"
 								className="shell-viewer-header__button"
 								data-testid="viewer-diff-unified"
+								aria-label="Unified"
+								title="Unified"
 								aria-pressed={props.diffLayout === "unified"}
 								onClick={() => props.onDiffLayout("unified")}
 							>
 								<Icon name="list" />
-								<span>Unified</span>
+								<span className="shell-viewer-header__label">Unified</span>
 							</button>
 							<button
 								type="button"
 								className="shell-viewer-header__button"
 								data-testid="viewer-diff-side"
+								aria-label="Side by side"
+								title="Side by side"
 								aria-pressed={props.diffLayout === "side-by-side"}
 								onClick={() => props.onDiffLayout("side-by-side")}
 							>
 								<Icon name="table-columns" />
-								<span>Side by side</span>
+								<span className="shell-viewer-header__label">Side by side</span>
 							</button>
 						</div>
 						{props.fileViewed === null ? null : (
 							<button
 								type="button"
 								className="shell-viewer-header__button"
+								aria-label={viewedLabel}
+								title={viewedLabel}
 								aria-pressed={props.fileViewed}
 								disabled={props.canToggleViewed === false}
 								onClick={props.onToggleViewed}
 							>
 								<Icon name={props.fileViewed ? "check" : "eye"} />
-								<span>{props.fileViewed ? "Viewed" : "Mark viewed"}</span>
+								<span className="shell-viewer-header__label">
+									{viewedLabel}
+								</span>
 							</button>
 						)}
 					</>

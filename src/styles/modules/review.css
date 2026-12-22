@@ -613,13 +613,18 @@
 		font-size: 12px;
 		color: var(--foreground);
 		background: var(--secondary);
+		/* The narrow-viewer tiers below key off the header's own width, not the
+		   window's, because the split ratio changes it independently. */
+		container: viewer-header / inline-size;
 	}
 
+	/* Rows never wrap: the picker is the one flexible item and the controls
+	   give up their text (container queries below) before it runs out of room. */
 	.shell-viewer-header__row {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
 		min-width: 0;
 		padding: var(--space-1) var(--space-2);
 	}
@@ -633,10 +638,12 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
+		flex: none;
 	}
 
 	.shell-viewer-header__spacer {
 		flex: 1;
+		min-width: 0;
 	}
 
 	.shell-viewer-header__tab,
@@ -654,9 +661,25 @@
 		cursor: pointer;
 	}
 
+	/* The same translucent foreground wash the terminal slot header uses: a
+	   plain ladder token would equal the --secondary row in dark and tui, and
+	   --accent is the brand colour in dark and light, which hides the label. */
 	.shell-viewer-header__tab:hover:not(:disabled),
 	.shell-viewer-header__button:hover:not(:disabled) {
-		background: var(--accent);
+		background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+	}
+
+	.shell-viewer-header__tab:focus-visible,
+	.shell-viewer-header__button:focus-visible,
+	.shell-viewer-picker__label:focus-visible {
+		outline: var(--shell-border-width) solid var(--accent);
+		outline-offset: 1px;
+	}
+
+	.shell-viewer-picker__row:focus-visible {
+		/* Inside the scrolling list an outer offset would be clipped. */
+		outline: var(--shell-border-width) solid var(--accent);
+		outline-offset: -2px;
 	}
 
 	.shell-viewer-header__tab[aria-selected="true"],
@@ -676,15 +699,63 @@
 		color: var(--muted-foreground);
 	}
 
+	/* Narrow viewer: controls keep their icon and give up their text (aria-label
+	   and title still name them). The widths are what each row needs with the
+	   picker at 80px, measured in the app, plus room for a file name: row 2
+	   needs 540px with labels, 312px without. */
+	@container viewer-header (max-width: 680px) {
+		.shell-viewer-header__row
+			+ .shell-viewer-header__row
+			.shell-viewer-header__label {
+			display: none;
+		}
+	}
+
+	/* Row 1 needs 581px with Tree and Full spelled out. */
+	@container viewer-header (max-width: 600px) {
+		.shell-viewer-header__button .shell-viewer-header__label {
+			display: none;
+		}
+	}
+
+	@container viewer-header (max-width: 540px) {
+		.shell-viewer-header__progress {
+			display: none;
+		}
+	}
+
+	/* The narrowest split (30% of a work area that is still split) is 264px:
+	   tabs lose their text too and the step counter goes. The diff layout
+	   segment goes as well: a split is always Unified (Side by side asks for
+	   Full), so it only repeats the Full button, and its room goes to the file
+	   name, which has to stay readable for a long path. */
+	@container viewer-header (max-width: 460px) {
+		.shell-viewer-header__tab .shell-viewer-header__label,
+		.shell-viewer-header__counter,
+		.shell-viewer-header__segment {
+			display: none;
+		}
+
+		.shell-viewer-header__row,
+		.shell-viewer-header__tabs,
+		.shell-viewer-header__segment {
+			gap: var(--space-1);
+		}
+
+		.shell-viewer-header__tab,
+		.shell-viewer-header__button {
+			padding: var(--space-1);
+		}
+	}
+
 	/* The dropdown is absolutely positioned inside the viewer, not a body
 	   portal, so it moves and clips with the viewer. */
 	.shell-viewer-picker {
 		--viewer-row-height: 28px;
 		position: relative;
-		/* The basis makes the row wrap its buttons before the label shrinks, so
-		   a narrow viewer still shows a whole file name. */
-		flex: 1 1 17rem;
-		min-width: 0;
+		flex: 1 1 0;
+		/* Enough for a file name; the tiers below free the room for it. */
+		min-width: 5rem;
 	}
 
 	.shell-viewer-picker__label,
@@ -751,7 +822,7 @@
 	}
 
 	.shell-viewer-picker__row:hover {
-		background: var(--accent);
+		background: color-mix(in srgb, var(--text-primary) 14%, transparent);
 	}
 
 	.shell-viewer-picker__row[aria-current] {
@@ -1687,6 +1758,14 @@
 }
 
 @layer app.themes {
+	/* tui's --accent equals the header surface, so the ring would vanish. */
+	[data-theme="tui"] .shell-viewer-header__tab:focus-visible,
+	[data-theme="tui"] .shell-viewer-header__button:focus-visible,
+	[data-theme="tui"] .shell-viewer-picker__label:focus-visible,
+	[data-theme="tui"] .shell-viewer-picker__row:focus-visible {
+		outline-color: var(--primary);
+	}
+
 	/* Split from the shared `[data-theme="light"] .shell-terminal-tab:hover,
 	 * [data-theme="light"] .shell-review-tab:hover { background: ... }` rule —
 	 * the terminal half moved to modules/terminals.css (Task 5). */
