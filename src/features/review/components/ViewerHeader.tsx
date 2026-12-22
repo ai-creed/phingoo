@@ -21,7 +21,6 @@ export type ViewerHeaderProps = {
 	fileViewed: boolean | null;
 	/** False while the file's content has not loaded, so a click cannot be lost. */
 	canToggleViewed?: boolean;
-	canEdit: boolean;
 	onMode(mode: ReviewMode): void;
 	onToggleRail(): void;
 	onToggleFull(): void;
@@ -30,7 +29,6 @@ export type ViewerHeaderProps = {
 	onStep(direction: 1 | -1): void;
 	onDiffLayout(layout: "unified" | "side-by-side"): void;
 	onToggleViewed(): void;
-	onEdit(): void;
 };
 
 const MODES: { mode: ReviewMode; label: string; icon: IconName }[] = [
@@ -248,16 +246,6 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 							</button>
 						)}
 					</>
-				) : null}
-				{mode === "files" && props.canEdit ? (
-					<button
-						type="button"
-						className="shell-viewer-header__button"
-						onClick={props.onEdit}
-					>
-						<Icon name="edit" />
-						<span>Edit</span>
-					</button>
 				) : null}
 			</div>
 		</div>

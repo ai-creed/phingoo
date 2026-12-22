@@ -23,7 +23,6 @@ function makeProps(over: Partial<ViewerHeaderProps> = {}): ViewerHeaderProps {
 		},
 		step: { position: 2, total: 5, canPrev: true, canNext: true },
 		fileViewed: false,
-		canEdit: false,
 		onMode: vi.fn(),
 		onToggleRail: vi.fn(),
 		onToggleFull: vi.fn(),
@@ -32,7 +31,6 @@ function makeProps(over: Partial<ViewerHeaderProps> = {}): ViewerHeaderProps {
 		onStep: vi.fn(),
 		onDiffLayout: vi.fn(),
 		onToggleViewed: vi.fn(),
-		onEdit: vi.fn(),
 		...over,
 	};
 }
@@ -213,29 +211,9 @@ describe("ViewerHeader", () => {
 		expect(screen.queryByRole("button", { name: /edit/i })).toBeNull();
 	});
 
-	it("row 2 per mode: Files with no step has no buttons or counter and has Edit", async () => {
-		const user = userEvent.setup();
-		const props = makeProps({
-			mode: "files",
-			subject: filesSubject,
-			step: null,
-			fileViewed: null,
-			canEdit: true,
-		});
-		render(<ViewerHeader {...props} />);
-		expect(screen.queryByTestId("viewer-step-prev")).toBeNull();
-		expect(screen.queryByTestId("viewer-step-next")).toBeNull();
-		expect(screen.queryByTestId("viewer-step-counter")).toBeNull();
-		expect(screen.queryByTestId("viewer-diff-side")).toBeNull();
-		const edit = screen.getByRole("button", { name: /edit/i });
-		// "Edit source" belongs to the file viewer's own toggle.
-		expect(edit).not.toHaveAttribute("aria-label");
-		expect(edit).toHaveTextContent(/^\S*\s*Edit$/);
-		await user.click(edit);
-		expect(props.onEdit).toHaveBeenCalledTimes(1);
-	});
-
-	it("Files hides Edit when the file cannot be edited", () => {
+	// Files open editable in place and Markdown keeps the viewer's own "Edit
+	// source" toggle, so the header carries no Edit control.
+	it("row 2 per mode: Files with no step has no buttons, counter or Edit", () => {
 		render(
 			<ViewerHeader
 				{...makeProps({
@@ -243,10 +221,13 @@ describe("ViewerHeader", () => {
 					subject: filesSubject,
 					step: null,
 					fileViewed: null,
-					canEdit: false,
 				})}
 			/>,
 		);
+		expect(screen.queryByTestId("viewer-step-prev")).toBeNull();
+		expect(screen.queryByTestId("viewer-step-next")).toBeNull();
+		expect(screen.queryByTestId("viewer-step-counter")).toBeNull();
+		expect(screen.queryByTestId("viewer-diff-side")).toBeNull();
 		expect(screen.queryByRole("button", { name: /edit/i })).toBeNull();
 	});
 

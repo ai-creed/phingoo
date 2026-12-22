@@ -629,7 +629,6 @@ export function ReviewArea(props: Props): React.ReactElement {
 						: null
 				}
 				canToggleViewed={getCurrentFileContent() !== null}
-				canEdit={false}
 				onMode={(mode) =>
 					void guardSubjectChange(() =>
 						dispatch({
@@ -646,7 +645,6 @@ export function ReviewArea(props: Props): React.ReactElement {
 				onStep={(direction) => stepFile(direction)}
 				onDiffLayout={handleDiffLayout}
 				onToggleViewed={handleMarkFileViewed}
-				onEdit={() => {}}
 			/>
 			<div className="shell-review-shell">
 				<div
