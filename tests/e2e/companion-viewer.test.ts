@@ -1721,10 +1721,24 @@ test.describe("terminal path links (slice 3)", () => {
 					token.length > 1 ? `${token[0]}""${token.slice(1)}` : token,
 				)
 				.join(" ");
+		// keyboard.type delivers a character that is not on a US keyboard as a bare
+		// input event, which xterm drops (the line then prints "caf.ts"), so such a
+		// line is typed as \u escapes that the shell expands; the command line then
+		// shows the escapes, not the printed text.
+		const echoCommand = (line: string) =>
+			/[^\x00-\x7f]/.test(line)
+				? `echo $'${[...line]
+						.map((ch) =>
+							ch.charCodeAt(0) > 0x7f
+								? `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`
+								: ch,
+						)
+						.join("")}'`
+				: `echo "${shown(line)}"`;
 		const sentinel = `READY-${"x".repeat(++printCount)}`;
 		await page.locator(`${sel.visiblePane} .xterm`).click();
 		await page.keyboard.type(
-			`clear; ${lines.map((l) => `echo "${shown(l)}"`).join("; ")}; echo ${sentinel}\n`,
+			`clear; ${lines.map(echoCommand).join("; ")}; echo ${sentinel}\n`,
 		);
 		await expectLine(page, id, sentinel);
 	}
@@ -1754,7 +1768,10 @@ test.describe("terminal path links (slice 3)", () => {
 	// as value keeps `./leak.txt` (path) and `leak.txt` (name) apart.
 	function sentFor(token: string): SentCandidate {
 		const value = token.startsWith("./") ? token.slice(2) : token;
-		return { kind: value.includes("/") ? "path" : "name", value };
+		// The kind follows the token as written: `./leak.txt` has a separator, so
+		// it is a path (the brief's table: "./README.md" is path README.md) even
+		// though its value has none left after the `./` is dropped.
+		return { kind: token.includes("/") ? "path" : "name", value };
 	}
 
 	// What must never reach main for a path outside the worktree: the path with
