@@ -779,10 +779,13 @@ test.describe.serial("Code navigation MVP", () => {
 	});
 
 	test("Peek Definition (⌥F12) renders a real preview and selecting an entry navigates (spec §7)", async () => {
-		await ensureReviewOverlayOpen(page);
 		// Close any open Cmd+T palette / overlay so the editor can take focus
 		// (an open modal steals focus and the peek action becomes a no-op).
+		// Esc goes first: with focus in the viewer's editor it closes the viewer
+		// (spec AC11) unless leftover Monaco state (symbol navigation from the
+		// previous test's jump) swallows it, which is timing-dependent.
 		await page.keyboard.press("Escape");
+		await ensureReviewOverlayOpen(page);
 		// Park the main pane back on src/index.ts (the caller).
 		await page.evaluate(async () => {
 			const ref = (
@@ -803,14 +806,15 @@ test.describe.serial("Code navigation MVP", () => {
 					};
 				}
 			).__codeNavTestRouter;
-			if (ref && router)
-				await router.navigate({
-					source: "palette",
-					workspaceId: ref.workspaceId,
-					worktreeId: ref.worktreeId,
-					file: "src/index.ts",
-					line: 1,
-				});
+			if (!ref || !router)
+				throw new Error("code-nav ref or router missing: is the viewer open?");
+			await router.navigate({
+				source: "palette",
+				workspaceId: ref.workspaceId,
+				worktreeId: ref.worktreeId,
+				file: "src/index.ts",
+				line: 1,
+			});
 		});
 		await expect(page.getByTestId("inline-editor")).toBeVisible({
 			timeout: 10_000,
@@ -932,8 +936,11 @@ test.describe.serial("Code navigation MVP", () => {
 	});
 
 	test("Find References (peek) on parseConfig lists the call site in src/index.ts (Phase 1 F5)", async () => {
-		await ensureReviewOverlayOpen(page);
+		// Esc before opening, not after: with focus in the viewer's editor Esc
+		// closes the viewer (spec AC11) unless leftover Monaco state (symbol
+		// navigation from an earlier jump) swallows it, which is timing-dependent.
 		await page.keyboard.press("Escape");
+		await ensureReviewOverlayOpen(page);
 		// Park the main pane on the DEFINITION file so references are requested
 		// from the declaration side.
 		await page.evaluate(async () => {
@@ -947,14 +954,15 @@ test.describe.serial("Code navigation MVP", () => {
 					__codeNavTestRouter?: { navigate(t: unknown): Promise<void> };
 				}
 			).__codeNavTestRouter;
-			if (ref && router)
-				await router.navigate({
-					source: "palette",
-					workspaceId: ref.workspaceId,
-					worktreeId: ref.worktreeId,
-					file: "src/utils.ts",
-					line: 1,
-				});
+			if (!ref || !router)
+				throw new Error("code-nav ref or router missing: is the viewer open?");
+			await router.navigate({
+				source: "palette",
+				workspaceId: ref.workspaceId,
+				worktreeId: ref.worktreeId,
+				file: "src/utils.ts",
+				line: 1,
+			});
 		});
 		await expect(page.getByTestId("inline-editor")).toBeVisible({
 			timeout: 10_000,
