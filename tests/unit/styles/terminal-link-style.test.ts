@@ -41,4 +41,18 @@ describe("terminal link styling", () => {
 		);
 		expect(plain).toMatch(/text-decoration-color:\s*color-mix\(/);
 	});
+
+	// xterm writes the hovered cell's text-decoration shorthand (which resets
+	// text-decoration-color) and any 24-bit colour inline, and an inline value
+	// beats every stylesheet declaration that is not !important.
+	it("marks the faint underline and the armed colour !important so they beat xterm's inline style", () => {
+		const [plain] = rulesMentioning(LINK_CELL).filter((body) =>
+			body.includes("color-mix"),
+		);
+		expect(plain).toMatch(
+			/text-decoration-color:\s*color-mix\([^;]*\)\s*!important\s*;/,
+		);
+		const [armed] = rulesMentioning("terminal-link-armed", LINK_CELL);
+		expect(armed).toMatch(/(^|[\s;])color:\s*var\(--info\)\s*!important\s*;/);
+	});
 });

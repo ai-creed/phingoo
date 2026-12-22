@@ -553,18 +553,24 @@ describe("terminal link provider", () => {
 		const docRemove = vi.spyOn(document, "removeEventListener");
 		const winAdd = vi.spyOn(window, "addEventListener");
 		const winRemove = vi.spyOn(window, "removeEventListener");
-		const t = setupLive([{ text: "x src/a.ts" }]);
-		const added = (spy: typeof docAdd) =>
-			spy.mock.calls.filter(([type]) =>
-				["keydown", "keyup", "blur"].includes(type),
-			);
-		expect(added(docAdd).map(([type]) => type)).toEqual(["keydown", "keyup"]);
-		expect(added(winAdd).map(([type]) => type)).toEqual(["blur"]);
+		try {
+			const t = setupLive([{ text: "x src/a.ts" }]);
+			const added = (spy: typeof docAdd) =>
+				spy.mock.calls.filter(([type]) =>
+					["keydown", "keyup", "blur"].includes(type),
+				);
+			expect(added(docAdd).map(([type]) => type)).toEqual(["keydown", "keyup"]);
+			expect(added(winAdd).map(([type]) => type)).toEqual(["blur"]);
 
-		t.provider.dispose();
-		for (const [type, handler] of [...added(docAdd), ...added(winAdd)]) {
-			const removed = [...docRemove.mock.calls, ...winRemove.mock.calls];
-			expect(removed).toContainEqual([type, handler]);
+			t.provider.dispose();
+			for (const [type, handler] of [...added(docAdd), ...added(winAdd)]) {
+				const removed = [...docRemove.mock.calls, ...winRemove.mock.calls];
+				expect(removed).toContainEqual([type, handler]);
+			}
+		} finally {
+			for (const spy of [docAdd, docRemove, winAdd, winRemove]) {
+				spy.mockRestore();
+			}
 		}
 	});
 });

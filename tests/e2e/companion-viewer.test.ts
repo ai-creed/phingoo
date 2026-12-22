@@ -2145,7 +2145,10 @@ test.describe("terminal path links (slice 3)", () => {
 
 	test("armed link colour: the verified link takes --info only while the modifier is held, and program-underlined text never does", async () => {
 		test.setTimeout(120_000);
-		commitFiles({ "src/hue.ts": "export const hue = 1;\n" });
+		commitFiles({
+			"src/hue.ts": "export const hue = 1;\n",
+			"src/rgb.ts": "export const rgb = 1;\n",
+		});
 		const id = await linkTerminal();
 		await printLines(id, ["src/hue.ts"]);
 		// `SGR""UL` prints SGRUL but is echoed with the quotes, so the text is on
@@ -2154,8 +2157,15 @@ test.describe("terminal path links (slice 3)", () => {
 		await expect
 			.poll(() => cellPoint(page, id, "SGRUL"), { timeout: 5_000 })
 			.not.toBe(null);
+		// A 24-bit colour makes xterm write `color:` inline on the cells.
+		await page.keyboard.type(
+			"printf '\\033[38;2;200;100;50m%s\\033[0m\\n' s\"\"rc/rgb.ts\n",
+		);
+		await expect
+			.poll(() => cellPoint(page, id, "src/rgb.ts"), { timeout: 5_000 })
+			.not.toBe(null);
 
-		const colorAt = (text: string) =>
+		const styleAt = (text: string) =>
 			page.evaluate(
 				({ sessionId, needle }) => {
 					const point = (
@@ -2179,10 +2189,40 @@ test.describe("terminal path links (slice 3)", () => {
 								pane?.contains(el) &&
 								el.parentElement?.parentElement?.matches(".xterm-rows"),
 						);
-					return span ? getComputedStyle(span).color : null;
+					if (!span) return null;
+					const style = getComputedStyle(span);
+					return {
+						color: style.color,
+						decoration: style.textDecorationColor,
+					};
 				},
 				{ sessionId: id, needle: text },
 			);
+		const colorAt = async (text: string) =>
+			(await styleAt(text))?.color ?? null;
+		// The faint underline the stylesheet asks for, resolved by the page for the
+		// cell's own colour, so the comparison is between equal serialisations.
+		const faintOf = (color: string) =>
+			page.evaluate((textColor) => {
+				const probe = document.createElement("span");
+				probe.style.color = textColor;
+				probe.style.textDecorationColor =
+					"color-mix(in srgb, currentColor 45%, transparent)";
+				document.body.appendChild(probe);
+				const faint = getComputedStyle(probe).textDecorationColor;
+				probe.remove();
+				return faint;
+			}, color);
+		const expectFaintUnderline = async (text: string, color: string) => {
+			const faint = await faintOf(color);
+			expect(faint).not.toBe(color);
+			await expect
+				.poll(async () => (await styleAt(text))?.decoration, {
+					message: `"${text}" has a faint underline on plain hover`,
+					timeout: 5_000,
+				})
+				.toBe(faint);
+		};
 		const infoColor = () =>
 			page.evaluate(() => {
 				const probe = document.createElement("span");
@@ -2203,6 +2243,7 @@ test.describe("terminal path links (slice 3)", () => {
 		expect(await colorAt("src/hue.ts"), "plain hover keeps the colour").toBe(
 			linkPlain,
 		);
+		await expectFaintUnderline("src/hue.ts", linkPlain!);
 
 		await page.keyboard.down(MOD);
 		try {
@@ -2221,6 +2262,27 @@ test.describe("terminal path links (slice 3)", () => {
 		await expect
 			.poll(() => colorAt("src/hue.ts"), { timeout: 5_000 })
 			.toBe(linkPlain);
+		await expectFaintUnderline("src/hue.ts", linkPlain!);
+
+		const rgbPlain = await colorAt("src/rgb.ts");
+		expect(rgbPlain).toBe("rgb(200, 100, 50)");
+		await expectLinkAt(id, "src/rgb.ts");
+		expect(await colorAt("src/rgb.ts")).toBe(rgbPlain);
+		await expectFaintUnderline("src/rgb.ts", rgbPlain!);
+		await page.keyboard.down(MOD);
+		try {
+			await expect
+				.poll(() => colorAt("src/rgb.ts"), {
+					message: "the armed link takes --info over its inline colour",
+					timeout: 5_000,
+				})
+				.toBe(info);
+		} finally {
+			await page.keyboard.up(MOD);
+		}
+		await expect
+			.poll(() => colorAt("src/rgb.ts"), { timeout: 5_000 })
+			.toBe(rgbPlain);
 	});
 
 	test("AC27: a bare name links only when it is unique, ./ names the root file, a root-level ignored file links and an ignored directory's does not", async () => {
