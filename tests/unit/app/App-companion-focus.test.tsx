@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { pinRail, unpinRail } from "../helpers/pin-rail";
 import {
 	render,
 	screen,
@@ -361,18 +362,28 @@ describe("App companion viewer focus", () => {
 		};
 		const rail = () => document.querySelector(".shell-review-rail");
 
+		afterEach(unpinRail);
+
 		it("⌘T shows the rail without pinning it, and the toggle hides it", async () => {
+			const write = pinRail(false);
 			await loadRepository();
 			await addShell();
 			expect(rail()).toBeNull();
 			keyT();
 			await screen.findByTestId("symbol-search-input");
 			expect(rail()).not.toBeNull();
+			const pinWrites = () =>
+				write.mock.calls.filter(
+					([patch]) =>
+						patch?.companionViewer && "railPinned" in patch.companionViewer,
+				);
+			expect(pinWrites()).toHaveLength(0);
 			fireEvent.click(screen.getByTestId("viewer-rail-toggle"));
 			await waitFor(() => expect(rail()).toBeNull());
+			expect(pinWrites()).toHaveLength(0);
 		});
 
-		it("⌘T works while the terminal's hidden textarea has focus", async () => {
+		it("⌘T from the terminal's hidden textarea stays New terminal: no viewer, no mode change", async () => {
 			await loadRepository();
 			await addShell();
 			const host = document.createElement("div");
@@ -388,8 +399,10 @@ describe("App companion viewer focus", () => {
 				metaKey: mac,
 				ctrlKey: !mac,
 			});
-			await screen.findByTestId("symbol-search-input");
-			expect(rail()).not.toBeNull();
+			await new Promise((r) => setTimeout(r, 50));
+			expect(presentationOf()).toBe("closed");
+			expect(screen.queryByTestId("review-expanded-portal")).toBeNull();
+			expect(screen.queryByTestId("symbol-search-input")).toBeNull();
 			host.remove();
 		});
 

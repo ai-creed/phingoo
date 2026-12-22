@@ -1376,6 +1376,11 @@ test.describe("viewer chrome (slice 2)", () => {
 				);
 			await expect.poll(bufferText).toContain("parseConfig");
 
+			// ⌘T in a focused terminal is New terminal, so move focus into the
+			// viewer first, as a user would by clicking its header.
+			await cp
+				.locator(`${sel.viewer} ${sel.viewerHeader}`)
+				.click({ position: { x: 24, y: 2 } });
 			await cp.keyboard.press(`${MOD}+t`);
 			const search = cp.getByTestId("symbol-search-input");
 			await expect(search).toBeFocused({ timeout: 10_000 });

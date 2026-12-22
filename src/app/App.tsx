@@ -646,10 +646,8 @@ function AppContent() {
 			const mod = isMac ? e.metaKey : e.ctrlKey;
 			if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "t") {
 				const target = e.target as HTMLElement | null;
-				// xterm keeps focus in a hidden textarea; ⌘T must still work there.
 				const inText =
-					(target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") &&
-					!target.closest(".xterm");
+					target?.tagName === "INPUT" || target?.tagName === "TEXTAREA";
 				if (inText) return;
 				e.preventDefault();
 				const wid = workspaceStateRef.current.selectedWorktreeId;

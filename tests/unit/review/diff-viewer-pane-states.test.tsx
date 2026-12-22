@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, waitFor } from "@testing-library/react";
 import type { RefObject } from "react";
 import { DiffViewerPane } from "../../../src/features/review/components/DiffViewerPane";
 import { ToastProvider } from "../../../src/features/ui/toast/ToastProvider";
@@ -27,6 +27,18 @@ vi.mock("../../../src/features/viewer/components/DiffViewer", () => ({
 		<div data-testid="diff-viewer-stub">{props.path}</div>
 	),
 }));
+
+const gate = vi.hoisted(() => vi.fn());
+vi.mock("../../../src/features/viewer/inline-editor-registry", async () => {
+	const actual = await vi.importActual<
+		typeof import("../../../src/features/viewer/inline-editor-registry")
+	>("../../../src/features/viewer/inline-editor-registry");
+	return {
+		...actual,
+		runInlineEditorDirtyGate: gate,
+		hasInlineEditorsRegistered: () => true,
+	};
+});
 
 const FILE_PATH = "a.ts";
 
@@ -212,7 +224,12 @@ const unchangedSession = {
 } as unknown as WorktreeSession;
 
 describe("DiffViewerPane Changes states", () => {
-	it("names the clean working tree against HEAD and offers Browse commits through the gate", () => {
+	beforeEach(() => {
+		gate.mockReset();
+		gate.mockResolvedValue("proceed");
+	});
+
+	it("names the clean working tree against HEAD and offers Browse commits through the gate", async () => {
 		const dispatch = vi.fn();
 		renderPane(changesSessionUnselected, noDiff, {
 			changes: [],
@@ -222,25 +239,51 @@ describe("DiffViewerPane Changes states", () => {
 		expect(state).toHaveTextContent("Working tree is clean");
 		expect(state).toHaveTextContent("No changes to review on HEAD.");
 		fireEvent.click(screen.getByRole("button", { name: "Browse commits" }));
-		expect(dispatch).toHaveBeenCalledWith({
-			type: "session/setReviewMode",
-			worktreeId: "w1",
-			reviewMode: "commits",
-		});
+		await waitFor(() =>
+			expect(dispatch).toHaveBeenCalledWith({
+				type: "session/setReviewMode",
+				worktreeId: "w1",
+				reviewMode: "commits",
+			}),
+		);
+		expect(dispatch).toHaveBeenCalledTimes(1);
 	});
 
-	it("names an unchanged file and Show the file selects it in Files", () => {
+	it("Browse commits dispatches nothing when the gate cancels", async () => {
+		gate.mockResolvedValue("cancel");
+		const dispatch = vi.fn();
+		renderPane(changesSessionUnselected, noDiff, { changes: [], dispatch });
+		fireEvent.click(screen.getByRole("button", { name: "Browse commits" }));
+		await waitFor(() => expect(gate).toHaveBeenCalledTimes(1));
+		await act(async () => {});
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+
+	it("names an unchanged file and Show the file selects it in Files", async () => {
 		const dispatch = vi.fn();
 		renderPane(unchangedSession, noDiff, { dispatch });
 		const state = screen.getByTestId("viewer-state");
 		expect(state).toHaveTextContent("No changes in this file");
 		expect(state).toHaveTextContent("a.ts matches HEAD.");
 		fireEvent.click(screen.getByRole("button", { name: "Show the file" }));
-		expect(dispatch).toHaveBeenCalledWith({
-			type: "session/selectFile",
-			worktreeId: "w1",
-			relativePath: FILE_PATH,
-		});
+		await waitFor(() =>
+			expect(dispatch).toHaveBeenCalledWith({
+				type: "session/selectFile",
+				worktreeId: "w1",
+				relativePath: FILE_PATH,
+			}),
+		);
+		expect(dispatch).toHaveBeenCalledTimes(1);
+	});
+
+	it("Show the file dispatches nothing when the gate cancels", async () => {
+		gate.mockResolvedValue("cancel");
+		const dispatch = vi.fn();
+		renderPane(unchangedSession, noDiff, { dispatch });
+		fireEvent.click(screen.getByRole("button", { name: "Show the file" }));
+		await waitFor(() => expect(gate).toHaveBeenCalledTimes(1));
+		await act(async () => {});
+		expect(dispatch).not.toHaveBeenCalled();
 	});
 
 	it("lets the clean state win when nothing at all is changed", () => {
