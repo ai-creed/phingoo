@@ -430,6 +430,65 @@ describe("App companion viewer focus", () => {
 		});
 	});
 
+	describe("when the viewer covers the terminal", () => {
+		function focusFakeTerminal() {
+			const xterm = document.createElement("div");
+			xterm.className = "xterm";
+			const sink = document.createElement("textarea");
+			xterm.appendChild(sink);
+			document.body.appendChild(xterm);
+			sink.focus();
+			return xterm;
+		}
+		const viewerRoot = () =>
+			document.querySelector<HTMLElement>(".shell-companion-viewer");
+
+		it("entering Full moves focus from the terminal to the viewer", async () => {
+			await loadRepository();
+			await addShell();
+			keyJ();
+			await waitFor(() => expect(presentationOf()).toBe("split"));
+			const xterm = focusFakeTerminal();
+			try {
+				fireEvent.click(screen.getByRole("button", { name: "Full" }));
+				await waitFor(() => expect(presentationOf()).toBe("full"));
+				await waitFor(() => expect(document.activeElement).toBe(viewerRoot()));
+			} finally {
+				xterm.remove();
+			}
+		});
+
+		it("the focus shortcut brings focus into a Full viewer", async () => {
+			await loadRepository();
+			await addShell();
+			keyJ();
+			await waitFor(() => expect(presentationOf()).toBe("split"));
+			fireEvent.click(screen.getByRole("button", { name: "Full" }));
+			await waitFor(() => expect(presentationOf()).toBe("full"));
+			(document.activeElement as HTMLElement | null)?.blur();
+			const mac = detectPlatform() === "mac";
+			fireEvent.keyDown(document.body, {
+				key: "'",
+				code: "Quote",
+				metaKey: mac,
+				ctrlKey: !mac,
+			});
+			expect(document.activeElement).toBe(viewerRoot());
+		});
+
+		it("entering Full leaves focus alone when it is not in a terminal", async () => {
+			await loadRepository();
+			await addShell();
+			keyJ();
+			await waitFor(() => expect(presentationOf()).toBe("split"));
+			const toggle = screen.getByRole("button", { name: "Full" });
+			toggle.focus();
+			fireEvent.click(toggle);
+			await waitFor(() => expect(presentationOf()).toBe("full"));
+			expect(viewerRoot()).not.toBe(document.activeElement);
+		});
+	});
+
 	it("opening the split does not move focus to the terminal", async () => {
 		await loadRepository();
 		await addShell();

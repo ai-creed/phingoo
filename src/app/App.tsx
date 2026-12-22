@@ -1974,12 +1974,13 @@ function AppContent() {
 	);
 
 	// Cmd+' / Ctrl+' — move focus between the active terminal and the viewer.
-	// Only in a split: Full covers the terminal, so focusing it would type blind.
+	// Full covers the terminal, so there the key only brings focus into the
+	// viewer: focusing the terminal would type blind.
 	useKeyboardShortcut(
 		"viewer.focusToggle",
 		appPlatform,
 		(e) => {
-			if (presentation !== "split") return;
+			if (presentation === "closed") return;
 			e.preventDefault();
 			const viewer = document.querySelector<HTMLElement>(
 				".shell-companion-viewer",
@@ -1988,6 +1989,7 @@ function AppContent() {
 				viewer.focus();
 				return;
 			}
+			if (presentation !== "split") return;
 			// Focus the xterm input directly: TerminalPane's auto-focus declines
 			// while a viewer text field holds focus, so a signal bump would not land.
 			document
@@ -1998,6 +2000,16 @@ function AppContent() {
 		},
 		[presentation],
 	);
+
+	// A viewer that covers the terminal must not leave focus in it: Esc and
+	// typed text would reach an agent the user cannot see.
+	const viewerCoversTerminal =
+		presentation === "full" || presentation === "forced-full";
+	useEffect(() => {
+		if (!viewerCoversTerminal) return;
+		if (!document.activeElement?.closest(".xterm")) return;
+		document.querySelector<HTMLElement>(".shell-companion-viewer")?.focus();
+	}, [viewerCoversTerminal]);
 
 	// Cmd+Shift+R / Ctrl+Alt+R — rename active session
 	useKeyboardShortcut(
