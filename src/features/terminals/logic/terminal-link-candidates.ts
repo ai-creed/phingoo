@@ -69,7 +69,8 @@ export function classifyCandidate(
 	const root = worktreeRoot.replaceAll("\\", "/").replace(/\/+$/, "");
 
 	if (written.startsWith("/")) {
-		if (!written.startsWith(`${root}/`)) return [];
+		// An empty root would make every absolute path "inside" it.
+		if (root === "" || !written.startsWith(`${root}/`)) return [];
 		const relative = resolveSegments(written.slice(root.length + 1));
 		return relative === null ? [] : [{ kind: "path", value: relative }];
 	}

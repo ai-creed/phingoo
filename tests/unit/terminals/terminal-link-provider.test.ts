@@ -548,15 +548,23 @@ describe("terminal link provider", () => {
 		});
 	});
 
-	it("stops listening to the document after dispose", () => {
+	it("removes every document and window listener it added when disposed", () => {
+		const docAdd = vi.spyOn(document, "addEventListener");
+		const docRemove = vi.spyOn(document, "removeEventListener");
+		const winAdd = vi.spyOn(window, "addEventListener");
+		const winRemove = vi.spyOn(window, "removeEventListener");
 		const t = setupLive([{ text: "x src/a.ts" }]);
-		const link = t.link("src/a.ts");
-		link.hover!(mouse(), link.text);
+		const added = (spy: typeof docAdd) =>
+			spy.mock.calls.filter(([type]) =>
+				["keydown", "keyup", "blur"].includes(type),
+			);
+		expect(added(docAdd).map(([type]) => type)).toEqual(["keydown", "keyup"]);
+		expect(added(winAdd).map(([type]) => type)).toEqual(["blur"]);
+
 		t.provider.dispose();
-		t.resolve.mockClear();
-		document.dispatchEvent(
-			new KeyboardEvent("keydown", { key: "Meta", metaKey: true }),
-		);
-		expect(t.resolve).not.toHaveBeenCalled();
+		for (const [type, handler] of [...added(docAdd), ...added(winAdd)]) {
+			const removed = [...docRemove.mock.calls, ...winRemove.mock.calls];
+			expect(removed).toContainEqual([type, handler]);
+		}
 	});
 });

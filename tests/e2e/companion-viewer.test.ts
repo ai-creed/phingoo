@@ -1723,17 +1723,16 @@ test.describe("terminal path links (slice 3)", () => {
 				.join(" ");
 		// keyboard.type delivers a character that is not on a US keyboard as a bare
 		// input event, which xterm drops (the line then prints "caf.ts"), so such a
-		// line is typed as \u escapes that the shell expands; the command line then
-		// shows the escapes, not the printed text.
+		// line is typed as UTF-8 octal escapes, which bash 3.2 and zsh both expand;
+		// the command line then shows the escapes, not the printed text.
+		const isNonAscii = (ch: string) => ch.charCodeAt(0) > 0x7f;
+		const octal = (ch: string) =>
+			[...new TextEncoder().encode(ch)]
+				.map((byte) => `\\${byte.toString(8).padStart(3, "0")}`)
+				.join("");
 		const echoCommand = (line: string) =>
-			/[^\x00-\x7f]/.test(line)
-				? `echo $'${[...line]
-						.map((ch) =>
-							ch.charCodeAt(0) > 0x7f
-								? `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`
-								: ch,
-						)
-						.join("")}'`
+			[...line].some(isNonAscii)
+				? `echo $'${[...line].map((ch) => (isNonAscii(ch) ? octal(ch) : ch)).join("")}'`
 				: `echo "${shown(line)}"`;
 		const sentinel = `READY-${"x".repeat(++printCount)}`;
 		await page.locator(`${sel.visiblePane} .xterm`).click();
@@ -2142,6 +2141,86 @@ test.describe("terminal path links (slice 3)", () => {
 			})
 			.toBe(true);
 		await expect(terminalElement()).toHaveAttribute("title", HINT);
+	});
+
+	test("armed link colour: the verified link takes --info only while the modifier is held, and program-underlined text never does", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/hue.ts": "export const hue = 1;\n" });
+		const id = await linkTerminal();
+		await printLines(id, ["src/hue.ts"]);
+		// `SGR""UL` prints SGRUL but is echoed with the quotes, so the text is on
+		// screen once, as SGR-4 underlined output.
+		await page.keyboard.type("printf '\\033[4m%s\\033[0m\\n' SGR\"\"UL\n");
+		await expect
+			.poll(() => cellPoint(page, id, "SGRUL"), { timeout: 5_000 })
+			.not.toBe(null);
+
+		const colorAt = (text: string) =>
+			page.evaluate(
+				({ sessionId, needle }) => {
+					const point = (
+						window as unknown as {
+							__phingooTerminalRegistry: {
+								cellPoint(
+									id: string,
+									text: string,
+								): { x: number; y: number } | null;
+							};
+						}
+					).__phingooTerminalRegistry.cellPoint(sessionId, needle);
+					if (!point) return null;
+					const pane = document.querySelector(
+						`[data-terminal-session-id="${sessionId}"]`,
+					);
+					const span = document
+						.elementsFromPoint(point.x, point.y)
+						.find(
+							(el) =>
+								pane?.contains(el) &&
+								el.parentElement?.parentElement?.matches(".xterm-rows"),
+						);
+					return span ? getComputedStyle(span).color : null;
+				},
+				{ sessionId: id, needle: text },
+			);
+		const infoColor = () =>
+			page.evaluate(() => {
+				const probe = document.createElement("span");
+				probe.style.color = "var(--info)";
+				document.body.appendChild(probe);
+				const color = getComputedStyle(probe).color;
+				probe.remove();
+				return color;
+			});
+
+		const linkPlain = await colorAt("src/hue.ts");
+		const sgrPlain = await colorAt("SGRUL");
+		const info = await infoColor();
+		expect(linkPlain).not.toBe(null);
+		expect(linkPlain).not.toBe(info);
+
+		await expectLinkAt(id, "src/hue.ts");
+		expect(await colorAt("src/hue.ts"), "plain hover keeps the colour").toBe(
+			linkPlain,
+		);
+
+		await page.keyboard.down(MOD);
+		try {
+			await expect
+				.poll(() => colorAt("src/hue.ts"), {
+					message: "the armed link takes --info",
+					timeout: 5_000,
+				})
+				.toBe(info);
+			expect(await colorAt("SGRUL"), "program underline is untouched").toBe(
+				sgrPlain,
+			);
+		} finally {
+			await page.keyboard.up(MOD);
+		}
+		await expect
+			.poll(() => colorAt("src/hue.ts"), { timeout: 5_000 })
+			.toBe(linkPlain);
 	});
 
 	test("AC27: a bare name links only when it is unique, ./ names the root file, a root-level ignored file links and an ignored directory's does not", async () => {

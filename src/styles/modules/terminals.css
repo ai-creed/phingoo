@@ -169,10 +169,22 @@
 		overflow-anchor: none;
 	}
 
-	/* A verified path link under the pointer while the open modifier is held.
-	   xterm draws the link as underlined cells; the colour says it is clickable. */
-	.shell-terminal-pane__viewport .terminal-link-armed .xterm-underline-1 {
+	/* xterm's DOM renderer draws a hovered link by giving its cells an inline
+	   text-decoration; the xterm-underline-N classes mark only text the program
+	   underlined, which these rules must not touch. A plain hover gets a faint
+	   underline, and the open modifier turns the link the info colour. */
+	.shell-terminal-pane__viewport
+		.xterm-rows
+		span[style*="text-decoration: underline"] {
+		text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+	}
+
+	.shell-terminal-pane__viewport
+		.terminal-link-armed
+		.xterm-rows
+		span[style*="text-decoration: underline"] {
 		color: var(--info);
+		text-decoration-color: currentColor;
 	}
 
 	/* ---- R2 phone-watch presentation (pty-reflow child spec §5/§6) -------- */

@@ -568,8 +568,9 @@ export async function modClickTerminalText(
 
 /**
  * Whether xterm draws its link underline at the first cell of `text`: the DOM
- * renderer re-creates a hovered link's cells with an `xterm-underline-N` class,
- * so the span holding that cell reports an underline text-decoration.
+ * renderer re-creates a hovered link's cells with an inline
+ * `text-decoration: underline` (the `xterm-underline-N` classes mark only text
+ * the program underlined), so the span holding that cell reports an underline.
  */
 export function terminalUnderlineAt(
 	page: Page,

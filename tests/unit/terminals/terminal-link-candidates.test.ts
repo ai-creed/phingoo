@@ -92,6 +92,14 @@ describe("classifyCandidate", () => {
 		(text) => expect(classifyCandidate(text, root)).toEqual([]),
 	);
 
+	it("sends no absolute path when the worktree root is empty", () => {
+		expect(classifyCandidate("/etc/hosts", "")).toEqual([]);
+		expect(classifyCandidate("/etc/hosts", "/")).toEqual([]);
+		expect(classifyCandidate("src/a.ts", "")).toEqual([
+			{ kind: "path", value: "src/a.ts" },
+		]);
+	});
+
 	it("treats a backslash as a separator so a name never carries one", () => {
 		expect(classifyCandidate("src\\a.ts", root)).toEqual([
 			{ kind: "path", value: "src/a.ts" },
