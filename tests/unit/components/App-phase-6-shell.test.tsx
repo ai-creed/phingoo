@@ -510,19 +510,20 @@ describe("App — Phase 6 default shell", () => {
 		const reviewGrid = screen.getByTestId("review-grid");
 		const resizeHandle = screen.getByTestId("review-rail-resize-handle");
 
-		expect(reviewGrid).toHaveStyle({
-			gridTemplateColumns: "minmax(0, 320px) 8px minmax(0, 1fr)",
-		});
+		// In a split the stored width is a ceiling: the track reads it through
+		// the cap variable.
+		const railCap = () =>
+			reviewGrid.style.getPropertyValue("--review-rail-cap");
+		expect(reviewGrid.style.gridTemplateColumns).toBe(
+			"minmax(0, var(--review-rail-cap)) 8px minmax(0, 1fr)",
+		);
+		expect(railCap()).toBe("min(320px, 40%)");
 
 		fireEvent.mouseDown(resizeHandle, { clientX: 320 });
 		fireEvent.mouseMove(window, { clientX: 420 });
 		fireEvent.mouseUp(window);
 
-		await waitFor(() => {
-			expect(reviewGrid).toHaveStyle({
-				gridTemplateColumns: "minmax(0, 420px) 8px minmax(0, 1fr)",
-			});
-		});
+		await waitFor(() => expect(railCap()).toBe("min(420px, 40%)"));
 
 		const written = (
 			window as unknown as {

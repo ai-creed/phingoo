@@ -144,7 +144,10 @@ describe("ReviewArea rail pinned", () => {
 
 	it("renders the rail and its column when pinned, and the toggle unpins", () => {
 		hoisted.railPinned = true;
-		const { container } = mount({ session: { reviewMode: "files" } });
+		const { container } = mount({
+			session: { reviewMode: "files" },
+			presentation: "full",
+		});
 		expect(container.querySelector(".shell-review-rail")).not.toBeNull();
 		expect(screen.getByTestId("review-grid").style.gridTemplateColumns).toBe(
 			"minmax(0, 320px) 8px minmax(0, 1fr)",
@@ -153,6 +156,18 @@ describe("ReviewArea rail pinned", () => {
 		expect(hoisted.update).toHaveBeenCalledWith({
 			companionViewer: { railPinned: false },
 		});
+	});
+
+	it("in a split the rail takes at most a share of the viewer, leaving room for the file", () => {
+		hoisted.railPinned = true;
+		mount({ session: { reviewMode: "files" }, presentation: "split" });
+		const grid = screen.getByTestId("review-grid");
+		expect(grid.style.gridTemplateColumns).toBe(
+			"minmax(0, var(--review-rail-cap)) 8px minmax(0, 1fr)",
+		);
+		expect(grid.style.getPropertyValue("--review-rail-cap")).toBe(
+			"min(320px, 40%)",
+		);
 	});
 
 	it("a peeked rail shows without pinning, and the toggle only ends the peek", () => {
