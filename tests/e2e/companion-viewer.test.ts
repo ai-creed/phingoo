@@ -243,11 +243,16 @@ test("AC4: the stored layout and slot processes are untouched by the viewer", as
 		.toBe(2);
 	const before = snapshot();
 
+	await expect(page.locator(sel.visiblePane)).toHaveCount(2);
+	await expect(page.locator(sel.tab)).toHaveCount(0);
+
 	await openViewer(page);
 	await expect
 		.poll(() => persistedSession(userDataDir, mainId())?.viewerOpen)
 		.toBe(true);
 	expect(snapshot()).toEqual(before);
+	await expect(page.locator(sel.visiblePane)).toHaveCount(1);
+	await expect(page.locator(sel.tab)).toHaveCount(2);
 
 	await page.keyboard.press(`${MOD}+j`);
 	await expect(viewerLocator(page)).toHaveCount(0);
@@ -255,6 +260,9 @@ test("AC4: the stored layout and slot processes are untouched by the viewer", as
 		.poll(() => persistedSession(userDataDir, mainId())?.viewerOpen)
 		.toBe(false);
 	expect(snapshot()).toEqual(before);
+	// Closing shows the stored grid again, not the one-slot companion view.
+	await expect(page.locator(sel.visiblePane)).toHaveCount(2);
+	await expect(page.locator(sel.tab)).toHaveCount(0);
 });
 
 type Layout = { id: "1" | "2-v" | "2-h"; slots: number; label: string };
