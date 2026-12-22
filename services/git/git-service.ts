@@ -1,4 +1,5 @@
-import { readFile, stat, unlink } from "node:fs/promises";
+import { lstat, readFile, stat, unlink } from "node:fs/promises";
+import { join } from "node:path";
 import { resolveWithinWorktree } from "../files/worktree-path.js";
 import { PRODUCT_NAME } from "../../shared/constants/brand.js";
 import type {
@@ -111,6 +112,22 @@ function parseRecentCommits(stdout: string): GitCommitSummary[] {
 		.filter((entry): entry is GitCommitSummary => entry !== null);
 }
 
+const UNMERGED_CODES = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+
+// Unmerged letters describe what each merge side did, not the working file, so
+// only the disk tells whether the file is still there.
+async function readUnmergedStatus(
+	worktreePath: string,
+	path: string,
+): Promise<GitChangeStatus> {
+	try {
+		await lstat(join(worktreePath, path));
+		return "M";
+	} catch {
+		return "D";
+	}
+}
+
 function foldStatus(staged: string, worktree: string): GitChangeStatus {
 	if (worktree === "D" || (staged === "D" && worktree === " ")) return "D";
 	if (staged === "R" || worktree === "R") return "R";
@@ -123,7 +140,10 @@ function foldStatus(staged: string, worktree: string): GitChangeStatus {
  * a rename or copy record is followed by one more record holding the old path.
  * `-z` never quotes paths, so non-ASCII and spaced paths come back exact.
  */
-function parseStatusRecords(stdout: string): GitChange[] {
+async function parseStatusRecords(
+	worktreePath: string,
+	stdout: string,
+): Promise<GitChange[]> {
 	const records = stdout.split("\0");
 	const changes: GitChange[] = [];
 	for (let index = 0; index < records.length; index += 1) {
@@ -135,6 +155,11 @@ function parseStatusRecords(stdout: string): GitChange[] {
 		if (staged === "!" && worktree === "!") continue;
 		if (staged === "?" && worktree === "?") {
 			changes.push({ path, status: "??" });
+			continue;
+		}
+		if (UNMERGED_CODES.has(staged + worktree)) {
+			const status = await readUnmergedStatus(worktreePath, path);
+			changes.push({ path, status });
 			continue;
 		}
 		const carriesOldPath =
@@ -304,9 +329,8 @@ export class GitService {
 			},
 		);
 
-		return parseStatusRecords(stdout).sort((a, b) =>
-			a.path.localeCompare(b.path),
-		);
+		const changes = await parseStatusRecords(worktreePath, stdout);
+		return changes.sort((a, b) => a.path.localeCompare(b.path));
 	}
 
 	async readSummary(worktreePath: string): Promise<GitSummary> {
