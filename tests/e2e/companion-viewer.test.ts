@@ -1653,8 +1653,12 @@ test.describe("terminal path links (slice 3)", () => {
 
 	// Files are committed (or not) per test; every test starts from the one commit
 	// the fixture was created with.
-	test.beforeEach(() => {
+	test.beforeEach(async () => {
 		resetRepo(root(), linkBaseSha);
+		await writeCompanionSettings(page, { railPinned: false, splitRatio: 0.5 });
+		await expect
+			.poll(() => persistedCompanionSettings(userDataDir))
+			.toMatchObject({ railPinned: false, splitRatio: 0.5 });
 	});
 
 	test.afterEach(async () => {
@@ -1740,12 +1744,33 @@ test.describe("terminal path links (slice 3)", () => {
 
 	// terminalUnderlineAt is false for "no link" and for "text not found", so the
 	// text is proven on screen first.
-	async function expectNoLinkAt(id: string, text: string) {
+	// `sent` says whether the hover must send a candidate that main then rejects
+	// (wait for that request, so a slow answer cannot be mistaken for "no link")
+	// or must send nothing at all.
+	async function expectNoLinkAt(
+		id: string,
+		text: string,
+		sent: "answered-no" | "never-sent" = "answered-no",
+	) {
 		expect(await cellPoint(page, id, text), `"${text}" is on screen`).not.toBe(
 			null,
 		);
+		const before = (await linkRequests(page)).length;
 		await hoverTerminalText(page, id, text);
-		await page.waitForTimeout(700);
+		if (sent === "answered-no") {
+			await expect
+				.poll(async () => (await linkRequests(page)).length, {
+					message: `hovering "${text}" sends a verification request`,
+					timeout: 5_000,
+				})
+				.toBeGreaterThan(before);
+			await page.waitForTimeout(400);
+		} else {
+			await page.waitForTimeout(700);
+			expect((await linkRequests(page)).length, `"${text}" is never sent`).toBe(
+				before,
+			);
+		}
 		expect(await terminalUnderlineAt(page, id, text)).toBe(false);
 		await expect(terminalElement()).not.toHaveAttribute("title", HINT);
 	}
@@ -2051,6 +2076,11 @@ test.describe("terminal path links (slice 3)", () => {
 		await page.waitForTimeout(1_000);
 		await expect(viewerLocator(page)).toHaveCount(0);
 		await expectPresentation(page, "closed");
+
+		// The same point with the modifier opens it, so the wait above was long
+		// enough for an open to have happened had the plain click caused one.
+		await modClickTerminalText(page, id, "src/plain.ts");
+		await expectOpenedSplit();
 	});
 
 	test("AC26: a file created after its path was printed links when the pointer re-enters the path on the same row", async () => {
@@ -2137,7 +2167,7 @@ test.describe("terminal path links (slice 3)", () => {
 			"aria-selected",
 			"true",
 		);
-		await expect(subjectLabel(page)).toContainText(/old\.ts|next\.ts/);
+		await expect(subjectLabel(page)).toContainText("next.ts");
 		await expect(inViewer(page, sel.diffEditor)).toContainText("oldMarker");
 
 		await inViewer(page, sel.diffSide).click();
@@ -2155,8 +2185,8 @@ test.describe("terminal path links (slice 3)", () => {
 		const before = (await linkRequests(page)).length;
 
 		await expectLinkAt(id, inside);
-		await expectNoLinkAt(id, "/etc/hosts");
-		await expectNoLinkAt(id, "../../etc/hosts");
+		await expectNoLinkAt(id, "/etc/hosts", "never-sent");
+		await expectNoLinkAt(id, "../../etc/hosts", "never-sent");
 
 		const candidates = (await linkRequests(page))
 			.slice(before)
@@ -2265,6 +2295,7 @@ test.describe("terminal path links (slice 3)", () => {
 		await expectFilesOn("src/big.ts");
 		await expectEditorShowsLine(58, "bigLine58");
 		expect(await focusInTerminal()).toBe(true);
+		await waitForQuiet();
 		await expectResizeDeltas(before, { [id]: 0 });
 	});
 
