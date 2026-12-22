@@ -719,32 +719,56 @@
 	}
 
 	@container viewer-header (max-width: 540px) {
-		.shell-viewer-header__progress {
-			display: none;
+		/* Compact 1/3: the word stays for assistive tech and the title. */
+		.shell-viewer-header__progress-word {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 	}
 
 	/* The narrowest split (30% of a work area that is still split) is 264px:
-	   tabs lose their text too and the step counter goes. The diff layout
-	   segment goes as well: a split is always Unified (Side by side asks for
-	   Full), so it only repeats the Full button, and its room goes to the file
-	   name, which has to stay readable for a long path. */
+	   tabs lose their text and the viewed count in the Changes tab (the
+	   progress count already ends in the same total). The viewed count, the
+	   step position and Side by side never hide; Unified hides in a split only,
+	   because a split is always Unified (Side by side asks for Full), and it
+	   shows in Full and forced Full so the user can switch back. */
 	@container viewer-header (max-width: 460px) {
 		.shell-viewer-header__tab .shell-viewer-header__label,
-		.shell-viewer-header__counter,
-		.shell-viewer-header__segment {
+		.shell-viewer-header__count,
+		.shell-viewer-header[data-presentation="split"]
+			[data-testid="viewer-diff-unified"] {
 			display: none;
 		}
 
+		/* Room for a long file name next to the compact count, position and
+		   Side by side: AC19 needs about 240px for the picker at a 30% split
+		   of a 1440 window. */
 		.shell-viewer-header__row,
 		.shell-viewer-header__tabs,
 		.shell-viewer-header__segment {
-			gap: var(--space-1);
+			gap: 2px;
+		}
+
+		.shell-viewer-header__row {
+			padding-inline: var(--space-1);
+		}
+
+		/* Keeps the digits off the picker's border at the 2px row gap. */
+		.shell-viewer-header__counter {
+			margin-left: 2px;
 		}
 
 		.shell-viewer-header__tab,
 		.shell-viewer-header__button {
-			padding: var(--space-1);
+			padding: calc(var(--space-1) - 1px);
+		}
+
+		.shell-viewer-header .shell-viewer-picker__label {
+			padding-inline: var(--space-1);
 		}
 	}
 

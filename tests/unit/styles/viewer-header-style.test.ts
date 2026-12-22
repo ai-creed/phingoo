@@ -132,6 +132,30 @@ describe("viewer header layout", () => {
 		expect(wrap === undefined || wrap === "nowrap").toBe(true);
 	});
 
+	it.each([
+		".shell-viewer-header__progress",
+		".shell-viewer-header__counter",
+		".shell-viewer-header__segment",
+		'.shell-viewer-header__button[data-testid="viewer-diff-side"]',
+		'[data-testid="viewer-diff-side"]',
+	])("no narrow tier hides %s (spec section 3 row content)", (selector) => {
+		for (const body of listedRuleBodies(reviewCss, selector)) {
+			expect(body).not.toMatch(/display:\s*none/);
+		}
+	});
+
+	it("hides Unified only inside a split, never in Full or forced Full", () => {
+		const hiding = [
+			...reviewCss
+				.replace(/\/\*[\s\S]*?\*\//g, "")
+				.matchAll(/([^{}]+)\{([^{}]*display:\s*none[^{}]*)\}/g),
+		].flatMap((m) => m[1]!.split(",").map((s) => s.trim()));
+		const unified = hiding.filter((s) => s.includes("viewer-diff-unified"));
+		for (const selector of unified) {
+			expect(selector).toContain('[data-presentation="split"]');
+		}
+	});
+
 	it("lets the picker shrink instead of forcing a wrap basis", () => {
 		const flex = listedRuleDeclaration(
 			reviewCss,

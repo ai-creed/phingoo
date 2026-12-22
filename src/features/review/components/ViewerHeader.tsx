@@ -48,7 +48,7 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 	const viewedLabel = props.fileViewed ? "Viewed" : "Mark viewed";
 
 	return (
-		<div className="shell-viewer-header">
+		<div className="shell-viewer-header" data-presentation={props.presentation}>
 			<div className="shell-viewer-header__row">
 				<div
 					className="shell-viewer-header__tabs"
@@ -104,8 +104,13 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 					})}
 				</div>
 				{mode === "changes" ? (
-					<span className="shell-viewer-header__progress">
-						{props.viewed.reviewed}/{props.viewed.total} viewed
+					<span
+						className="shell-viewer-header__progress"
+						data-testid="viewer-progress"
+						title={`${props.viewed.reviewed}/${props.viewed.total} viewed`}
+					>
+						{props.viewed.reviewed}/{props.viewed.total}
+						<span className="shell-viewer-header__progress-word"> viewed</span>
 					</span>
 				) : null}
 				<span className="shell-viewer-header__spacer" />

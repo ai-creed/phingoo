@@ -69,7 +69,9 @@ describe("ViewerHeader", () => {
 		expect(
 			screen.getByTestId("viewer-mode-commits").querySelector(".app-nf"),
 		).toHaveAttribute("data-nf", "");
-		expect(screen.getByText("1/5 viewed")).toBeInTheDocument();
+		const progress = screen.getByTestId("viewer-progress");
+		expect(progress).toHaveTextContent("1/5 viewed");
+		expect(progress).toHaveAttribute("title", "1/5 viewed");
 		expect(screen.getByTestId("viewer-rail-toggle")).toHaveTextContent("Tree");
 
 		await user.click(screen.getByTestId("viewer-mode-files"));
@@ -299,4 +301,24 @@ describe("ViewerHeader", () => {
 			]),
 		);
 	});
+
+	it("the viewed count has a word a narrow header can shrink without dropping the count", () => {
+		render(<ViewerHeader {...makeProps()} />);
+		const progress = screen.getByTestId("viewer-progress");
+		expect(
+			progress.querySelector(".shell-viewer-header__progress-word"),
+		).toHaveTextContent("viewed");
+		expect(progress.textContent?.startsWith("1/5")).toBe(true);
+	});
+
+	it.each(["split", "full", "forced-full"] as const)(
+		"exposes the %s presentation so the narrow tiers can tell a split from Full",
+		(presentation) => {
+			render(<ViewerHeader {...makeProps({ presentation })} />);
+			expect(document.querySelector(".shell-viewer-header")).toHaveAttribute(
+				"data-presentation",
+				presentation,
+			);
+		},
+	);
 });

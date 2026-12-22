@@ -952,6 +952,10 @@ test.describe("viewer chrome (slice 2)", () => {
 		await openViewerInMode(page, "changes");
 		await pickSubject(page, "src/index.ts");
 		await viewedButton(page).click();
+		const progress = inViewer(page, '[data-testid="viewer-progress"]');
+		await expect(progress).toBeVisible();
+		await expect(progress).toContainText("1/3");
+		await expect(progress).toHaveAttribute("title", "1/3 viewed");
 		await expect(inViewer(page, sel.viewerHeader)).toContainText("1/3 viewed");
 
 		await openSubjectList(page);
@@ -1202,12 +1206,40 @@ test.describe("viewer chrome (slice 2)", () => {
 			join(mainRepoPath(), "src", "index.ts"),
 			'export const hello = "header-lines";\n',
 		);
+		appendFileSync(join(mainRepoPath(), "README.md"), "\nheader-lines\n");
+		// Spec section 3 row content: the viewed count, the step position and the
+		// way to choose Side by side stay visible at every width.
+		const expectRowContent = async (where: string, inFull: boolean) => {
+			await expect(
+				inViewer(page, '[data-testid="viewer-progress"]'),
+				`${where}: viewed count`,
+			).toBeVisible();
+			await expect(
+				inViewer(page, '[data-testid="viewer-progress"]'),
+				`${where}: viewed count title`,
+			).toHaveAttribute("title", /\d+\/\d+ viewed/);
+			await expect(
+				inViewer(page, sel.stepCounter),
+				`${where}: step position`,
+			).toBeVisible();
+			await expect(
+				inViewer(page, sel.diffSide),
+				`${where}: Side by side`,
+			).toBeVisible();
+			if (inFull) {
+				await expect(
+					inViewer(page, sel.diffUnified),
+					`${where}: Unified`,
+				).toBeVisible();
+			}
+		};
 		await setWorkAreaWidth(app, page, WIDE_WORK_AREA);
 		await openViewerInMode(page, "changes");
 		await pickSubject(page, "src/index.ts");
 		await expectPresentation(page, "split");
 		await expect(viewedButton(page)).toBeVisible();
 		await expectTwoOneLineRows("changes, default split");
+		await expectRowContent("default split", false);
 		await expect(subjectLabel(page)).toContainText("index.ts");
 
 		// The smallest work area that still splits, with the divider at its minimum.
@@ -1216,6 +1248,7 @@ test.describe("viewer chrome (slice 2)", () => {
 		await expect.poll(() => viewerRatio(page)).toBeCloseTo(0.3, 1);
 		await expectPresentation(page, "split");
 		await expectTwoOneLineRows("changes, narrowest split");
+		await expectRowContent("narrowest split", false);
 		await expect(subjectLabel(page)).toContainText("index.ts");
 		await expect(inViewer(page, sel.modeTab("changes"))).toBeVisible();
 		await expect(inViewer(page, sel.railToggle)).toBeVisible();
@@ -1232,8 +1265,21 @@ test.describe("viewer chrome (slice 2)", () => {
 		await fullToggle(page).click();
 		await expectPresentation(page, "full");
 		await expectTwoOneLineRows("changes, full");
+		await expectRowContent("full", true);
 		await fullToggle(page).click();
 		await expectPresentation(page, "split");
+
+		// A window so narrow that the viewer is forced to Full and its header is
+		// as narrow as the narrowest split.
+		await setWorkAreaWidth(app, page, 440);
+		await expectPresentation(page, "forced-full");
+		await expectTwoOneLineRows("changes, forced full 440");
+		await expectRowContent("forced full 440", true);
+		await setWorkAreaWidth(app, page, NARROW_WORK_AREA);
+		await expectPresentation(page, "forced-full");
+		await expectTwoOneLineRows("changes, forced full 700");
+		await expectRowContent("forced full 700", true);
+		await setWorkAreaWidth(app, page, WIDE_WORK_AREA);
 	});
 
 	test("choosing a picker row keeps focus in the viewer, so the terminal stays dimmed", async () => {
@@ -1254,6 +1300,23 @@ test.describe("viewer chrome (slice 2)", () => {
 					),
 				sel.dim,
 			);
+		const dimToken = () =>
+			page.evaluate(() =>
+				Number.parseFloat(
+					getComputedStyle(document.documentElement).getPropertyValue(
+						"--viewer-dim-opacity",
+					),
+				),
+			);
+		// A mid-fade value (the fade is 120ms) must not pass: wait for the token
+		// value, then confirm it holds past the transition time.
+		const expectDimHeld = async () => {
+			const token = await dimToken();
+			expect(token).toBeGreaterThan(0);
+			await expect.poll(dimOpacity).toBeCloseTo(token, 2);
+			await page.waitForTimeout(400);
+			expect(await dimOpacity()).toBeCloseTo(token, 2);
+		};
 
 		await openSubjectList(page);
 		await subjectOptions(page)
@@ -1262,14 +1325,14 @@ test.describe("viewer chrome (slice 2)", () => {
 			.click();
 		await expect(subjectList(page)).toBeHidden();
 		expect(await activeElementIn(page, sel.viewer)).toBe(true);
-		await expect.poll(dimOpacity).toBeGreaterThan(0);
+		await expectDimHeld();
 
 		await openSubjectList(page);
 		await page.keyboard.press("Escape");
 		await expect(subjectList(page)).toBeHidden();
 		await expectPresentation(page, "split");
 		expect(await activeElementIn(page, sel.viewer)).toBe(true);
-		await expect.poll(dimOpacity).toBeGreaterThan(0);
+		await expectDimHeld();
 	});
 
 	test("AC20: an inline comment is added on a unified diff and is still there after the viewer is closed and reopened", async () => {
