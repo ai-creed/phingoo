@@ -582,10 +582,25 @@ describe("terminal link provider", () => {
 			expect(dec(link).underline).toBe(true);
 		});
 
+		it("asks for itself when the answer that arrived has no link for this word", async () => {
+			const t = setupLive([{ text: "see src/a.ts" }]);
+			t.answerNext([]);
+			const see = t.link("see");
+			enter(see);
+			await flush();
+			exit(see);
+			t.answerNext([hit("src/a.ts")]);
+			const link = t.link("src/a.ts");
+			enter(link);
+			await flush();
+			expect(t.resolve).toHaveBeenCalledTimes(2);
+			expect(dec(link).underline).toBe(true);
+		});
+
 		it("asks again once the answer is a few seconds old", async () => {
 			vi.useFakeTimers({ toFake: ["Date"] });
 			const t = setupLive([{ text: "see src/a.ts" }]);
-			t.answerNext([]);
+			t.answerNext([hit("src/a.ts")]);
 			const see = t.link("see");
 			enter(see);
 			await flush();
@@ -596,15 +611,16 @@ describe("terminal link provider", () => {
 		});
 
 		it("asks again for a word that already used the answer", async () => {
-			const t = setupLive([{ text: "see src/a.ts" }]);
-			t.answerNext([]);
+			const t = setupLive([{ text: "src/a.ts src/b.ts" }]);
+			t.answerNext([hit("src/a.ts"), hit("src/b.ts")]);
 			const first = t.link("src/a.ts");
 			enter(first);
 			await flush();
 			exit(first);
-			const see = t.link("see");
-			enter(see);
-			exit(see);
+			const other = t.link("src/b.ts");
+			enter(other);
+			exit(other);
+			expect(t.resolve).toHaveBeenCalledTimes(1);
 			t.answerNext([hit("src/a.ts")]);
 			const again = t.link("src/a.ts");
 			enter(again);

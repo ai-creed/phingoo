@@ -75,7 +75,7 @@ type SharedAnswer = {
 	sent: Set<string>;
 	answered: Promise<TerminalLinkResolution[]>;
 	/** Null while the request is pending. */
-	settledAt: number | null;
+	settled: { at: number; answers: TerminalLinkResolution[] } | null;
 	/** Links that already took this answer; entering one again asks afresh. */
 	usedBy: Set<string>;
 };
@@ -291,12 +291,15 @@ export function createTerminalLinkProvider(
 		if (current === hover && hover.hovered) paint(hover);
 	};
 
+	// An answer that already arrived is shared only where it found a file: a
+	// "no" may predate the file, and a link that stays dead is the worse miss.
 	const canShare = (answer: SharedAnswer, hover: Hover): boolean =>
 		answer.text === hover.run.text &&
 		!answer.usedBy.has(hover.key) &&
-		(answer.settledAt === null ||
-			Date.now() - answer.settledAt < ANSWER_TTL_MS) &&
-		hover.candidate.items.every((item) => answer.sent.has(itemKey(item)));
+		hover.candidate.items.every((item) => answer.sent.has(itemKey(item))) &&
+		(answer.settled === null ||
+			(Date.now() - answer.settled.at < ANSWER_TTL_MS &&
+				targetOf(hover.candidate, answer.settled.answers) !== null));
 
 	const ask = (run: Run): SharedAnswer => {
 		const items = run.candidates.flatMap((candidate) => candidate.items);
@@ -307,7 +310,7 @@ export function createTerminalLinkProvider(
 			sent: new Set(items.map(itemKey)),
 			answered: request.then(
 				(answers) => {
-					answer.settledAt = Date.now();
+					answer.settled = { at: Date.now(), answers };
 					return answers;
 				},
 				() => {
@@ -315,7 +318,7 @@ export function createTerminalLinkProvider(
 					return [];
 				},
 			),
-			settledAt: null,
+			settled: null,
 			usedBy: new Set(),
 		};
 		return answer;

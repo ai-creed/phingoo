@@ -1875,9 +1875,6 @@ test.describe("terminal path links (slice 3)", () => {
 		expect(await cellPoint(page, id, text), `"${text}" is on screen`).not.toBe(
 			null,
 		);
-		// Words of one line share an answer for 2s; past that, this hover has to
-		// ask for itself.
-		if (sent === "answered-no") await page.waitForTimeout(2_100);
 		const before = (await linkRequests(page)).length;
 		await hoverTerminalText(page, id, text);
 		if (sent === "answered-no") {
