@@ -93,6 +93,8 @@ export function DiffViewer({
 					// Monaco otherwise drops to inline below 900px, which would make
 					// the Side by side choice show one pane in a narrow Full window.
 					useInlineViewWhenSpaceIsLimited: !sideBySide,
+					// Without it, inline mode keeps a visible original-side gutter.
+					compactMode: !sideBySide,
 					minimap: { enabled: false },
 					scrollBeyondLastLine: false,
 					glyphMargin: true,

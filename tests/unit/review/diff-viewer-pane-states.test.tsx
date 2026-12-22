@@ -80,7 +80,6 @@ const oneChange: GitChange[] = [{ path: "b.ts", status: "M" }];
 
 type PaneExtras = {
 	changes?: GitChange[];
-	mergeTargetRef?: string | null;
 	dispatch?: (action: WorkspaceAction) => void;
 };
 
@@ -89,11 +88,7 @@ function renderPane(
 	diffState: ReviewLoadState<GitDiff>,
 	extras: PaneExtras = {},
 ) {
-	const {
-		changes = oneChange,
-		mergeTargetRef = null,
-		dispatch = vi.fn(),
-	} = extras;
+	const { changes = oneChange, dispatch = vi.fn() } = extras;
 	return render(
 		<ToastProvider>
 			<DiffViewerPane
@@ -102,11 +97,6 @@ function renderPane(
 				activeWorkspaceId={null}
 				diffState={diffState}
 				commitDetailState={{ data: null, stale: false, message: null }}
-				commitHistoryState={{
-					data: { mergeTargetRef, entries: [] },
-					stale: false,
-					message: null,
-				}}
 				changes={changes}
 				sideBySide={false}
 				onSearchFiles={vi.fn()}
@@ -222,16 +212,15 @@ const unchangedSession = {
 } as unknown as WorktreeSession;
 
 describe("DiffViewerPane Changes states", () => {
-	it("names the clean working tree and offers Browse commits through the gate", () => {
+	it("names the clean working tree against HEAD and offers Browse commits through the gate", () => {
 		const dispatch = vi.fn();
 		renderPane(changesSessionUnselected, noDiff, {
 			changes: [],
-			mergeTargetRef: "origin/devel",
 			dispatch,
 		});
 		const state = screen.getByTestId("viewer-state");
 		expect(state).toHaveTextContent("Working tree is clean");
-		expect(state).toHaveTextContent("No changes to review on origin/devel.");
+		expect(state).toHaveTextContent("No changes to review on HEAD.");
 		fireEvent.click(screen.getByRole("button", { name: "Browse commits" }));
 		expect(dispatch).toHaveBeenCalledWith({
 			type: "session/setReviewMode",
@@ -240,22 +229,12 @@ describe("DiffViewerPane Changes states", () => {
 		});
 	});
 
-	it("falls back to HEAD when there is no merge target", () => {
-		renderPane(changesSessionUnselected, noDiff, { changes: [] });
-		expect(screen.getByTestId("viewer-state")).toHaveTextContent(
-			"No changes to review on HEAD.",
-		);
-	});
-
 	it("names an unchanged file and Show the file selects it in Files", () => {
 		const dispatch = vi.fn();
-		renderPane(unchangedSession, noDiff, {
-			mergeTargetRef: "origin/devel",
-			dispatch,
-		});
+		renderPane(unchangedSession, noDiff, { dispatch });
 		const state = screen.getByTestId("viewer-state");
 		expect(state).toHaveTextContent("No changes in this file");
-		expect(state).toHaveTextContent("a.ts matches origin/devel.");
+		expect(state).toHaveTextContent("a.ts matches HEAD.");
 		fireEvent.click(screen.getByRole("button", { name: "Show the file" }));
 		expect(dispatch).toHaveBeenCalledWith({
 			type: "session/selectFile",

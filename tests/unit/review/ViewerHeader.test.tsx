@@ -179,6 +179,16 @@ describe("ViewerHeader", () => {
 		const button = screen.getByRole("button", { name: /viewed$/i });
 		expect(button).toHaveAttribute("aria-pressed", "true");
 		expect(button).not.toHaveTextContent("Mark");
+		expect(button).toBeEnabled();
+	});
+
+	it("disables Mark viewed while the file content has not loaded", () => {
+		render(
+			<ViewerHeader
+				{...makeProps({ fileViewed: false, canToggleViewed: false })}
+			/>,
+		);
+		expect(screen.getByRole("button", { name: /Mark viewed/ })).toBeDisabled();
 	});
 
 	it("row 2 per mode: Changes without a file hides Viewed", () => {

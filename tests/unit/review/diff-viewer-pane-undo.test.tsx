@@ -78,7 +78,6 @@ function renderPane(reviewState: ReturnType<typeof buildReviewState>) {
 				reviewState={reviewState}
 				registry={createDiffEditorRegistry()}
 				resolvedTheme="light"
-				commitHistoryState={{ data: null, stale: false, message: null }}
 				changes={[{ path: "a.ts", status: "M" }]}
 				sideBySide={false}
 				onSearchFiles={() => {}}

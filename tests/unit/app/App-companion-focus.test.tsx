@@ -372,6 +372,27 @@ describe("App companion viewer focus", () => {
 			await waitFor(() => expect(rail()).toBeNull());
 		});
 
+		it("⌘T works while the terminal's hidden textarea has focus", async () => {
+			await loadRepository();
+			await addShell();
+			const host = document.createElement("div");
+			host.className = "xterm";
+			const area = document.createElement("textarea");
+			host.appendChild(area);
+			document.body.appendChild(host);
+			area.focus();
+			const mac = detectPlatform() === "mac";
+			fireEvent.keyDown(area, {
+				key: "t",
+				code: "KeyT",
+				metaKey: mac,
+				ctrlKey: !mac,
+			});
+			await screen.findByTestId("symbol-search-input");
+			expect(rail()).not.toBeNull();
+			host.remove();
+		});
+
 		it("switching to Changes ends the peek", async () => {
 			await loadRepository();
 			await addShell();

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { closeApp } from "./fixtures/close-app";
-import { ensureReviewOverlayOpen } from "./helpers/review-overlay";
+import { ensureReviewRailOpen } from "./helpers/review-overlay";
 import { openFilesOverlayViaChipBar } from "./helpers/files-overlay";
 
 let app: ElectronApplication | undefined;
@@ -80,12 +80,12 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 		).toBeVisible();
 		await page.keyboard.press("Escape");
 
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 		await page.getByRole("tab", { name: "Commits" }).click();
 		await expect(
 			page
 				.getByTestId("review-expanded-portal")
-				.getByRole("button", { name: "Refresh review" }),
+				.getByRole("button", { name: "Refresh", exact: true }),
 		).toBeVisible();
 		await expect(
 			page.getByTestId("review-rail").getByText("origin/main"),
@@ -160,17 +160,17 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 
 		// Open the review overlay now that terminal interactions are done — the
 		// remaining assertions/clicks operate on review tabs.
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 
 		await expect(
 			page
-				.getByTestId("review-rail")
-				.getByRole("tablist", { name: "Review mode" }),
+				.getByTestId("review-expanded-portal")
+				.getByRole("tablist", { name: "Viewer mode" }),
 		).toBeVisible();
 		await expect(
 			page
 				.getByTestId("review-expanded-portal")
-				.getByRole("button", { name: "Refresh review" }),
+				.getByRole("button", { name: "Refresh", exact: true }),
 		).toBeVisible();
 
 		await page.getByRole("tab", { name: "Changes" }).click();
@@ -243,7 +243,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 		await expect(
 			page
 				.getByTestId("review-expanded-portal")
-				.getByRole("button", { name: "Refresh review" }),
+				.getByRole("button", { name: "Refresh", exact: true }),
 		).toBeVisible();
 		await expect(
 			page.getByTestId("review-rail").getByText("origin/main"),
@@ -387,11 +387,13 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 			.getByRole("navigation", { name: "Worktree sessions" })
 			.getByRole("button", { name: /feature-a/i })
 			.click();
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 		await page.getByRole("tab", { name: "Changes" }).click({ force: true });
 		// Wait for the initial summary to render before writing the new file.
+		// The viewer header's subject picker is also a button named by the path.
+		const rail = page.getByTestId("review-rail");
 		await expect(
-			page.getByRole("button", { name: /src\/index\.ts/i }),
+			rail.getByRole("button", { name: /src\/index\.ts/i }),
 		).toBeVisible();
 
 		writeFileSync(
@@ -412,7 +414,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 		});
 
 		await expect(
-			page.getByRole("button", { name: /src\/auto-refresh\.ts/i }),
+			rail.getByRole("button", { name: /src\/auto-refresh\.ts/i }),
 		).toBeVisible({ timeout: 30_000 });
 	});
 
@@ -422,10 +424,11 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 			.getByRole("navigation", { name: "Worktree sessions" })
 			.getByRole("button", { name: /feature-a/i })
 			.click();
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 		await page.getByRole("tab", { name: "Changes" }).click({ force: true });
+		const rail = page.getByTestId("review-rail");
 		await expect(
-			page.getByRole("button", { name: /src\/index\.ts/i }),
+			rail.getByRole("button", { name: /src\/index\.ts/i }),
 		).toBeVisible();
 
 		writeFileSync(
@@ -435,13 +438,13 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 
 		await page
 			.getByTestId("review-expanded-portal")
-			.getByRole("button", { name: "Refresh review" })
+			.getByRole("button", { name: "Refresh", exact: true })
 			.click();
 		await expect(
 			page.getByText(/showing last successful result/i),
 		).toBeVisible();
 		await expect(
-			page.getByRole("button", { name: /src\/index\.ts/i }),
+			rail.getByRole("button", { name: /src\/index\.ts/i }),
 		).toBeVisible();
 	});
 
@@ -455,7 +458,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 			.click();
 
 		// Switch to Files tab in the review rail
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 		await page.getByRole("tab", { name: "Files" }).click({ force: true });
 
 		// Wait for NOTES.md to appear (scopeRoots includes "." for root-level dirty files)
@@ -497,7 +500,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 			.getByRole("button", { name: /feature-a/i })
 			.click();
 
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 		await page.getByRole("tab", { name: "Changes" }).click({ force: true });
 
 		const notesButton = page.getByRole("button", { name: /^NOTES\.md/i });
@@ -525,7 +528,7 @@ test.describe.serial("Cumulative flow — Phase 6", () => {
 			.getByRole("button", { name: /feature-a/i })
 			.click();
 
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 		await page.getByRole("tab", { name: "Commits" }).click({ force: true });
 		await page.getByRole("button", { name: /initial commit/i }).click();
 		const commitButton = page.getByRole("button", { name: /feature commit/i });

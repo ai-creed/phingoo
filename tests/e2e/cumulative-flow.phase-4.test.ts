@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { closeApp } from "./fixtures/close-app";
+import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
 let app: ElectronApplication | undefined;
 let page: Page;
@@ -90,19 +91,21 @@ test.describe.serial("Cumulative flow — Phase 4", () => {
 		// Scoping to `review-rail` (a stable panel separate from the xterm) plus
 		// explicit visibility/selection gates lets normal actionability +
 		// auto-retry absorb any residual churn.
+		await ensureReviewRailOpen(page);
 		const rail = page.getByTestId("review-rail");
+		const viewer = page.getByTestId("review-expanded-portal");
 		const clickWhenReady = async (locator: Locator) => {
 			await expect(locator).toBeVisible();
 			await locator.click();
 		};
 
-		const changesTab = rail.getByRole("tab", { name: "Changes" });
+		const changesTab = viewer.getByRole("tab", { name: "Changes" });
 		await clickWhenReady(changesTab);
 		await expect(changesTab).toHaveAttribute("aria-selected", "true");
 		await clickWhenReady(rail.getByRole("button", { name: /src\/index\.ts/ }));
 		await expect(page.getByText("Diff vs HEAD")).toBeVisible();
 
-		const filesTab = rail.getByRole("tab", { name: "Files" });
+		const filesTab = viewer.getByRole("tab", { name: "Files" });
 		await clickWhenReady(filesTab);
 		await expect(filesTab).toHaveAttribute("aria-selected", "true");
 		await clickWhenReady(

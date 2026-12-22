@@ -128,6 +128,7 @@ function DiffEditorSlot({
 				fontSize: 12,
 				renderSideBySide: sideBySide,
 				useInlineViewWhenSpaceIsLimited: !sideBySide,
+				compactMode: !sideBySide,
 				minimap: { enabled: false },
 				scrollBeyondLastLine: false,
 				glyphMargin: true,

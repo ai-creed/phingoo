@@ -19,6 +19,8 @@ export type ViewerHeaderProps = {
 	} | null;
 	/** null hides the Viewed button. */
 	fileViewed: boolean | null;
+	/** False while the file's content has not loaded, so a click cannot be lost. */
+	canToggleViewed?: boolean;
 	canEdit: boolean;
 	onMode(mode: ReviewMode): void;
 	onToggleRail(): void;
@@ -205,6 +207,7 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 								type="button"
 								className="shell-viewer-header__button"
 								aria-pressed={props.fileViewed}
+								disabled={props.canToggleViewed === false}
 								onClick={props.onToggleViewed}
 							>
 								<Icon name={props.fileViewed ? "check" : "eye"} />

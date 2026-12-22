@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { GitDiff } from "../../../../shared/models/git-diff";
 import type { GitChange } from "../../../../shared/models/git-change";
-import type {
-	GitCommitDetail,
-	GitCommitHistory,
-} from "../../../../shared/models/git-commit-review";
+import type { GitCommitDetail } from "../../../../shared/models/git-commit-review";
 import type { Worktree } from "../../../../shared/models/worktree";
 import type { WorktreeSession } from "../../../../shared/models/worktree-session";
 import type {
@@ -42,7 +39,6 @@ type Props = {
 	activeWorkspaceId: string | null;
 	diffState: ReviewLoadState<GitDiff>;
 	commitDetailState: ReviewLoadState<GitCommitDetail>;
-	commitHistoryState: ReviewLoadState<GitCommitHistory>;
 	changes: GitChange[];
 	sideBySide: boolean;
 	onSearchFiles: () => void;
@@ -85,7 +81,6 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 		activeWorkspaceId,
 		diffState,
 		commitDetailState,
-		commitHistoryState,
 		changes,
 		sideBySide,
 		onSearchFiles,
@@ -337,7 +332,8 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 	const draftBelongsHere =
 		addingDraft !== null && addingDraft.filePath === currentFilePath;
 
-	const baseName = commitHistoryState.data?.mergeTargetRef ?? "HEAD";
+	// Working-tree changes are diffed against HEAD, not the merge target.
+	const baseName = "HEAD";
 	const unchangedFilePath = activeSession?.unchangedFilePath ?? null;
 	const changesEmptyState = (() => {
 		if (changes.length === 0) {

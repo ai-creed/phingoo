@@ -626,6 +626,7 @@ export function ReviewArea(props: Props): React.ReactElement {
 						? reviewedPaths.includes(currentFilePath)
 						: null
 				}
+				canToggleViewed={getCurrentFileContent() !== null}
 				canEdit={false}
 				onMode={(mode) =>
 					void guardSubjectChange(() =>
@@ -704,7 +705,6 @@ export function ReviewArea(props: Props): React.ReactElement {
 						activeWorkspaceId={activeWorkspaceId}
 						diffState={diffState}
 						commitDetailState={commitDetailState}
-						commitHistoryState={commitHistoryState}
 						changes={changes}
 						sideBySide={sideBySide}
 						onSearchFiles={onOpenFilesOverlay}

@@ -619,6 +619,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
+		flex-wrap: wrap;
 		min-width: 0;
 		padding: var(--space-1) var(--space-2);
 	}
@@ -680,7 +681,9 @@
 	.shell-viewer-picker {
 		--viewer-row-height: 28px;
 		position: relative;
-		flex: 1;
+		/* The basis makes the row wrap its buttons before the label shrinks, so
+		   a narrow viewer still shows a whole file name. */
+		flex: 1 1 17rem;
 		min-width: 0;
 	}
 

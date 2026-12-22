@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { closeApp } from "./fixtures/close-app";
-import { ensureReviewOverlayOpen } from "./helpers/review-overlay";
+import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
 let app: ElectronApplication | undefined;
 let page: Page;
@@ -88,8 +88,8 @@ test.describe.serial("Review chip actions", () => {
 		// tab switched.
 		await expect(page.getByTestId("review-expanded-portal")).toBeVisible();
 		await expect(page.getByRole("tab", { name: /files/i })).toHaveAttribute(
-			"data-state",
-			"active",
+			"aria-selected",
+			"true",
 		);
 		await expect(page.locator(".shell-viewer__title")).toHaveText(
 			"AAA-first.ts",
@@ -104,11 +104,11 @@ test.describe.serial("Review chip actions", () => {
 		test.setTimeout(120_000);
 
 		// --- Arrange: create one open comment in src/index.ts via the inline draft flow ---
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 		await page.getByRole("tab", { name: "Changes" }).click({ force: true });
-		const changedFileButton = page.getByRole("button", {
-			name: /src\/index\.ts/i,
-		});
+		const changedFileButton = page
+			.getByTestId("review-rail")
+			.getByRole("button", { name: /src\/index\.ts/i });
 		await expect(changedFileButton).toBeVisible({ timeout: 15_000 });
 		await changedFileButton.click({ force: true });
 

@@ -24,7 +24,10 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { closeApp } from "./fixtures/close-app";
-import { ensureReviewOverlayOpen } from "./helpers/review-overlay";
+import {
+	ensureReviewOverlayOpen,
+	ensureReviewRailOpen,
+} from "./helpers/review-overlay";
 import type { ReviewComment } from "../../shared/models/review-comment";
 
 let app: ElectronApplication | undefined;
@@ -77,13 +80,13 @@ async function relaunch() {
  * editor, and return. Callers can then trigger comment shortcuts or hover glyphs.
  */
 async function openIndexTsDiff() {
-	await ensureReviewOverlayOpen(page);
+	await ensureReviewRailOpen(page);
 	await expect(page.getByTestId("review-expanded-portal")).toBeVisible();
 	await page.getByRole("tab", { name: "Changes" }).click({ force: true });
 
-	const changedFileButton = page.getByRole("button", {
-		name: /src\/index\.ts/i,
-	});
+	const changedFileButton = page
+		.getByTestId("review-rail")
+		.getByRole("button", { name: /src\/index\.ts/i });
 	await expect(changedFileButton).toBeVisible({ timeout: 15_000 });
 	await changedFileButton.click({ force: true });
 
