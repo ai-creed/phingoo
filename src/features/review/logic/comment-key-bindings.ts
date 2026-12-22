@@ -38,10 +38,18 @@ export function installCommentKeyBindings(
 		edit: KeyCode_KeyE,
 		toggleAddressed: KeyCode_KeyX,
 	};
-	editor.addCommand(keys.add, handlers.addAtCaret);
-	editor.addCommand(keys.next, handlers.nextThread);
-	editor.addCommand(keys.prev, handlers.prevThread);
-	editor.addCommand(keys.edit, handlers.editFocused);
-	editor.addCommand(keys.toggleAddressed, handlers.toggleAddressedFocused);
+	// addCommand registers in a keybinding service shared by every editor, so
+	// without a context the bare J/K/E/X would swallow typing in the inline
+	// editor once a diff editor had mounted.
+	const inDiff = "isInDiffEditor";
+	editor.addCommand(keys.add, handlers.addAtCaret, inDiff);
+	editor.addCommand(keys.next, handlers.nextThread, inDiff);
+	editor.addCommand(keys.prev, handlers.prevThread, inDiff);
+	editor.addCommand(keys.edit, handlers.editFocused, inDiff);
+	editor.addCommand(
+		keys.toggleAddressed,
+		handlers.toggleAddressedFocused,
+		inDiff,
+	);
 	return keys;
 }

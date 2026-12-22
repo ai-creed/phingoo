@@ -15,6 +15,26 @@ function fakeCodeEditor() {
 	return { editor, fire };
 }
 
+describe("installCommentKeyBindings context", () => {
+	it("limits every command to diff editors so bare letters still type elsewhere", () => {
+		const contexts: Array<string | undefined> = [];
+		const editor = {
+			addCommand: (_key: number, _fn: () => void, context?: string) => {
+				contexts.push(context);
+				return null;
+			},
+		} as unknown as MonacoEditor.IStandaloneCodeEditor;
+		installCommentKeyBindings(editor, {
+			addAtCaret: vi.fn(),
+			nextThread: vi.fn(),
+			prevThread: vi.fn(),
+			editFocused: vi.fn(),
+			toggleAddressedFocused: vi.fn(),
+		});
+		expect(contexts).toEqual(Array(5).fill("isInDiffEditor"));
+	});
+});
+
 describe("installCommentKeyBindings", () => {
 	it("registers commands on the (modified) code editor and fires handlers", () => {
 		const { editor, fire } = fakeCodeEditor();

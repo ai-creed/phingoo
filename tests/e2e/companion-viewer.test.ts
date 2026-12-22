@@ -1697,7 +1697,13 @@ test.describe("terminal path links (slice 3)", () => {
 	function readmeWithFarHeading(): string {
 		const lines = ["# Test Repo"];
 		for (let n = 2; n <= 57; n++) {
-			lines.push(n % 2 === 0 ? `filler paragraph ${n}` : "");
+			// Wrapped text makes each paragraph tall: the heading on line 58 must sit
+			// below the first screen even in a window of 1300px or more.
+			lines.push(
+				n % 2 === 0
+					? `filler paragraph ${n} ${"lorem ipsum dolor ".repeat(40)}`
+					: "",
+			);
 		}
 		lines.push("## Far heading", "", "closing paragraph");
 		return lines.join("\n") + "\n";
