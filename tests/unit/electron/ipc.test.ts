@@ -498,6 +498,12 @@ describe("registerIpcHandlers files:resolveTerminalLinks", () => {
 		git("config", "user.name", "t");
 		git("add", "-A");
 		git("commit", "-m", "c");
+		mkdirSync(join(repo, "d"));
+		writeFileSync(join(repo, "d", "gone.txt"), "g\n");
+		git("add", "-A");
+		git("commit", "-m", "d");
+		rmSync(join(repo, "d"), { recursive: true });
+		symlinkSync(join(outside, "missing"), join(repo, "d"));
 		const actual = await vi.importActual<
 			typeof import("../../../services/files/file-service.js")
 		>("../../../services/files/file-service.js");
@@ -648,6 +654,17 @@ describe("registerIpcHandlers files:resolveTerminalLinks", () => {
 		).resolves.toEqual([]);
 		await expect(
 			handler({}, payload([{ kind: "name", value: "leak.txt" }])),
+		).resolves.toEqual([]);
+	});
+
+	it("returns [] for a deleted path below a dangling directory symlink", async () => {
+		worktreeServiceInstance.findWorktree.mockResolvedValue(worktreeAt(repo));
+		const handler = register(() => repository);
+		await expect(
+			handler({}, payload([{ kind: "path", value: "d/gone.txt" }])),
+		).resolves.toEqual([]);
+		await expect(
+			handler({}, payload([{ kind: "name", value: "gone.txt" }])),
 		).resolves.toEqual([]);
 	});
 

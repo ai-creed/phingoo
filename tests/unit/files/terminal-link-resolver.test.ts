@@ -223,6 +223,34 @@ describe("resolver containment", () => {
 		);
 	});
 
+	it("refuses a deleted path below a dangling directory symlink to a missing outside target, by path and by name", async () => {
+		const repo = makeRepo();
+		write(repo, "d/gone.txt");
+		commitAll(repo);
+		rmSync(join(repo, "d"), { recursive: true });
+		symlinkSync(join(outside, "missing"), join(repo, "d"));
+		await expect(resolver.resolve(repo, [path("d/gone.txt")])).resolves.toEqual(
+			[],
+		);
+		await expect(resolver.resolve(repo, [name("gone.txt")])).resolves.toEqual(
+			[],
+		);
+	});
+
+	it("refuses a dangling file symlink pointing outside, by path and by name", async () => {
+		// Its real location is outside the worktree, so it is not a link even
+		// though git lists the symlink itself as a tracked file.
+		const repo = makeRepo();
+		symlinkSync(join(outside, "missing.txt"), join(repo, "dangling.txt"));
+		commitAll(repo);
+		await expect(
+			resolver.resolve(repo, [path("dangling.txt")]),
+		).resolves.toEqual([]);
+		await expect(
+			resolver.resolve(repo, [name("dangling.txt")]),
+		).resolves.toEqual([]);
+	});
+
 	it("resolves a symlink that points to another file inside the repo", async () => {
 		const repo = makeRepo();
 		write(repo, "real.txt");

@@ -1,4 +1,4 @@
-import { realpath, stat } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import { dirname, relative, sep } from "node:path";
 import type {
 	TerminalLinkCandidate,
@@ -32,6 +32,10 @@ async function realpathOfDeepestAncestor(
 		} catch (error) {
 			const code = (error as NodeJS.ErrnoException).code;
 			if (code !== "ENOENT" && code !== "ENOTDIR") return null;
+			// A dangling symlink also fails realpath; climbing past it would judge
+			// the path by a parent that the symlink does not lead through.
+			const entry = await lstat(current).catch(() => null);
+			if (entry?.isSymbolicLink()) return null;
 			const parent = dirname(current);
 			if (parent === current) return null;
 			current = parent;

@@ -49,7 +49,7 @@ type PtyResizeCountWindow = Window & {
 function recordLinkRequestForE2e(candidates: unknown[]): void {
 	const win = window as PtyResizeCountWindow;
 	if (win.__phingooE2eTerminalDebug !== true) return;
-	(win.__phingooLinkRequests ??= []).push(candidates);
+	(win.__phingooLinkRequests ??= []).push([...candidates]);
 }
 
 /** E2e seam: per-session count of resize IPC calls, only under the debug flag. */

@@ -289,7 +289,13 @@ export class GitService {
 
 	async listChangedFiles(worktreePath: string): Promise<GitChange[]> {
 		const stdout = await runGit(
-			["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+			[
+				"--no-optional-locks",
+				"status",
+				"--porcelain=v1",
+				"-z",
+				"--untracked-files=all",
+			],
 			{
 				cwd: worktreePath,
 				label: "status",

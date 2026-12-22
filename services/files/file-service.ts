@@ -30,6 +30,9 @@ export const MAX_EDITOR_FILE_BYTES = 1_000_000;
 
 const execFileAsync = promisify(execFile);
 
+// Same bound GitService gives `git status` (15s); no shared constant exists.
+const LINK_LISTING_TIMEOUT_MS = 15_000;
+
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "out"]);
 const MAX_FILES = 200;
 
@@ -175,7 +178,11 @@ export class FileService {
 		const { stdout } = await execFileAsync(
 			getGitBinaryPath(),
 			["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-			{ cwd: worktreePath, maxBuffer: 64 * 1024 * 1024 },
+			{
+				cwd: worktreePath,
+				maxBuffer: 64 * 1024 * 1024,
+				timeout: LINK_LISTING_TIMEOUT_MS,
+			},
 		);
 		return stdout.split("\0").filter((entry) => entry.length > 0);
 	}
@@ -192,7 +199,11 @@ export class FileService {
 				"--directory",
 				"-z",
 			],
-			{ cwd: worktreePath, maxBuffer: 64 * 1024 * 1024 },
+			{
+				cwd: worktreePath,
+				maxBuffer: 64 * 1024 * 1024,
+				timeout: LINK_LISTING_TIMEOUT_MS,
+			},
 		);
 		// --directory collapses an ignored directory to "dir/", which drops out here.
 		return stdout
