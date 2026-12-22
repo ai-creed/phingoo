@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GitChange } from "../../../shared/models/git-change";
-import type { GitDiff } from "../../../shared/models/git-diff";
 import type {
 	GitCommitDetail,
 	GitCommitHistory,
@@ -8,7 +7,10 @@ import type {
 import type { RemoteStatus } from "../../../shared/models/git-remote-status";
 import type { Worktree } from "../../../shared/models/worktree";
 import type { WorktreeSession } from "../../../shared/models/worktree-session";
-import type { ReviewLoadState } from "../hooks/review-load-state";
+import type {
+	DiffLoadState,
+	ReviewLoadState,
+} from "../hooks/review-load-state";
 import type {
 	WorkspaceAction,
 	WorkspaceState,
@@ -74,7 +76,7 @@ type Props = {
 	openCommentCounts: Record<string, number>;
 	commitHistoryState: ReviewLoadState<GitCommitHistory>;
 	commitDetailState: ReviewLoadState<GitCommitDetail>;
-	diffState: ReviewLoadState<GitDiff>;
+	diffState: DiffLoadState;
 	remoteStatus: RemoteStatus | null;
 	selectedCommitOpenCommentCount: number;
 	gitSummaryError: boolean;

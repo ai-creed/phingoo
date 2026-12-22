@@ -2166,6 +2166,38 @@ test.describe("terminal path links (slice 3)", () => {
 		);
 	});
 
+	test("AC24: a re-click on the file Changes shows, right after it changed again, reveals the new hunk", async () => {
+		test.setTimeout(150_000);
+		const lines = (edited: number[]) =>
+			Array.from({ length: 200 }, (_, i) =>
+				edited.includes(i + 1)
+					? `export const hunkAt${i + 1} = "edited";`
+					: `export const plain${i + 1} = ${i + 1};`,
+			).join("\n") + "\n";
+		commitFiles({ "src/again.ts": lines([]) });
+		writeFileSync(join(root(), "src", "again.ts"), lines([10, 150]));
+		const id = await linkTerminal();
+		await printLines(id, ["src/again.ts:150", "src/again.ts:100"]);
+		const modified = inViewer(
+			page,
+			`${sel.diffModified} .view-lines:not(.line-delete)`,
+		);
+
+		await modClickTerminalText(page, id, "src/again.ts:150");
+		await expectChangesOn("src/again.ts", "hunkAt150");
+		await expect(modified).not.toContainText("hunkAt10 ");
+
+		writeFileSync(join(root(), "src", "again.ts"), lines([10, 100, 150]));
+		await modClickTerminalText(page, id, "src/again.ts:100");
+		await expect(modified).toContainText("hunkAt100", { timeout: 10_000 });
+		await expect(modified).not.toContainText("hunkAt150");
+
+		// Nothing changed since: the reveal must not wait for a recompute.
+		await modClickTerminalText(page, id, "src/again.ts:150");
+		await expect(modified).toContainText("hunkAt150", FIRST_STEP);
+		await expect(modified).not.toContainText("hunkAt100");
+	});
+
 	test("AC25: a plain click on a verified path leaves the viewer closed", async () => {
 		test.setTimeout(120_000);
 		commitFiles({ "src/plain.ts": "export const plainMarker = 1;\n" });

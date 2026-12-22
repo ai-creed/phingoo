@@ -87,23 +87,39 @@ function fakeEditor(
 function sessionFor(
 	selected: string,
 	reveal: { relativePath: string; line: number | null } | null,
+	capturedAt = 1,
 ): WorktreeSession {
 	return {
 		reviewMode: "changes",
 		selectedChangedFilePath: selected,
 		selectedCommitSha: null,
 		selectedCommitFilePath: null,
-		pendingDiffReveal: reveal ? { ...reveal, capturedAt: 1 } : null,
+		pendingDiffReveal: reveal ? { ...reveal, capturedAt } : null,
 	} as unknown as WorktreeSession;
 }
+
+type DiffLoad = { modifiedContent: string; requestedAt: number };
+
+let registry = createDiffEditorRegistry();
 
 function renderPane(
 	session: WorktreeSession,
 	path: string,
 	dispatch: Mock<(action: WorkspaceAction) => void>,
 	changes: GitChange[] = [{ path, status: "M" }],
+	diff: DiffLoad = { modifiedContent: "y", requestedAt: 1 },
 ) {
-	return render(
+	return render(pane(session, path, dispatch, changes, diff));
+}
+
+function pane(
+	session: WorktreeSession,
+	path: string,
+	dispatch: Mock<(action: WorkspaceAction) => void>,
+	changes: GitChange[],
+	diff: DiffLoad,
+) {
+	return (
 		<ToastProvider>
 			<DiffViewerPane
 				activeWorktree={worktree}
@@ -114,10 +130,11 @@ function renderPane(
 						path,
 						content: "",
 						originalContent: "x",
-						modifiedContent: "y",
+						modifiedContent: diff.modifiedContent,
 					},
 					stale: false,
 					message: null,
+					requestedAt: diff.requestedAt,
 				}}
 				commitDetailState={{ data: null, stale: false, message: null }}
 				changes={changes}
@@ -129,7 +146,7 @@ function renderPane(
 						typeof DiffViewerPane
 					>[0]["reviewState"]
 				}
-				registry={createDiffEditorRegistry()}
+				registry={registry}
 				resolvedTheme="light"
 				hideAddressed={false}
 				currentFilePath={path}
@@ -144,7 +161,7 @@ function renderPane(
 				focusedThreadId={null}
 				onFocusedThreadChange={vi.fn()}
 			/>
-		</ToastProvider>,
+		</ToastProvider>
 	);
 }
 
@@ -154,7 +171,10 @@ const consumed = {
 };
 
 describe("DiffViewerPane pendingDiffReveal", () => {
-	beforeEach(() => hoisted.editors.clear());
+	beforeEach(() => {
+		hoisted.editors.clear();
+		registry = createDiffEditorRegistry();
+	});
 
 	it("waits for the diff to compute, then reveals the hunk once and consumes", () => {
 		const editor = fakeEditor(null);
@@ -239,5 +259,74 @@ describe("DiffViewerPane pendingDiffReveal", () => {
 		);
 		expect(editor.modified.revealLineInCenter).not.toHaveBeenCalled();
 		expect(dispatch).not.toHaveBeenCalledWith(consumed);
+	});
+
+	describe("a re-click on the file Changes already shows", () => {
+		const oldHunks = [
+			{ modifiedStartLineNumber: 10, modifiedEndLineNumber: 12 },
+		];
+		const newHunks = [
+			...oldHunks,
+			{ modifiedStartLineNumber: 100, modifiedEndLineNumber: 101 },
+		];
+		const changes: GitChange[] = [{ path: "x.ts", status: "M" }];
+		const reveal = { relativePath: "x.ts", line: 100 };
+		const old: DiffLoad = { modifiedContent: "v1", requestedAt: 1 };
+
+		it("waits for the diff loaded after the click and its recompute, then reveals the new hunk", () => {
+			const editor = fakeEditor(oldHunks);
+			hoisted.editors.set("x.ts", editor);
+			const dispatch = vi.fn();
+			const view = renderPane(
+				sessionFor("x.ts", reveal, 5),
+				"x.ts",
+				dispatch,
+				changes,
+				old,
+			);
+			expect(editor.modified.revealLineInCenter).not.toHaveBeenCalled();
+			expect(dispatch).not.toHaveBeenCalledWith(consumed);
+
+			view.rerender(
+				pane(sessionFor("x.ts", reveal, 5), "x.ts", dispatch, changes, {
+					modifiedContent: "v2",
+					requestedAt: 6,
+				}),
+			);
+			expect(editor.modified.revealLineInCenter).not.toHaveBeenCalled();
+
+			editor.lineChanges = newHunks;
+			act(() => editor.updateListeners.forEach((cb) => cb()));
+			expect(editor.modified.revealLineInCenter).toHaveBeenCalledTimes(1);
+			expect(editor.modified.revealLineInCenter).toHaveBeenCalledWith(100);
+			expect(
+				dispatch.mock.calls.filter(([a]) => a.type === consumed.type),
+			).toHaveLength(1);
+		});
+
+		it("reveals at once when the diff loaded after the click is unchanged", () => {
+			const editor = fakeEditor(oldHunks);
+			hoisted.editors.set("x.ts", editor);
+			const dispatch = vi.fn();
+			const view = renderPane(
+				sessionFor("x.ts", { relativePath: "x.ts", line: 11 }, 5),
+				"x.ts",
+				dispatch,
+				changes,
+				old,
+			);
+			expect(editor.modified.revealLineInCenter).not.toHaveBeenCalled();
+			view.rerender(
+				pane(
+					sessionFor("x.ts", { relativePath: "x.ts", line: 11 }, 5),
+					"x.ts",
+					dispatch,
+					changes,
+					{ modifiedContent: "v1", requestedAt: 6 },
+				),
+			);
+			expect(editor.modified.revealLineInCenter).toHaveBeenCalledWith(10);
+			expect(dispatch).toHaveBeenCalledWith(consumed);
+		});
 	});
 });

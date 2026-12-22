@@ -8,7 +8,10 @@ import type {
 	ReviewComment,
 	ReviewCommentSource,
 } from "../../../../shared/models/review-comment";
-import type { ReviewLoadState } from "../../../app/hooks/review-load-state";
+import type {
+	DiffLoadState,
+	ReviewLoadState,
+} from "../../../app/hooks/review-load-state";
 import type { WorkspaceAction } from "../../workspace/logic/workspace-state";
 import type { ResolvedTheme } from "../../../lib/use-theme";
 import type { NewCommentDraft } from "../../../app/components/ReviewArea";
@@ -38,7 +41,7 @@ type Props = {
 	activeWorktree: Worktree;
 	activeSession: WorktreeSession | null;
 	activeWorkspaceId: string | null;
-	diffState: ReviewLoadState<GitDiff>;
+	diffState: DiffLoadState;
 	commitDetailState: ReviewLoadState<GitCommitDetail>;
 	changes: GitChange[];
 	sideBySide: boolean;
@@ -349,11 +352,42 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 		);
 	}, [currentFilePath, addingDraft]);
 
-	const diffPath = diffState.data?.path ?? null;
+	const diffData = diffState.data;
+	const diffPath = diffData?.path ?? null;
+	// A re-click on the shown file must reveal against the diff read after the
+	// click, not the one on screen. Recorded during render, before the editor's
+	// effects can report a recompute: the computed-diff seq the current data
+	// arrived at, and whether its text equals the data before it (then Monaco
+	// recomputes nothing and the line changes on screen are already current).
+	const diffDataMarkRef = useRef<{
+		data: GitDiff | null;
+		seq: number;
+		sameText: boolean;
+	}>({ data: null, seq: 0, sameText: false });
+	if (diffDataMarkRef.current.data !== diffData) {
+		const prev = diffDataMarkRef.current.data;
+		diffDataMarkRef.current = {
+			data: diffData,
+			seq: diffSeqRef.current,
+			sameText:
+				prev !== null &&
+				diffData !== null &&
+				prev.path === diffData.path &&
+				prev.originalContent === diffData.originalContent &&
+				prev.modifiedContent === diffData.modifiedContent,
+		};
+	}
+	const diffMark = diffDataMarkRef.current;
+	const revealReady =
+		pendingDiffReveal !== null &&
+		diffComputed !== null &&
+		diffComputed.path === diffPath &&
+		(diffState.requestedAt ?? -Infinity) >= pendingDiffReveal.capturedAt &&
+		(diffMark.sameText || diffComputed.seq > diffMark.seq);
 	useEffect(() => {
 		if (!pendingDiffReveal || activeSession?.reviewMode !== "changes") return;
 		if (!diffPath || diffPath !== pendingDiffReveal.relativePath) return;
-		if (diffComputed?.path !== diffPath) return;
+		if (!revealReady) return;
 		const editor = registry.get(diffPath);
 		if (!editor) return;
 		const deleted = changes.some(
@@ -375,7 +409,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 		pendingDiffReveal,
 		activeSession?.reviewMode,
 		diffPath,
-		diffComputed,
+		revealReady,
 		registry,
 		changes,
 		dispatch,
