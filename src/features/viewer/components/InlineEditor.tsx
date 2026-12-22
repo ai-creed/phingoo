@@ -19,6 +19,7 @@ import { EditorDirtyBar } from "./EditorDirtyBar";
 import { SaveConflictDialog } from "./SaveConflictDialog";
 import { FileLoadingState, FileNotFoundState } from "./FileStates";
 import { registerInlineEditor } from "../inline-editor-registry";
+import { sameEditorText, withOriginalBom } from "../logic/editor-text";
 import { setActiveViewerFile } from "../../code-nav/nav/active-viewer-file";
 
 type MonacoEditorInstance = Parameters<OnMount>[0];
@@ -162,7 +163,8 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			((decision: "proceed" | "cancel") => void) | null
 		>(null);
 
-		const dirty = load.kind === "editable" && buffer !== pristineContent;
+		const dirty =
+			load.kind === "editable" && !sameEditorText(buffer, pristineContent);
 
 		// Push dirty bit to main + notify parent on every transition.
 		useEffect(() => {
@@ -275,6 +277,10 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 
 			return () => {
 				cancelled = true;
+				// The prompt belongs to the file that is going away: whoever asked
+				// must not be left waiting on an answer nobody can give.
+				switchResolverRef.current?.("cancel");
+				switchResolverRef.current = null;
 			};
 		}, [identity, workspaceId, worktreeId, relativePath, basename, canEdit]);
 
@@ -351,8 +357,9 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		}, [revealReady, relativePath, pendingReveal, onConsumePendingReveal]);
 
 		const runSave = useCallback(
-			async (expectedMtimeMs: number, content: string): Promise<boolean> => {
+			async (expectedMtimeMs: number, editorText: string): Promise<boolean> => {
 				if (saving) return false;
+				const content = withOriginalBom(editorText, pristineContent);
 				setSaving(true);
 				setStatus(null);
 				try {
@@ -366,7 +373,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 					if (result.ok) {
 						setPristineContent(content);
 						setPristineMtimeMs(result.mtimeMs);
-						setBuffer(content);
+						setBuffer(editorText);
 						setStatus({
 							kind: "saved",
 							message: `Saved ${new Date().toLocaleTimeString()}`,
@@ -393,13 +400,13 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 					setSaving(false);
 				}
 			},
-			[onSaved, relativePath, saving, workspaceId, worktreeId],
+			[onSaved, pristineContent, relativePath, saving, workspaceId, worktreeId],
 		);
 
 		const handleSave = useCallback(async (): Promise<boolean> => {
 			if (load.kind !== "editable") return false;
 			const latest = editorRef.current?.getValue() ?? buffer;
-			if (latest === pristineContent) return false;
+			if (sameEditorText(latest, pristineContent)) return false;
 			return runSave(pristineMtimeMs, latest);
 		}, [buffer, load.kind, pristineContent, pristineMtimeMs, runSave]);
 
@@ -448,7 +455,10 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		// before React has rendered the last onChange into `buffer`.
 		const isDirty = useCallback(() => {
 			if (load.kind !== "editable") return false;
-			return (editorRef.current?.getValue() ?? buffer) !== pristineContent;
+			return !sameEditorText(
+				editorRef.current?.getValue() ?? buffer,
+				pristineContent,
+			);
 		}, [buffer, load.kind, pristineContent]);
 
 		const requestSwitch = useCallback(
@@ -456,6 +466,12 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 				new Promise<"proceed" | "cancel">((resolve) => {
 					if (!isDirty()) {
 						resolve("proceed");
+						return;
+					}
+					// One prompt, one answer: a request made while it is open is
+					// dropped, so the first asker's resolver is never replaced.
+					if (switchResolverRef.current) {
+						resolve("cancel");
 						return;
 					}
 					switchResolverRef.current = resolve;
