@@ -661,6 +661,12 @@ for (const theme of THEMES) {
 		expect(await activeElementIn(page, ".xterm")).toBe(true);
 		await expect.poll(async () => (await read()).opacity).toBe(0);
 
+		// The pointer over the viewer is not focus: hovering never dims.
+		await viewerLocator(page).hover();
+		await page.waitForTimeout(400);
+		expect(await activeElementIn(page, ".xterm")).toBe(true);
+		expect((await read()).opacity).toBe(0);
+
 		await viewerLocator(page).focus();
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await expect
