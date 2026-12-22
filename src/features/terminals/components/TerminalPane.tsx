@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { targetOwnsTyping } from "../../../app/target-owns-typing";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import type { ITheme, Terminal } from "xterm";
@@ -505,13 +506,13 @@ export function TerminalPane({
 		// spawns a terminal. Auto-focus is no longer suppressed beside a split
 		// viewer, so that new pane must not pull focus out of a text field the
 		// user is typing in. Checking the focused element (rather than a flag from
-		// the ⌘T handler) also covers any other late-mounting pane.
+		// the ⌘T handler) also covers any other late-mounting pane. Monaco takes
+		// input through a div, so the element's tag alone does not tell.
 		const active = document.activeElement;
 		if (
 			active instanceof HTMLElement &&
-			(active instanceof HTMLInputElement ||
-				active instanceof HTMLTextAreaElement) &&
-			!active.closest(".shell-terminal-pane")
+			!active.closest(".shell-terminal-pane") &&
+			targetOwnsTyping(active, { allowXterm: true })
 		) {
 			return;
 		}
