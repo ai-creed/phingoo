@@ -321,4 +321,27 @@ describe("ViewerHeader", () => {
 			);
 		},
 	);
+
+	it.each([
+		["files", filesSubject, null],
+		["changes", undefined, undefined],
+		["commits", commitsSubject, undefined],
+	] as const)(
+		"exposes the %s mode so the narrow tier hides the tab count only in Changes",
+		(mode, subject, step) => {
+			render(
+				<ViewerHeader
+					{...makeProps({
+						mode,
+						...(subject ? { subject } : {}),
+						...(step === null ? { step: null } : {}),
+					})}
+				/>,
+			);
+			expect(document.querySelector(".shell-viewer-header")).toHaveAttribute(
+				"data-mode",
+				mode,
+			);
+		},
+	);
 });

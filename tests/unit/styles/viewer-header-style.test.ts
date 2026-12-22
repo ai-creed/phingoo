@@ -144,15 +144,29 @@ describe("viewer header layout", () => {
 		}
 	});
 
+	const hidingSelectors = [
+		...reviewCss
+			.replace(/\/\*[\s\S]*?\*\//g, "")
+			.matchAll(/([^{}]+)\{([^{}]*display:\s*none[^{}]*)\}/g),
+	].flatMap((m) => m[1]!.split(",").map((s) => s.trim()));
+
 	it("hides Unified only inside a split, never in Full or forced Full", () => {
-		const hiding = [
-			...reviewCss
-				.replace(/\/\*[\s\S]*?\*\//g, "")
-				.matchAll(/([^{}]+)\{([^{}]*display:\s*none[^{}]*)\}/g),
-		].flatMap((m) => m[1]!.split(",").map((s) => s.trim()));
-		const unified = hiding.filter((s) => s.includes("viewer-diff-unified"));
+		const unified = hidingSelectors.filter((s) =>
+			s.includes("viewer-diff-unified"),
+		);
 		for (const selector of unified) {
 			expect(selector).toContain('[data-presentation="split"]');
+		}
+	});
+
+	// Only Changes shows the n/m viewed count that repeats the total.
+	it("hides the Changes tab count only in Changes mode", () => {
+		const count = hidingSelectors.filter((s) =>
+			s.includes("shell-viewer-header__count"),
+		);
+		expect(count.length).toBeGreaterThan(0);
+		for (const selector of count) {
+			expect(selector).toContain('[data-mode="changes"]');
 		}
 	});
 

@@ -1254,10 +1254,23 @@ test.describe("viewer chrome (slice 2)", () => {
 		await expect(inViewer(page, sel.railToggle)).toBeVisible();
 		await expect(closeButton(page)).toBeVisible();
 
+		// Outside Changes nothing else shows the changed count, so the tab keeps it.
+		const changesTabCount = inViewer(
+			page,
+			`${sel.modeTab("changes")} .shell-viewer-header__count`,
+		);
 		await inViewer(page, sel.modeTab("commits")).click();
 		await expectTwoOneLineRows("commits, narrowest split");
+		await expect(
+			changesTabCount,
+			"commits, narrowest split: Changes tab count",
+		).toBeVisible();
 		await inViewer(page, sel.modeTab("files")).click();
 		await expectTwoOneLineRows("files, narrowest split");
+		await expect(
+			changesTabCount,
+			"files, narrowest split: Changes tab count",
+		).toBeVisible();
 
 		await setWorkAreaWidth(app, page, WIDE_WORK_AREA);
 		await writeCompanionSettings(page, { splitRatio: 0.5 });

@@ -731,14 +731,16 @@
 	}
 
 	/* The narrowest split (30% of a work area that is still split) is 264px:
-	   tabs lose their text and the viewed count in the Changes tab (the
-	   progress count already ends in the same total). The viewed count, the
-	   step position and Side by side never hide; Unified hides in a split only,
-	   because a split is always Unified (Side by side asks for Full), and it
-	   shows in Full and forced Full so the user can switch back. */
+	   tabs lose their text. In Changes mode the Changes tab also drops its
+	   changed count, because the n/m viewed count next to it ends in the same
+	   total; Files and Commits have no viewed count, so there the tab keeps it.
+	   The viewed count, the step position and Side by side never hide; Unified
+	   hides in a split only, because a split is always Unified (Side by side
+	   asks for Full), and it shows in Full and forced Full so the user can
+	   switch back. */
 	@container viewer-header (max-width: 460px) {
 		.shell-viewer-header__tab .shell-viewer-header__label,
-		.shell-viewer-header__count,
+		.shell-viewer-header[data-mode="changes"] .shell-viewer-header__count,
 		.shell-viewer-header[data-presentation="split"]
 			[data-testid="viewer-diff-unified"] {
 			display: none;

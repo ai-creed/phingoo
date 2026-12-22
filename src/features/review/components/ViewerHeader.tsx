@@ -48,7 +48,11 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 	const viewedLabel = props.fileViewed ? "Viewed" : "Mark viewed";
 
 	return (
-		<div className="shell-viewer-header" data-presentation={props.presentation}>
+		<div
+			className="shell-viewer-header"
+			data-mode={mode}
+			data-presentation={props.presentation}
+		>
 			<div className="shell-viewer-header__row">
 				<div
 					className="shell-viewer-header__tabs"
