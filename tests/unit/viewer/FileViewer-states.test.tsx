@@ -61,7 +61,8 @@ async function expectNotFound(
 	path: string,
 	handlers: { onSearchFiles: () => void; onClose: () => void },
 ) {
-	await screen.findByText("File not found");
+	const title = await screen.findByText("File not found");
+	expect(title).toHaveAttribute("data-tone", "error");
 	const state = screen.getByTestId("viewer-state");
 	expect(state).toHaveTextContent(path);
 	expect(state).toHaveTextContent(NOT_FOUND_LINE);

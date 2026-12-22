@@ -29,6 +29,7 @@ export function FileNotFoundState({
 	].filter((action) => action !== null);
 	return (
 		<ViewerState
+			tone="error"
 			title="File not found"
 			lines={[
 				path,
