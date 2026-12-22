@@ -15,6 +15,7 @@ Review and file viewing now open beside the terminal instead of covering it, so 
 - **Open a file from terminal output.** Hold ⌘ (Ctrl on Windows) and click a file path an agent printed. A changed file opens its diff, an unchanged file opens in Files, and `path:58` opens at line 58. Only paths that exist in the worktree become links, and a plain click does nothing.
 - **A dropdown for the file or commit in view.** It lists the changed files or the commits, with next and previous buttons beside it. In Commits, ⌘. and ⌘, step through the commit list without opening the dropdown.
 - **⌘' (Ctrl+' on Windows) moves focus between the terminal and the viewer.**
+- Paths printed as `Update(src/app.ts)`, `file=src/app.ts`, `src/app.ts:10-20` and `src/app.ts(12,5)` are links too.
 - Icons on the Files, Changes and Commits tabs.
 
 ### Changed
@@ -26,6 +27,12 @@ Review and file viewing now open beside the terminal instead of covering it, so 
 - The terminal dims slightly while focus is in the viewer.
 - Esc in the viewer closes it, or leaves full width first. Esc in a terminal no longer affects the viewer.
 - ⌘. and ⌘, now work while a terminal has focus.
+- A file open in Files is read from disk again on Refresh and when you ⌘-click its path again, so it follows an agent's edits. Unsaved text is never replaced.
+
+### Fixed
+
+- Files that are in a merge conflict are listed as modified or deleted by what is on disk, with the diff against your branch.
+- A file with a byte-order mark or mixed line endings no longer asks about unsaved changes when nothing was typed, and saving keeps the byte-order mark.
 
 ## [2.1.0] – 2026-12-14
 
