@@ -170,6 +170,36 @@ export class FileService {
 		return result.sort((a, b) => a.path.localeCompare(b.path));
 	}
 
+	/** Tracked and untracked non-ignored files, without the Files-tree denylist. */
+	async listAllUnignoredFiles(worktreePath: string): Promise<string[]> {
+		const { stdout } = await execFileAsync(
+			getGitBinaryPath(),
+			["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+			{ cwd: worktreePath, maxBuffer: 64 * 1024 * 1024 },
+		);
+		return stdout.split("\0").filter((entry) => entry.length > 0);
+	}
+
+	/** Gitignored regular files directly in the worktree root. */
+	async listRootIgnoredFiles(worktreePath: string): Promise<string[]> {
+		const { stdout } = await execFileAsync(
+			getGitBinaryPath(),
+			[
+				"ls-files",
+				"--others",
+				"--ignored",
+				"--exclude-standard",
+				"--directory",
+				"-z",
+			],
+			{ cwd: worktreePath, maxBuffer: 64 * 1024 * 1024 },
+		);
+		// --directory collapses an ignored directory to "dir/", which drops out here.
+		return stdout
+			.split("\0")
+			.filter((entry) => entry.length > 0 && !entry.includes("/"));
+	}
+
 	private resolveInsideWorktree(
 		worktreePath: string,
 		relativePath: string,

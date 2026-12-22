@@ -400,6 +400,126 @@ describe("GitService", () => {
 		expect(diff.modifiedContent).toContain('export const hello = "phase-2";');
 	});
 
+	describe("listChangedFiles status and path forms", () => {
+		const git = (command: string) =>
+			execSync(`git ${command}`, { cwd: worktreePath, stdio: "ignore" });
+		const commitFile = (name: string, content: string) => {
+			writeFileSync(join(worktreePath, name), content);
+			git(`add -- "${name}"`);
+			git(`commit -m "add ${name}"`);
+		};
+
+		beforeEach(() => {
+			git("checkout -- src/index.ts");
+			rmSync(join(worktreePath, "src", "new-file.ts"));
+		});
+
+		it("staged then edited again counts as modified and reads the working tree", async () => {
+			commitFile("double.ts", "one\n");
+			writeFileSync(join(worktreePath, "double.ts"), "two\n");
+			git("add double.ts");
+			writeFileSync(join(worktreePath, "double.ts"), "three\n");
+
+			const changes = await service.listChangedFiles(worktreePath);
+			expect(changes).toContainEqual({ path: "double.ts", status: "M" });
+			const summary = await service.readSummary(worktreePath);
+			expect(summary.changedFileCount).toBe(1);
+			const diff = await service.readDiff(worktreePath, "double.ts");
+			expect(diff.modifiedContent).toBe("three\n");
+			expect(diff.originalContent).toBe("one\n");
+		});
+
+		it("maps added-then-edited, staged delete, unstaged delete and untracked", async () => {
+			commitFile("gone-staged.ts", "x\n");
+			commitFile("gone-unstaged.ts", "y\n");
+			writeFileSync(join(worktreePath, "fresh.ts"), "a\n");
+			git("add fresh.ts");
+			writeFileSync(join(worktreePath, "fresh.ts"), "b\n");
+			writeFileSync(join(worktreePath, "temp.ts"), "t\n");
+			git("add temp.ts");
+			rmSync(join(worktreePath, "temp.ts"));
+			git("rm -q gone-staged.ts");
+			rmSync(join(worktreePath, "gone-unstaged.ts"));
+			writeFileSync(join(worktreePath, "loose.ts"), "z\n");
+
+			const changes = await service.listChangedFiles(worktreePath);
+			expect(changes).toEqual([
+				{ path: "fresh.ts", status: "A" },
+				{ path: "gone-staged.ts", status: "D" },
+				{ path: "gone-unstaged.ts", status: "D" },
+				{ path: "loose.ts", status: "??" },
+				{ path: "temp.ts", status: "D" },
+			]);
+		});
+
+		it("renamed then edited keeps the old path and diffs against it", async () => {
+			commitFile("old.ts", "const a = 1;\nconst b = 2;\n");
+			git("mv old.ts next.ts");
+			writeFileSync(
+				join(worktreePath, "next.ts"),
+				"const a = 1;\nconst b = 3;\n",
+			);
+
+			const changes = await service.listChangedFiles(worktreePath);
+			expect(changes).toContainEqual({
+				path: "next.ts",
+				status: "R",
+				oldPath: "old.ts",
+			});
+			const diff = await service.readDiff(worktreePath, "next.ts");
+			expect(diff.originalContent).toBe("const a = 1;\nconst b = 2;\n");
+			expect(diff.modifiedContent).toBe("const a = 1;\nconst b = 3;\n");
+		});
+
+		it("renamed then deleted from disk is a deletion with its old path", async () => {
+			commitFile("old.ts", "line one\nline two\n");
+			git("mv old.ts next.ts");
+			rmSync(join(worktreePath, "next.ts"));
+
+			const changes = await service.listChangedFiles(worktreePath);
+			expect(changes).toContainEqual({
+				path: "next.ts",
+				status: "D",
+				oldPath: "old.ts",
+			});
+			const diff = await service.readDiff(worktreePath, "next.ts");
+			expect(diff.originalContent).toBe("line one\nline two\n");
+			expect(diff.modifiedContent).toBe("");
+			expect(diff.content).not.toBe("");
+			expect(diff.content).toContain("-line one");
+		});
+
+		it("returns a non-ASCII path unquoted", async () => {
+			commitFile("café.ts", "export {};\n");
+			rmSync(join(worktreePath, "café.ts"));
+
+			const changes = await service.listChangedFiles(worktreePath);
+			expect(changes).toContainEqual({ path: "café.ts", status: "D" });
+			const listed = execSync("git ls-files -z", {
+				cwd: worktreePath,
+				encoding: "utf8",
+			}).split("\0");
+			expect(listed).toContain("café.ts");
+			await expect(
+				service.readDiff(worktreePath, "café.ts"),
+			).resolves.toMatchObject({ path: "café.ts", modifiedContent: "" });
+		});
+
+		it("returns a path with a space and a path containing ' -> ' exactly", async () => {
+			writeFileSync(join(worktreePath, "with space.ts"), "a\n");
+			writeFileSync(join(worktreePath, "a -> b.ts"), "b\n");
+
+			const changes = await service.listChangedFiles(worktreePath);
+			expect(changes.map((change) => change.path)).toEqual([
+				"a -> b.ts",
+				"with space.ts",
+			]);
+			expect(changes.every((change) => change.oldPath === undefined)).toBe(
+				true,
+			);
+		});
+	});
+
 	describe("discardChange", () => {
 		it("restores a modified tracked file to HEAD content", async () => {
 			await service.discardChange(worktreePath, "src/index.ts");

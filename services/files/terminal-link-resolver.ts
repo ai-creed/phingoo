@@ -1,0 +1,138 @@
+import { realpath, stat } from "node:fs/promises";
+import { dirname, relative, sep } from "node:path";
+import type {
+	TerminalLinkCandidate,
+	TerminalLinkResolution,
+} from "../../shared/contracts/commands.js";
+import type { GitChange } from "../../shared/models/git-change.js";
+import { resolveWithinWorktree } from "./worktree-path.js";
+
+type Deps = {
+	listAllUnignoredFiles(worktreePath: string): Promise<string[]>;
+	listRootIgnoredFiles(worktreePath: string): Promise<string[]>;
+	listChangedFiles(worktreePath: string): Promise<GitChange[]>;
+};
+
+function isInside(root: string, target: string): boolean {
+	return target === root || target.startsWith(root + sep);
+}
+
+function basename(relativePath: string): string {
+	return relativePath.slice(relativePath.lastIndexOf("/") + 1);
+}
+
+/** Real path of `absolute`, or of its deepest ancestor that exists. */
+async function realpathOfDeepestAncestor(
+	absolute: string,
+): Promise<string | null> {
+	let current = absolute;
+	for (;;) {
+		try {
+			return await realpath(current);
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code !== "ENOENT" && code !== "ENOTDIR") return null;
+			const parent = dirname(current);
+			if (parent === current) return null;
+			current = parent;
+		}
+	}
+}
+
+/**
+ * Decides which terminal link candidates name a real file of the worktree.
+ * Everything here runs in main: the renderer only learns the relative paths
+ * that survived the checks.
+ */
+export class TerminalLinkResolver {
+	constructor(private readonly deps: Deps) {}
+
+	async resolve(
+		worktreePath: string,
+		candidates: TerminalLinkCandidate[],
+	): Promise<TerminalLinkResolution[]> {
+		const root = await realpath(worktreePath).catch(() => null);
+		if (root === null) return [];
+
+		let deletedLoad: Promise<Set<string>> | null = null;
+		const loadDeleted = (): Promise<Set<string>> => {
+			deletedLoad ??= this.deps
+				.listChangedFiles(worktreePath)
+				.then(
+					(changes) =>
+						new Set(
+							changes
+								.filter((change) => change.status === "D")
+								.map((change) => change.path),
+						),
+				);
+			return deletedLoad;
+		};
+
+		// One acceptance rule for every target, whatever its kind. An escape by
+		// real path is final: the deleted set never overrides it.
+		const accept = async (rel: string): Promise<string | null> => {
+			const {
+				absolute,
+				root: lexicalRoot,
+				inside,
+			} = resolveWithinWorktree(worktreePath, rel);
+			if (!inside || absolute === lexicalRoot) return null;
+
+			const real = await realpathOfDeepestAncestor(absolute);
+			if (real === null || !isInside(root, real)) return null;
+
+			const normalized = relative(lexicalRoot, absolute).split(sep).join("/");
+			const stats = await stat(absolute).catch(() => null);
+			if (stats !== null) return stats.isFile() ? normalized : null;
+			return (await loadDeleted()).has(normalized) ? normalized : null;
+		};
+
+		let namesLoad: Promise<Map<string, Set<string>>> | null = null;
+		const loadNames = (): Promise<Map<string, Set<string>>> => {
+			namesLoad ??= (async () => {
+				const [unignored, rootIgnored, deleted] = await Promise.all([
+					this.deps.listAllUnignoredFiles(worktreePath),
+					this.deps.listRootIgnoredFiles(worktreePath),
+					loadDeleted(),
+				]);
+				const map = new Map<string, Set<string>>();
+				for (const rel of [...unignored, ...rootIgnored, ...deleted]) {
+					const key = basename(rel).normalize("NFC");
+					const members = map.get(key) ?? new Set<string>();
+					members.add(rel);
+					map.set(key, members);
+				}
+				return map;
+			})();
+			return namesLoad;
+		};
+
+		const results: TerminalLinkResolution[] = [];
+		for (const candidate of candidates) {
+			let relativePath: string | null = null;
+			try {
+				if (candidate.kind === "path") {
+					relativePath = await accept(candidate.value);
+				} else {
+					const members = (await loadNames()).get(
+						candidate.value.normalize("NFC"),
+					);
+					if (members?.size === 1) {
+						relativePath = await accept([...members][0]);
+					}
+				}
+			} catch {
+				relativePath = null;
+			}
+			if (relativePath !== null) {
+				results.push({
+					kind: candidate.kind,
+					value: candidate.value,
+					relativePath,
+				});
+			}
+		}
+		return results;
+	}
+}

@@ -41,9 +41,16 @@ export const repository: PhingooDesktopApi["repository"] = {
 type PtyResizeCountWindow = Window & {
 	__phingooE2eTerminalDebug?: boolean;
 	__phingooPtyResizeCounts?: Record<string, number>;
-	/** Candidate arrays passed to `files.resolveTerminalLinks`; filled once that call exists. */
+	/** Candidate arrays passed to `files.resolveTerminalLinks`, in call order. */
 	__phingooLinkRequests?: unknown[][];
 };
+
+/** E2e seam: records each candidates array exactly as sent, only under the debug flag. */
+function recordLinkRequestForE2e(candidates: unknown[]): void {
+	const win = window as PtyResizeCountWindow;
+	if (win.__phingooE2eTerminalDebug !== true) return;
+	(win.__phingooLinkRequests ??= []).push(candidates);
+}
 
 /** E2e seam: per-session count of resize IPC calls, only under the debug flag. */
 function countPtyResizeForE2e(sessionId: string): void {
@@ -92,6 +99,14 @@ export const files: PhingooDesktopApi["files"] = {
 		getDesktopClient().files.listScoped(workspaceId, worktreeId, relativeRoots),
 	listWorktree: (workspaceId, worktreeId, opts) =>
 		getDesktopClient().files.listWorktree(workspaceId, worktreeId, opts),
+	resolveTerminalLinks: (workspaceId, worktreeId, candidates) => {
+		recordLinkRequestForE2e(candidates);
+		return getDesktopClient().files.resolveTerminalLinks(
+			workspaceId,
+			worktreeId,
+			candidates,
+		);
+	},
 	read: (workspaceId, worktreeId, relativePath) =>
 		getDesktopClient().files.read(workspaceId, worktreeId, relativePath),
 	readImage: (workspaceId, worktreeId, relativePath) =>

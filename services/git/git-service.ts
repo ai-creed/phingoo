@@ -98,8 +98,6 @@ async function readDiffCommand(
 	});
 }
 
-const RECOGNIZED_STATUSES = new Set<string>(["M", "A", "D", "R", "??"]);
-
 function parseRecentCommits(stdout: string): GitCommitSummary[] {
 	return stdout
 		.split("\n")
@@ -113,25 +111,43 @@ function parseRecentCommits(stdout: string): GitCommitSummary[] {
 		.filter((entry): entry is GitCommitSummary => entry !== null);
 }
 
-function parseStatusLine(line: string): GitChange | null {
-	const raw = line.slice(0, 2).trim();
-	let path = line.slice(3).trim();
-	const status = raw === "" ? "M" : raw;
+function foldStatus(staged: string, worktree: string): GitChangeStatus {
+	if (worktree === "D" || (staged === "D" && worktree === " ")) return "D";
+	if (staged === "R" || worktree === "R") return "R";
+	if (staged === "A" || staged === "C") return "A";
+	return "M";
+}
 
-	if (!RECOGNIZED_STATUSES.has(status)) {
-		return null;
-	}
-
-	if (status === "R") {
-		const arrowIdx = path.indexOf(" -> ");
-		if (arrowIdx !== -1) {
-			const oldPath = path.slice(0, arrowIdx);
-			path = path.slice(arrowIdx + 4);
-			return { path, status: status as GitChangeStatus, oldPath };
+/**
+ * Parses `git status --porcelain=v1 -z`: NUL-separated `XY path` records, where
+ * a rename or copy record is followed by one more record holding the old path.
+ * `-z` never quotes paths, so non-ASCII and spaced paths come back exact.
+ */
+function parseStatusRecords(stdout: string): GitChange[] {
+	const records = stdout.split("\0");
+	const changes: GitChange[] = [];
+	for (let index = 0; index < records.length; index += 1) {
+		const record = records[index];
+		if (record.length < 4) continue;
+		const staged = record[0];
+		const worktree = record[1];
+		const path = record.slice(3);
+		if (staged === "!" && worktree === "!") continue;
+		if (staged === "?" && worktree === "?") {
+			changes.push({ path, status: "??" });
+			continue;
 		}
+		const carriesOldPath =
+			staged === "R" || staged === "C" || worktree === "R" || worktree === "C";
+		const change: GitChange = { path, status: foldStatus(staged, worktree) };
+		if (carriesOldPath) {
+			index += 1;
+			const oldPath = records[index];
+			if (oldPath) change.oldPath = oldPath;
+		}
+		changes.push(change);
 	}
-
-	return { path, status: status as GitChangeStatus };
+	return changes;
 }
 
 async function resolveMergeTargetRef(
@@ -273,7 +289,7 @@ export class GitService {
 
 	async listChangedFiles(worktreePath: string): Promise<GitChange[]> {
 		const stdout = await runGit(
-			["status", "--short", "--untracked-files=all"],
+			["status", "--porcelain=v1", "-z", "--untracked-files=all"],
 			{
 				cwd: worktreePath,
 				label: "status",
@@ -282,13 +298,9 @@ export class GitService {
 			},
 		);
 
-		return stdout
-			.split("\n")
-			.map((line) => line.trimEnd())
-			.filter(Boolean)
-			.map(parseStatusLine)
-			.filter((entry): entry is GitChange => entry !== null)
-			.sort((a, b) => a.path.localeCompare(b.path));
+		return parseStatusRecords(stdout).sort((a, b) =>
+			a.path.localeCompare(b.path),
+		);
 	}
 
 	async readSummary(worktreePath: string): Promise<GitSummary> {
@@ -358,18 +370,17 @@ export class GitService {
 			};
 		}
 
-		const diffArgs =
-			change.status === "R" && change.oldPath
-				? [
-						"diff",
-						"--no-ext-diff",
-						"--find-renames",
-						"HEAD",
-						"--",
-						change.oldPath,
-						relativePath,
-					]
-				: ["diff", "--no-ext-diff", "HEAD", "--", relativePath];
+		const diffArgs = change.oldPath
+			? [
+					"diff",
+					"--no-ext-diff",
+					"--find-renames",
+					"HEAD",
+					"--",
+					change.oldPath,
+					relativePath,
+				]
+			: ["diff", "--no-ext-diff", "HEAD", "--", relativePath];
 
 		const stdout = await readDiffCommand(diffArgs, worktreePath);
 		return {
