@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { GitDiff } from "../../../../shared/models/git-diff";
-import type { GitCommitDetail } from "../../../../shared/models/git-commit-review";
+import type { GitChange } from "../../../../shared/models/git-change";
+import type {
+	GitCommitDetail,
+	GitCommitHistory,
+} from "../../../../shared/models/git-commit-review";
 import type { Worktree } from "../../../../shared/models/worktree";
 import type { WorktreeSession } from "../../../../shared/models/worktree-session";
 import type {
@@ -16,6 +20,8 @@ import { DiffViewer } from "../../viewer/components/DiffViewer";
 import { FileViewer } from "../../viewer/components/FileViewer";
 import type { InlineEditorHandle } from "../../viewer/components/InlineEditor";
 import { InlineMountsBridge } from "./InlineMountsBridge";
+import { ViewerState } from "./ViewerState";
+import { guardSubjectChange } from "../logic/guard-subject-change";
 import { filterForInlineMount } from "../logic/inline-mount-filter";
 import {
 	scrollToLineRange,
@@ -36,6 +42,11 @@ type Props = {
 	activeWorkspaceId: string | null;
 	diffState: ReviewLoadState<GitDiff>;
 	commitDetailState: ReviewLoadState<GitCommitDetail>;
+	commitHistoryState: ReviewLoadState<GitCommitHistory>;
+	changes: GitChange[];
+	sideBySide: boolean;
+	onSearchFiles: () => void;
+	onClose: () => void;
 	reviewState: ReviewState;
 	registry: DiffEditorRegistry;
 	resolvedTheme: ResolvedTheme;
@@ -74,6 +85,11 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 		activeWorkspaceId,
 		diffState,
 		commitDetailState,
+		commitHistoryState,
+		changes,
+		sideBySide,
+		onSearchFiles,
+		onClose,
 		reviewState,
 		registry,
 		resolvedTheme,
@@ -321,6 +337,54 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 	const draftBelongsHere =
 		addingDraft !== null && addingDraft.filePath === currentFilePath;
 
+	const baseName = commitHistoryState.data?.mergeTargetRef ?? "HEAD";
+	const unchangedFilePath = activeSession?.unchangedFilePath ?? null;
+	const changesEmptyState = (() => {
+		if (changes.length === 0) {
+			return (
+				<ViewerState
+					title="Working tree is clean"
+					lines={[`No changes to review on ${baseName}.`]}
+					actions={[
+						{
+							label: "Browse commits",
+							onClick: () =>
+								void guardSubjectChange(() =>
+									dispatch({
+										type: "session/setReviewMode",
+										worktreeId: activeWorktree.id,
+										reviewMode: "commits",
+									}),
+								),
+						},
+					]}
+				/>
+			);
+		}
+		if (unchangedFilePath) {
+			return (
+				<ViewerState
+					title="No changes in this file"
+					lines={[`${unchangedFilePath} matches ${baseName}.`]}
+					actions={[
+						{
+							label: "Show the file",
+							onClick: () =>
+								void guardSubjectChange(() =>
+									dispatch({
+										type: "session/selectFile",
+										worktreeId: activeWorktree.id,
+										relativePath: unchangedFilePath,
+									}),
+								),
+						},
+					]}
+				/>
+			);
+		}
+		return null;
+	})();
+
 	return (
 		<section className="shell-panel shell-viewer-panel">
 			<InlineMountsBridge
@@ -424,6 +488,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 					detail={commitDetailState.data}
 					focusedPath={activeSession.selectedCommitFilePath}
 					resolvedTheme={resolvedTheme}
+					sideBySide={sideBySide}
 					onEditorMount={(filePath, editor) => {
 						handleDiffEditorMount(filePath, editor);
 					}}
@@ -445,6 +510,8 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 							worktreeId: activeWorktree.id,
 						})
 					}
+					onSearchFiles={onSearchFiles}
+					onClose={onClose}
 				/>
 			) : activeSession?.reviewMode === "changes" && diffState.data ? (
 				<DiffViewer
@@ -454,6 +521,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 					originalContent={diffState.data.originalContent}
 					modifiedContent={diffState.data.modifiedContent}
 					resolvedTheme={resolvedTheme}
+					sideBySide={sideBySide}
 					onMount={(filePath, editor) => {
 						handleDiffEditorMount(filePath, editor);
 					}}
@@ -467,6 +535,8 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 			  activeSession.selectedChangedFilePath &&
 			  diffState.data === null ? (
 				<p className="shell-empty-state">Loading diff…</p>
+			) : activeSession?.reviewMode === "changes" && changesEmptyState ? (
+				changesEmptyState
 			) : (
 				<p className="shell-empty-state">
 					Select a file or changed file to inspect it.

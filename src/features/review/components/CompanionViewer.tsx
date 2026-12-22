@@ -1,24 +1,17 @@
 import { useEffect, useRef } from "react";
 import { escAction, type ViewerPresentation } from "../logic/companion-layout";
-import { ReviewBarButton } from "./ReviewBarButton";
 
 interface CompanionViewerProps {
 	presentation: Exclude<ViewerPresentation, "closed">;
-	canToggleFull: boolean;
 	onClose: () => void;
 	onExitFull: () => void;
-	onToggleFull: () => void;
-	onRefresh: () => void;
 	children: React.ReactNode;
 }
 
 export function CompanionViewer({
 	presentation,
-	canToggleFull,
 	onClose,
 	onExitFull,
-	onToggleFull,
-	onRefresh,
 	children,
 }: CompanionViewerProps) {
 	const rootRef = useRef<HTMLDivElement>(null);
@@ -42,8 +35,6 @@ export function CompanionViewer({
 		return () => document.removeEventListener("keydown", onKeyDown);
 	}, [presentation, onClose, onExitFull]);
 
-	const isFull = presentation !== "split";
-
 	return (
 		<div
 			ref={rootRef}
@@ -52,41 +43,6 @@ export function CompanionViewer({
 			data-presentation={presentation}
 			tabIndex={-1}
 		>
-			<div className="shell-review-chipbar shell-review-expanded-portal__header">
-				<span className="shell-review-chipbar__label">REVIEW</span>
-				<span className="shell-review-chipbar__spacer" />
-				<ReviewBarButton
-					icon="refresh"
-					label="Refresh"
-					ariaLabel="Refresh review"
-					title="Refresh review"
-					onClick={onRefresh}
-				/>
-				<button
-					type="button"
-					className="shell-review-chipbar__open-btn"
-					aria-label={isFull ? "Exit full view" : "Full view"}
-					title={
-						canToggleFull
-							? isFull
-								? "Exit full view"
-								: "Full view"
-							: "Too narrow for a split"
-					}
-					aria-pressed={isFull}
-					disabled={!canToggleFull}
-					onClick={onToggleFull}
-				>
-					<span>{isFull ? "Split" : "Full"}</span>
-				</button>
-				<ReviewBarButton
-					icon="close"
-					label="Close"
-					ariaLabel="Close viewer"
-					title="Close viewer"
-					onClick={onClose}
-				/>
-			</div>
 			<div className="shell-review-expanded-portal__body">{children}</div>
 		</div>
 	);

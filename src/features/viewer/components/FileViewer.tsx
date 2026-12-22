@@ -39,6 +39,8 @@ export const FileViewer = forwardRef<InlineEditorHandle, InlineEditorProps>(
 					workspaceId={props.workspaceId}
 					worktreeId={props.worktreeId}
 					relativePath={props.relativePath}
+					onSearchFiles={props.onSearchFiles}
+					onClose={props.onClose}
 				/>
 			);
 
@@ -73,7 +75,7 @@ export const FileViewer = forwardRef<InlineEditorHandle, InlineEditorProps>(
 						aria-pressed={showingSource}
 						onClick={() => setMdView("source")}
 					>
-						Source
+						Edit source
 					</button>
 				</div>
 				{showingSource ? (
@@ -83,6 +85,8 @@ export const FileViewer = forwardRef<InlineEditorHandle, InlineEditorProps>(
 						workspaceId={props.workspaceId}
 						worktreeId={props.worktreeId}
 						relativePath={props.relativePath}
+						onSearchFiles={props.onSearchFiles}
+						onClose={props.onClose}
 					/>
 				)}
 			</div>

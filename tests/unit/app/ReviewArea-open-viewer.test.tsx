@@ -32,8 +32,14 @@ vi.mock("../../../src/features/review/components/ReviewProgressHeader", () => ({
 vi.mock("../../../src/features/review/hooks/use-reviewed-files", () => ({
 	useReviewedFiles: () => ({
 		recordHash: () => {},
-		reviewedPaths: () => new Set(),
+		reviewedPaths: () => [],
 		progress: () => ({ reviewed: 0, total: 0 }),
+	}),
+}));
+vi.mock("../../../src/app/hooks/use-settings", () => ({
+	useSettings: () => ({
+		settings: { companionViewer: { railPinned: false, railWidth: 320 } },
+		update: vi.fn(),
 	}),
 }));
 vi.mock("../../../src/features/ui/toast/use-toast", () => ({

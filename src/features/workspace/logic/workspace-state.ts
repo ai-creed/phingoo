@@ -385,6 +385,7 @@ function createSession(worktree: Worktree): WorktreeSession {
 		treeShowIgnored: false,
 		task: null,
 		pendingReveal: null,
+		unchangedFilePath: null,
 		paneTransient: false,
 		navLocation: null,
 		floatingShellIds: [],
@@ -1270,20 +1271,32 @@ export function workspaceReducer(
 	}
 
 	if (action.type === "session/cacheGitSummarySuccess") {
-		return updateSession(state, action.worktreeId, (session) => ({
-			...session,
-			gitSummary: action.gitSummary,
-			gitSummaryError: false,
-			gitSummaryStale: false,
-			gitSummaryMessage: null,
-			selectedChangedFilePath:
-				session.selectedChangedFilePath &&
-				!action.gitSummary.changedFiles.some(
-					(change) => change.path === session.selectedChangedFilePath,
-				)
+		return updateSession(state, action.worktreeId, (session) => {
+			const listed = (path: string | null) =>
+				path !== null &&
+				action.gitSummary.changedFiles.some((change) => change.path === path);
+			const cleared =
+				session.selectedChangedFilePath !== null &&
+				!listed(session.selectedChangedFilePath);
+			const returned = listed(session.unchangedFilePath);
+			return {
+				...session,
+				gitSummary: action.gitSummary,
+				gitSummaryError: false,
+				gitSummaryStale: false,
+				gitSummaryMessage: null,
+				selectedChangedFilePath: cleared
 					? null
-					: session.selectedChangedFilePath,
-		}));
+					: returned
+						? session.unchangedFilePath
+						: session.selectedChangedFilePath,
+				unchangedFilePath: cleared
+					? session.selectedChangedFilePath
+					: returned
+						? null
+						: session.unchangedFilePath,
+			};
+		});
 	}
 
 	if (action.type === "session/cacheGitSummaryFailure") {
@@ -1639,7 +1652,11 @@ export function workspaceReducer(
 	if (action.type === "session/setNote") {
 		nextSession = { ...session, note: action.note };
 	} else if (action.type === "session/setReviewMode") {
-		nextSession = { ...session, reviewMode: action.reviewMode };
+		nextSession = {
+			...session,
+			reviewMode: action.reviewMode,
+			unchangedFilePath: null,
+		};
 	} else if (action.type === "session/openViewer") {
 		if (session.viewerOpen) return state;
 		nextSession = { ...session, ...openViewerFields };
@@ -1675,6 +1692,7 @@ export function workspaceReducer(
 			reviewMode: "files",
 			viewerMode: "file",
 			selectedFilePath: action.relativePath,
+			unchangedFilePath: null,
 			paneTransient: false,
 			navLocation: { file: action.relativePath, line: 1 },
 		};
@@ -1685,6 +1703,7 @@ export function workspaceReducer(
 			reviewMode: "files",
 			viewerMode: "file",
 			selectedFilePath: action.relativePath,
+			unchangedFilePath: null,
 			pendingReveal: {
 				line: action.revealLine,
 				column: action.revealColumn,
@@ -1709,6 +1728,7 @@ export function workspaceReducer(
 			reviewMode: "changes",
 			viewerMode: "diff",
 			selectedChangedFilePath: action.relativePath,
+			unchangedFilePath: null,
 			paneTransient: false,
 			navLocation: null,
 		};
@@ -1719,6 +1739,7 @@ export function workspaceReducer(
 			viewerMode: "commit",
 			selectedCommitSha: action.sha,
 			selectedCommitFilePath: null,
+			unchangedFilePath: null,
 		};
 	} else if (action.type === "session/selectCommitFile") {
 		nextSession = {

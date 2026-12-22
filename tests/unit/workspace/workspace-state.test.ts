@@ -3928,3 +3928,107 @@ describe("workspaceReducer — companion viewer state", () => {
 		expect([session.viewerOpen, session.viewerFull]).toEqual([true, true]);
 	});
 });
+
+describe("workspaceReducer — unchangedFilePath", () => {
+	const summary = (paths: string[]) => ({
+		branchName: "main",
+		isDirty: paths.length > 0,
+		changedFileCount: paths.length,
+		changedFiles: paths.map((path) => ({ path, status: "M" as const })),
+		recentCommits: [],
+	});
+	const onChangesA = () => {
+		let state = createWorkspaceState(worktrees);
+		state = workspaceReducer(state, {
+			type: "session/cacheGitSummarySuccess",
+			worktreeId: "main",
+			gitSummary: summary(["a.ts", "b.ts"]),
+		});
+		return workspaceReducer(state, {
+			type: "session/selectChangedFile",
+			worktreeId: "main",
+			relativePath: "a.ts",
+		});
+	};
+	const reverted = () =>
+		workspaceReducer(onChangesA(), {
+			type: "session/cacheGitSummarySuccess",
+			worktreeId: "main",
+			gitSummary: summary(["b.ts"]),
+		});
+
+	it("refresh keeps the reverted path for display", () => {
+		const session = reverted().sessionsByWorktreeId.main;
+		expect(session.selectedChangedFilePath).toBeNull();
+		expect(session.unchangedFilePath).toBe("a.ts");
+	});
+
+	it("selects the path again when a later summary lists it", () => {
+		const state = workspaceReducer(reverted(), {
+			type: "session/cacheGitSummarySuccess",
+			worktreeId: "main",
+			gitSummary: summary(["a.ts", "b.ts"]),
+		});
+		const session = state.sessionsByWorktreeId.main;
+		expect(session.selectedChangedFilePath).toBe("a.ts");
+		expect(session.unchangedFilePath).toBeNull();
+	});
+
+	it("keeps the field when a later summary still lacks the path", () => {
+		const state = workspaceReducer(reverted(), {
+			type: "session/cacheGitSummarySuccess",
+			worktreeId: "main",
+			gitSummary: summary(["b.ts", "c.ts"]),
+		});
+		expect(state.sessionsByWorktreeId.main.unchangedFilePath).toBe("a.ts");
+	});
+
+	const resets: Array<[string, Parameters<typeof workspaceReducer>[1]]> = [
+		[
+			"selectChangedFile",
+			{
+				type: "session/selectChangedFile",
+				worktreeId: "main",
+				relativePath: "b.ts",
+			},
+		],
+		[
+			"selectFile",
+			{ type: "session/selectFile", worktreeId: "main", relativePath: "a.ts" },
+		],
+		[
+			"selectFileAtLocation",
+			{
+				type: "session/selectFileAtLocation",
+				worktreeId: "main",
+				relativePath: "a.ts",
+				revealLine: 1,
+				transient: false,
+			},
+		],
+		[
+			"selectCommit",
+			{ type: "session/selectCommit", worktreeId: "main", sha: "x" },
+		],
+		[
+			"setReviewMode",
+			{
+				type: "session/setReviewMode",
+				worktreeId: "main",
+				reviewMode: "commits",
+			},
+		],
+	];
+	for (const [name, action] of resets) {
+		it(`${name} resets it`, () => {
+			const state = workspaceReducer(reverted(), action);
+			expect(state.sessionsByWorktreeId.main.unchangedFilePath).toBeNull();
+		});
+	}
+
+	it("is absent from the persisted snapshot", () => {
+		expect(Object.keys(PersistedWorktreeSessionSchema.shape)).not.toContain(
+			"unchangedFilePath",
+		);
+	});
+});

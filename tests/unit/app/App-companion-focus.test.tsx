@@ -292,12 +292,12 @@ describe("App companion viewer focus", () => {
 		await addShell();
 		keyJ();
 		await waitFor(() => expect(presentationOf()).toBe("split"));
-		fireEvent.click(screen.getByRole("button", { name: "Full view" }));
+		fireEvent.click(screen.getByRole("button", { name: "Full" }));
 		await waitFor(() => expect(presentationOf()).toBe("full"));
 
 		const viewer = screen.getByTestId("review-expanded-portal");
 		const anchor = within(viewer).getByRole("button", {
-			name: "Refresh review",
+			name: "Refresh",
 		});
 		anchor.focus();
 		clearFocusSpies();
@@ -317,9 +317,9 @@ describe("App companion viewer focus", () => {
 		await addShell();
 		keyJ();
 		await waitFor(() => expect(presentationOf()).toBe("split"));
-		fireEvent.click(screen.getByRole("button", { name: "Full view" }));
+		fireEvent.click(screen.getByRole("button", { name: "Full" }));
 		await waitFor(() => expect(presentationOf()).toBe("full"));
-		const toggle = screen.getByRole("button", { name: "Exit full view" });
+		const toggle = screen.getByRole("button", { name: "Exit full" });
 		toggle.focus();
 		clearFocusSpies();
 
@@ -347,6 +347,53 @@ describe("App companion viewer focus", () => {
 		await new Promise((r) => setTimeout(r, 50));
 		expect(document.activeElement).toBe(input);
 		expect(totalFocusCalls()).toBe(0);
+	});
+
+	describe("rail peek", () => {
+		const keyT = () => {
+			const mac = detectPlatform() === "mac";
+			fireEvent.keyDown(document.body, {
+				key: "t",
+				code: "KeyT",
+				metaKey: mac,
+				ctrlKey: !mac,
+			});
+		};
+		const rail = () => document.querySelector(".shell-review-rail");
+
+		it("⌘T shows the rail without pinning it, and the toggle hides it", async () => {
+			await loadRepository();
+			await addShell();
+			expect(rail()).toBeNull();
+			keyT();
+			await screen.findByTestId("symbol-search-input");
+			expect(rail()).not.toBeNull();
+			fireEvent.click(screen.getByTestId("viewer-rail-toggle"));
+			await waitFor(() => expect(rail()).toBeNull());
+		});
+
+		it("switching to Changes ends the peek", async () => {
+			await loadRepository();
+			await addShell();
+			keyT();
+			await screen.findByTestId("symbol-search-input");
+			fireEvent.click(screen.getByTestId("viewer-mode-changes"));
+			await waitFor(() => expect(rail()).toBeNull());
+			fireEvent.click(screen.getByTestId("viewer-mode-files"));
+			expect(rail()).toBeNull();
+		});
+
+		it("closing and reopening the viewer shows no rail", async () => {
+			await loadRepository();
+			await addShell();
+			keyT();
+			await screen.findByTestId("symbol-search-input");
+			keyJ();
+			await waitFor(() => expect(presentationOf()).toBe("closed"));
+			keyJ();
+			await waitFor(() => expect(presentationOf()).toBe("split"));
+			expect(rail()).toBeNull();
+		});
 	});
 
 	it("opening the split does not move focus to the terminal", async () => {

@@ -5,13 +5,24 @@ import type {
 	FileReadFailure,
 } from "../../../../shared/models/file-view";
 import { MarkdownBody } from "./MarkdownBody";
+import {
+	FileLoadingState,
+	FileNotFoundState,
+	type FileStateActions,
+} from "./FileStates";
 
-type Props = { workspaceId: string; worktreeId: string; relativePath: string };
+type Props = FileStateActions & {
+	workspaceId: string;
+	worktreeId: string;
+	relativePath: string;
+};
 
 export function MarkdownPreview({
 	workspaceId,
 	worktreeId,
 	relativePath,
+	onSearchFiles,
+	onClose,
 }: Props) {
 	const [result, setResult] = useState<FileReadResult | null>(null);
 
@@ -26,8 +37,15 @@ export function MarkdownPreview({
 		};
 	}, [workspaceId, worktreeId, relativePath]);
 
-	if (result === null)
-		return <p className="shell-empty-state">Loading {relativePath}…</p>;
+	if (result === null) return <FileLoadingState path={relativePath} />;
+	if (!result.ok && result.reason.kind === "not-found")
+		return (
+			<FileNotFoundState
+				path={relativePath}
+				onSearchFiles={onSearchFiles}
+				onClose={onClose}
+			/>
+		);
 	if (!result.ok)
 		return <p className="shell-error">{readFailureLabel(result.reason)}</p>;
 	return (

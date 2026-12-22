@@ -2,15 +2,6 @@
  * overrides in app.themes (spec §4.2). Theme COLOR variance belongs in
  * tokens.css, not here. */
 @layer app.components {
-	/* Composed on top of `.shell-review-chipbar`: the chip bar provides the
-   shared row layout / fonts; the portal variant only swaps the divider
-   direction (collapsed bar separates from the body BELOW it, expanded
-   bar separates from the body ABOVE it). */
-	.shell-review-expanded-portal__header.shell-review-chipbar {
-		border-top: none;
-		border-bottom: var(--shell-border-width) solid var(--pane-border-review);
-	}
-
 	.shell-review-expanded-portal__body {
 		min-height: 0;
 		display: grid;
@@ -41,7 +32,7 @@
 
 	.shell-review-rail {
 		display: grid;
-		grid-template-rows: auto auto minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
 		padding: 0;
 		min-width: 0;
 		min-height: 0;
@@ -606,10 +597,6 @@
 	) {
 		border-left: none;
 		box-shadow: none;
-	}
-
-	.shell-companion-viewer .shell-review-expanded-portal__header {
-		background: var(--secondary);
 	}
 
 	.shell-companion-viewer .shell-review-expanded-portal__body {
@@ -1639,6 +1626,60 @@
 	.shell-viewer-panel > .shell-empty-state,
 	.shell-viewer-panel > .shell-error {
 		padding: var(--space-4);
+	}
+
+	/* ── Viewer states: loading, not found, clean, unchanged ── */
+
+	.shell-viewer-state {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-1);
+		min-height: 0;
+		height: 100%;
+		padding: var(--space-4);
+		text-align: center;
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
+
+	.shell-viewer-state__title {
+		margin: 0;
+		color: var(--foreground);
+		font-size: 13px;
+	}
+
+	.shell-viewer-state__title[data-tone="error"] {
+		color: var(--danger);
+	}
+
+	.shell-viewer-state__line {
+		margin: 0;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	.shell-viewer-state__actions {
+		display: flex;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+
+	.shell-viewer-state__actions .shell-viewer-header__button {
+		border-color: var(--border);
+	}
+
+	/* Header above the rail and diff grid; the grid clips, the header must not. */
+	.shell-review-area {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	.shell-review-area > .shell-review-shell {
+		flex: 1;
 	}
 }
 

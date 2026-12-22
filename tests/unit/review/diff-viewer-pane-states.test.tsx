@@ -8,6 +8,9 @@ import type { ReviewComment } from "../../../shared/models/review-comment";
 import type { Worktree } from "../../../shared/models/worktree";
 import type { WorktreeSession } from "../../../shared/models/worktree-session";
 import type { GitDiff } from "../../../shared/models/git-diff";
+import type { GitChange } from "../../../shared/models/git-change";
+import type { WorkspaceAction } from "../../../src/features/workspace/logic/workspace-state";
+import { fireEvent, screen } from "@testing-library/react";
 import type { ReviewLoadState } from "../../../src/app/hooks/review-load-state";
 import type { InlineEditorHandle } from "../../../src/features/viewer/components/InlineEditor";
 
@@ -73,10 +76,24 @@ function buildReviewState() {
 	};
 }
 
+const oneChange: GitChange[] = [{ path: "b.ts", status: "M" }];
+
+type PaneExtras = {
+	changes?: GitChange[];
+	mergeTargetRef?: string | null;
+	dispatch?: (action: WorkspaceAction) => void;
+};
+
 function renderPane(
 	activeSession: WorktreeSession | null,
 	diffState: ReviewLoadState<GitDiff>,
+	extras: PaneExtras = {},
 ) {
+	const {
+		changes = oneChange,
+		mergeTargetRef = null,
+		dispatch = vi.fn(),
+	} = extras;
 	return render(
 		<ToastProvider>
 			<DiffViewerPane
@@ -85,6 +102,15 @@ function renderPane(
 				activeWorkspaceId={null}
 				diffState={diffState}
 				commitDetailState={{ data: null, stale: false, message: null }}
+				commitHistoryState={{
+					data: { mergeTargetRef, entries: [] },
+					stale: false,
+					message: null,
+				}}
+				changes={changes}
+				sideBySide={false}
+				onSearchFiles={vi.fn()}
+				onClose={vi.fn()}
 				reviewState={buildReviewState()}
 				registry={createDiffEditorRegistry()}
 				resolvedTheme="light"
@@ -94,7 +120,7 @@ function renderPane(
 				setAddingDraft={vi.fn()}
 				updateAddingDraftBody={vi.fn()}
 				bumpRefreshKey={vi.fn()}
-				dispatch={vi.fn()}
+				dispatch={dispatch}
 				inlineEditorRef={
 					{ current: null } as RefObject<InlineEditorHandle | null>
 				}
@@ -181,5 +207,67 @@ describe("DiffViewerPane changes-mode load states", () => {
 
 		expect(getByTestId("diff-viewer-stub")).toBeInTheDocument();
 		expect(container.querySelector(".shell-error")).toBeNull();
+	});
+});
+
+const noDiff: ReviewLoadState<GitDiff> = {
+	data: null,
+	message: null,
+	stale: false,
+};
+
+const unchangedSession = {
+	...changesSessionUnselected,
+	unchangedFilePath: FILE_PATH,
+} as unknown as WorktreeSession;
+
+describe("DiffViewerPane Changes states", () => {
+	it("names the clean working tree and offers Browse commits through the gate", () => {
+		const dispatch = vi.fn();
+		renderPane(changesSessionUnselected, noDiff, {
+			changes: [],
+			mergeTargetRef: "origin/devel",
+			dispatch,
+		});
+		const state = screen.getByTestId("viewer-state");
+		expect(state).toHaveTextContent("Working tree is clean");
+		expect(state).toHaveTextContent("No changes to review on origin/devel.");
+		fireEvent.click(screen.getByRole("button", { name: "Browse commits" }));
+		expect(dispatch).toHaveBeenCalledWith({
+			type: "session/setReviewMode",
+			worktreeId: "w1",
+			reviewMode: "commits",
+		});
+	});
+
+	it("falls back to HEAD when there is no merge target", () => {
+		renderPane(changesSessionUnselected, noDiff, { changes: [] });
+		expect(screen.getByTestId("viewer-state")).toHaveTextContent(
+			"No changes to review on HEAD.",
+		);
+	});
+
+	it("names an unchanged file and Show the file selects it in Files", () => {
+		const dispatch = vi.fn();
+		renderPane(unchangedSession, noDiff, {
+			mergeTargetRef: "origin/devel",
+			dispatch,
+		});
+		const state = screen.getByTestId("viewer-state");
+		expect(state).toHaveTextContent("No changes in this file");
+		expect(state).toHaveTextContent("a.ts matches origin/devel.");
+		fireEvent.click(screen.getByRole("button", { name: "Show the file" }));
+		expect(dispatch).toHaveBeenCalledWith({
+			type: "session/selectFile",
+			worktreeId: "w1",
+			relativePath: FILE_PATH,
+		});
+	});
+
+	it("lets the clean state win when nothing at all is changed", () => {
+		renderPane(unchangedSession, noDiff, { changes: [] });
+		expect(screen.getByTestId("viewer-state")).toHaveTextContent(
+			"Working tree is clean",
+		);
 	});
 });

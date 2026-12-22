@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Tabs } from "@/components/ui/tabs";
 import type { GitChange } from "../../../shared/models/git-change";
 import type { GitDiff } from "../../../shared/models/git-diff";
 import type {
@@ -20,10 +19,20 @@ import { ReviewProgressHeader } from "../../features/review/components/ReviewPro
 import { CommentMinimap } from "../../features/review/components/CommentMinimap";
 import { ReviewRail } from "../../features/review/components/ReviewRail";
 import { DiffViewerPane } from "../../features/review/components/DiffViewerPane";
+import { ViewerHeader } from "../../features/review/components/ViewerHeader";
+import type { SubjectPickerProps } from "../../features/review/components/SubjectPicker";
 import {
+	chooseDiffLayout,
+	layoutAfterPresentation,
+	type DiffLayout,
+} from "../../features/review/logic/diff-layout";
+import {
+	changedStepState,
+	commitStepState,
 	stepChangedFile,
 	stepCommit,
 } from "../../features/review/logic/viewer-stepping";
+import { useSettings } from "../hooks/use-settings";
 import { guardSubjectChange } from "../../features/review/logic/guard-subject-change";
 import { runCommentJump } from "../../features/review/logic/queue-jump";
 import { filterHideAddressed } from "../../features/review/logic/group-comments";
@@ -88,6 +97,15 @@ type Props = {
 	pendingCommentJump: number;
 	onConsumePendingCommentJump: () => void;
 	onOpenViewer: () => void;
+	presentation: "split" | "full" | "forced-full";
+	onToggleFull: () => void;
+	onSetFull: (full: boolean) => void;
+	onOpenFilesOverlay: () => void;
+	onRefresh: () => void;
+	onCloseReview: () => void;
+	/** ⌘T shows the rail for symbol search without writing `railPinned`. */
+	railPeek: boolean;
+	onEndRailPeek: () => void;
 };
 
 /**
@@ -129,7 +147,30 @@ export function ReviewArea(props: Props): React.ReactElement {
 		pendingCommentJump,
 		onConsumePendingCommentJump,
 		onOpenViewer,
+		presentation,
+		onToggleFull,
+		onSetFull,
+		onOpenFilesOverlay,
+		onRefresh,
+		onCloseReview,
+		railPeek,
+		onEndRailPeek,
 	} = props;
+
+	const { settings, update: updateSettings } = useSettings();
+	const railPinned = settings.companionViewer.railPinned;
+	const railVisible = railPinned || railPeek;
+	const reviewMode = activeSession?.reviewMode ?? "files";
+
+	// Memory only: Side by side is a choice made inside Full and never persists.
+	const [diffLayout, setDiffLayout] = useState<DiffLayout>("unified");
+	useEffect(() => {
+		setDiffLayout((layout) => layoutAfterPresentation(layout, presentation));
+	}, [presentation]);
+
+	useEffect(() => {
+		if (reviewMode !== "files" && railPeek) onEndRailPeek();
+	}, [reviewMode, railPeek, onEndRailPeek]);
 
 	// Always show addressed comments inline now that the overview (which owned the
 	// hide-addressed toggle) is gone. Kept as state so the value still threads
@@ -482,113 +523,224 @@ export function ReviewArea(props: Props): React.ReactElement {
 	);
 	useRegisterCommands(reviewNavCommands, [reviewNavCommands]);
 
-	return (
-		<Tabs
-			value={activeSession?.reviewMode ?? "files"}
-			onValueChange={(value) =>
-				void guardSubjectChange(() =>
-					dispatch({
-						type: "session/setReviewMode",
-						worktreeId: activeWorktree.id,
-						reviewMode: value as "files" | "changes" | "commits",
-					}),
+	const subject: SubjectPickerProps =
+		reviewMode === "changes"
+			? {
+					kind: "changes",
+					current:
+						activeSession?.selectedChangedFilePath ??
+						activeSession?.unchangedFilePath ??
+						null,
+					items: changes.map((change) => ({
+						path: change.path,
+						status: change.status,
+						viewed: reviewedPaths.includes(change.path),
+					})),
+					onPick: (path) =>
+						void guardSubjectChange(() =>
+							dispatch({
+								type: "session/selectChangedFile",
+								worktreeId: activeWorktree.id,
+								relativePath: path,
+							}),
+						),
+				}
+			: reviewMode === "commits"
+				? {
+						kind: "commits",
+						current: activeSession?.selectedCommitSha ?? null,
+						items: (commitEntries ?? []).map((entry) => ({
+							sha: entry.sha,
+							shortSha: entry.shortSha,
+							subject: entry.subject,
+						})),
+						onPick: (sha) =>
+							void guardSubjectChange(() =>
+								dispatch({
+									type: "session/selectCommit",
+									worktreeId: activeWorktree.id,
+									sha,
+								}),
+							),
+					}
+				: {
+						kind: "files",
+						current: activeSession?.selectedFilePath ?? null,
+						onOpenOverlay: onOpenFilesOverlay,
+					};
+
+	const step =
+		reviewMode === "changes"
+			? changedStepState(
+					changes,
+					activeSession?.selectedChangedFilePath ?? null,
 				)
+			: reviewMode === "commits"
+				? commitStepState(
+						commitEntries ?? [],
+						activeSession?.selectedCommitSha ?? null,
+					)
+				: null;
+
+	const handleToggleRail = () => {
+		if (railVisible) {
+			if (railPinned) {
+				void updateSettings({ companionViewer: { railPinned: false } });
 			}
-			className="shell-review-shell"
-		>
-			<div
-				className="shell-review-grid"
-				data-testid="review-grid"
-				data-focused-thread-id={focusedThreadId ?? ""}
-				style={{
-					gridTemplateColumns:
-						activeSession?.reviewMode !== "files" && currentFilePath
-							? `minmax(0, ${reviewRailWidth}px) 8px minmax(0, 1fr) 24px`
-							: `minmax(0, ${reviewRailWidth}px) 8px minmax(0, 1fr)`,
-				}}
-			>
-				<ReviewRail
-					activeWorktree={activeWorktree}
-					activeSession={activeSession}
-					activeWorkspaceId={activeWorkspaceId}
-					changes={changes}
-					openCommentCounts={openCommentCounts}
-					reviewedPaths={reviewedPaths}
-					commitReviewedPaths={commitReviewedPaths}
-					commitOpenCommentCounts={commitOpenCommentCounts}
-					commitHistoryState={commitHistoryState}
-					commitDetailState={commitDetailState}
-					remoteStatus={remoteStatus}
-					selectedCommitOpenCommentCount={selectedCommitOpenCommentCount}
-					gitSummaryError={gitSummaryError}
-					gitSummaryStale={gitSummaryStale}
-					gitSummaryMessage={gitSummaryMessage}
-					dispatch={dispatch}
-					handleSelectChangedFile={handleSelectChangedFile}
-					setDiscardPath={setDiscardPath}
-					handlePushBranch={handlePushBranch}
-					requestFileSwitch={async () =>
-						(await inlineEditorRef.current?.requestSwitch?.()) ?? "proceed"
-					}
-					installCtaVisible={installCtaVisible}
-					onOpenInstall={onOpenInstall}
-					onToggleViewed={() => handleMarkFileViewed()}
-					header={
-						hasCommentChrome ? (
-							<ReviewProgressHeader
-								reviewed={progress.reviewed}
-								total={progress.total}
-							/>
-						) : null
-					}
-				/>
+			onEndRailPeek();
+		} else {
+			void updateSettings({ companionViewer: { railPinned: true } });
+		}
+	};
 
+	const handleDiffLayout = (next: DiffLayout) => {
+		const { layout, setFull } = chooseDiffLayout(next, presentation);
+		setDiffLayout(layout);
+		if (setFull !== null) onSetFull(setFull);
+	};
+
+	const sideBySide = diffLayout === "side-by-side" && presentation !== "split";
+
+	const hasMinimap = reviewMode !== "files" && currentFilePath;
+	const gridTemplateColumns = [
+		railVisible ? `minmax(0, ${reviewRailWidth}px) 8px` : null,
+		"minmax(0, 1fr)",
+		hasMinimap ? "24px" : null,
+	]
+		.filter((column) => column !== null)
+		.join(" ");
+
+	return (
+		<div className="shell-review-area">
+			<ViewerHeader
+				mode={reviewMode}
+				changedCount={changes.length}
+				viewed={progress}
+				railPinned={railVisible}
+				presentation={presentation}
+				diffLayout={diffLayout}
+				subject={subject}
+				step={step}
+				fileViewed={
+					reviewMode === "changes" && currentFilePath
+						? reviewedPaths.includes(currentFilePath)
+						: null
+				}
+				canEdit={false}
+				onMode={(mode) =>
+					void guardSubjectChange(() =>
+						dispatch({
+							type: "session/setReviewMode",
+							worktreeId: activeWorktree.id,
+							reviewMode: mode,
+						}),
+					)
+				}
+				onToggleRail={handleToggleRail}
+				onToggleFull={onToggleFull}
+				onClose={onCloseReview}
+				onRefresh={onRefresh}
+				onStep={(direction) => stepFile(direction)}
+				onDiffLayout={handleDiffLayout}
+				onToggleViewed={handleMarkFileViewed}
+				onEdit={() => {}}
+			/>
+			<div className="shell-review-shell">
 				<div
-					role="separator"
-					aria-orientation="vertical"
-					aria-label="Resize review rail"
-					data-testid="review-rail-resize-handle"
-					className="shell-review-grid__resize-handle"
-					onMouseDown={handleReviewRailResizeStart}
-				/>
+					className="shell-review-grid"
+					data-testid="review-grid"
+					data-focused-thread-id={focusedThreadId ?? ""}
+					style={{ gridTemplateColumns }}
+				>
+					{railVisible ? (
+						<>
+							<ReviewRail
+								activeWorktree={activeWorktree}
+								activeSession={activeSession}
+								activeWorkspaceId={activeWorkspaceId}
+								changes={changes}
+								openCommentCounts={openCommentCounts}
+								reviewedPaths={reviewedPaths}
+								commitReviewedPaths={commitReviewedPaths}
+								commitOpenCommentCounts={commitOpenCommentCounts}
+								commitHistoryState={commitHistoryState}
+								commitDetailState={commitDetailState}
+								remoteStatus={remoteStatus}
+								selectedCommitOpenCommentCount={selectedCommitOpenCommentCount}
+								gitSummaryError={gitSummaryError}
+								gitSummaryStale={gitSummaryStale}
+								gitSummaryMessage={gitSummaryMessage}
+								dispatch={dispatch}
+								handleSelectChangedFile={handleSelectChangedFile}
+								setDiscardPath={setDiscardPath}
+								handlePushBranch={handlePushBranch}
+								installCtaVisible={installCtaVisible}
+								onOpenInstall={onOpenInstall}
+								onToggleViewed={() => handleMarkFileViewed()}
+								header={
+									hasCommentChrome ? (
+										<ReviewProgressHeader
+											reviewed={progress.reviewed}
+											total={progress.total}
+										/>
+									) : null
+								}
+							/>
 
-				<DiffViewerPane
-					activeWorktree={activeWorktree}
-					activeSession={activeSession}
-					activeWorkspaceId={activeWorkspaceId}
-					diffState={diffState}
-					commitDetailState={commitDetailState}
-					reviewState={reviewState}
-					registry={diffEditorRegistry}
-					resolvedTheme={resolvedTheme}
-					hideAddressed={hideAddressed}
-					currentFilePath={currentFilePath}
-					addingDraft={addingDraft}
-					setAddingDraft={setAddingDraft}
-					updateAddingDraftBody={updateAddingDraftBody}
-					bumpRefreshKey={bumpRefreshKey}
-					dispatch={dispatch}
-					inlineEditorRef={inlineEditorRef}
-					focusedThreadId={focusedThreadId}
-					onFocusedThreadChange={setFocusedThreadId}
-					onFileContent={reviewed.recordHash}
-				/>
+							<div
+								role="separator"
+								aria-orientation="vertical"
+								aria-label="Resize review rail"
+								data-testid="review-rail-resize-handle"
+								className="shell-review-grid__resize-handle"
+								onMouseDown={handleReviewRailResizeStart}
+							/>
+						</>
+					) : null}
 
-				{activeSession?.reviewMode !== "files" && currentFilePath ? (
-					<CommentMinimap
-						comments={currentFileComments}
-						totalLines={totalLines}
-						progress={progress}
-						onJump={(c) => void jumpToComment(c)}
-						onToggleAddressed={async (id) => {
-							const c = reviewState.comments.find((x) => x.id === id);
-							if (!c) return;
-							if (c.status === "open") await reviewState.markAddressed(id);
-							else await reviewState.reopen(id);
-						}}
+					<DiffViewerPane
+						activeWorktree={activeWorktree}
+						activeSession={activeSession}
+						activeWorkspaceId={activeWorkspaceId}
+						diffState={diffState}
+						commitDetailState={commitDetailState}
+						commitHistoryState={commitHistoryState}
+						changes={changes}
+						sideBySide={sideBySide}
+						onSearchFiles={onOpenFilesOverlay}
+						onClose={onCloseReview}
+						reviewState={reviewState}
+						registry={diffEditorRegistry}
+						resolvedTheme={resolvedTheme}
+						hideAddressed={hideAddressed}
+						currentFilePath={currentFilePath}
+						addingDraft={addingDraft}
+						setAddingDraft={setAddingDraft}
+						updateAddingDraftBody={updateAddingDraftBody}
+						bumpRefreshKey={bumpRefreshKey}
+						dispatch={dispatch}
+						inlineEditorRef={inlineEditorRef}
+						focusedThreadId={focusedThreadId}
+						onFocusedThreadChange={setFocusedThreadId}
+						onFileContent={reviewed.recordHash}
 					/>
-				) : null}
+
+					{activeSession?.reviewMode !== "files" && currentFilePath ? (
+						<CommentMinimap
+							comments={currentFileComments}
+							totalLines={totalLines}
+							progress={progress}
+							onJump={(c) => void jumpToComment(c)}
+							onToggleAddressed={async (id) => {
+								const c = reviewState.comments.find((x) => x.id === id);
+								if (!c) return;
+								if (c.status === "open") await reviewState.markAddressed(id);
+								else await reviewState.reopen(id);
+							}}
+						/>
+					) : null}
+				</div>
 			</div>
-		</Tabs>
+		</div>
 	);
 }

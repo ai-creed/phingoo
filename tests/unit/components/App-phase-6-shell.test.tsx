@@ -223,18 +223,26 @@ import type { RestorePreference } from "../../../shared/models/persisted-workspa
 // legacy-file scenario being exercised still drives the same behavior.
 function installSettingsBridge(
 	restorePreference: RestorePreference = "prompt",
+	railPinned = false,
 ) {
+	const base = {
+		...DEFAULT_PERSISTED_SETTINGS,
+		restorePreference,
+		companionViewer: {
+			...DEFAULT_PERSISTED_SETTINGS.companionViewer,
+			railPinned,
+		},
+	};
 	(window as unknown as { phingoo?: unknown }).phingoo = {
 		settings: {
-			initial: { ...DEFAULT_PERSISTED_SETTINGS, restorePreference },
+			initial: base,
 			initialFirstRun: false,
 			read: vi.fn().mockResolvedValue({
-				settings: { ...DEFAULT_PERSISTED_SETTINGS, restorePreference },
+				settings: base,
 				firstRun: false,
 			}),
 			write: vi.fn().mockImplementation(async (patch) => ({
-				...DEFAULT_PERSISTED_SETTINGS,
-				restorePreference,
+				...base,
 				...patch,
 			})),
 		},
@@ -265,7 +273,10 @@ describe("App — Phase 6 default shell", () => {
 			recentCommits: [],
 		});
 		writeRestoreStateMock.mockResolvedValue(undefined);
-		mockReadCommitHistory.mockResolvedValue([]);
+		mockReadCommitHistory.mockResolvedValue({
+			mergeTargetRef: null,
+			entries: [],
+		});
 		mockReadCommitDetail.mockResolvedValue(null);
 		outputListenersRef.current = [];
 		openPickerListenerRef.current = null;
@@ -312,6 +323,7 @@ describe("App — Phase 6 default shell", () => {
 	});
 
 	it("loads commit history and opens a stacked commit diff", async () => {
+		installSettingsBridge("prompt", true);
 		mockReadCommitHistory.mockResolvedValue({
 			mergeTargetRef: "origin/main",
 			entries: [
@@ -370,9 +382,10 @@ describe("App — Phase 6 default shell", () => {
 
 		await screen.findByTestId("review-chipbar");
 		ensureReviewOverlayOpen();
-		await userEvent.click(await screen.findByRole("tab", { name: "Commits" }));
+		await userEvent.click(await screen.findByRole("tab", { name: /Commits/ }));
+		const rail = await screen.findByTestId("review-rail");
 		await userEvent.click(
-			await screen.findByRole("button", { name: /feature commit/i }),
+			await within(rail).findByRole("button", { name: /feature commit/i }),
 		);
 
 		expect(mockReadCommitDetail).toHaveBeenCalledWith("repo-1", "main", "abc");
@@ -382,7 +395,7 @@ describe("App — Phase 6 default shell", () => {
 				screen.getAllByText("feature commit").length,
 			).toBeGreaterThanOrEqual(1);
 		});
-		const selectedRow = screen
+		const selectedRow = within(rail)
 			.getByRole("button", { name: /feature commit/i })
 			.closest(".shell-commit-list__row");
 		expect(selectedRow).not.toBeNull();
@@ -434,13 +447,14 @@ describe("App — Phase 6 default shell", () => {
 
 		await screen.findByTestId("review-chipbar");
 		ensureReviewOverlayOpen();
-		fireEvent.click(await screen.findByRole("tab", { name: "Changes" }));
-		fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+		fireEvent.click(await screen.findByRole("tab", { name: /Changes/ }));
+		fireEvent.click(screen.getByRole("tab", { name: /Files/ }));
 
 		expect(createMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders review tabs inside the rail panel and supports temporary resizing", async () => {
+	it("keeps the mode tabs in the viewer header, off the rail, and persists the rail width after a drag", async () => {
+		installSettingsBridge("prompt", true);
 		readRestoreStateMock.mockResolvedValue({
 			version: 1,
 			restorePreference: "prompt",
@@ -483,17 +497,15 @@ describe("App — Phase 6 default shell", () => {
 		await screen.findByTestId("review-chipbar");
 		ensureReviewOverlayOpen();
 		const reviewRail = await screen.findByTestId("review-rail");
-		expect(reviewRail).toContainElement(
-			within(reviewRail).getByRole("tablist", { name: "Review mode" }),
+		expect(within(reviewRail).queryByRole("tab")).toBeNull();
+		const portal = screen.getByTestId("review-expanded-portal");
+		expect(portal).toContainElement(
+			within(portal).getByRole("tablist", { name: "Viewer mode" }),
 		);
-		expect(reviewRail).toContainElement(
-			within(reviewRail).getByRole("tab", { name: "Files" }),
+		expect(portal).toContainElement(
+			within(portal).getByRole("tab", { name: /Files/ }),
 		);
-		// Refresh review uses the shared `ReviewBarButton` (rectangle text)
-		// styling, matching the expanded-portal counterpart.
-		expect(
-			screen.getAllByRole("button", { name: "Refresh review" })[0],
-		).toHaveClass("shell-review-chipbar__open-btn");
+		expect(within(portal).getByTestId("viewer-refresh")).toBeInTheDocument();
 
 		const reviewGrid = screen.getByTestId("review-grid");
 		const resizeHandle = screen.getByTestId("review-rail-resize-handle");
@@ -512,12 +524,17 @@ describe("App — Phase 6 default shell", () => {
 			});
 		});
 
-		await userEvent.click(
-			within(reviewRail).getByRole("tab", { name: "Commits" }),
-		);
-		expect(
-			screen.getAllByRole("button", { name: "Refresh review" })[0],
-		).toHaveClass("shell-review-chipbar__open-btn");
+		const written = (
+			window as unknown as {
+				phingoo: { settings: { write: ReturnType<typeof vi.fn> } };
+			}
+		).phingoo.settings.write;
+		expect(written).toHaveBeenCalledWith({
+			companionViewer: { railWidth: 420 },
+		});
+
+		await userEvent.click(within(portal).getByRole("tab", { name: /Commits/ }));
+		expect(within(portal).getByTestId("viewer-refresh")).toBeInTheDocument();
 	});
 
 	it("keeps the terminal panel body visible when a restored shell has no live terminal yet", async () => {

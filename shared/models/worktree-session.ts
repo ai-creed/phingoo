@@ -74,6 +74,11 @@ export type WorktreeSession = {
 	 */
 	pendingReveal: { line: number; column?: number; capturedAt: number } | null;
 	/**
+	 * The Changes file a refresh cleared because it no longer differs from the
+	 * base. Display only: the pane names it instead of reading a diff. Memory-only.
+	 */
+	unchangedFilePath: string | null;
+	/**
 	 * Marks the main pane as a transient preview when the last nav came from
 	 * `source === "definition"`. The NavRouter uses it to replace in place on
 	 * the next jump instead of pushing history. Memory-only.

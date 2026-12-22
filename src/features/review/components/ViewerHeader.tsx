@@ -49,12 +49,31 @@ export function ViewerHeader(props: ViewerHeaderProps) {
 					className="shell-viewer-header__tabs"
 					role="tablist"
 					aria-label="Viewer mode"
+					onKeyDown={(event) => {
+						if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+						const from = MODES.findIndex(
+							({ mode: tabMode }) =>
+								`viewer-mode-${tabMode}` ===
+								(event.target as HTMLElement).dataset.testid,
+						);
+						if (from < 0) return;
+						event.preventDefault();
+						const step = event.key === "ArrowRight" ? 1 : -1;
+						const target = MODES[(from + step + MODES.length) % MODES.length];
+						event.currentTarget
+							.querySelector<HTMLElement>(
+								`[data-testid="viewer-mode-${target.mode}"]`,
+							)
+							?.focus();
+						props.onMode(target.mode);
+					}}
 				>
 					{MODES.map(({ mode: tabMode, label, icon }) => (
 						<button
 							key={tabMode}
 							type="button"
 							role="tab"
+							tabIndex={mode === tabMode ? 0 : -1}
 							aria-selected={mode === tabMode}
 							className="shell-viewer-header__tab"
 							data-testid={`viewer-mode-${tabMode}`}

@@ -1,20 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 
 const hoisted = vi.hoisted(() => ({
 	handlers: {} as Record<string, (e: KeyboardEvent) => void>,
-	onValueChange: null as null | ((value: string) => void),
 	gate: vi.fn(),
 }));
 
-vi.mock("@/components/ui/tabs", () => ({
-	Tabs: (props: {
-		onValueChange: (value: string) => void;
-		children: React.ReactNode;
-	}) => {
-		hoisted.onValueChange = props.onValueChange;
-		return <div>{props.children}</div>;
-	},
+vi.mock("../../../src/app/hooks/use-settings", () => ({
+	useSettings: () => ({
+		settings: { companionViewer: { railPinned: false, railWidth: 320 } },
+		update: vi.fn(),
+	}),
 }));
 vi.mock("../../../src/features/review/components/CommentMinimap", () => ({
 	CommentMinimap: () => null,
@@ -31,7 +27,7 @@ vi.mock("../../../src/features/review/components/ReviewProgressHeader", () => ({
 vi.mock("../../../src/features/review/hooks/use-reviewed-files", () => ({
 	useReviewedFiles: () => ({
 		recordHash: () => {},
-		reviewedPaths: () => new Set(),
+		reviewedPaths: () => [],
 		progress: () => ({ reviewed: 0, total: 0 }),
 	}),
 }));
@@ -74,7 +70,7 @@ function mount(
 	session: Record<string, unknown>,
 	dispatch: ReturnType<typeof vi.fn>,
 ) {
-	render(
+	return render(
 		<ReviewArea
 			{...({
 				activeWorktree: { id: "wt1", path: "/repo" },
@@ -103,6 +99,14 @@ function mount(
 				pendingCommentJump: 0,
 				onConsumePendingCommentJump: () => {},
 				onOpenViewer: () => {},
+				presentation: "split",
+				onToggleFull: () => {},
+				onSetFull: () => {},
+				onOpenFilesOverlay: () => {},
+				onRefresh: () => {},
+				onCloseReview: () => {},
+				railPeek: false,
+				onEndRailPeek: () => {},
 			} as unknown as React.ComponentProps<typeof ReviewArea>)}
 		/>,
 	);
@@ -197,8 +201,11 @@ describe("ReviewArea gated changes", () => {
 	it("dispatches nothing when the gate cancels", async () => {
 		hoisted.gate.mockResolvedValue("cancel");
 		const dispatch = vi.fn();
-		mount({ reviewMode: "changes", selectedChangedFilePath: "a" }, dispatch);
-		hoisted.onValueChange?.("commits");
+		const { getByTestId } = mount(
+			{ reviewMode: "changes", selectedChangedFilePath: "a" },
+			dispatch,
+		);
+		fireEvent.click(getByTestId("viewer-mode-commits"));
 		hoisted.handlers["review.fileNext"](keyEvent());
 		await flush();
 		expect(dispatch).not.toHaveBeenCalled();
@@ -212,8 +219,11 @@ describe("ReviewArea gated changes", () => {
 
 	it("dispatches once per change when the gate proceeds", async () => {
 		const dispatch = vi.fn();
-		mount({ reviewMode: "changes", selectedChangedFilePath: "a" }, dispatch);
-		hoisted.onValueChange?.("commits");
+		const { getByTestId } = mount(
+			{ reviewMode: "changes", selectedChangedFilePath: "a" },
+			dispatch,
+		);
+		fireEvent.click(getByTestId("viewer-mode-commits"));
 		await flush();
 		expect(dispatch).toHaveBeenCalledTimes(1);
 		expect(dispatch).toHaveBeenCalledWith({

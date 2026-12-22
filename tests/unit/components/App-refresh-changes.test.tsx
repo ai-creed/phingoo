@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
 	render,
 	screen,
@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ensureReviewOverlayOpen } from "../helpers/review-overlay";
+import { pinRail, unpinRail } from "../helpers/pin-rail";
 
 const mockTerminalOutputListeners: Array<
 	(event: { sessionId: string; data: string }) => void
@@ -219,11 +220,11 @@ async function loadRepoAndSwitchToChanges() {
 
 	// Wait for the workspace to appear
 	await waitFor(() => {
-		expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
+		expect(screen.getByRole("tab", { name: /Files/ })).toBeInTheDocument();
 	});
 
 	// Switch to "changes" review mode
-	fireEvent.click(screen.getByRole("tab", { name: "Changes" }));
+	fireEvent.click(screen.getByRole("tab", { name: /Changes/ }));
 }
 
 async function loadRepositoryWithTwoWorktrees() {
@@ -278,6 +279,8 @@ async function loadRepositoryWithTwoWorktrees() {
 }
 
 describe("App — refresh changes button", () => {
+	afterEach(unpinRail);
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockTerminalOutputListeners.length = 0;
@@ -326,7 +329,7 @@ describe("App — refresh changes button", () => {
 
 		expect(
 			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
-				name: /refresh review/i,
+				name: "Refresh",
 			}),
 		).toBeInTheDocument();
 	});
@@ -335,11 +338,11 @@ describe("App — refresh changes button", () => {
 		await loadRepoAndSwitchToChanges();
 
 		// Switch back to files
-		fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+		fireEvent.click(screen.getByRole("tab", { name: /Files/ }));
 
 		expect(
 			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
-				name: /refresh review/i,
+				name: "Refresh",
 			}),
 		).toBeInTheDocument();
 	});
@@ -351,7 +354,7 @@ describe("App — refresh changes button", () => {
 
 		fireEvent.click(
 			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
-				name: /refresh review/i,
+				name: "Refresh",
 			}),
 		);
 
@@ -395,14 +398,14 @@ describe("App — refresh changes button", () => {
 
 		await screen.findByTestId("review-chipbar");
 		ensureReviewOverlayOpen();
-		const filesTab = await screen.findByRole("tab", { name: "Files" });
+		const filesTab = await screen.findByRole("tab", { name: /Files/ });
 		filesTab.focus();
 		fireEvent.keyDown(filesTab, { key: "ArrowRight" });
 
 		await waitFor(() => {
-			expect(screen.getByRole("tab", { name: "Changes" })).toHaveAttribute(
-				"data-state",
-				"active",
+			expect(screen.getByRole("tab", { name: /Changes/ })).toHaveAttribute(
+				"aria-selected",
+				"true",
 			);
 		});
 	});
@@ -423,7 +426,7 @@ describe("App — refresh changes button", () => {
 		const before = mockReadSummary.mock.calls.length;
 		fireEvent.click(
 			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
-				name: /refresh review/i,
+				name: "Refresh",
 			}),
 		);
 
@@ -472,11 +475,9 @@ describe("App — refresh changes button", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Load" }));
 		await screen.findByTestId("review-chipbar");
 		ensureReviewOverlayOpen();
-		await screen.findByRole("tab", { name: "Files" });
-		await user.click(screen.getByRole("tab", { name: "Changes" }));
-		await user.click(
-			await screen.findByRole("button", { name: /src\/index\.ts/i }),
-		);
+		await screen.findByRole("tab", { name: /Files/ });
+		await user.click(screen.getByRole("tab", { name: /Changes/ }));
+		await pickChangedFile("src/index.ts");
 		const diffCallsBeforeRefresh = mockReadDiff.mock.calls.length;
 		currentSummary = {
 			branchName: "main",
@@ -490,17 +491,18 @@ describe("App — refresh changes button", () => {
 
 		fireEvent.click(
 			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
-				name: /refresh review/i,
+				name: "Refresh",
 			}),
 		);
 
 		await waitFor(() => {
-			expect(screen.getByText("No changed files.")).toBeInTheDocument();
+			expect(screen.getByText("Working tree is clean")).toBeInTheDocument();
 		});
 		expect(mockReadDiff.mock.calls.length).toBe(diffCallsBeforeRefresh);
 	});
 
 	it("dispatches gitSummaryError when readSummary rejects", async () => {
+		pinRail();
 		mockOpenRepository.mockResolvedValueOnce({
 			workspaceId: "r1",
 			repository: {
@@ -532,8 +534,8 @@ describe("App — refresh changes button", () => {
 		// Wait for review panel to appear then switch to Changes to verify error state
 		await screen.findByTestId("review-chipbar");
 		ensureReviewOverlayOpen();
-		await screen.findByRole("tab", { name: "Files" });
-		await userEvent.click(screen.getByRole("tab", { name: "Changes" }));
+		await screen.findByRole("tab", { name: /Files/ });
+		await userEvent.click(screen.getByRole("tab", { name: /Changes/ }));
 		await waitFor(
 			() => {
 				expect(
@@ -545,6 +547,7 @@ describe("App — refresh changes button", () => {
 	});
 
 	it("keeps the previous summary data in state when refresh fails", async () => {
+		pinRail();
 		mockOpenRepository.mockResolvedValueOnce({
 			workspaceId: "r1",
 			repository: {
@@ -571,8 +574,8 @@ describe("App — refresh changes button", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Load" }));
 		await screen.findByTestId("review-chipbar");
 		ensureReviewOverlayOpen();
-		await screen.findByRole("tab", { name: "Files" });
-		await user.click(screen.getByRole("tab", { name: "Changes" }));
+		await screen.findByRole("tab", { name: /Files/ });
+		await user.click(screen.getByRole("tab", { name: /Changes/ }));
 
 		// Verify the initial file appears in the changes list
 		await screen.findByRole("button", { name: /src\/index\.ts/i });
@@ -581,7 +584,7 @@ describe("App — refresh changes button", () => {
 		mockReadSummary.mockRejectedValue(new Error("git error"));
 		fireEvent.click(
 			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
-				name: /refresh review/i,
+				name: "Refresh",
 			}),
 		);
 
@@ -596,6 +599,7 @@ describe("App — refresh changes button", () => {
 	});
 
 	it("renders stale copy above a preserved changes list", async () => {
+		pinRail();
 		mockOpenRepository.mockResolvedValueOnce({
 			workspaceId: "r1",
 			repository: {
@@ -622,15 +626,15 @@ describe("App — refresh changes button", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Load" }));
 		await screen.findByTestId("review-chipbar");
 		ensureReviewOverlayOpen();
-		await screen.findByRole("tab", { name: "Files" });
-		await user.click(screen.getByRole("tab", { name: "Changes" }));
+		await screen.findByRole("tab", { name: /Files/ });
+		await user.click(screen.getByRole("tab", { name: /Changes/ }));
 
 		await screen.findByRole("button", { name: /src\/index\.ts/i });
 
 		mockReadSummary.mockRejectedValueOnce(new Error("git error"));
 		fireEvent.click(
 			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
-				name: /refresh review/i,
+				name: "Refresh",
 			}),
 		);
 
@@ -681,7 +685,7 @@ describe("App — refresh changes button", () => {
 
 		fireEvent.click(
 			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
-				name: /refresh review/i,
+				name: "Refresh",
 			}),
 		);
 
@@ -691,6 +695,7 @@ describe("App — refresh changes button", () => {
 	});
 
 	it("restores per-worktree review selections when switching sessions", async () => {
+		pinRail();
 		mockReadSummary.mockImplementation(
 			async (_workspaceId: string, worktreeId: string) => {
 				if (worktreeId === "wt2") {
@@ -724,7 +729,7 @@ describe("App — refresh changes button", () => {
 
 		await user.click(screen.getByRole("button", { name: "feature-a" }));
 		ensureReviewOverlayOpen();
-		await user.click(screen.getByRole("tab", { name: "Changes" }));
+		await user.click(screen.getByRole("tab", { name: /Changes/ }));
 
 		const changedFile = await screen.findByRole("button", {
 			name: /src\/index\.ts/,
@@ -738,17 +743,27 @@ describe("App — refresh changes button", () => {
 		await user.click(screen.getByRole("button", { name: "feature-a" }));
 		ensureReviewOverlayOpen();
 
-		expect(screen.getByRole("tab", { name: "Changes" })).toHaveAttribute(
-			"data-state",
-			"active",
+		expect(screen.getByRole("tab", { name: /Changes/ })).toHaveAttribute(
+			"aria-selected",
+			"true",
 		);
 		expect(
-			await screen.findByRole("button", { name: /src\/index\.ts/ }),
+			await within(screen.getByTestId("review-rail")).findByRole("button", {
+				name: /src\/index\.ts/,
+			}),
 		).toHaveAttribute("data-selected", "true");
 	});
 });
 
 const user = userEvent.setup();
+
+async function pickChangedFile(path: string) {
+	await user.click(screen.getByTestId("viewer-subject"));
+	const list = await screen.findByTestId("viewer-subject-list");
+	await user.click(
+		within(list).getByRole("option", { name: new RegExp(path) }),
+	);
+}
 
 async function loadRepository() {
 	mockOpenRepository.mockResolvedValueOnce({
@@ -786,7 +801,7 @@ async function loadRepository() {
 	);
 	ensureReviewOverlayOpen();
 	await waitFor(() => {
-		expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
+		expect(screen.getByRole("tab", { name: /Files/ })).toBeInTheDocument();
 	});
 }
 
@@ -800,6 +815,8 @@ async function createPreset(label: string, command: string) {
 }
 
 describe("App — process lifecycle", () => {
+	afterEach(unpinRail);
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		terminalIdCounter = 0;

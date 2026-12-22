@@ -50,6 +50,7 @@ function makeSession(worktreeId: string, note: string) {
 		treeShowIgnored: false,
 		task: null,
 		pendingReveal: null,
+		unchangedFilePath: null,
 		paneTransient: false,
 		navLocation: null,
 		floatingShellIds: [],

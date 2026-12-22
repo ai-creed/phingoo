@@ -194,7 +194,11 @@ function AppContent() {
 		sidebarWidth,
 		handleReviewRailResizeStart,
 		handleSidebarResizeStart,
-	} = usePaneResizers({});
+	} = usePaneResizers({
+		reviewRailWidth: settings.companionViewer.railWidth,
+		onReviewRailWidthCommit: (width) =>
+			void updateSettings({ companionViewer: { railWidth: width } }),
+	});
 	const {
 		open: insightsOpen,
 		initialView: insightsInitialView,
@@ -261,6 +265,10 @@ function AppContent() {
 
 	const [terminalFocusSignal, setTerminalFocusSignal] = useState(0);
 
+	// ⌘T shows the rail for symbol search without writing the pinned setting.
+	const [railPeek, setRailPeek] = useState(false);
+	const endRailPeek = useCallback(() => setRailPeek(false), []);
+
 	const openViewer = useCallback(() => {
 		const worktreeId = workspaceStateRef.current.selectedWorktreeId;
 		if (!worktreeId) return;
@@ -272,6 +280,7 @@ function AppContent() {
 		const worktreeId = workspaceStateRef.current.selectedWorktreeId;
 		if (!worktreeId) return;
 		dispatch({ type: "session/closeViewer", worktreeId });
+		setRailPeek(false);
 		setTerminalFocusSignal((n) => n + 1);
 	}, [dispatch, workspaceStateRef]);
 
@@ -598,6 +607,11 @@ function AppContent() {
 	const viewerOpen = activeWorktree
 		? (activeSession?.viewerOpen ?? false)
 		: false;
+	const viewerWasOpenRef = useRef(viewerOpen);
+	useEffect(() => {
+		if (viewerWasOpenRef.current && !viewerOpen) setRailPeek(false);
+		viewerWasOpenRef.current = viewerOpen;
+	}, [viewerOpen]);
 	const presentation = resolveViewerPresentation({
 		open: viewerOpen,
 		full: activeSession?.viewerFull ?? false,
@@ -651,6 +665,7 @@ function AppContent() {
 						worktreeId: wid,
 						filesPaneMode: "symbols",
 					});
+					setRailPeek(true);
 					openViewer();
 				});
 			}
@@ -2759,13 +2774,8 @@ function AppContent() {
 									{presentation !== "closed" && activeWorktree && (
 										<CompanionViewer
 											presentation={presentation}
-											canToggleFull={presentation !== "forced-full"}
 											onClose={closeViewer}
 											onExitFull={() => setViewerFull(false)}
-											onToggleFull={() =>
-												setViewerFull(!(activeSession?.viewerFull ?? false))
-											}
-											onRefresh={handleRefreshChanges}
 										>
 											<CodeNavHygiene
 												workspaceId={activeWorkspaceId ?? ""}
@@ -2810,6 +2820,16 @@ function AppContent() {
 													setPendingCommentJump(0)
 												}
 												onOpenViewer={openViewer}
+												presentation={presentation}
+												onToggleFull={() =>
+													setViewerFull(!(activeSession?.viewerFull ?? false))
+												}
+												onSetFull={setViewerFull}
+												onOpenFilesOverlay={openFilesOverlay}
+												onRefresh={handleRefreshChanges}
+												onCloseReview={closeViewer}
+												railPeek={railPeek}
+												onEndRailPeek={endRailPeek}
 											/>
 										</CompanionViewer>
 									)}

@@ -323,7 +323,7 @@ function keyP() {
 async function closedWithFullSet() {
 	keyJ();
 	await screen.findByTestId("review-expanded-portal");
-	fireEvent.click(screen.getByRole("button", { name: "Full view" }));
+	fireEvent.click(screen.getByRole("button", { name: "Full" }));
 	await waitFor(() => expect(presentationOf()).toBe("full"));
 	keyJ();
 	await waitFor(() => expect(presentationOf()).toBe("closed"));
@@ -400,7 +400,7 @@ describe("App companion viewer open paths", () => {
 		await closedWithFullSet();
 		keyJ();
 		await expectOpenSplit();
-		fireEvent.click(screen.getByRole("button", { name: "Full view" }));
+		fireEvent.click(screen.getByRole("button", { name: "Full" }));
 		await waitFor(() => expect(presentationOf()).toBe("full"));
 		keyJ();
 		await waitFor(() => expect(presentationOf()).toBe("closed"));
@@ -454,7 +454,7 @@ describe("App companion viewer open paths", () => {
 			companion: true,
 			suppressAutoFocus: false,
 		});
-		fireEvent.click(screen.getByRole("button", { name: "Full view" }));
+		fireEvent.click(screen.getByRole("button", { name: "Full" }));
 		await waitFor(() => expect(presentationOf()).toBe("full"));
 		expect(lastActive()).toMatchObject({
 			companion: true,
@@ -513,7 +513,7 @@ describe("App companion viewer open paths", () => {
 		it("voluntary Full: first Esc leaves Full, second closes", async () => {
 			await loadRepository();
 			const input = await openSymbolSearch();
-			fireEvent.click(screen.getByRole("button", { name: "Full view" }));
+			fireEvent.click(screen.getByRole("button", { name: "Full" }));
 			await waitFor(() => expect(presentationOf()).toBe("full"));
 
 			fireEvent.keyDown(input, { key: "Escape" });

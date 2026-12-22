@@ -64,21 +64,21 @@ describe("FileViewer — markdown mode", () => {
 		expect(screen.getByTestId("markdown-preview")).toBeInTheDocument();
 		expect(screen.queryByTestId("inline-editor")).toBeNull();
 		const preview = screen.getByRole("button", { name: "Preview" });
-		const source = screen.getByRole("button", { name: "Source" });
+		const source = screen.getByRole("button", { name: "Edit source" });
 		expect(preview).toHaveAttribute("aria-pressed", "true");
 		expect(source).toHaveAttribute("aria-pressed", "false");
 	});
 
 	it("toggling to Source mounts the InlineEditor and flips aria-pressed", () => {
 		render(<FileViewer {...base} relativePath="README.md" />);
-		fireEvent.click(screen.getByRole("button", { name: "Source" }));
+		fireEvent.click(screen.getByRole("button", { name: "Edit source" }));
 		expect(screen.getByTestId("inline-editor")).toBeInTheDocument();
 		expect(screen.queryByTestId("markdown-preview")).toBeNull();
 		expect(screen.getByRole("button", { name: "Preview" })).toHaveAttribute(
 			"aria-pressed",
 			"false",
 		);
-		expect(screen.getByRole("button", { name: "Source" })).toHaveAttribute(
+		expect(screen.getByRole("button", { name: "Edit source" })).toHaveAttribute(
 			"aria-pressed",
 			"true",
 		);
@@ -87,7 +87,7 @@ describe("FileViewer — markdown mode", () => {
 	it("requestSwitch 'cancel' keeps the editor mounted (dirty guard)", async () => {
 		requestSwitchMock.mockResolvedValue("cancel");
 		render(<FileViewer {...base} relativePath="README.md" />);
-		fireEvent.click(screen.getByRole("button", { name: "Source" }));
+		fireEvent.click(screen.getByRole("button", { name: "Edit source" }));
 		expect(screen.getByTestId("inline-editor")).toBeInTheDocument();
 
 		await act(async () => {
@@ -103,7 +103,7 @@ describe("FileViewer — markdown mode", () => {
 	it("requestSwitch 'proceed' switches back to preview", async () => {
 		requestSwitchMock.mockResolvedValue("proceed");
 		render(<FileViewer {...base} relativePath="README.md" />);
-		fireEvent.click(screen.getByRole("button", { name: "Source" }));
+		fireEvent.click(screen.getByRole("button", { name: "Edit source" }));
 		expect(screen.getByTestId("inline-editor")).toBeInTheDocument();
 
 		await act(async () => {
@@ -118,7 +118,7 @@ describe("FileViewer — markdown mode", () => {
 
 	it("changing the path resets Source back to Preview", () => {
 		const { rerender } = render(<FileViewer {...base} relativePath="a.md" />);
-		fireEvent.click(screen.getByRole("button", { name: "Source" }));
+		fireEvent.click(screen.getByRole("button", { name: "Edit source" }));
 		expect(screen.getByTestId("inline-editor")).toBeInTheDocument();
 
 		rerender(<FileViewer {...base} relativePath="b.md" />);
@@ -132,7 +132,7 @@ describe("FileViewer — markdown mode", () => {
 
 	it("renders exactly one Preview-named button in Source mode (D15 regression)", () => {
 		render(<FileViewer {...base} relativePath="README.md" />);
-		fireEvent.click(screen.getByRole("button", { name: "Source" }));
+		fireEvent.click(screen.getByRole("button", { name: "Edit source" }));
 		expect(screen.getAllByRole("button", { name: /preview/i })).toHaveLength(1);
 	});
 });
@@ -146,7 +146,7 @@ describe("FileViewer — image mode", () => {
 			"assets/logo.png",
 		);
 		expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Source" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Edit source" })).toBeNull();
 		expect(screen.queryByTestId("inline-editor")).toBeNull();
 	});
 });
@@ -158,7 +158,7 @@ describe("FileViewer — source (non-md, non-image) mode", () => {
 		const editor = screen.getByTestId("inline-editor");
 		expect(editor).toHaveAttribute("data-path", "src/a.ts");
 		expect(screen.queryByRole("button", { name: "Preview" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Source" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Edit source" })).toBeNull();
 		// Ref resolves to the inner editor handle in source mode.
 		await waitFor(() =>
 			expect(typeof ref.current?.requestSwitch).toBe("function"),

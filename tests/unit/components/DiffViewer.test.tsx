@@ -49,6 +49,7 @@ describe("DiffViewer", () => {
 				originalContent={'export const hello = "world";\n'}
 				modifiedContent={'export const hello = "phase-2";\n'}
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 
@@ -69,6 +70,7 @@ describe("DiffViewer", () => {
 				originalContent=""
 				modifiedContent=""
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 		expect(screen.getByText("Diff vs HEAD")).toBeInTheDocument();
@@ -91,6 +93,7 @@ describe("DiffViewer", () => {
 				originalContent="a"
 				modifiedContent="b"
 				resolvedTheme="light"
+				sideBySide={false}
 				onMount={onMount}
 			/>,
 		);

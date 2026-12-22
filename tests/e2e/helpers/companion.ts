@@ -170,7 +170,7 @@ export const sel = {
 	workArea: ".shell-work-area",
 	terminalArea: ".shell-work-area__terminals",
 	viewer: '[data-testid="review-expanded-portal"]',
-	viewerHeader: ".shell-review-expanded-portal__header",
+	viewerHeader: ".shell-viewer-header",
 	viewerBody: ".shell-review-expanded-portal__body",
 	dim: ".shell-terminal-dim",
 	divider: '[data-testid="companion-divider"]',

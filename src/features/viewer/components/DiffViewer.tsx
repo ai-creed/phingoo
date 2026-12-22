@@ -36,6 +36,7 @@ type Props = {
 	originalContent: string;
 	modifiedContent: string;
 	resolvedTheme: ResolvedTheme;
+	sideBySide: boolean;
 	onMount?: (
 		filePath: string,
 		editor: MonacoEditor.IStandaloneDiffEditor,
@@ -52,6 +53,7 @@ export function DiffViewer({
 	originalContent,
 	modifiedContent,
 	resolvedTheme,
+	sideBySide,
 	onMount,
 }: Props) {
 	const editorRef = useRef<MonacoEditor.IStandaloneDiffEditor | null>(null);
@@ -87,7 +89,10 @@ export function DiffViewer({
 				options={{
 					readOnly: true,
 					fontSize: 12,
-					renderSideBySide: true,
+					renderSideBySide: sideBySide,
+					// Monaco otherwise drops to inline below 900px, which would make
+					// the Side by side choice show one pane in a narrow Full window.
+					useInlineViewWhenSpaceIsLimited: !sideBySide,
 					minimap: { enabled: false },
 					scrollBeyondLastLine: false,
 					glyphMargin: true,

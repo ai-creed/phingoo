@@ -16,6 +16,7 @@ import { languageForBasename } from "../logic/language-for-basename.js";
 import { ConfirmCloseDialog } from "./ConfirmCloseDialog";
 import { EditorDirtyBar } from "./EditorDirtyBar";
 import { SaveConflictDialog } from "./SaveConflictDialog";
+import { FileLoadingState, FileNotFoundState } from "./FileStates";
 import { registerInlineEditor } from "../inline-editor-registry";
 import { setActiveViewerFile } from "../../code-nav/nav/active-viewer-file";
 
@@ -40,6 +41,8 @@ export type InlineEditorProps = {
 	onDirtyChange?: (dirty: boolean) => void;
 	pendingReveal?: InlineEditorPendingReveal | null;
 	onConsumePendingReveal?: () => void;
+	onSearchFiles?: () => void;
+	onClose?: () => void;
 };
 
 const MONACO_OPTIONS = {
@@ -129,6 +132,8 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			onDirtyChange,
 			pendingReveal,
 			onConsumePendingReveal,
+			onSearchFiles,
+			onClose,
 		},
 		ref,
 	) {
@@ -488,14 +493,19 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		}, [status]);
 
 		if (load.kind === "loading") {
-			return (
-				<p className="shell-empty-state" data-testid="inline-editor-loading">
-					Loading {relativePath}…
-				</p>
-			);
+			return <FileLoadingState path={relativePath} />;
 		}
 
 		if (load.kind === "error") {
+			if (load.reason === "not-found") {
+				return (
+					<FileNotFoundState
+						path={relativePath}
+						onSearchFiles={onSearchFiles}
+						onClose={onClose}
+					/>
+				);
+			}
 			return (
 				<div
 					className="shell-viewer"

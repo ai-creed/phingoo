@@ -186,6 +186,11 @@ function renderPane(
 				reviewState={reviewState}
 				registry={registry}
 				resolvedTheme="light"
+				commitHistoryState={{ data: null, stale: false, message: null }}
+				changes={[{ path: "a.ts", status: "M" }]}
+				sideBySide={false}
+				onSearchFiles={() => {}}
+				onClose={() => {}}
 				hideAddressed={false}
 				currentFilePath={FILE_PATH}
 				addingDraft={addingDraft}
@@ -303,6 +308,11 @@ describe("DiffViewerPane editFocused", () => {
 					reviewState={reviewState}
 					registry={registry}
 					resolvedTheme="light"
+					commitHistoryState={{ data: null, stale: false, message: null }}
+					changes={[{ path: "a.ts", status: "M" }]}
+					sideBySide={false}
+					onSearchFiles={() => {}}
+					onClose={() => {}}
 					hideAddressed={false}
 					currentFilePath={FILE_PATH}
 					addingDraft={null}
@@ -351,6 +361,11 @@ describe("DiffViewerPane editFocused", () => {
 					reviewState={reviewState}
 					registry={registry}
 					resolvedTheme="light"
+					commitHistoryState={{ data: null, stale: false, message: null }}
+					changes={[{ path: "a.ts", status: "M" }]}
+					sideBySide={false}
+					onSearchFiles={() => {}}
+					onClose={() => {}}
 					hideAddressed={false}
 					currentFilePath={FILE_PATH}
 					addingDraft={null}

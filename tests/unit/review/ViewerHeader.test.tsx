@@ -84,6 +84,20 @@ describe("ViewerHeader", () => {
 		expect(props.onClose).toHaveBeenCalledTimes(1);
 	});
 
+	it("arrow keys move between the mode tabs and select the one they land on", async () => {
+		const user = userEvent.setup();
+		const props = makeProps({ mode: "files" });
+		render(<ViewerHeader {...props} />);
+		screen.getByTestId("viewer-mode-files").focus();
+		await user.keyboard("{ArrowRight}");
+		expect(props.onMode).toHaveBeenLastCalledWith("changes");
+		expect(screen.getByTestId("viewer-mode-changes")).toHaveFocus();
+		await user.keyboard("{ArrowRight}{ArrowRight}");
+		expect(props.onMode).toHaveBeenLastCalledWith("files");
+		await user.keyboard("{ArrowLeft}");
+		expect(props.onMode).toHaveBeenLastCalledWith("commits");
+	});
+
 	it("row 1: no viewed count outside Changes, and the toggle reads List in Commits", () => {
 		const { rerender } = render(
 			<ViewerHeader

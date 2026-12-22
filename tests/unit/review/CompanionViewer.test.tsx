@@ -1,5 +1,4 @@
 import { render, screen, act, fireEvent } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { CompanionViewer } from "../../../src/features/review/components/CompanionViewer";
 
 function makeProps(
@@ -7,11 +6,8 @@ function makeProps(
 ) {
 	return {
 		presentation: "split" as const,
-		canToggleFull: true,
 		onClose: vi.fn(),
 		onExitFull: vi.fn(),
-		onToggleFull: vi.fn(),
-		onRefresh: vi.fn(),
 		children: <button data-testid="viewer-child">content</button>,
 		...overrides,
 	};
@@ -32,40 +28,11 @@ describe("CompanionViewer", () => {
 		expect(screen.getByTestId("viewer-child")).toBeInTheDocument();
 	});
 
-	it("calls onRefresh when refresh is clicked", async () => {
-		const onRefresh = vi.fn();
-		render(<CompanionViewer {...makeProps({ onRefresh })} />);
-		await userEvent
-			.setup()
-			.click(screen.getByRole("button", { name: /refresh review/i }));
-		expect(onRefresh).toHaveBeenCalledTimes(1);
-	});
-
-	it("closes from the Close viewer button", async () => {
-		const onClose = vi.fn();
-		render(<CompanionViewer {...makeProps({ onClose })} />);
-		await userEvent
-			.setup()
-			.click(screen.getByRole("button", { name: "Close viewer" }));
-		expect(onClose).toHaveBeenCalledTimes(1);
-	});
-
-	it("toggles Full from the header", async () => {
-		const onToggleFull = vi.fn();
-		render(<CompanionViewer {...makeProps({ onToggleFull })} />);
-		await userEvent
-			.setup()
-			.click(screen.getByRole("button", { name: /full/i }));
-		expect(onToggleFull).toHaveBeenCalledTimes(1);
-	});
-
-	it("the Full toggle is disabled when canToggleFull is false", () => {
-		render(
-			<CompanionViewer
-				{...makeProps({ presentation: "forced-full", canToggleFull: false })}
-			/>,
+	it("has no header of its own: Refresh, Full and Close live in ViewerHeader", () => {
+		render(<CompanionViewer {...makeProps()} />);
+		expect(screen.queryByRole("button")).toBe(
+			screen.getByTestId("viewer-child"),
 		);
-		expect(screen.getByRole("button", { name: /full/i })).toBeDisabled();
 	});
 
 	it.each([

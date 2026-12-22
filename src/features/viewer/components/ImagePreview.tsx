@@ -1,10 +1,25 @@
 import { useEffect, useState } from "react";
 import { files } from "../../../lib/desktop-client";
 import type { ImageReadResult } from "../../../../shared/models/image-view";
+import {
+	FileLoadingState,
+	FileNotFoundState,
+	type FileStateActions,
+} from "./FileStates";
 
-type Props = { workspaceId: string; worktreeId: string; relativePath: string };
+type Props = FileStateActions & {
+	workspaceId: string;
+	worktreeId: string;
+	relativePath: string;
+};
 
-export function ImagePreview({ workspaceId, worktreeId, relativePath }: Props) {
+export function ImagePreview({
+	workspaceId,
+	worktreeId,
+	relativePath,
+	onSearchFiles,
+	onClose,
+}: Props) {
 	const [result, setResult] = useState<ImageReadResult | null>(null);
 	const [decodeFailed, setDecodeFailed] = useState(false);
 	const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
@@ -22,8 +37,15 @@ export function ImagePreview({ workspaceId, worktreeId, relativePath }: Props) {
 		};
 	}, [workspaceId, worktreeId, relativePath]);
 
-	if (result === null)
-		return <p className="shell-empty-state">Loading image…</p>;
+	if (result === null) return <FileLoadingState path={relativePath} />;
+	if (!result.ok && result.reason.kind === "not-found")
+		return (
+			<FileNotFoundState
+				path={relativePath}
+				onSearchFiles={onSearchFiles}
+				onClose={onClose}
+			/>
+		);
 	if (!result.ok)
 		return <p className="shell-error">{imageFailureLabel(result.reason)}</p>;
 	if (decodeFailed) return <p className="shell-error">Cannot decode image.</p>;

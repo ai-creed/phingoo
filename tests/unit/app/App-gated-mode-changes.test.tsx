@@ -257,7 +257,8 @@ const keyJ = () => chord("j", "KeyJ");
 const selectedTab = () =>
 	screen
 		.getAllByRole("tab")
-		.find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+		.find((tab) => tab.getAttribute("aria-selected") === "true")
+		?.textContent?.match(/Files|Changes|Commits/)?.[0];
 
 async function flush() {
 	await act(async () => {});
