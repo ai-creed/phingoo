@@ -48,6 +48,8 @@ import {
 import { PRODUCT_NAME } from "../../shared/constants/brand";
 import type { ProcessSession } from "../../shared/models/process-session";
 import type { WorktreeSession } from "../../shared/models/worktree-session";
+import type { GitSummary } from "../../shared/models/git-summary";
+import { viewerSubjectKey } from "../features/workspace/logic/viewer-subject-key";
 import { createSamanthaSliceBuilder } from "../features/workspace/logic/samantha-slice-builder";
 import { findWorkspaceForWorktree } from "../features/workspace/logic/focus-target";
 import { useNoteBridgeReceiver } from "../features/workspace/hooks/use-note-bridge-receiver";
@@ -2192,33 +2194,54 @@ function AppContent() {
 	// open in Changes, and the diff loader reads the same cached list.
 	const activeWorkspaceIdRef = useRef(activeWorkspaceId);
 	activeWorkspaceIdRef.current = activeWorkspaceId;
+	const terminalLinkSeqRef = useRef(0);
 	const handleOpenTerminalLink = useCallback(
 		async (target: TerminalLinkTarget) => {
 			const workspaceId = activeWorkspaceIdRef.current;
 			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
 			if (!workspaceId || !worktreeId) return;
-			if (!(await guardSubjectChange(() => {}))) return;
+			const seq = ++terminalLinkSeqRef.current;
+			const subjectNow = () =>
+				viewerSubjectKey(
+					workspaceStateRef.current.sessionsByWorktreeId[worktreeId],
+				);
+			const subjectAtClick = subjectNow();
 			let changedFiles: GitChange[];
+			let summary: GitSummary | null = null;
 			try {
-				const summary = await gitClient.readSummary(workspaceId, worktreeId);
-				dispatch({
-					type: "session/cacheGitSummarySuccess",
-					worktreeId,
-					gitSummary: summary,
-				});
+				summary = await gitClient.readSummary(workspaceId, worktreeId);
 				changedFiles = summary.changedFiles;
 			} catch {
 				changedFiles =
 					workspaceStateRef.current.sessionsByWorktreeId[worktreeId]?.gitSummary
 						?.changedFiles ?? [];
 			}
-			dispatch({
-				type: "session/openTerminalLink",
-				worktreeId,
-				relativePath: target.relativePath,
-				line: target.line,
-				column: target.column,
-				changed: changedFiles.some((c) => c.path === target.relativePath),
+			// A newer click, another selection or a worktree switch made during
+			// the read wins over this one.
+			const superseded =
+				seq !== terminalLinkSeqRef.current ||
+				workspaceStateRef.current.selectedWorktreeId !== worktreeId ||
+				subjectNow() !== subjectAtClick;
+			if (summary) {
+				dispatch({
+					type: "session/cacheGitSummarySuccess",
+					worktreeId,
+					gitSummary: summary,
+				});
+			}
+			if (superseded) return;
+			// The gate runs after the read so the open follows its answer with no
+			// wait in between: text typed during the read is still asked about.
+			await guardSubjectChange(() => {
+				if (seq !== terminalLinkSeqRef.current) return;
+				dispatch({
+					type: "session/openTerminalLink",
+					worktreeId,
+					relativePath: target.relativePath,
+					line: target.line,
+					column: target.column,
+					changed: changedFiles.some((c) => c.path === target.relativePath),
+				});
 			});
 		},
 		[dispatch, workspaceStateRef],

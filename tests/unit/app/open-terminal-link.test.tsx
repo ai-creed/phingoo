@@ -276,6 +276,14 @@ const selectedTab = () =>
 		.find((tab) => tab.getAttribute("aria-selected") === "true")
 		?.textContent?.match(/Files|Changes|Commits/)?.[0];
 
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((r) => {
+		resolve = r;
+	});
+	return { promise, resolve };
+}
+
 const click = async (relativePath: string, line: number | null = null) => {
 	await act(async () => {
 		hoisted.onOpen?.({ relativePath, line, column: null });
@@ -305,14 +313,54 @@ beforeEach(() => {
 });
 
 describe("App terminal link open handler", () => {
-	it("calls the dirty gate first and dispatches nothing on cancel", async () => {
+	it("opens nothing when the dirty gate answers cancel", async () => {
 		await loadRepository();
 		hoisted.gate.mockResolvedValue("cancel");
-		readSummary.mockClear();
 		await click("src/index.ts", 3);
 		expect(hoisted.gate).toHaveBeenCalledTimes(1);
-		expect(readSummary).not.toHaveBeenCalled();
 		expect(presentationOf()).toBe("closed");
+	});
+
+	it("asks the dirty gate after the change list is read, so text typed during the read is checked", async () => {
+		await loadRepository();
+		const read = deferred<ReturnType<typeof summary>>();
+		readSummary.mockReturnValue(read.promise);
+		hoisted.gate.mockResolvedValue("cancel");
+		await click("src/index.ts", 3);
+		expect(hoisted.gate).not.toHaveBeenCalled();
+		await act(async () => {
+			read.resolve(summary([{ path: "src/index.ts", status: "M" }]));
+		});
+		expect(hoisted.gate).toHaveBeenCalledTimes(1);
+		expect(presentationOf()).toBe("closed");
+	});
+
+	it("a slow earlier click does not replace the file a later click opened", async () => {
+		await loadRepository();
+		const slow = deferred<ReturnType<typeof summary>>();
+		readSummary.mockReturnValueOnce(slow.promise);
+		await click("src/index.ts", 1);
+		await click("README.md", 1);
+		await waitFor(() => expect(selectedTab()).toBe("Files"));
+		await act(async () => {
+			slow.resolve(summary([{ path: "src/index.ts", status: "M" }]));
+		});
+		expect(selectedTab()).toBe("Files");
+	});
+
+	it("a click is dropped when the user picks something else while it is being read", async () => {
+		await loadRepository();
+		await click("README.md", 1);
+		await waitFor(() => expect(selectedTab()).toBe("Files"));
+		const slow = deferred<ReturnType<typeof summary>>();
+		readSummary.mockReturnValueOnce(slow.promise);
+		await click("src/index.ts", 1);
+		fireEvent.click(screen.getByRole("tab", { name: /Commits/ }));
+		await waitFor(() => expect(selectedTab()).toBe("Commits"));
+		await act(async () => {
+			slow.resolve(summary([{ path: "src/index.ts", status: "M" }]));
+		});
+		expect(selectedTab()).toBe("Commits");
 	});
 
 	it("open handler refreshes the summary first", async () => {
