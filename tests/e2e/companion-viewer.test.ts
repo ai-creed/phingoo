@@ -1287,6 +1287,9 @@ test.describe("viewer chrome (slice 2)", () => {
 			if (!(await inViewer(page, sel.rail).isVisible())) {
 				await inViewer(page, sel.railToggle).click();
 			}
+			// The pane keeps its last sub-mode per session, so an earlier test that
+			// used the symbol search leaves it on Symbols, where there is no tree.
+			await inViewer(page, '[data-testid="files-pane-mode-files"]').click();
 			const row = inViewer(page, ".shell-list__item--tree").filter({
 				hasText: new RegExp(`^${name.replace(".", "\\.")}`),
 			});
