@@ -620,6 +620,9 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 				<p className="shell-empty-state">Loading diff…</p>
 			) : activeSession?.reviewMode === "changes" && changesEmptyState ? (
 				changesEmptyState
+			) : activeSession?.reviewMode === "commits" &&
+			  !activeSession.selectedCommitSha ? (
+				<p className="shell-empty-state">Select a commit to inspect it.</p>
 			) : (
 				<p className="shell-empty-state">
 					Select a file or changed file to inspect it.

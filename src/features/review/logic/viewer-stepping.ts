@@ -5,14 +5,17 @@ export interface StepState {
 	canNext: boolean;
 }
 
-/** entries are newest first, as readCommitHistory returns them. direction -1 = newer, +1 = older. */
+/**
+ * entries are newest first, as readCommitHistory returns them. direction -1 = newer, +1 = older.
+ * With no commit selected, older starts at the newest commit; there is nothing newer.
+ */
 export function stepCommit(
 	entries: { sha: string }[],
 	currentSha: string | null,
 	direction: 1 | -1,
 ): string | null {
 	const index = entries.findIndex((entry) => entry.sha === currentSha);
-	if (index < 0) return null;
+	if (index < 0) return direction === 1 ? (entries[0]?.sha ?? null) : null;
 	return entries[index + direction]?.sha ?? null;
 }
 
@@ -25,7 +28,7 @@ export function commitStepState(
 		position: index + 1,
 		total: entries.length,
 		canPrev: index > 0,
-		canNext: index >= 0 && index < entries.length - 1,
+		canNext: index < entries.length - 1,
 	};
 }
 

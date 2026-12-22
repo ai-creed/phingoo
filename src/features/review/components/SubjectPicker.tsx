@@ -89,9 +89,12 @@ export function SubjectPicker(props: SubjectPickerProps) {
 		props.kind === "commits"
 			? props.items.find((item) => item.sha === props.current)
 			: undefined;
+	const placeholder = props.kind === "commits" && !currentCommit;
 	const label = currentCommit
 		? `${currentCommit.shortSha} ${currentCommit.subject}`
-		: (props.current ?? "");
+		: placeholder
+			? "Select a commit"
+			: (props.current ?? "");
 	const rows = rowsOf(props);
 	const caption =
 		props.kind === "changes"
@@ -128,6 +131,7 @@ export function SubjectPicker(props: SubjectPickerProps) {
 				className="shell-viewer-picker__label"
 				data-testid="viewer-subject"
 				data-truncate={truncate}
+				data-placeholder={placeholder ? "true" : undefined}
 				aria-haspopup={props.kind === "files" ? undefined : "listbox"}
 				aria-expanded={props.kind === "files" ? undefined : open}
 				title={label}

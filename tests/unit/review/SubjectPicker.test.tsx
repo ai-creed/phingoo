@@ -70,6 +70,20 @@ describe("SubjectPicker", () => {
 		expect(onPick).toHaveBeenCalledWith("aaa");
 	});
 
+	it("commits with no selected commit labels the picker with a placeholder", () => {
+		render(<SubjectPicker {...commits} current={null} />);
+		const button = screen.getByTestId("viewer-subject");
+		expect(button).toHaveTextContent("Select a commit");
+		expect(button).toHaveAttribute("data-placeholder", "true");
+	});
+
+	it("a selected commit is not a placeholder", () => {
+		render(<SubjectPicker {...commits} />);
+		expect(screen.getByTestId("viewer-subject")).not.toHaveAttribute(
+			"data-placeholder",
+		);
+	});
+
 	it("files opens overlay", async () => {
 		const user = userEvent.setup();
 		const onOpenOverlay = vi.fn();

@@ -19,9 +19,12 @@ describe("viewer-stepping", () => {
 		expect(stepCommit(e, "c1", 1)).toBeNull();
 	});
 
-	it("stepCommit returns null when the current sha is not in the list", () => {
-		expect(stepCommit(e, "zz", 1)).toBeNull();
-		expect(stepCommit(e, null, 1)).toBeNull();
+	it("stepCommit with no selected commit: next selects the newest, previous does nothing", () => {
+		expect(stepCommit(e, null, 1)).toBe("c3");
+		expect(stepCommit(e, "zz", 1)).toBe("c3");
+		expect(stepCommit(e, null, -1)).toBeNull();
+		expect(stepCommit(e, "zz", -1)).toBeNull();
+		expect(stepCommit([], null, 1)).toBeNull();
 		expect(stepCommit([], "c1", 1)).toBeNull();
 	});
 
@@ -40,10 +43,16 @@ describe("viewer-stepping", () => {
 		});
 	});
 
-	it("commitStepState with no selection has no position and no steps", () => {
+	it("commitStepState with no selection has no position and can only step next", () => {
 		expect(commitStepState(e, null)).toEqual({
 			position: 0,
 			total: 3,
+			canPrev: false,
+			canNext: true,
+		});
+		expect(commitStepState([], null)).toEqual({
+			position: 0,
+			total: 0,
 			canPrev: false,
 			canNext: false,
 		});

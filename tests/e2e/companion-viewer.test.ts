@@ -1056,6 +1056,26 @@ test.describe("viewer chrome (slice 2)", () => {
 		const next = inViewer(page, sel.stepNext);
 
 		await openViewerInMode(page, "commits");
+		// Nothing is selected on entry, and nothing is picked for the user: next
+		// starts at the newest commit, previous has nowhere to go.
+		await expect(subjectLabel(page)).toHaveText("Select a commit");
+		await expect(inViewer(page, ".shell-empty-state")).toHaveText(
+			"Select a commit to inspect it.",
+		);
+		await expect(prev).toBeDisabled();
+		await expect(next).toBeEnabled();
+		await page.keyboard.press(`${MOD}+,`);
+		await expect(subjectLabel(page)).toHaveText("Select a commit");
+		// A step before the refreshed list arrives would act on the old list.
+		await openSubjectList(page);
+		await expect(
+			subjectOptions(page).filter({ hasText: "ac18 third" }),
+		).toHaveCount(1);
+		await closeSubjectList(page);
+		await expect(subjectLabel(page)).toHaveText("Select a commit");
+		await page.keyboard.press(`${MOD}+.`);
+		await expectSelected("c3");
+
 		await pickSubject(page, "ac18 third");
 		await expectSelected("c3");
 		await expect(inViewer(page, sel.stepCounter)).toBeVisible();

@@ -173,6 +173,21 @@ describe("DiffViewerPane changes-mode load states", () => {
 		);
 	});
 
+	it("in Commits with no commit selected, the prompt names commits", () => {
+		const { container } = renderPane(
+			{
+				reviewMode: "commits",
+				selectedChangedFilePath: null,
+				selectedCommitSha: null,
+				selectedCommitFilePath: null,
+			} as unknown as WorktreeSession,
+			{ data: null, message: null, stale: false },
+		);
+		expect(container.querySelector(".shell-empty-state")?.textContent).toBe(
+			"Select a commit to inspect it.",
+		);
+	});
+
 	it("renders the generic empty state in changes mode when no changed file is selected, even while message is set", () => {
 		const { container } = renderPane(changesSessionUnselected, {
 			data: null,

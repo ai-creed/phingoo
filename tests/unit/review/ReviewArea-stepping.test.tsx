@@ -174,6 +174,50 @@ describe("ReviewArea stepping", () => {
 		expect(e.preventDefault).not.toHaveBeenCalled();
 	});
 
+	it("with no commit selected, next selects the newest and previous stays disabled", async () => {
+		const dispatch = vi.fn();
+		const { getByTestId } = mount(
+			{ reviewMode: "commits", selectedCommitSha: null },
+			dispatch,
+		);
+		expect(getByTestId("viewer-step-prev")).toBeDisabled();
+		expect(getByTestId("viewer-step-next")).toBeEnabled();
+
+		const prev = keyEvent();
+		hoisted.handlers["review.filePrev"](prev);
+		await flush();
+		expect(dispatch).not.toHaveBeenCalled();
+		expect(prev.preventDefault).not.toHaveBeenCalled();
+
+		const next = keyEvent();
+		hoisted.handlers["review.fileNext"](next);
+		await flush();
+		expect(dispatch).toHaveBeenCalledWith({
+			type: "session/selectCommit",
+			worktreeId: "wt1",
+			sha: "c3",
+		});
+		expect(next.preventDefault).toHaveBeenCalled();
+
+		dispatch.mockClear();
+		fireEvent.click(getByTestId("viewer-step-next"));
+		await flush();
+		expect(dispatch).toHaveBeenCalledWith({
+			type: "session/selectCommit",
+			worktreeId: "wt1",
+			sha: "c3",
+		});
+	});
+
+	it("entering Commits with no commit selected selects nothing by itself", async () => {
+		const dispatch = vi.fn();
+		mount({ reviewMode: "commits", selectedCommitSha: null }, dispatch);
+		await flush();
+		expect(dispatch).not.toHaveBeenCalledWith(
+			expect.objectContaining({ type: "session/selectCommit" }),
+		);
+	});
+
 	it("changes shortcut wraps through the changed files", async () => {
 		const dispatch = vi.fn();
 		mount({ reviewMode: "changes", selectedChangedFilePath: "c" }, dispatch);

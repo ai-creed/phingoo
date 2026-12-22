@@ -814,6 +814,10 @@
 		border-radius: var(--radius-sm);
 	}
 
+	.shell-viewer-picker__label[data-placeholder="true"] {
+		color: var(--muted-foreground);
+	}
+
 	/* rtl puts the ellipsis at the front so the file name stays visible; the
 	   <bdi> inside keeps the characters in reading order. */
 	.shell-viewer-picker [data-truncate="start"] {
