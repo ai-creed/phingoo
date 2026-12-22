@@ -1,4 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../src/lib/desktop-client", () => ({
@@ -158,5 +165,203 @@ describe("FileViewer markdown toggle label", () => {
 			"true",
 		);
 		expect(openForEdit).toHaveBeenCalledWith("ws-1", "wt-1", "README.md");
+	});
+});
+
+type Reveal = NonNullable<
+	import("../../../shared/models/worktree-session").WorktreeSession["pendingReveal"]
+>;
+const reveal = (over: Partial<Reveal> = {}): Reveal => ({
+	relativePath: "README.md",
+	line: 4,
+	capturedAt: 1,
+	keepFocus: true,
+	...over,
+});
+
+// h1 on line 1, paragraph on 3-4, paragraph on 6.
+const DOC = "# Title\n\nalpha\nbeta\n\ngamma\n";
+
+function mdResult(content = DOC) {
+	return {
+		ok: true as const,
+		view: { path: "README.md", content, language: "markdown" },
+	};
+}
+
+// Mirrors the host: the consume action clears the reveal.
+function Harness(props: {
+	initial: Reveal | null;
+	onConsume: () => void;
+	relativePath?: string;
+	api?: { set?: (r: Reveal | null) => void };
+}) {
+	const [pending, setPending] = useState<Reveal | null>(props.initial);
+	if (props.api) props.api.set = setPending;
+	return (
+		<FileViewer
+			{...base}
+			relativePath={props.relativePath ?? "README.md"}
+			pendingReveal={pending}
+			onConsumePendingReveal={() => {
+				props.onConsume();
+				setPending(null);
+			}}
+			onSearchFiles={vi.fn()}
+			onClose={vi.fn()}
+		/>
+	);
+}
+
+describe("FileViewer reveal on markdown", () => {
+	const scrollIntoView = vi.fn();
+	beforeEach(() => {
+		scrollIntoView.mockReset();
+		Element.prototype.scrollIntoView = scrollIntoView;
+	});
+	const scrolledBlock = () =>
+		(scrollIntoView.mock.contexts[0] as HTMLElement).textContent;
+
+	it("waits for the read, scrolls the block holding the line once, keeps focus", async () => {
+		let settle: (v: ReturnType<typeof mdResult>) => void = () => {};
+		read.mockReturnValue(
+			new Promise((resolve) => {
+				settle = resolve as typeof settle;
+			}),
+		);
+		const onConsume = vi.fn();
+		const outside = document.createElement("button");
+		document.body.appendChild(outside);
+		outside.focus();
+		render(<Harness initial={reveal({ line: 4 })} onConsume={onConsume} />);
+		expect(screen.getByTestId("viewer-state")).toHaveTextContent("Loading");
+		expect(scrollIntoView).not.toHaveBeenCalled();
+		expect(onConsume).not.toHaveBeenCalled();
+		expect(screen.queryByTestId("monaco")).toBeNull();
+
+		await act(async () => settle(mdResult()));
+		await waitFor(() => expect(onConsume).toHaveBeenCalledTimes(1));
+		expect(screen.queryByTestId("monaco")).toBeNull();
+		expect(scrollIntoView).toHaveBeenCalledTimes(1);
+		expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+		expect(scrolledBlock()).toBe("alpha\nbeta");
+		expect(document.activeElement).toBe(outside);
+		outside.remove();
+	});
+
+	it("a line between blocks picks the block before it; past the end picks the last", async () => {
+		read.mockResolvedValue(mdResult());
+		const between = render(
+			<Harness initial={reveal({ line: 5 })} onConsume={vi.fn()} />,
+		);
+		await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+		expect(scrolledBlock()).toBe("alpha\nbeta");
+		between.unmount();
+
+		scrollIntoView.mockReset();
+		render(<Harness initial={reveal({ line: 99 })} onConsume={vi.fn()} />);
+		await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+		expect(scrolledBlock()).toBe("gamma");
+	});
+
+	it("Edit source afterwards mounts the editor without a second scroll or consume", async () => {
+		read.mockResolvedValue(mdResult());
+		openForEdit.mockReturnValue(new Promise(() => {}));
+		const onConsume = vi.fn();
+		render(<Harness initial={reveal()} onConsume={onConsume} />);
+		await waitFor(() => expect(onConsume).toHaveBeenCalledTimes(1));
+		fireEvent.click(screen.getByRole("button", { name: "Edit source" }));
+		expect(openForEdit).toHaveBeenCalled();
+		expect(scrollIntoView).toHaveBeenCalledTimes(1);
+		expect(onConsume).toHaveBeenCalledTimes(1);
+	});
+
+	it("a reveal for another file is ignored", async () => {
+		read.mockResolvedValue(mdResult());
+		const onConsume = vi.fn();
+		render(
+			<Harness
+				initial={reveal({ relativePath: "OTHER.md" })}
+				onConsume={onConsume}
+			/>,
+		);
+		await screen.findByText(/alpha/);
+		expect(scrollIntoView).not.toHaveBeenCalled();
+		expect(onConsume).not.toHaveBeenCalled();
+	});
+
+	it("code-nav jump into markdown stays in preview", async () => {
+		read.mockResolvedValue(mdResult());
+		const onConsume = vi.fn();
+		render(
+			<Harness
+				initial={reveal({ keepFocus: undefined, line: 6, column: 2 })}
+				onConsume={onConsume}
+			/>,
+		);
+		await waitFor(() => expect(onConsume).toHaveBeenCalledTimes(1));
+		expect(scrolledBlock()).toBe("gamma");
+		expect(screen.queryByTestId("monaco")).toBeNull();
+		expect(openForEdit).not.toHaveBeenCalled();
+	});
+
+	it("an image with a pending reveal consumes it once and stays on the image", async () => {
+		readImage.mockReturnValue(new Promise(() => {}));
+		const onConsume = vi.fn();
+		render(
+			<Harness
+				relativePath="assets/logo.png"
+				initial={reveal({ relativePath: "assets/logo.png" })}
+				onConsume={onConsume}
+			/>,
+		);
+		await waitFor(() => expect(onConsume).toHaveBeenCalledTimes(1));
+		expect(screen.getByTestId("viewer-state")).toHaveTextContent("logo.png");
+		expect(screen.queryByTestId("monaco")).toBeNull();
+	});
+
+	describe("a terminal open resets the same Markdown file to preview", () => {
+		async function inEditorView() {
+			read.mockResolvedValue(mdResult());
+			openForEdit.mockResolvedValue({
+				ok: true,
+				content: DOC,
+				mtimeMs: 1,
+			});
+			const onConsume = vi.fn();
+			const api: { set?: (r: Reveal | null) => void } = {};
+			render(<Harness initial={null} onConsume={onConsume} api={api} />);
+			await screen.findByText(/alpha/);
+			fireEvent.click(screen.getByRole("button", { name: "Edit source" }));
+			await screen.findByTestId("monaco");
+			return { onConsume, api };
+		}
+
+		it("without a line: preview, no editor, scrolled to the top, consumed", async () => {
+			const { onConsume, api } = await inEditorView();
+			act(() => api.set?.(reveal({ line: null, resetMarkdownView: true })));
+			await screen.findByText(/alpha/);
+			expect(screen.queryByTestId("monaco")).toBeNull();
+			await waitFor(() => expect(onConsume).toHaveBeenCalledTimes(1));
+			expect(
+				(document.querySelector(".shell-md-preview") as HTMLElement).scrollTop,
+			).toBe(0);
+		});
+
+		it("with a line: preview and the block holding it scrolled once", async () => {
+			const { onConsume, api } = await inEditorView();
+			act(() => api.set?.(reveal({ line: 6, resetMarkdownView: true })));
+			await waitFor(() => expect(onConsume).toHaveBeenCalledTimes(1));
+			expect(screen.queryByTestId("monaco")).toBeNull();
+			expect(scrollIntoView).toHaveBeenCalledTimes(1);
+			expect(scrolledBlock()).toBe("gamma");
+		});
+
+		it("without resetMarkdownView (code-nav) the editor stays mounted", async () => {
+			const { api } = await inEditorView();
+			act(() => api.set?.(reveal({ line: 6, keepFocus: undefined })));
+			expect(screen.getByTestId("monaco")).toBeVisible();
+			expect(scrollIntoView).not.toHaveBeenCalled();
+		});
 	});
 });

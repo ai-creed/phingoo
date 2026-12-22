@@ -19,7 +19,13 @@ export type DiffNavigableEditor = {
 	getModifiedEditor(): DiffNavigableModifiedEditor;
 };
 
-function anchorLineFor(change: MonacoEditor.ILineChange): number {
+// A Hunk and a full ILineChange both fit.
+export type ModifiedLineRange = Pick<
+	MonacoEditor.ILineChange,
+	"modifiedStartLineNumber" | "modifiedEndLineNumber"
+>;
+
+export function anchorLineFor(change: ModifiedLineRange): number {
 	// For pure deletions (modifiedEndLineNumber === 0) Monaco places the marker
 	// between modified lines; modifiedStartLineNumber points to the line above.
 	// Clamp to 1 so we never produce a non-positive line number.

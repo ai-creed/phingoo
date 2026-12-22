@@ -53,7 +53,10 @@ import { findWorkspaceForWorktree } from "../features/workspace/logic/focus-targ
 import { useNoteBridgeReceiver } from "../features/workspace/hooks/use-note-bridge-receiver";
 import { attachAgentAttentionBridge } from "../features/terminals/logic/agent-attention-renderer-bridge";
 import { useAgentResumeBridge } from "./hooks/use-agent-resume-bridge";
-import type { GitChangeStatus } from "../../shared/models/git-change";
+import type {
+	GitChange,
+	GitChangeStatus,
+} from "../../shared/models/git-change";
 import {
 	repository as repositoryClient,
 	files,
@@ -64,7 +67,9 @@ import {
 	app as appClient,
 	plugins as pluginsClient,
 	terminals as terminalsClient,
+	git as gitClient,
 } from "../lib/desktop-client";
+import type { TerminalLinkTarget } from "../features/terminals/logic/terminal-link-provider";
 import {
 	hasInlineEditorsRegistered,
 	runInlineEditorDirtyGate,
@@ -2179,6 +2184,43 @@ function AppContent() {
 		});
 	}, [filesChipTarget, activeWorktree, dispatch, openViewer]);
 
+	// Terminal links open without nav history and leave focus in the terminal.
+	// The change list is read fresh: a file edited since the last refresh must
+	// open in Changes, and the diff loader reads the same cached list.
+	const activeWorkspaceIdRef = useRef(activeWorkspaceId);
+	activeWorkspaceIdRef.current = activeWorkspaceId;
+	const handleOpenTerminalLink = useCallback(
+		async (target: TerminalLinkTarget) => {
+			const workspaceId = activeWorkspaceIdRef.current;
+			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
+			if (!workspaceId || !worktreeId) return;
+			if (!(await guardSubjectChange(() => {}))) return;
+			let changedFiles: GitChange[];
+			try {
+				const summary = await gitClient.readSummary(workspaceId, worktreeId);
+				dispatch({
+					type: "session/cacheGitSummarySuccess",
+					worktreeId,
+					gitSummary: summary,
+				});
+				changedFiles = summary.changedFiles;
+			} catch {
+				changedFiles =
+					workspaceStateRef.current.sessionsByWorktreeId[worktreeId]?.gitSummary
+						?.changedFiles ?? [];
+			}
+			dispatch({
+				type: "session/openTerminalLink",
+				worktreeId,
+				relativePath: target.relativePath,
+				line: target.line,
+				column: target.column,
+				changed: changedFiles.some((c) => c.path === target.relativePath),
+			});
+		},
+		[dispatch, workspaceStateRef],
+	);
+
 	const { handleRemoveWorkspace } = useWorkspaceRemoval({
 		appWorkspaces,
 		dispatchAppWorkspaces,
@@ -2756,6 +2798,9 @@ function AppContent() {
 															}
 															findProcessByTerminalSessionId={
 																findProcessByTerminalSessionId
+															}
+															onOpenTerminalLink={
+																isActive ? handleOpenTerminalLink : undefined
 															}
 														/>
 													</div>

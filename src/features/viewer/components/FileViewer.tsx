@@ -27,6 +27,23 @@ export const FileViewer = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			setMdView("preview");
 		}, [props.relativePath]);
 
+		// A terminal open returns the file to its preview, so a second open of the
+		// file already shown in the editor view still lands on the rendered page.
+		const resetsView =
+			props.pendingReveal?.resetMarkdownView === true &&
+			props.pendingReveal.relativePath === props.relativePath;
+		useEffect(() => {
+			if (resetsView) setMdView("preview");
+		}, [resetsView, props.pendingReveal]);
+
+		// Nothing to act on in an image: consume so the request does not linger.
+		const { pendingReveal, onConsumePendingReveal, relativePath } = props;
+		useEffect(() => {
+			if (mode !== "image") return;
+			if (pendingReveal?.relativePath !== relativePath) return;
+			onConsumePendingReveal?.();
+		}, [mode, pendingReveal, relativePath, onConsumePendingReveal]);
+
 		// Forward the inner handle only while the editor is mounted.
 		useEffect(() => {
 			if (typeof ref === "function") ref(editorRef.current);
@@ -47,7 +64,9 @@ export const FileViewer = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		if (mode === "source")
 			return <InlineEditor ref={mergeRef(ref, editorRef)} {...props} />;
 
-		const showingSource = mdView === "source";
+		// Derived too: the editor must not see the reveal for the render before the
+		// effect above has switched the view.
+		const showingSource = mdView === "source" && !resetsView;
 		return (
 			<div className="shell-file-viewer">
 				<div className="shell-file-viewer__header">
@@ -85,6 +104,8 @@ export const FileViewer = forwardRef<InlineEditorHandle, InlineEditorProps>(
 						workspaceId={props.workspaceId}
 						worktreeId={props.worktreeId}
 						relativePath={props.relativePath}
+						pendingReveal={props.pendingReveal}
+						onConsumePendingReveal={props.onConsumePendingReveal}
 						onSearchFiles={props.onSearchFiles}
 						onClose={props.onClose}
 					/>

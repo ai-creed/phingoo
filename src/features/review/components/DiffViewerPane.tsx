@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GitDiff } from "../../../../shared/models/git-diff";
 import type { GitChange } from "../../../../shared/models/git-change";
 import type { GitCommitDetail } from "../../../../shared/models/git-commit-review";
@@ -20,6 +20,7 @@ import { InlineMountsBridge } from "./InlineMountsBridge";
 import { ViewerState } from "./ViewerState";
 import { guardSubjectChange } from "../logic/guard-subject-change";
 import { filterForInlineMount } from "../logic/inline-mount-filter";
+import { pickHunkLine } from "../logic/hunk-reveal";
 import {
 	scrollToLineRange,
 	installAddAffordances,
@@ -103,12 +104,24 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 
 	const toast = useToast();
 
+	const pendingDiffReveal = activeSession?.pendingDiffReveal ?? null;
+	// A terminal-originated reveal keeps focus in the terminal.
+	const terminalRevealPending = pendingDiffReveal !== null;
+
+	// The registry is invisible to React, so a computed diff is mirrored here to
+	// let the reveal effect run once the editor has something to reveal.
+	const [diffComputed, setDiffComputed] = useState<{
+		path: string;
+		seq: number;
+	} | null>(null);
+	const diffSeqRef = useRef(0);
+
 	const focusHostEditor = useCallback(
 		(filePath: string | null) => {
-			if (!filePath) return;
+			if (!filePath || terminalRevealPending) return;
 			registry.get(filePath)?.getModifiedEditor().focus();
 		},
-		[registry],
+		[registry, terminalRevealPending],
 	);
 
 	const ensureFileFocused = useCallback(
@@ -300,7 +313,14 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 				},
 			});
 
+			const markComputed = () =>
+				setDiffComputed({ path: filePath, seq: ++diffSeqRef.current });
+			if (editor.getLineChanges?.() != null) markComputed();
+			const diffSub = editor.onDidUpdateDiff?.(markComputed);
+
 			editor.onDidDispose(() => {
+				diffSub?.dispose();
+				setDiffComputed((cur) => (cur?.path === filePath ? null : cur));
 				disposeAdd();
 				pill.dispose();
 				pillsRef.current.delete(filePath);
@@ -328,6 +348,39 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 			addingDraft !== null && addingDraft.filePath === currentFilePath,
 		);
 	}, [currentFilePath, addingDraft]);
+
+	const diffPath = diffState.data?.path ?? null;
+	useEffect(() => {
+		if (!pendingDiffReveal || activeSession?.reviewMode !== "changes") return;
+		if (!diffPath || diffPath !== pendingDiffReveal.relativePath) return;
+		if (diffComputed?.path !== diffPath) return;
+		const editor = registry.get(diffPath);
+		if (!editor) return;
+		const deleted = changes.some(
+			(c) => c.path === diffPath && c.status === "D",
+		);
+		const target = deleted
+			? editor.getOriginalEditor()
+			: editor.getModifiedEditor();
+		const line = pickHunkLine(
+			editor.getLineChanges() ?? [],
+			pendingDiffReveal.line,
+		);
+		if (line !== null) target.revealLineInCenter(line);
+		dispatch({
+			type: "session/consumePendingDiffReveal",
+			worktreeId: activeWorktree.id,
+		});
+	}, [
+		pendingDiffReveal,
+		activeSession?.reviewMode,
+		diffPath,
+		diffComputed,
+		registry,
+		changes,
+		dispatch,
+		activeWorktree.id,
+	]);
 
 	const draftBelongsHere =
 		addingDraft !== null && addingDraft.filePath === currentFilePath;

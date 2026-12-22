@@ -134,6 +134,15 @@ export type WorkspaceAction =
 			transient: boolean;
 	  }
 	| { type: "session/consumePendingReveal"; worktreeId: string }
+	| { type: "session/consumePendingDiffReveal"; worktreeId: string }
+	| {
+			type: "session/openTerminalLink";
+			worktreeId: string;
+			relativePath: string;
+			line: number | null;
+			column: number | null;
+			changed: boolean;
+	  }
 	| {
 			type: "session/selectChangedFile";
 			worktreeId: string;
@@ -385,6 +394,7 @@ function createSession(worktree: Worktree): WorktreeSession {
 		treeShowIgnored: false,
 		task: null,
 		pendingReveal: null,
+		pendingDiffReveal: null,
 		unchangedFilePath: null,
 		paneTransient: false,
 		navLocation: null,
@@ -1656,6 +1666,8 @@ export function workspaceReducer(
 			...session,
 			reviewMode: action.reviewMode,
 			unchangedFilePath: null,
+			pendingReveal: null,
+			pendingDiffReveal: null,
 		};
 	} else if (action.type === "session/openViewer") {
 		if (session.viewerOpen) return state;
@@ -1693,6 +1705,8 @@ export function workspaceReducer(
 			viewerMode: "file",
 			selectedFilePath: action.relativePath,
 			unchangedFilePath: null,
+			pendingReveal: null,
+			pendingDiffReveal: null,
 			paneTransient: false,
 			navLocation: { file: action.relativePath, line: 1 },
 		};
@@ -1705,10 +1719,12 @@ export function workspaceReducer(
 			selectedFilePath: action.relativePath,
 			unchangedFilePath: null,
 			pendingReveal: {
+				relativePath: action.relativePath,
 				line: action.revealLine,
 				column: action.revealColumn,
 				capturedAt: Date.now(),
 			},
+			pendingDiffReveal: null,
 			paneTransient: action.transient,
 			navLocation: {
 				file: action.relativePath,
@@ -1719,6 +1735,49 @@ export function workspaceReducer(
 	} else if (action.type === "session/consumePendingReveal") {
 		if (!session.pendingReveal) return state;
 		nextSession = { ...session, pendingReveal: null };
+	} else if (action.type === "session/consumePendingDiffReveal") {
+		if (!session.pendingDiffReveal) return state;
+		nextSession = { ...session, pendingDiffReveal: null };
+	} else if (action.type === "session/openTerminalLink") {
+		const capturedAt = Date.now();
+		nextSession = {
+			...session,
+			...(session.viewerOpen ? {} : openViewerFields),
+			unchangedFilePath: null,
+			paneTransient: false,
+			...(action.changed
+				? {
+						reviewMode: "changes",
+						viewerMode: "diff",
+						selectedChangedFilePath: action.relativePath,
+						navLocation: null,
+						pendingReveal: null,
+						pendingDiffReveal: {
+							relativePath: action.relativePath,
+							line: action.line,
+							capturedAt,
+						},
+					}
+				: {
+						reviewMode: "files",
+						viewerMode: "file",
+						selectedFilePath: action.relativePath,
+						pendingDiffReveal: null,
+						pendingReveal: {
+							relativePath: action.relativePath,
+							line: action.line,
+							...(action.column === null ? {} : { column: action.column }),
+							capturedAt,
+							keepFocus: true,
+							resetMarkdownView: true,
+						},
+						navLocation: {
+							file: action.relativePath,
+							line: action.line ?? 1,
+							...(action.column === null ? {} : { column: action.column }),
+						},
+					}),
+		};
 	} else if (action.type === "session/selectChangedFile") {
 		// Switching to a diff leaves code-nav mode: end any transient preview
 		// and clear the code-pane nav location so the next jump doesn't push a
@@ -1729,6 +1788,8 @@ export function workspaceReducer(
 			viewerMode: "diff",
 			selectedChangedFilePath: action.relativePath,
 			unchangedFilePath: null,
+			pendingReveal: null,
+			pendingDiffReveal: null,
 			paneTransient: false,
 			navLocation: null,
 		};
@@ -1740,6 +1801,8 @@ export function workspaceReducer(
 			selectedCommitSha: action.sha,
 			selectedCommitFilePath: null,
 			unchangedFilePath: null,
+			pendingReveal: null,
+			pendingDiffReveal: null,
 		};
 	} else if (action.type === "session/selectCommitFile") {
 		nextSession = {

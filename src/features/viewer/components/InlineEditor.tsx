@@ -11,6 +11,7 @@ import {
 import { files } from "../../../lib/desktop-client";
 import { app } from "../../../lib/desktop-client";
 import type { ResolvedTheme } from "../../../lib/use-theme";
+import type { WorktreeSession } from "../../../../shared/models/worktree-session";
 import { isEditable } from "../../../../shared/editor/editable-files";
 import { languageForBasename } from "../logic/language-for-basename.js";
 import { ConfirmCloseDialog } from "./ConfirmCloseDialog";
@@ -26,11 +27,9 @@ export type InlineEditorHandle = {
 	requestSwitch: () => Promise<"proceed" | "cancel">;
 };
 
-export type InlineEditorPendingReveal = {
-	line: number;
-	column?: number;
-	capturedAt: number;
-};
+export type InlineEditorPendingReveal = NonNullable<
+	WorktreeSession["pendingReveal"]
+>;
 
 export type InlineEditorProps = {
 	workspaceId: string;
@@ -186,10 +185,20 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			};
 		}, [dirty, workspaceId, worktreeId, relativePath, onDirtyChange]);
 
+		const identity = `${workspaceId}\u0000${worktreeId}\u0000${relativePath}`;
+		// The component is reused across files and resets `load` in an effect, so
+		// for one render the previous file still looks loaded. These record which
+		// file each successful load and each Monaco mount was for.
+		const [loadedIdentity, setLoadedIdentity] = useState<string | null>(null);
+		const [mountedIdentity, setMountedIdentity] = useState<string | null>(null);
+
 		// Initial load, keyed on file identity.
 		useEffect(() => {
 			let cancelled = false;
 			setLoad({ kind: "loading" });
+			setLoadedIdentity(null);
+			setMountedIdentity(null);
+			editorRef.current = null;
 			setBuffer("");
 			setPristineContent("");
 			setPristineMtimeMs(0);
@@ -210,6 +219,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 							setPristineContent(r.content);
 							setPristineMtimeMs(r.mtimeMs);
 							setBuffer(r.content);
+							setLoadedIdentity(identity);
 							setLoad({
 								kind: "editable",
 								content: r.content,
@@ -236,6 +246,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 						const r = await files.read(workspaceId, worktreeId, relativePath);
 						if (cancelled) return;
 						if (r.ok) {
+							setLoadedIdentity(identity);
 							setLoad({
 								kind: "readonly",
 								content: r.view.content,
@@ -265,47 +276,48 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			return () => {
 				cancelled = true;
 			};
-		}, [workspaceId, worktreeId, relativePath, basename, canEdit]);
+		}, [identity, workspaceId, worktreeId, relativePath, basename, canEdit]);
 
-		const [editorReady, setEditorReady] = useState(false);
-
-		const handleMount: OnMount = useCallback((editor, monacoInstance) => {
-			editorRef.current = editor;
-			setEditorReady(true);
-			// Code nav returns all ranked definitions; jump to the top one on
-			// cmd+click/F12 instead of opening the multi-result peek (⌥F12 still
-			// peeks the full list). Monaco peeks on >1 result by default.
-			editor.updateOptions?.({
-				gotoLocation: {
-					multipleDefinitions: "goto",
-					multipleDeclarations: "goto",
-					multipleTypeDefinitions: "goto",
-					multipleImplementations: "goto",
-				},
-			});
-			// E2E hook: expose the live editor instance so Playwright can drive
-			// the same Monaco actions cmd+click invokes (revealDefinition) —
-			// monaco's module singleton is loaded by @monaco-editor/react and
-			// not the same as code-nav's bundle, so an editor handle is the
-			// only reliable bridge. Harmless in prod.
-			if (typeof window !== "undefined") {
-				(
-					window as unknown as {
-						__codeNavTestInlineEditor?: typeof editor;
-					}
-				).__codeNavTestInlineEditor = editor;
-			}
-			// Register code-nav providers + cortex:// openers on the EXACT monaco
-			// instance this editor uses (the second onMount arg). That is the
-			// singleton whose StandaloneServices the gotoDefinition / openLink
-			// actions resolve, so our handlers actually fire. Lazy-imported so
-			// jsdom App tests don't pull monaco internals at import time.
-			void import("../../code-nav/monaco/register")
-				.then(({ ensureCortexNavRegistered }) =>
-					ensureCortexNavRegistered(monacoInstance),
-				)
-				.catch(() => {});
-		}, []);
+		const handleMount: OnMount = useCallback(
+			(editor, monacoInstance) => {
+				editorRef.current = editor;
+				setMountedIdentity(identity);
+				// Code nav returns all ranked definitions; jump to the top one on
+				// cmd+click/F12 instead of opening the multi-result peek (⌥F12 still
+				// peeks the full list). Monaco peeks on >1 result by default.
+				editor.updateOptions?.({
+					gotoLocation: {
+						multipleDefinitions: "goto",
+						multipleDeclarations: "goto",
+						multipleTypeDefinitions: "goto",
+						multipleImplementations: "goto",
+					},
+				});
+				// E2E hook: expose the live editor instance so Playwright can drive
+				// the same Monaco actions cmd+click invokes (revealDefinition) —
+				// monaco's module singleton is loaded by @monaco-editor/react and
+				// not the same as code-nav's bundle, so an editor handle is the
+				// only reliable bridge. Harmless in prod.
+				if (typeof window !== "undefined") {
+					(
+						window as unknown as {
+							__codeNavTestInlineEditor?: typeof editor;
+						}
+					).__codeNavTestInlineEditor = editor;
+				}
+				// Register code-nav providers + cortex:// openers on the EXACT monaco
+				// instance this editor uses (the second onMount arg). That is the
+				// singleton whose StandaloneServices the gotoDefinition / openLink
+				// actions resolve, so our handlers actually fire. Lazy-imported so
+				// jsdom App tests don't pull monaco internals at import time.
+				void import("../../code-nav/monaco/register")
+					.then(({ ensureCortexNavRegistered }) =>
+						ensureCortexNavRegistered(monacoInstance),
+					)
+					.catch(() => {});
+			},
+			[identity],
+		);
 
 		// Publish the viewed file for code-nav: the editor model is inmemory://, so
 		// definition ranking (imports, this./self. hints) and "which declaration is
@@ -318,21 +330,25 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		// Apply a one-shot pendingReveal once Monaco is ready and the file has
 		// loaded. Mirrors the pendingCommentJump pattern in App.tsx — reveal
 		// then dispatch consume so the same target isn't replayed on remount.
-		const fileLoaded = load.kind === "editable" || load.kind === "readonly";
+		const revealReady =
+			loadedIdentity === identity && mountedIdentity === identity;
 		useEffect(() => {
-			if (!editorReady || !fileLoaded || !pendingReveal) return;
+			if (!revealReady || !pendingReveal) return;
+			if (pendingReveal.relativePath !== relativePath) return;
 			const editor = editorRef.current;
 			if (!editor) return;
-			editor.revealLineInCenter(pendingReveal.line);
-			if (pendingReveal.column !== undefined) {
-				editor.setPosition({
-					lineNumber: pendingReveal.line,
-					column: pendingReveal.column,
-				});
-				editor.focus();
+			if (pendingReveal.line !== null) {
+				editor.revealLineInCenter(pendingReveal.line);
+				if (pendingReveal.column !== undefined) {
+					editor.setPosition({
+						lineNumber: pendingReveal.line,
+						column: pendingReveal.column,
+					});
+					if (!pendingReveal.keepFocus) editor.focus();
+				}
 			}
 			onConsumePendingReveal?.();
-		}, [editorReady, fileLoaded, pendingReveal, onConsumePendingReveal]);
+		}, [revealReady, relativePath, pendingReveal, onConsumePendingReveal]);
 
 		const runSave = useCallback(
 			async (expectedMtimeMs: number, content: string): Promise<boolean> => {
