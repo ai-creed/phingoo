@@ -41,6 +41,8 @@ export type InlineEditorProps = {
 	onDirtyChange?: (dirty: boolean) => void;
 	pendingReveal?: InlineEditorPendingReveal | null;
 	onConsumePendingReveal?: () => void;
+	/** Advances on a refresh: a clean open file is read from disk again. */
+	reloadKey?: number;
 	onSearchFiles?: () => void;
 	onClose?: () => void;
 };
@@ -131,6 +133,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			onSaved,
 			onDirtyChange,
 			pendingReveal,
+			reloadKey,
 			onConsumePendingReveal,
 			onSearchFiles,
 			onClose,
@@ -193,10 +196,15 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		// file each successful load and each Monaco mount was for.
 		const [loadedIdentity, setLoadedIdentity] = useState<string | null>(null);
 		const [mountedIdentity, setMountedIdentity] = useState<string | null>(null);
+		// When the read behind the shown text started. A reveal captured after it
+		// was printed against newer text, so the file is read again first.
+		const [readAt, setReadAt] = useState(0);
 
 		// Initial load, keyed on file identity.
 		useEffect(() => {
 			let cancelled = false;
+			const startedAt = Date.now();
+			setReadAt(startedAt);
 			setLoad({ kind: "loading" });
 			setLoadedIdentity(null);
 			setMountedIdentity(null);
@@ -336,8 +344,17 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		// Apply a one-shot pendingReveal once Monaco is ready and the file has
 		// loaded. Mirrors the pendingCommentJump pattern in App.tsx — reveal
 		// then dispatch consume so the same target isn't replayed on remount.
+		const revealAt =
+			pendingReveal?.relativePath === relativePath
+				? pendingReveal.capturedAt
+				: 0;
+		// Unsaved text is never replaced, so a reveal does not wait on it.
+		const revealWaitsForRead =
+			loadedIdentity === identity && revealAt > readAt && !dirty;
 		const revealReady =
-			loadedIdentity === identity && mountedIdentity === identity;
+			loadedIdentity === identity &&
+			mountedIdentity === identity &&
+			!revealWaitsForRead;
 		useEffect(() => {
 			if (!revealReady || !pendingReveal) return;
 			if (pendingReveal.relativePath !== relativePath) return;
@@ -460,6 +477,72 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 				pristineContent,
 			);
 		}, [buffer, load.kind, pristineContent]);
+
+		// Reads the open file again on a refresh, and before a reveal that is newer
+		// than the shown text: an agent may have rewritten the file since.
+		const latestRef = useRef({ isDirty, load, pristineContent });
+		latestRef.current = { isDirty, load, pristineContent };
+		const reloadKeyRef = useRef(reloadKey);
+		useEffect(() => {
+			const refreshed = reloadKeyRef.current !== reloadKey;
+			reloadKeyRef.current = reloadKey;
+			if (!refreshed && !revealWaitsForRead) return;
+			if (loadedIdentity !== identity) return;
+			const startedAt = Date.now();
+			if (latestRef.current.isDirty()) {
+				setReadAt(startedAt);
+				return;
+			}
+			let cancelled = false;
+			void (async () => {
+				try {
+					if (latestRef.current.load.kind === "editable") {
+						const r = await files.openForEdit(
+							workspaceId,
+							worktreeId,
+							relativePath,
+						);
+						if (cancelled) return;
+						if (r.ok && !latestRef.current.isDirty()) {
+							if (r.content !== latestRef.current.pristineContent) {
+								setPristineContent(r.content);
+								setBuffer(r.content);
+								setLoad((prev) =>
+									prev.kind === "editable"
+										? { ...prev, content: r.content, mtimeMs: r.mtimeMs }
+										: prev,
+								);
+							}
+							setPristineMtimeMs(r.mtimeMs);
+						}
+					} else {
+						const r = await files.read(workspaceId, worktreeId, relativePath);
+						if (cancelled) return;
+						if (r.ok) {
+							setLoad((prev) =>
+								prev.kind === "readonly" && prev.content !== r.view.content
+									? { ...prev, content: r.view.content }
+									: prev,
+							);
+						}
+					}
+				} catch {
+					// The shown text stays; the next refresh tries again.
+				}
+				if (!cancelled) setReadAt(startedAt);
+			})();
+			return () => {
+				cancelled = true;
+			};
+		}, [
+			reloadKey,
+			revealWaitsForRead,
+			loadedIdentity,
+			identity,
+			workspaceId,
+			worktreeId,
+			relativePath,
+		]);
 
 		const requestSwitch = useCallback(
 			() =>

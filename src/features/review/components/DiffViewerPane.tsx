@@ -56,6 +56,7 @@ type Props = {
 	setAddingDraft: (next: NewCommentDraft | null) => void;
 	updateAddingDraftBody: (body: string) => void;
 	bumpRefreshKey: () => void;
+	refreshKey?: number;
 	dispatch: (action: WorkspaceAction) => void;
 	inlineEditorRef: React.RefObject<InlineEditorHandle | null>;
 	focusedThreadId: string | null;
@@ -98,6 +99,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 		setAddingDraft,
 		updateAddingDraftBody,
 		bumpRefreshKey,
+		refreshKey,
 		dispatch,
 		inlineEditorRef,
 		focusedThreadId,
@@ -586,6 +588,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 					relativePath={activeSession.selectedFilePath}
 					resolvedTheme={resolvedTheme}
 					onSaved={bumpRefreshKey}
+					reloadKey={refreshKey}
 					pendingReveal={activeSession.pendingReveal}
 					onConsumePendingReveal={() =>
 						dispatch({

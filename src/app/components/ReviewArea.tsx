@@ -93,6 +93,7 @@ type Props = {
 	handleSelectChangedFile: (relativePath: string) => void;
 	setDiscardPath: (next: string | null) => void;
 	bumpRefreshKey: () => void;
+	refreshKey?: number;
 	addingDraft: NewCommentDraft | null;
 	setAddingDraft: (next: NewCommentDraft | null) => void;
 	updateAddingDraftBody: (body: string) => void;
@@ -143,6 +144,7 @@ export function ReviewArea(props: Props): React.ReactElement {
 		handleSelectChangedFile,
 		setDiscardPath,
 		bumpRefreshKey,
+		refreshKey,
 		addingDraft,
 		setAddingDraft,
 		updateAddingDraftBody,
@@ -731,6 +733,7 @@ export function ReviewArea(props: Props): React.ReactElement {
 						setAddingDraft={setAddingDraft}
 						updateAddingDraftBody={updateAddingDraftBody}
 						bumpRefreshKey={bumpRefreshKey}
+						refreshKey={refreshKey}
 						dispatch={dispatch}
 						inlineEditorRef={inlineEditorRef}
 						focusedThreadId={focusedThreadId}

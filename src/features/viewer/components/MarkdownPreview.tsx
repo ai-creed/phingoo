@@ -20,6 +20,8 @@ type Props = FileStateActions & {
 	relativePath: string;
 	pendingReveal?: PendingReveal | null;
 	onConsumePendingReveal?: () => void;
+	/** Advances on a refresh: the file is read from disk again. */
+	reloadKey?: number;
 };
 
 // The block holding the line, else the nearest block before it, else the first.
@@ -46,6 +48,7 @@ export function MarkdownPreview({
 	onClose,
 	pendingReveal,
 	onConsumePendingReveal,
+	reloadKey,
 }: Props) {
 	const identity = `${workspaceId}\u0000${worktreeId}\u0000${relativePath}`;
 	// The result is reset in an effect, so for one render after a file change the
@@ -53,26 +56,68 @@ export function MarkdownPreview({
 	const [loaded, setLoaded] = useState<{
 		identity: string;
 		result: FileReadResult;
+		// When the read started: a reveal captured later was printed against
+		// newer text, so the file is read again before it is applied.
+		readAt: number;
 	} | null>(null);
 	const scrollerRef = useRef<HTMLDivElement | null>(null);
 	const handledRevealRef = useRef<PendingReveal | null>(null);
 
 	useEffect(() => {
 		let cancelled = false;
+		const readAt = Date.now();
 		setLoaded(null);
 		files.read(workspaceId, worktreeId, relativePath).then((r) => {
-			if (!cancelled) setLoaded({ identity, result: r });
+			if (!cancelled) setLoaded({ identity, result: r, readAt });
 		});
 		return () => {
 			cancelled = true;
 		};
 	}, [identity, workspaceId, worktreeId, relativePath]);
 
-	const result = loaded?.identity === identity ? loaded.result : null;
+	const current = loaded?.identity === identity ? loaded : null;
+	const result = current?.result ?? null;
 	const rendered = result?.ok === true;
 
+	const revealAt =
+		pendingReveal?.relativePath === relativePath ? pendingReveal.capturedAt : 0;
+	const isLoaded = current !== null;
+	const revealWaitsForRead = isLoaded && revealAt > current.readAt;
+
+	// Reads again in place on a refresh and before a newer reveal; the shown
+	// page stays up until the new text arrives.
+	const reloadKeyRef = useRef(reloadKey);
 	useEffect(() => {
-		if (!rendered || !pendingReveal) return;
+		const refreshed = reloadKeyRef.current !== reloadKey;
+		reloadKeyRef.current = reloadKey;
+		if (!refreshed && !revealWaitsForRead) return;
+		if (!isLoaded) return;
+		let cancelled = false;
+		const readAt = Date.now();
+		files
+			.read(workspaceId, worktreeId, relativePath)
+			.then((r) => {
+				if (!cancelled) setLoaded({ identity, result: r, readAt });
+			})
+			.catch(() => {
+				if (!cancelled)
+					setLoaded((prev) => (prev ? { ...prev, readAt } : prev));
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [
+		reloadKey,
+		revealWaitsForRead,
+		isLoaded,
+		identity,
+		workspaceId,
+		worktreeId,
+		relativePath,
+	]);
+
+	useEffect(() => {
+		if (!rendered || !pendingReveal || revealWaitsForRead) return;
 		if (pendingReveal.relativePath !== relativePath) return;
 		if (handledRevealRef.current === pendingReveal) return;
 		const scroller = scrollerRef.current;
@@ -86,7 +131,13 @@ export function MarkdownPreview({
 			});
 		}
 		onConsumePendingReveal?.();
-	}, [rendered, pendingReveal, relativePath, onConsumePendingReveal]);
+	}, [
+		rendered,
+		revealWaitsForRead,
+		pendingReveal,
+		relativePath,
+		onConsumePendingReveal,
+	]);
 
 	if (result === null) return <FileLoadingState path={relativePath} />;
 	if (!result.ok && result.reason.kind === "not-found")

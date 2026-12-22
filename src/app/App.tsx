@@ -2896,6 +2896,7 @@ function AppContent() {
 												handleSelectChangedFile={handleSelectChangedFile}
 												setDiscardPath={setDiscardPath}
 												bumpRefreshKey={() => setRefreshKey((k) => k + 1)}
+												refreshKey={refreshKey}
 												addingDraft={addingDraft}
 												setAddingDraft={setAddingDraft}
 												updateAddingDraftBody={updateAddingDraftBody}
