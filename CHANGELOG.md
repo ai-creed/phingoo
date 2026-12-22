@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.2.0] – 2026-12-22
+
+Review and file viewing now open beside the terminal instead of covering it, so you can read a file or walk a change while the agent's output stays in view.
+
+### Added
+
+- **Open a file from terminal output.** Hold ⌘ (Ctrl on Windows) and click a file path an agent printed. A changed file opens its diff, an unchanged file opens in Files, and `path:58` opens at line 58. Only paths that exist in the worktree become links, and a plain click does nothing.
+- **A dropdown for the file or commit in view.** It lists the changed files or the commits, with next and previous buttons beside it. In Commits, ⌘. and ⌘, step through the commit list without opening the dropdown.
+- **⌘' (Ctrl+' on Windows) moves focus between the terminal and the viewer.**
+- Icons on the Files, Changes and Commits tabs.
+
+### Changed
+
+- **The viewer opens as a split.** ⌘J shows the viewer on the right and the active terminal on the left; you can keep typing in the terminal. Other terminals in the session fold into a tab strip and come back in their own layout when the viewer closes. Drag the divider to resize it, or double-click it to reset. In a narrow window the viewer still opens at full width.
+- **Each session remembers its own viewer.** Whether it is open, and which mode and file or commit it shows, is kept per session and across restarts. Switching sessions no longer closes it.
+- **Diffs are unified by default.** Side by side is still there and opens the viewer at full width.
+- **The file tree and commit list are hidden by default.** The Tree / List toggle pins them open, and the choice is remembered.
+- The terminal dims slightly while focus is in the viewer.
+- Esc in the viewer closes it, or leaves full width first. Esc in a terminal no longer affects the viewer.
+- ⌘. and ⌘, now work while a terminal has focus.
+
 ## [2.1.0] – 2026-12-14
 
 ### Added
