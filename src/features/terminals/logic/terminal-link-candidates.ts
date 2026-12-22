@@ -6,11 +6,17 @@ export type RawCandidate = {
 	end: number;
 	line: number | null;
 	column: number | null;
+	/** The full token of a `key=path` form, which may itself be a file name. */
+	wholeText?: string;
 };
 
 const LEADING_WRAP = /^[()[\]{}<>"'`]+/;
 const TRAILING_WRAP = /[()[\]{}<>"'`.,;:]+$/;
-const POSITION_SUFFIX = /^(.+?):(\d+)(?::(\d+))?$/;
+const POSITION_SUFFIX = /^(.+?):(\d+)(?::(\d+))?(?:-\d+)?$/;
+const PAREN_POSITION = /^(.+?)\((\d+)(?:,(\d+))?\)(?=[()[\]{}<>"'`.,;:]*$)/;
+const CALL_PREFIX = /^[\w.$-]+\(/;
+const KEY_PREFIX = /^-{0,2}[A-Za-z_][\w.-]*=/;
+const DRIVE_PREFIX = /^[A-Za-z]:/;
 
 function toPosition(digits: string | undefined): number | null {
 	if (digits === undefined) return null;
@@ -18,25 +24,72 @@ function toPosition(digits: string | undefined): number | null {
 	return Number.isSafeInteger(value) && value >= 1 ? value : null;
 }
 
+function closesUnopenedParen(text: string): boolean {
+	let depth = 0;
+	for (const char of text) {
+		if (char === "(") depth++;
+		else if (char === ")" && --depth < 0) return true;
+	}
+	return false;
+}
+
+/** Length of the `Name(` in front of a wrapped path, 0 when there is none. */
+function callPrefixLength(token: string): number {
+	const prefix = CALL_PREFIX.exec(token)?.[0].length ?? 0;
+	if (prefix === 0) return 0;
+	const inner = token.slice(prefix).replace(TRAILING_WRAP, "");
+	// `copy(1).txt` closes its parenthesis inside the name: that is a file name.
+	return inner === "" || closesUnopenedParen(inner) ? 0 : prefix;
+}
+
+function parsePosition(token: string): {
+	text: string;
+	length: number;
+	line: number | null;
+	column: number | null;
+} {
+	const body = token.replace(TRAILING_WRAP, "");
+	const paren = PAREN_POSITION.exec(token);
+	const match = paren ?? POSITION_SUFFIX.exec(body);
+	return {
+		text: match ? match[1] : body,
+		length: paren ? paren[0].length : body.length,
+		line: toPosition(match?.[2]),
+		column: toPosition(match?.[3]),
+	};
+}
+
 /** `start`/`end` are offsets into the joined line and include the position suffix. */
 export function extractLinkCandidates(lineText: string): RawCandidate[] {
 	const found: RawCandidate[] = [];
 	for (const token of lineText.matchAll(/\S+/g)) {
-		const raw = token[0];
-		const leading = LEADING_WRAP.exec(raw)?.[0].length ?? 0;
-		const body = raw.slice(leading).replace(TRAILING_WRAP, "");
-		if (body === "" || body === "." || body === "..") continue;
-		if (body.includes("://")) continue;
+		if (token[0].includes("://")) continue;
+		let rest = token[0];
+		const skip = (length: number) => {
+			rest = rest.slice(length);
+			rest = rest.slice(LEADING_WRAP.exec(rest)?.[0].length ?? 0);
+		};
+		skip(0);
+		if (!PAREN_POSITION.test(rest)) skip(callPrefixLength(rest));
 
-		const start = token.index + leading;
-		const suffix = POSITION_SUFFIX.exec(body);
-		found.push({
-			text: suffix ? suffix[1] : body,
+		const key = KEY_PREFIX.exec(rest)?.[0] ?? "";
+		const keyed = rest;
+		skip(key.length);
+		const { text, length, line, column } = parsePosition(rest);
+		if (text === "" || text === "." || text === "..") continue;
+
+		const start = token.index + token[0].length - rest.length;
+		const candidate: RawCandidate = {
+			text,
 			start,
-			end: start + body.length,
-			line: toPosition(suffix?.[2]),
-			column: toPosition(suffix?.[3]),
-		});
+			end: start + length,
+			line,
+			column,
+		};
+		if (key !== "" && keyed.length === key.length + rest.length) {
+			candidate.wholeText = key + text;
+		}
+		found.push(candidate);
 	}
 	return found;
 }
@@ -64,6 +117,17 @@ export function classifyCandidate(
 	text: string,
 	worktreeRoot: string,
 ): TerminalLinkCandidate[] {
+	// Removing a prefix can expose a drive letter (`./a:/app`), and main refuses
+	// the whole request over one such value.
+	return readingsOf(text, worktreeRoot).filter(
+		(item) => !DRIVE_PREFIX.test(item.value),
+	);
+}
+
+function readingsOf(
+	text: string,
+	worktreeRoot: string,
+): TerminalLinkCandidate[] {
 	if (text === "" || text.includes("\0")) return [];
 	const written = text.replaceAll("\\", "/");
 	const root = worktreeRoot.replaceAll("\\", "/").replace(/\/+$/, "");
@@ -74,7 +138,7 @@ export function classifyCandidate(
 		const relative = resolveSegments(written.slice(root.length + 1));
 		return relative === null ? [] : [{ kind: "path", value: relative }];
 	}
-	if (/^[A-Za-z]:/.test(written)) return [];
+	if (DRIVE_PREFIX.test(written)) return [];
 
 	const resolved = resolveSegments(written);
 	if (resolved === null) return [];

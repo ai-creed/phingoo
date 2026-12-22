@@ -27,6 +27,11 @@ export type TerminalLinkContext = {
 
 export const LINK_ARMED_CLASS = "terminal-link-armed";
 
+/** Characters read on each side of the hovered row of a wrapped run. */
+const WINDOW_CHARS = 2_000;
+const MAX_REQUEST_ITEMS = 200;
+const ANSWER_TTL_MS = 2_000;
+
 export function isLinkModifier(event: MouseEvent | KeyboardEvent): boolean {
 	return detectPlatform() === "mac"
 		? event.metaKey && !event.ctrlKey
@@ -53,13 +58,26 @@ type LineCandidate = {
 	items: TerminalLinkCandidate[];
 };
 
-/** The wrapped run of rows around one buffer row, read at one moment. */
+/** The wrapped rows near one buffer row, read at one moment. */
 type Run = {
+	/** The row the read was centred on. */
+	rowIndex: number;
 	firstRow: number;
 	rows: Row[];
 	rowOffsets: number[];
 	text: string;
 	candidates: LineCandidate[];
+};
+
+/** A request whose answer serves the other words of the same line. */
+type SharedAnswer = {
+	text: string;
+	sent: Set<string>;
+	answered: Promise<TerminalLinkResolution[]>;
+	/** Null while the request is pending. */
+	settledAt: number | null;
+	/** Links that already took this answer; entering one again asks afresh. */
+	usedBy: Set<string>;
 };
 
 /** One pointer stay on one link; each entry onto a link starts a new one. */
@@ -94,23 +112,78 @@ function readRow(term: Terminal, rowIndex: number): Row | null {
 	return { text, isWrapped: line.isWrapped, units };
 }
 
+const itemKey = (item: TerminalLinkCandidate) => `${item.kind}:${item.value}`;
+
+function itemsOf(raw: RawCandidate, root: string): TerminalLinkCandidate[] {
+	const items = classifyCandidate(raw.text, root);
+	return raw.wholeText === undefined
+		? items
+		: [...classifyCandidate(raw.wholeText, root), ...items];
+}
+
+/** The candidates closest to the hovered row that fit in one request. */
+function nearestCandidates(
+	candidates: LineCandidate[],
+	rowStart: number,
+	rowEnd: number,
+): LineCandidate[] {
+	const distance = ({ raw }: LineCandidate) =>
+		Math.max(rowStart - raw.end, raw.start - rowEnd, 0);
+	const kept: LineCandidate[] = [];
+	let count = 0;
+	for (const candidate of [...candidates].sort(
+		(a, b) => distance(a) - distance(b),
+	)) {
+		count += candidate.items.length;
+		if (count > MAX_REQUEST_ITEMS) break;
+		kept.push(candidate);
+	}
+	return kept.sort((a, b) => a.raw.start - b.raw.start);
+}
+
 function readRun(term: Terminal, rowIndex: number, root: string): Run | null {
+	const hovered = readRow(term, rowIndex);
+	if (!hovered) return null;
+	const rows = [hovered];
 	let first = rowIndex;
-	while (first > 0 && term.buffer.active.getLine(first)?.isWrapped) first--;
-	const rows: Row[] = [];
-	for (let index = first; ; index++) {
+	for (let chars = 0; first > 0 && rows[0].isWrapped; first--) {
+		if (chars >= WINDOW_CHARS) break;
+		const row = readRow(term, first - 1);
+		if (!row) break;
+		rows.unshift(row);
+		chars += row.text.length;
+	}
+	const cutBefore = first > 0 && rows[0].isWrapped;
+	let cutAfter = false;
+	for (let index = rowIndex + 1, chars = 0; ; index++) {
+		if (chars >= WINDOW_CHARS) {
+			cutAfter = term.buffer.active.getLine(index)?.isWrapped === true;
+			break;
+		}
 		const row = readRow(term, index);
-		if (!row || (index > first && !row.isWrapped)) break;
+		if (!row?.isWrapped) break;
 		rows.push(row);
+		chars += row.text.length;
 	}
-	if (rows.length === 0) return null;
+
 	const joined = joinWrappedRows(rows, 0);
-	const candidates: LineCandidate[] = [];
+	// A token cut by the window edge would name a different, shorter path.
+	const from = cutBefore ? /^\S*/.exec(joined.text)![0].length : 0;
+	const to = cutAfter ? joined.text.search(/\S*$/) : joined.text.length;
+	const found: LineCandidate[] = [];
 	for (const raw of extractLinkCandidates(joined.text)) {
-		const items = classifyCandidate(raw.text, root);
-		if (items.length > 0) candidates.push({ raw, items });
+		if (raw.start < from || raw.end > to) continue;
+		const items = itemsOf(raw, root);
+		if (items.length > 0) found.push({ raw, items });
 	}
+	const rowStart = joined.rowOffsets[rowIndex - first];
+	const candidates = nearestCandidates(
+		found,
+		rowStart,
+		rowStart + hovered.text.length,
+	);
 	return {
+		rowIndex,
 		firstRow: first,
 		rows,
 		rowOffsets: joined.rowOffsets,
@@ -169,6 +242,7 @@ export function createTerminalLinkProvider(
 	let lastLeft: { hover: Hover; link: ILink; event: MouseEvent } | null = null;
 	let activation: Hover | null = null;
 	let requestCount = 0;
+	let shared: SharedAnswer | null = null;
 
 	const hint = () => shortcutHint("⌘-click to open", "Ctrl-click to open");
 
@@ -191,7 +265,7 @@ export function createTerminalLinkProvider(
 	const runIsCurrent = (run: Run): boolean => {
 		try {
 			return (
-				readRun(term, run.firstRow, context.worktreeRoot)?.text === run.text
+				readRun(term, run.rowIndex, context.worktreeRoot)?.text === run.text
 			);
 		} catch {
 			return false;
@@ -217,22 +291,43 @@ export function createTerminalLinkProvider(
 		if (current === hover && hover.hovered) paint(hover);
 	};
 
+	const canShare = (answer: SharedAnswer, hover: Hover): boolean =>
+		answer.text === hover.run.text &&
+		!answer.usedBy.has(hover.key) &&
+		(answer.settledAt === null ||
+			Date.now() - answer.settledAt < ANSWER_TTL_MS) &&
+		hover.candidate.items.every((item) => answer.sent.has(itemKey(item)));
+
+	const ask = (run: Run): SharedAnswer => {
+		const items = run.candidates.flatMap((candidate) => candidate.items);
+		const request = (async () =>
+			deps.resolve(context.workspaceId, context.worktreeId, items))();
+		const answer: SharedAnswer = {
+			text: run.text,
+			sent: new Set(items.map(itemKey)),
+			answered: request.then(
+				(answers) => {
+					answer.settledAt = Date.now();
+					return answers;
+				},
+				() => {
+					if (shared === answer) shared = null;
+					return [];
+				},
+			),
+			settledAt: null,
+			usedBy: new Set(),
+		};
+		return answer;
+	};
+
 	const startRequest = (hover: Hover) => {
 		const request = ++requestCount;
 		hover.request = request;
 		hover.pending = true;
-		const items = hover.run.candidates.flatMap((candidate) => candidate.items);
-		let answered: Promise<TerminalLinkResolution[]>;
-		try {
-			answered = Promise.resolve(
-				deps.resolve(context.workspaceId, context.worktreeId, items),
-			);
-		} catch {
-			answered = Promise.resolve([]);
-		}
-		void answered
-			.catch(() => [] as TerminalLinkResolution[])
-			.then((answers) => onAnswer(hover, request, answers));
+		if (!shared || !canShare(shared, hover)) shared = ask(hover.run);
+		shared.usedBy.add(hover.key);
+		void shared.answered.then((answers) => onAnswer(hover, request, answers));
 	};
 
 	const setModifier = (down: boolean) => {

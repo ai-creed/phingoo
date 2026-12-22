@@ -7,6 +7,8 @@ import type {
 import type { GitChange } from "../../shared/models/git-change.js";
 import { resolveWithinWorktree } from "./worktree-path.js";
 
+const LISTING_TTL_MS = 2_000;
+
 type Deps = {
 	listAllUnignoredFiles(worktreePath: string): Promise<string[]>;
 	listRootIgnoredFiles(worktreePath: string): Promise<string[]>;
@@ -19,6 +21,23 @@ function isInside(root: string, target: string): boolean {
 
 function basename(relativePath: string): string {
 	return relativePath.slice(relativePath.lastIndexOf("/") + 1);
+}
+
+/** Shares one load per key while it runs and for a short time after it. */
+class ShortLivedCache<T> {
+	private readonly loads = new Map<string, Promise<T>>();
+
+	get(key: string, load: () => Promise<T>): Promise<T> {
+		const known = this.loads.get(key);
+		if (known) return known;
+		const started = load();
+		this.loads.set(key, started);
+		const drop = () => this.loads.delete(key);
+		started.then(() => {
+			setTimeout(drop, LISTING_TTL_MS).unref();
+		}, drop);
+		return started;
+	}
 }
 
 /** Real path of `absolute`, or of its deepest ancestor that exists. */
@@ -49,7 +68,41 @@ async function realpathOfDeepestAncestor(
  * that survived the checks.
  */
 export class TerminalLinkResolver {
+	private readonly deletedByWorktree = new ShortLivedCache<Set<string>>();
+	private readonly namesByWorktree = new ShortLivedCache<
+		Map<string, Set<string>>
+	>();
+
 	constructor(private readonly deps: Deps) {}
+
+	private loadDeleted(worktreePath: string): Promise<Set<string>> {
+		return this.deletedByWorktree.get(worktreePath, async () => {
+			const changes = await this.deps.listChangedFiles(worktreePath);
+			return new Set(
+				changes
+					.filter((change) => change.status === "D")
+					.map((change) => change.path),
+			);
+		});
+	}
+
+	private loadNames(worktreePath: string): Promise<Map<string, Set<string>>> {
+		return this.namesByWorktree.get(worktreePath, async () => {
+			const [unignored, rootIgnored, deleted] = await Promise.all([
+				this.deps.listAllUnignoredFiles(worktreePath),
+				this.deps.listRootIgnoredFiles(worktreePath),
+				this.loadDeleted(worktreePath),
+			]);
+			const map = new Map<string, Set<string>>();
+			for (const rel of [...unignored, ...rootIgnored, ...deleted]) {
+				const key = basename(rel).normalize("NFC");
+				const members = map.get(key) ?? new Set<string>();
+				members.add(rel);
+				map.set(key, members);
+			}
+			return map;
+		});
+	}
 
 	async resolve(
 		worktreePath: string,
@@ -58,20 +111,11 @@ export class TerminalLinkResolver {
 		const root = await realpath(worktreePath).catch(() => null);
 		if (root === null) return [];
 
+		// Held for the whole request so a failed listing is not retried per candidate.
 		let deletedLoad: Promise<Set<string>> | null = null;
-		const loadDeleted = (): Promise<Set<string>> => {
-			deletedLoad ??= this.deps
-				.listChangedFiles(worktreePath)
-				.then(
-					(changes) =>
-						new Set(
-							changes
-								.filter((change) => change.status === "D")
-								.map((change) => change.path),
-						),
-				);
-			return deletedLoad;
-		};
+		const loadDeleted = () => (deletedLoad ??= this.loadDeleted(worktreePath));
+		let namesLoad: Promise<Map<string, Set<string>>> | null = null;
+		const loadNames = () => (namesLoad ??= this.loadNames(worktreePath));
 
 		// One acceptance rule for every target, whatever its kind. An escape by
 		// real path is final: the deleted set never overrides it.
@@ -90,26 +134,6 @@ export class TerminalLinkResolver {
 			const stats = await stat(absolute).catch(() => null);
 			if (stats !== null) return stats.isFile() ? normalized : null;
 			return (await loadDeleted()).has(normalized) ? normalized : null;
-		};
-
-		let namesLoad: Promise<Map<string, Set<string>>> | null = null;
-		const loadNames = (): Promise<Map<string, Set<string>>> => {
-			namesLoad ??= (async () => {
-				const [unignored, rootIgnored, deleted] = await Promise.all([
-					this.deps.listAllUnignoredFiles(worktreePath),
-					this.deps.listRootIgnoredFiles(worktreePath),
-					loadDeleted(),
-				]);
-				const map = new Map<string, Set<string>>();
-				for (const rel of [...unignored, ...rootIgnored, ...deleted]) {
-					const key = basename(rel).normalize("NFC");
-					const members = map.get(key) ?? new Set<string>();
-					members.add(rel);
-					map.set(key, members);
-				}
-				return map;
-			})();
-			return namesLoad;
 		};
 
 		const results: TerminalLinkResolution[] = [];
