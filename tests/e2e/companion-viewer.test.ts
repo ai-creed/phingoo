@@ -15,8 +15,10 @@ import {
 	appendFileSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,6 +33,7 @@ import {
 	activeElementIn,
 	allPaneSessionIds,
 	boxOf,
+	cellPoint,
 	closeButton,
 	closeSubjectList,
 	ensureViewerClosed,
@@ -39,10 +42,13 @@ import {
 	featureSessionButton,
 	focusSlot,
 	fullToggle,
+	hoverTerminalText,
 	inViewer,
 	launchCompanionApp,
+	linkRequests,
 	logicalLines,
 	mainSessionButton,
+	modClickTerminalText,
 	openSubjectList,
 	openViewer,
 	openViewerInMode,
@@ -59,6 +65,7 @@ import {
 	subjectLabel,
 	subjectList,
 	subjectOptions,
+	terminalUnderlineAt,
 	textRangeInBox,
 	useLayout,
 	viewedButton,
@@ -1621,6 +1628,677 @@ test.describe("viewer chrome (slice 2)", () => {
 		} finally {
 			await cortex.close();
 		}
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Slice 3: terminal path links. Written before the link provider exists:
+// every test below fails until Tasks 19-21.
+// ---------------------------------------------------------------------------
+
+test.describe("terminal path links (slice 3)", () => {
+	const HINT = "⌘-click to open";
+	const FIRST_STEP = { timeout: 5_000 };
+	const root = () => repo.repoPath;
+	let linkBaseSha: string;
+	let printCount = 0;
+
+	test.beforeAll(() => {
+		linkBaseSha = git(root(), "rev-parse", "HEAD");
+		const exclude = join(root(), ".git", "info", "exclude");
+		if (!readFileSync(exclude, "utf8").includes(".worktrees/")) {
+			appendFileSync(exclude, "\n.worktrees/\n");
+		}
+	});
+
+	// Files are committed (or not) per test; every test starts from the one commit
+	// the fixture was created with.
+	test.beforeEach(() => {
+		resetRepo(root(), linkBaseSha);
+	});
+
+	test.afterEach(async () => {
+		// Unsaved editor text or an open prompt would gate the next test's file switch.
+		try {
+			const prompt = page.getByRole("heading", { name: /unsaved changes/i });
+			if (await prompt.isVisible()) {
+				await page.getByRole("button", { name: "Cancel" }).click();
+			}
+			const bar = page.getByTestId("editor-dirty-bar");
+			if (await bar.isVisible()) {
+				await bar.getByRole("button", { name: /discard/i }).click();
+			}
+		} catch {
+			// A failed test may leave no page to clean; the next test restarts the app.
+		}
+		resetRepo(root(), linkBaseSha);
+	});
+
+	function commitFiles(files: Record<string, string | Buffer>): void {
+		for (const [rel, content] of Object.entries(files)) {
+			mkdirSync(dirname(join(root(), rel)), { recursive: true });
+			writeFileSync(join(root(), rel), content);
+		}
+		git(root(), "add", "--", ...Object.keys(files));
+		git(root(), "commit", "-q", "-m", "link fixtures");
+	}
+
+	const numbered = (prefix: string, count: number) =>
+		Array.from(
+			{ length: count },
+			(_, i) => `export const ${prefix}${i + 1} = ${i + 1};`,
+		).join("\n") + "\n";
+
+	// Line 58 is a heading far below the first screen; line 57 is blank.
+	function readmeWithFarHeading(): string {
+		const lines = ["# Test Repo"];
+		for (let n = 2; n <= 57; n++) {
+			lines.push(n % 2 === 0 ? `filler paragraph ${n}` : "");
+		}
+		lines.push("## Far heading", "", "closing paragraph");
+		return lines.join("\n") + "\n";
+	}
+
+	async function linkTerminal(): Promise<string> {
+		if ((await page.locator(sel.visiblePane).count()) !== 1) {
+			await useLayout(page, "1", 1);
+		}
+		return visibleTerminalSessionId(page);
+	}
+
+	// The command line shows each token with `""` after its first character, so
+	// the printed text appears on screen only once, as output: a cell search or a
+	// hover then cannot land on the echoed command.
+	async function printLines(id: string, lines: string[]): Promise<void> {
+		const shown = (line: string) =>
+			line
+				.split(" ")
+				.map((token) =>
+					token.length > 1 ? `${token[0]}""${token.slice(1)}` : token,
+				)
+				.join(" ");
+		const sentinel = `READY-${"x".repeat(++printCount)}`;
+		await page.locator(`${sel.visiblePane} .xterm`).click();
+		await page.keyboard.type(
+			`clear; ${lines.map((l) => `echo "${shown(l)}"`).join("; ")}; echo ${sentinel}\n`,
+		);
+		await expectLine(page, id, sentinel);
+	}
+
+	const terminalElement = () => page.locator(`${sel.visiblePane} .xterm`);
+
+	async function expectLinkAt(id: string, text: string, timeout = 5_000) {
+		await hoverTerminalText(page, id, text);
+		await expect
+			.poll(() => terminalUnderlineAt(page, id, text), {
+				message: `"${text}" shows a link underline`,
+				timeout,
+			})
+			.toBe(true);
+		await expect(terminalElement()).toHaveAttribute("title", HINT, { timeout });
+	}
+
+	// terminalUnderlineAt is false for "no link" and for "text not found", so the
+	// text is proven on screen first.
+	async function expectNoLinkAt(id: string, text: string) {
+		expect(await cellPoint(page, id, text), `"${text}" is on screen`).not.toBe(
+			null,
+		);
+		await hoverTerminalText(page, id, text);
+		await page.waitForTimeout(700);
+		expect(await terminalUnderlineAt(page, id, text)).toBe(false);
+		await expect(terminalElement()).not.toHaveAttribute("title", HINT);
+	}
+
+	async function openFileViaOverlay(path: string): Promise<void> {
+		await page.getByRole("button", { name: /open files/i }).click();
+		await expect(page.getByTestId("files-overlay")).toBeVisible();
+		await page.getByTestId("files-overlay-search").fill(path);
+		await expect(
+			page
+				.locator(".shell-files-overlay__row-basename")
+				.filter({ hasText: path.split("/").pop()! })
+				.first(),
+		).toBeVisible({ timeout: 15_000 });
+		await page.keyboard.press("Enter");
+		await expect(viewerLocator(page)).toBeVisible();
+		await expect(subjectLabel(page)).toContainText(path);
+		await expect(inViewer(page, sel.modeTab("files"))).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+	}
+
+	async function expectOpenedSplit() {
+		await expect(workAreaLocator(page)).toHaveAttribute(
+			"data-presentation",
+			"split",
+			FIRST_STEP,
+		);
+	}
+
+	async function expectChangesOn(path: string, marker: string) {
+		await expectOpenedSplit();
+		await expect(inViewer(page, sel.modeTab("changes"))).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(subjectLabel(page)).toContainText(path);
+		await expect(inViewer(page, sel.diffEditor)).toContainText(marker);
+	}
+
+	async function expectFilesOn(path: string) {
+		await expectOpenedSplit();
+		await expect(inViewer(page, sel.modeTab("files"))).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(subjectLabel(page)).toContainText(path);
+	}
+
+	const editorLine = (line: number) =>
+		page.evaluate((n) => {
+			const editor = (
+				window as unknown as {
+					__codeNavTestInlineEditor?: {
+						getVisibleRanges(): Array<{
+							startLineNumber: number;
+							endLineNumber: number;
+						}>;
+						getModel(): { getLineContent(n: number): string } | null;
+					};
+				}
+			).__codeNavTestInlineEditor;
+			const model = editor?.getModel();
+			if (!editor || !model) return null;
+			return {
+				visible: editor
+					.getVisibleRanges()
+					.some((r) => r.startLineNumber <= n && n <= r.endLineNumber),
+				text: model.getLineContent(n),
+			};
+		}, line);
+
+	async function expectEditorShowsLine(line: number, marker: string) {
+		await expect
+			.poll(
+				async () => (await editorLine(line)) ?? { visible: false, text: "" },
+			)
+			.toEqual({ visible: true, text: expect.stringContaining(marker) });
+	}
+
+	// Whether the heading is inside the part of the preview the user can see.
+	const headingVisibleInPreview = (heading: string) =>
+		page.evaluate((text) => {
+			const preview = document.querySelector(
+				'[data-testid="review-expanded-portal"] .shell-md-preview',
+			);
+			const el = [...(preview?.querySelectorAll("h1, h2, h3") ?? [])].find(
+				(h) => h.textContent?.includes(text),
+			);
+			if (!preview || !el) return false;
+			const box = el.getBoundingClientRect();
+			const bounds = [
+				preview,
+				preview.closest(".shell-review-expanded-portal__body"),
+			]
+				.filter((b): b is Element => b !== null)
+				.map((b) => b.getBoundingClientRect());
+			const top = Math.max(0, ...bounds.map((b) => b.top));
+			const bottom = Math.min(
+				window.innerHeight,
+				...bounds.map((b) => b.bottom),
+			);
+			return box.top >= top - 1 && box.bottom <= bottom + 1;
+		}, heading);
+
+	const focusInTerminal = () => activeElementIn(page, ".xterm");
+
+	async function typeIntoEditor(text: string) {
+		await inViewer(page, ".monaco-editor .view-lines").first().click();
+		await page.keyboard.type(text);
+		await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
+	}
+
+	const unsavedPrompt = () =>
+		page.getByRole("heading", { name: /unsaved changes/i });
+
+	test("AC23: a path inside a printed line links on hover and path-shaped prose does not", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/app.ts": "export const app = 1;\n" });
+		const id = await linkTerminal();
+		await printLines(id, ["see src/app.ts and/or nothing"]);
+
+		await expectLinkAt(id, "src/app.ts");
+		await expectNoLinkAt(id, "and/or");
+	});
+
+	test("AC23: Makefile, 42 and café.ts link by bare name and ⌘-click on café.ts opens it", async () => {
+		test.setTimeout(120_000);
+		commitFiles({
+			Makefile: "all:\n",
+			"42": "forty-two\n",
+			"café.ts": "export const cafe = 1;\n",
+		});
+		const id = await linkTerminal();
+		await printLines(id, ["Makefile", "42", "café.ts"]);
+
+		await expectLinkAt(id, "Makefile");
+		await expectLinkAt(id, "42");
+		await expectLinkAt(id, "café.ts");
+		await modClickTerminalText(page, id, "café.ts");
+		await expectFilesOn("café.ts");
+	});
+
+	test("AC24: ⌘-click on a modified file's path opens Changes on that file", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/chg.ts": "export const chg = 1;\n" });
+		writeFileSync(
+			join(root(), "src", "chg.ts"),
+			'export const chgMarker = "edited just now";\n',
+		);
+		const id = await linkTerminal();
+		await printLines(id, ["src/chg.ts"]);
+
+		await modClickTerminalText(page, id, "src/chg.ts");
+		await expectChangesOn("src/chg.ts", "chgMarker");
+	});
+
+	test("AC24: ⌘-click on an unmodified file's path opens Files on that file", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/plain.ts": "export const plainMarker = 1;\n" });
+		const id = await linkTerminal();
+		await printLines(id, ["src/plain.ts"]);
+
+		await modClickTerminalText(page, id, "src/plain.ts");
+		await expectFilesOn("src/plain.ts");
+		await expect(inViewer(page, '[data-testid="inline-editor"]')).toContainText(
+			"plainMarker",
+		);
+	});
+
+	test("AC24: ⌘-click on src/big.ts:58 opens Files with line 58 in the editor's visible range", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/big.ts": numbered("bigLine", 200) });
+		const id = await linkTerminal();
+		await printLines(id, ["src/big.ts:58"]);
+
+		await modClickTerminalText(page, id, "src/big.ts:58");
+		await expectFilesOn("src/big.ts");
+		await expectEditorShowsLine(58, "bigLine58");
+	});
+
+	test("AC24: with src/small.ts shown in Files and focus in the terminal, ⌘-click on src/big.ts:58 reveals line 58 and keeps focus in the terminal", async () => {
+		test.setTimeout(150_000);
+		commitFiles({
+			"src/small.ts": "export const smallMarker = 1;\n",
+			"src/big.ts": numbered("bigLine", 200),
+		});
+		const id = await linkTerminal();
+		await openFileViaOverlay("src/small.ts");
+		await printLines(id, ["src/big.ts:58"]);
+		expect(await focusInTerminal()).toBe(true);
+
+		await modClickTerminalText(page, id, "src/big.ts:58");
+		await expectFilesOn("src/big.ts");
+		await expectEditorShowsLine(58, "bigLine58");
+		expect(await focusInTerminal()).toBe(true);
+	});
+
+	test("AC24: a file staged and edited again (MM) opens Changes with its diff loaded", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/double.ts": "export const double = 0;\n" });
+		writeFileSync(
+			join(root(), "src", "double.ts"),
+			"export const double = 1;\n",
+		);
+		git(root(), "add", "src/double.ts");
+		writeFileSync(
+			join(root(), "src", "double.ts"),
+			"export const doubleFinal = 2;\n",
+		);
+		expect(git(root(), "status", "--porcelain=v1", "--", "src/double.ts")).toBe(
+			"MM src/double.ts",
+		);
+		const id = await linkTerminal();
+		await printLines(id, ["src/double.ts"]);
+
+		await modClickTerminalText(page, id, "src/double.ts");
+		await expectChangesOn("src/double.ts", "doubleFinal");
+	});
+
+	test("AC24: ⌘-click on unchanged README.md:58 keeps the preview and brings the heading into view; README.md alone returns to the top", async () => {
+		test.setTimeout(180_000);
+		commitFiles({ "README.md": readmeWithFarHeading() });
+		const id = await linkTerminal();
+		await printLines(id, ["README.md", "README.md:58"]);
+		const preview = inViewer(page, ".shell-md-preview");
+		const editorToggle = viewerLocator(page).getByRole("button", {
+			name: "Edit source",
+		});
+
+		await modClickTerminalText(page, id, "README.md:58");
+		await expectFilesOn("README.md");
+		await expect(preview).toBeVisible();
+		await expect(inViewer(page, ".monaco-editor")).toHaveCount(0);
+		await expect.poll(() => headingVisibleInPreview("Far heading")).toBe(true);
+		expect(await focusInTerminal()).toBe(true);
+
+		await editorToggle.click();
+		await expect(inViewer(page, ".monaco-editor").first()).toBeVisible();
+
+		await modClickTerminalText(page, id, "README.md");
+		await expect(preview).toBeVisible();
+		await expect(inViewer(page, ".monaco-editor")).toHaveCount(0);
+		await expect.poll(() => headingVisibleInPreview("Test Repo")).toBe(true);
+		expect(await headingVisibleInPreview("Far heading")).toBe(false);
+
+		await editorToggle.click();
+		await expect(inViewer(page, ".monaco-editor").first()).toBeVisible();
+		await modClickTerminalText(page, id, "README.md:58");
+		await expect(preview).toBeVisible();
+		await expect.poll(() => headingVisibleInPreview("Far heading")).toBe(true);
+	});
+
+	test("AC24: ⌘-click on README.md over unsaved editor text, then Cancel, keeps the editor view and the typed text", async () => {
+		test.setTimeout(150_000);
+		commitFiles({ "README.md": readmeWithFarHeading() });
+		const id = await linkTerminal();
+		await openFileViaOverlay("README.md");
+		await viewerLocator(page)
+			.getByRole("button", { name: "Edit source" })
+			.click();
+		await expect(inViewer(page, ".monaco-editor").first()).toBeVisible();
+		await typeIntoEditor("TYPEDTEXT");
+		await printLines(id, ["README.md"]);
+
+		await modClickTerminalText(page, id, "README.md");
+		await expect(unsavedPrompt()).toBeVisible(FIRST_STEP);
+		await page.getByRole("button", { name: "Cancel" }).click();
+		await expect(unsavedPrompt()).toHaveCount(0);
+		await expect(inViewer(page, ".monaco-editor").first()).toBeVisible();
+		await expect(inViewer(page, ".shell-md-preview")).toHaveCount(0);
+		await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
+		await expect(inViewer(page, ".monaco-editor")).toContainText("TYPEDTEXT");
+	});
+
+	test("AC24: a file appended on disk is opened in Changes with its diff at once, without waiting for the refresh", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/late.ts": "export const late = 1;\n" });
+		const id = await linkTerminal();
+		await printLines(id, ["src/late.ts:1"]);
+		appendFileSync(
+			join(root(), "src", "late.ts"),
+			"export const lateAppended = 2;\n",
+		);
+
+		await modClickTerminalText(page, id, "src/late.ts:1");
+		await expectChangesOn("src/late.ts", "lateAppended");
+		await expect(inViewer(page, sel.diffModified)).toContainText(
+			"lateAppended",
+		);
+	});
+
+	test("AC25: a plain click on a verified path leaves the viewer closed", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/plain.ts": "export const plainMarker = 1;\n" });
+		const id = await linkTerminal();
+		await printLines(id, ["src/plain.ts"]);
+		await expectLinkAt(id, "src/plain.ts");
+
+		const point = (await cellPoint(page, id, "src/plain.ts"))!;
+		await page.mouse.click(point.x, point.y);
+		await page.waitForTimeout(1_000);
+		await expect(viewerLocator(page)).toHaveCount(0);
+		await expectPresentation(page, "closed");
+	});
+
+	test("AC26: a file created after its path was printed links when the pointer re-enters the path on the same row", async () => {
+		test.setTimeout(120_000);
+		const id = await linkTerminal();
+		await printLines(id, ["later/new.ts"]);
+		await expectNoLinkAt(id, "later/new.ts");
+
+		mkdirSync(join(root(), "later"), { recursive: true });
+		writeFileSync(join(root(), "later", "new.ts"), "export const later = 1;\n");
+		const point = (await cellPoint(page, id, "later/new.ts"))!;
+		await page.mouse.move(point.x + 240, point.y);
+		await page.mouse.move(point.x, point.y);
+
+		await expect
+			.poll(() => terminalUnderlineAt(page, id, "later/new.ts"), {
+				message: "the new file's path shows a link on the same row",
+				timeout: 5_000,
+			})
+			.toBe(true);
+		await expect(terminalElement()).toHaveAttribute("title", HINT);
+	});
+
+	test("AC27: a bare name links only when it is unique, ./ names the root file, a root-level ignored file links and an ignored directory's does not", async () => {
+		test.setTimeout(150_000);
+		commitFiles({
+			"README.md": "# Test Repo\n",
+			"docs/README.md": "# Docs\n",
+			"x.ts": "export const x = 1;\n",
+			"vendor/x.ts": "export const vendorX = 1;\n",
+			".gitignore": ".env.local\nignored-dir/\n",
+		});
+		writeFileSync(join(root(), ".env.local"), "SECRET=1\n");
+		mkdirSync(join(root(), "ignored-dir"), { recursive: true });
+		writeFileSync(
+			join(root(), "ignored-dir", "only-ignored.js"),
+			"export const ignored = 1;\n",
+		);
+		const id = await linkTerminal();
+		await printLines(id, [
+			"README.md",
+			"./README.md",
+			".env.local",
+			"only-ignored.js",
+			"x.ts",
+		]);
+
+		await expectLinkAt(id, "./README.md");
+		await expectLinkAt(id, ".env.local");
+		await expectNoLinkAt(id, "README.md");
+		await expectNoLinkAt(id, "only-ignored.js");
+		await expectNoLinkAt(id, "x.ts");
+
+		await modClickTerminalText(page, id, "./README.md");
+		await expectFilesOn("README.md");
+		await expect(subjectLabel(page)).not.toContainText("docs/");
+	});
+
+	test("AC28: a deleted tracked file links by path and by its unique bare name, and ⌘-click opens its diff", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/gone.ts": "export const goneMarker = 1;\n" });
+		rmSync(join(root(), "src", "gone.ts"));
+		const id = await linkTerminal();
+		await printLines(id, ["gone.ts", "src/gone.ts"]);
+
+		await expectLinkAt(id, "src/gone.ts");
+		await expectLinkAt(id, "gone.ts");
+		await modClickTerminalText(page, id, "src/gone.ts");
+		await expectChangesOn("src/gone.ts", "goneMarker");
+	});
+
+	test("AC28: a renamed file deleted from disk links by its new name and opens Changes with the committed text on the original side and nothing on the modified side", async () => {
+		test.setTimeout(150_000);
+		commitFiles({ "old.ts": "export const oldMarker = 1;\n" });
+		git(root(), "mv", "old.ts", "next.ts");
+		rmSync(join(root(), "next.ts"));
+		const id = await linkTerminal();
+		await printLines(id, ["next.ts"]);
+
+		await expectLinkAt(id, "next.ts");
+		await modClickTerminalText(page, id, "next.ts");
+		await expectOpenedSplit();
+		await expect(inViewer(page, sel.modeTab("changes"))).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(subjectLabel(page)).toContainText(/old\.ts|next\.ts/);
+		await expect(inViewer(page, sel.diffEditor)).toContainText("oldMarker");
+
+		await inViewer(page, sel.diffSide).click();
+		await expect(inViewer(page, sel.diffOriginal)).toContainText("oldMarker");
+		await expect(inViewer(page, sel.diffModified)).not.toContainText(
+			"oldMarker",
+		);
+	});
+
+	test("AC28: paths outside the worktree show no link and are never sent, and an absolute path inside it is sent only in its relative form", async () => {
+		test.setTimeout(120_000);
+		const inside = join(root(), "src", "index.ts");
+		const id = await linkTerminal();
+		await printLines(id, ["/etc/hosts", "../../etc/hosts", inside]);
+		const before = (await linkRequests(page)).length;
+
+		await expectLinkAt(id, inside);
+		await expectNoLinkAt(id, "/etc/hosts");
+		await expectNoLinkAt(id, "../../etc/hosts");
+
+		const candidates = (await linkRequests(page))
+			.slice(before)
+			.flat() as Array<{ kind: string; value: string }>;
+		expect(candidates.map((c) => c.value).join("\n")).not.toContain(
+			"etc/hosts",
+		);
+		expect(candidates).toContainEqual({ kind: "path", value: "src/index.ts" });
+		for (const candidate of candidates) {
+			expect(candidate.value.startsWith("/")).toBe(false);
+			expect(candidate.value).not.toContain(root());
+		}
+	});
+
+	test("AC28: the real files:resolveTerminalLinks handler resolves a valid path and rejects an absolute path and one that climbs out", async () => {
+		test.setTimeout(60_000);
+		// The ids are published by the viewer's code-nav hygiene, mounted only while it is open.
+		await openViewer(page);
+		await page.waitForFunction(() =>
+			Boolean(
+				(window as unknown as { __codeNavTestRef?: object }).__codeNavTestRef,
+			),
+		);
+		const call = (candidates: unknown[]) =>
+			page.evaluate(async (list) => {
+				const w = window as unknown as {
+					__codeNavTestRef: { workspaceId: string; worktreeId: string };
+					phingoo: {
+						files: {
+							resolveTerminalLinks?: (
+								ws: string,
+								wt: string,
+								candidates: unknown[],
+							) => Promise<unknown>;
+						};
+					};
+				};
+				const resolve = w.phingoo.files.resolveTerminalLinks;
+				if (typeof resolve !== "function") return { missing: true };
+				const { workspaceId, worktreeId } = w.__codeNavTestRef;
+				try {
+					return {
+						ok: true,
+						result: await resolve(workspaceId, worktreeId, list),
+					};
+				} catch (error) {
+					return {
+						ok: false,
+						message: error instanceof Error ? error.message : String(error),
+					};
+				}
+			}, candidates);
+
+		const valid = await call([{ kind: "path", value: "src/index.ts" }]);
+		expect(valid).toMatchObject({ ok: true });
+		expect(valid).toMatchObject({
+			result: [
+				{ kind: "path", value: "src/index.ts", relativePath: "src/index.ts" },
+			],
+		});
+		for (const value of ["/etc/hosts", "a/../../b"]) {
+			const rejected = await call([{ kind: "path", value }]);
+			expect(rejected, value).toMatchObject({ ok: false });
+		}
+	});
+
+	test("AC28: a tracked symlink pointing outside the repo does not link by path or by bare name", async () => {
+		test.setTimeout(120_000);
+		const outside = join(userDataDir, "outside-target.txt");
+		writeFileSync(outside, "outside\n");
+		symlinkSync(outside, join(root(), "leak.txt"));
+		git(root(), "add", "leak.txt");
+		git(root(), "commit", "-q", "-m", "tracked symlink");
+		const id = await linkTerminal();
+		await printLines(id, ["src/index.ts", "leak.txt", "./leak.txt"]);
+
+		await expectLinkAt(id, "src/index.ts");
+		await expectNoLinkAt(id, "leak.txt");
+		await expectNoLinkAt(id, "./leak.txt");
+	});
+
+	test("AC29: with the viewer open, ⌘-click on a changed path swaps the subject without a PTY resize, and on src/big.ts:58:7 reveals the line, both with focus kept in the terminal", async () => {
+		test.setTimeout(180_000);
+		commitFiles({
+			"src/chg.ts": "export const chg = 1;\n",
+			"src/big.ts": numbered("bigLine", 200),
+		});
+		writeFileSync(
+			join(root(), "src", "chg.ts"),
+			'export const chgMarker = "edited";\n',
+		);
+		const id = await linkTerminal();
+		await openFileViaOverlay("src/index.ts");
+		await expectPresentation(page, "split");
+		await printLines(id, ["src/chg.ts", "src/big.ts:58:7"]);
+		await waitForQuiet();
+		const before = await resizeCounts(page);
+
+		await modClickTerminalText(page, id, "src/chg.ts");
+		await expectChangesOn("src/chg.ts", "chgMarker");
+		await waitForQuiet();
+		await expectResizeDeltas(before, { [id]: 0 });
+		expect(await focusInTerminal()).toBe(true);
+
+		await modClickTerminalText(page, id, "src/big.ts:58:7");
+		await expectFilesOn("src/big.ts");
+		await expectEditorShowsLine(58, "bigLine58");
+		expect(await focusInTerminal()).toBe(true);
+		await expectResizeDeltas(before, { [id]: 0 });
+	});
+
+	test("link after Full: Full on, Close, then ⌘-click on a path at wide width opens the split", async () => {
+		test.setTimeout(120_000);
+		commitFiles({ "src/plain.ts": "export const plainMarker = 1;\n" });
+		const id = await linkTerminal();
+		await openViewer(page);
+		await fullToggle(page).click();
+		await expectPresentation(page, "full");
+		await closeButton(page).click();
+		await expect(viewerLocator(page)).toHaveCount(0);
+		await printLines(id, ["src/plain.ts"]);
+
+		await modClickTerminalText(page, id, "src/plain.ts");
+		await expectOpenedSplit();
+		await expect(subjectLabel(page)).toContainText("src/plain.ts");
+	});
+
+	test("dirty gate on ⌘-click: unsaved text in the inline editor, ⌘-click another path, Cancel leaves the subject unchanged", async () => {
+		test.setTimeout(150_000);
+		commitFiles({ "src/small.ts": "export const smallMarker = 1;\n" });
+		const id = await linkTerminal();
+		await openFileViaOverlay("src/index.ts");
+		await typeIntoEditor("DIRTYTEXT");
+		await printLines(id, ["src/small.ts"]);
+
+		await modClickTerminalText(page, id, "src/small.ts");
+		await expect(unsavedPrompt()).toBeVisible(FIRST_STEP);
+		await page.getByRole("button", { name: "Cancel" }).click();
+		await expect(unsavedPrompt()).toHaveCount(0);
+		await expect(subjectLabel(page)).toContainText("src/index.ts");
+		await expect(subjectLabel(page)).not.toContainText("src/small.ts");
+		await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
 	});
 });
 
