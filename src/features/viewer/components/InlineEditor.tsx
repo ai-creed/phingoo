@@ -444,17 +444,24 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			editorRef.current?.setValue?.(pristineContent);
 		}, [pristineContent]);
 
+		// Reads Monaco itself: a close key pressed right after typing can arrive
+		// before React has rendered the last onChange into `buffer`.
+		const isDirty = useCallback(() => {
+			if (load.kind !== "editable") return false;
+			return (editorRef.current?.getValue() ?? buffer) !== pristineContent;
+		}, [buffer, load.kind, pristineContent]);
+
 		const requestSwitch = useCallback(
 			() =>
 				new Promise<"proceed" | "cancel">((resolve) => {
-					if (!dirty) {
+					if (!isDirty()) {
 						resolve("proceed");
 						return;
 					}
 					switchResolverRef.current = resolve;
 					setConfirmSwitch(true);
 				}),
-			[dirty],
+			[isDirty],
 		);
 
 		useImperativeHandle(ref, () => ({ requestSwitch }), [requestSwitch]);
@@ -464,9 +471,9 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		useEffect(() => {
 			return registerInlineEditor(
 				{ workspaceId, worktreeId, relativePath },
-				{ requestSwitch },
+				{ requestSwitch, isDirty },
 			);
-		}, [workspaceId, worktreeId, relativePath, requestSwitch]);
+		}, [workspaceId, worktreeId, relativePath, requestSwitch, isDirty]);
 
 		const handleSwitchSave = useCallback(async () => {
 			const ok = await handleSave();

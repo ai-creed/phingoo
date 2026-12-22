@@ -74,7 +74,7 @@ describe("App close-gate listener", () => {
 		render(<CloseGateOnly />);
 		registerInlineEditor(
 			{ workspaceId: "ws", worktreeId: "wt", relativePath: "a.md" },
-			{ requestSwitch: async () => "proceed" },
+			{ requestSwitch: async () => "proceed", isDirty: () => true },
 		);
 		registeredHandler!();
 		await waitFor(() => {
@@ -86,7 +86,7 @@ describe("App close-gate listener", () => {
 		render(<CloseGateOnly />);
 		registerInlineEditor(
 			{ workspaceId: "ws", worktreeId: "wt", relativePath: "a.md" },
-			{ requestSwitch: async () => "cancel" },
+			{ requestSwitch: async () => "cancel", isDirty: () => true },
 		);
 		registeredHandler!();
 		await waitFor(() => {

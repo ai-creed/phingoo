@@ -5,6 +5,7 @@
 
 export type InlineEditorEntry = {
 	requestSwitch: () => Promise<"proceed" | "cancel">;
+	isDirty: () => boolean;
 };
 
 const entries = new Map<string, InlineEditorEntry>();
@@ -41,6 +42,13 @@ export function listInlineEditors(): InlineEditorEntry[] {
 // when this returns true do callers need to await `runInlineEditorDirtyGate`.
 export function hasInlineEditorsRegistered(): boolean {
 	return entries.size > 0;
+}
+
+export function hasDirtyInlineEditors(): boolean {
+	for (const editor of entries.values()) {
+		if (editor.isDirty()) return true;
+	}
+	return false;
 }
 
 // Shared dirty-switch gate. Iterates every mounted InlineEditor and awaits its

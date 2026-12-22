@@ -2092,6 +2092,63 @@ test.describe("terminal path links (slice 3)", () => {
 		await expect(inViewer(page, ".monaco-editor")).toContainText("TYPEDTEXT");
 	});
 
+	test("closing over unsaved editor text asks first: ⌘J, Esc, Close and Esc in forced Full prompt, Cancel keeps the text, Discard closes", async () => {
+		test.setTimeout(180_000);
+		commitFiles({ "src/keep.ts": "export const keep = 1;\n" });
+		await linkTerminal();
+		await openFileViaOverlay("src/keep.ts");
+		await typeIntoEditor("KEEPTEXT");
+		const editorView = inViewer(page, ".monaco-editor .view-lines").first();
+
+		const cancelKeepsEverything = async () => {
+			await expect(unsavedPrompt()).toBeVisible(FIRST_STEP);
+			await page.getByRole("button", { name: "Cancel" }).click();
+			await expect(unsavedPrompt()).toHaveCount(0);
+			await expect(viewerLocator(page)).toBeVisible();
+			await expect(subjectLabel(page)).toContainText("src/keep.ts");
+			await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
+			await expect(inViewer(page, ".monaco-editor")).toContainText("KEEPTEXT");
+		};
+
+		await page.keyboard.press(`${MOD}+j`);
+		await cancelKeepsEverything();
+
+		await editorView.click();
+		await page.keyboard.press("Escape");
+		await cancelKeepsEverything();
+
+		await closeButton(page).click();
+		await cancelKeepsEverything();
+
+		await setWorkAreaWidth(app, page, NARROW_WORK_AREA);
+		await expectPresentation(page, "forced-full");
+		await editorView.click();
+		await page.keyboard.press("Escape");
+		await cancelKeepsEverything();
+		await expectPresentation(page, "forced-full");
+		await setWorkAreaWidth(app, page, WIDE_WORK_AREA);
+		await expectPresentation(page, "split");
+
+		await page.keyboard.press(`${MOD}+j`);
+		await expect(unsavedPrompt()).toBeVisible(FIRST_STEP);
+		await page
+			.getByRole("dialog")
+			.getByRole("button", { name: "Discard" })
+			.click();
+		await expect(unsavedPrompt()).toHaveCount(0);
+		await expect(viewerLocator(page)).toHaveCount(0);
+
+		// The discarded text is gone, and a clean editor closes without a prompt.
+		await page.keyboard.press(`${MOD}+j`);
+		await expect(inViewer(page, ".monaco-editor")).toContainText("keep");
+		await expect(inViewer(page, ".monaco-editor")).not.toContainText(
+			"KEEPTEXT",
+		);
+		await page.keyboard.press(`${MOD}+j`);
+		await expect(viewerLocator(page)).toHaveCount(0);
+		await expect(unsavedPrompt()).toHaveCount(0);
+	});
+
 	test("AC24: a file appended on disk is opened in Changes with its diff at once, without waiting for the refresh", async () => {
 		test.setTimeout(120_000);
 		commitFiles({ "src/late.ts": "export const late = 1;\n" });

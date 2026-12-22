@@ -169,6 +169,7 @@ import { OnboardingLayer } from "../features/onboarding/components/OnboardingLay
 import { useOnboarding } from "../features/onboarding/hooks/use-onboarding";
 import { installCtaVisible } from "../features/review/logic/install-cta";
 import { guardSubjectChange } from "../features/review/logic/guard-subject-change";
+import { guardViewerClose } from "../features/review/logic/guard-viewer-close";
 import { IncompleteInstallBanner } from "../features/review/components/IncompleteInstallBanner";
 import { normalizeTerminalTitle } from "./normalize-terminal-title";
 import { CommandPalette } from "../features/command-palette/components/CommandPalette";
@@ -282,11 +283,13 @@ function AppContent() {
 
 	// The terminal takes focus back on close; leaving Full alone must not.
 	const closeViewer = useCallback(() => {
-		const worktreeId = workspaceStateRef.current.selectedWorktreeId;
-		if (!worktreeId) return;
-		dispatch({ type: "session/closeViewer", worktreeId });
-		setRailPeek(false);
-		setTerminalFocusSignal((n) => n + 1);
+		guardViewerClose(() => {
+			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
+			if (!worktreeId) return;
+			dispatch({ type: "session/closeViewer", worktreeId });
+			setRailPeek(false);
+			setTerminalFocusSignal((n) => n + 1);
+		});
 	}, [dispatch, workspaceStateRef]);
 
 	const setViewerFull = useCallback(
