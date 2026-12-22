@@ -41,6 +41,8 @@ export const repository: PhingooDesktopApi["repository"] = {
 type PtyResizeCountWindow = Window & {
 	__phingooE2eTerminalDebug?: boolean;
 	__phingooPtyResizeCounts?: Record<string, number>;
+	/** Candidate arrays passed to `files.resolveTerminalLinks`; filled once that call exists. */
+	__phingooLinkRequests?: unknown[][];
 };
 
 /** E2e seam: per-session count of resize IPC calls, only under the debug flag. */

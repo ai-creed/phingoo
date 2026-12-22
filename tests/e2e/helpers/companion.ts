@@ -13,7 +13,11 @@ export const THEMES: Theme[] = ["dark", "light", "warm", "tui"];
 
 type CompanionWindow = Window & {
 	__phingooPtyResizeCounts?: Record<string, number>;
-	__phingooTerminalRegistry?: { logicalLines(id: string): string[] };
+	__phingooTerminalRegistry?: {
+		logicalLines(id: string): string[];
+		cellPoint(id: string, text: string): { x: number; y: number } | null;
+	};
+	__phingooLinkRequests?: unknown[][];
 };
 
 export const MOD = process.platform === "darwin" ? "Meta" : "Control";
@@ -504,4 +508,100 @@ export function textRangeInBox(
 		},
 		{ selector, text },
 	);
+}
+
+/** Client coordinates of the first cell of `text` in the terminal's viewport, or null. */
+export function cellPoint(
+	page: Page,
+	sessionId: string,
+	text: string,
+): Promise<{ x: number; y: number } | null> {
+	return page.evaluate(
+		({ id, needle }) =>
+			(
+				window as unknown as CompanionWindow
+			).__phingooTerminalRegistry!.cellPoint(id, needle),
+		{ id: sessionId, needle: text },
+	);
+}
+
+async function requireCellPoint(
+	page: Page,
+	sessionId: string,
+	text: string,
+): Promise<{ x: number; y: number }> {
+	const point = await cellPoint(page, sessionId, text);
+	if (!point) {
+		throw new Error(`"${text}" is not in terminal ${sessionId}'s viewport`);
+	}
+	return point;
+}
+
+/** Moves the pointer over the first cell of `text`. */
+export async function hoverTerminalText(
+	page: Page,
+	sessionId: string,
+	text: string,
+): Promise<void> {
+	const { x, y } = await requireCellPoint(page, sessionId, text);
+	// A first move away from the cell guarantees xterm sees a pointer entering it.
+	await page.mouse.move(x + 40, y + 40);
+	await page.mouse.move(x, y, { steps: 3 });
+}
+
+/** Holds the platform modifier and clicks the first cell of `text`. */
+export async function modClickTerminalText(
+	page: Page,
+	sessionId: string,
+	text: string,
+): Promise<void> {
+	const { x, y } = await requireCellPoint(page, sessionId, text);
+	await page.mouse.move(x, y);
+	await page.keyboard.down(MOD);
+	try {
+		await page.mouse.down();
+		await page.mouse.up();
+	} finally {
+		await page.keyboard.up(MOD);
+	}
+}
+
+/**
+ * Whether xterm draws its link underline at the first cell of `text`: the DOM
+ * renderer re-creates a hovered link's cells with an `xterm-underline-N` class,
+ * so the span holding that cell reports an underline text-decoration.
+ */
+export function terminalUnderlineAt(
+	page: Page,
+	sessionId: string,
+	text: string,
+): Promise<boolean> {
+	return page.evaluate(
+		({ id, needle }) => {
+			const point = (
+				window as unknown as CompanionWindow
+			).__phingooTerminalRegistry!.cellPoint(id, needle);
+			if (!point) return false;
+			const pane = document.querySelector(`[data-terminal-session-id="${id}"]`);
+			// elementsFromPoint looks through any overlay stacked above the rows.
+			const span = document
+				.elementsFromPoint(point.x, point.y)
+				.find(
+					(el) =>
+						pane?.contains(el) &&
+						el.parentElement?.parentElement?.matches(".xterm-rows"),
+				);
+			return span
+				? getComputedStyle(span).textDecorationLine.includes("underline")
+				: false;
+		},
+		{ id: sessionId, needle: text },
+	);
+}
+
+/** Candidate arrays sent to `files.resolveTerminalLinks` since the app started. */
+export function linkRequests(page: Page): Promise<unknown[][]> {
+	return page.evaluate(() => [
+		...((window as unknown as CompanionWindow).__phingooLinkRequests ?? []),
+	]);
 }

@@ -129,8 +129,65 @@ type E2eWindow = Window & {
 		entries: TerminalRegistry["debugEntries"];
 		holdAttach: TerminalRegistry["setAttachHold"];
 		logicalLines(sessionId: string): string[];
+		cellPoint(sessionId: string, text: string): { x: number; y: number } | null;
 	};
 };
+
+/**
+ * Client coordinates of the centre of the first cell of `text` in the viewport.
+ * A soft-wrapped run is searched as one string so text crossing a wrap is found.
+ */
+function cellPointOf(
+	term: Terminal,
+	text: string,
+): { x: number; y: number } | null {
+	const screen = term.element?.querySelector(".xterm-screen");
+	if (!screen || text === "") return null;
+	const box = screen.getBoundingClientRect();
+	const buffer = term.buffer.active;
+	const { cols, rows } = term;
+
+	let run = "";
+	// For each UTF-16 unit of `run`, where it is drawn.
+	let cells: Array<{ col: number; row: number }> = [];
+	const flush = (): { col: number; row: number } | null => {
+		const at = run.indexOf(text);
+		const hit = at >= 0 ? cells[at] : undefined;
+		run = "";
+		cells = [];
+		return hit ?? null;
+	};
+	for (let row = 0; row < rows; row++) {
+		const line = buffer.getLine(buffer.viewportY + row);
+		if (!line) continue;
+		if (!line.isWrapped || row === 0) {
+			const hit = flush();
+			if (hit) return pointOf(box, cols, rows, hit);
+		}
+		for (let col = 0; col < cols; col++) {
+			const cell = line.getCell(col);
+			// Width 0 is the right half of a wide character.
+			if (!cell || cell.getWidth() === 0) continue;
+			const chars = cell.getChars() || " ";
+			run += chars;
+			for (let i = 0; i < chars.length; i++) cells.push({ col, row });
+		}
+	}
+	const hit = flush();
+	return hit ? pointOf(box, cols, rows, hit) : null;
+}
+
+function pointOf(
+	box: DOMRect,
+	cols: number,
+	rows: number,
+	cell: { col: number; row: number },
+): { x: number; y: number } {
+	return {
+		x: box.left + ((cell.col + 0.5) * box.width) / cols,
+		y: box.top + ((cell.row + 0.5) * box.height) / rows,
+	};
+}
 
 export function createTerminalRegistry(
 	deps: TerminalRegistryDeps,
@@ -191,6 +248,10 @@ export function createTerminalRegistry(
 					trimmed.pop();
 				}
 				return trimmed;
+			},
+			cellPoint: (sessionId, text) => {
+				const entry = entries.get(sessionId);
+				return entry ? cellPointOf(entry.term, text) : null;
 			},
 		};
 	};

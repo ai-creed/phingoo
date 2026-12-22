@@ -369,7 +369,29 @@ Notes on the run:
 
 ### 2. Links under mouse reporting
 
-Not run yet. It runs before slice 3.
+Status: **passed on 2026-12-22.** `hover` and `activate` fire under mouse reporting, and an underline set 50ms
+after `hover` is drawn; slice 3 may start.
+
+Method: an automated e2e probe (`spike: links under mouse tracking`, removed after the run) on the built app
+under Electron 41.1.1 with xterm 5.3.0 (DOM renderer). The terminal ran `tests/e2e/fixtures/mouse-echo-tui.mjs`,
+which turned mouse tracking modes `?1000`, `?1002`, `?1003` and `?1006` on before printing `MOUSE-ECHO-READY`.
+A link provider returned one link over that text with `decorations: { underline: false, pointerCursor: false }`,
+counted `provided`, `hovers` and `activations`, and set `underline = true` 50ms after `hover`. The test moved the
+pointer onto the first cell of the text, waited 100ms, then held the platform modifier (Meta) and clicked it.
+The underline was read from the DOM row: the span at that cell reports an underline `text-decoration`.
+
+| Run | provided | hovers | activations | underline before hover | underline 100ms after hover |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 1 | 1 | not drawn | drawn |
+| 2 | 1 | 1 | 1 | not drawn | drawn |
+| 3 | 1 | 1 | 1 | not drawn | drawn |
+
+Notes on the run:
+
+- `activations` was 0 after the hover and 1 after the click, so `activate` fires once, on the click.
+- The fixture received 6 SGR mouse reports in each run, so tracking was live while the link events fired.
+- The click was made with the modifier held. Whether `activate` also fires without it was not measured; xterm
+  5.3 does not read the modifier for link providers, so the modifier check belongs to the app's own handler.
 
 ## Decision log
 

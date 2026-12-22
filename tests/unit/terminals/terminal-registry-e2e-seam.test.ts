@@ -17,16 +17,17 @@ import { makeManualFrames } from "./helpers/manual-frames";
 
 type Seam = {
 	logicalLines(sessionId: string): string[];
+	cellPoint(sessionId: string, text: string): { x: number; y: number } | null;
 };
 type SeamWindow = Record<string, unknown>;
 
 const win = window as unknown as SeamWindow;
 const createdTerms: Terminal[] = [];
 
-function makeRegistry(): TerminalRegistry {
+function makeRegistry(cols = 10): TerminalRegistry {
 	return createTerminalRegistry({
 		createTerminal: () => {
-			const term = new Terminal({ cols: 10, rows: 5, scrollback: 50 });
+			const term = new Terminal({ cols, rows: 5, scrollback: 50 });
 			const fitAddon = new FitAddon();
 			term.loadAddon(fitAddon);
 			createdTerms.push(term);
@@ -77,6 +78,53 @@ describe("e2e seam: logicalLines", () => {
 		registry.start();
 		registry.write("s1", "x");
 		expect(win.__phingooTerminalRegistry).toBeUndefined();
+	});
+});
+
+describe("e2e seam: cellPoint", () => {
+	const SCREEN = { left: 100, top: 50, width: 200, height: 100 };
+
+	async function setup(output: string) {
+		win.__phingooE2eTerminalDebug = true;
+		const registry = makeRegistry(20);
+		registry.start();
+		registry.write("s1", output);
+		await registry.flush("s1");
+		const screen = createdTerms[0]!.element!.querySelector(".xterm-screen")!;
+		screen.getBoundingClientRect = () =>
+			({
+				...SCREEN,
+				right: SCREEN.left + SCREEN.width,
+				bottom: SCREEN.top + SCREEN.height,
+				x: SCREEN.left,
+				y: SCREEN.top,
+				toJSON: () => ({}),
+			}) as DOMRect;
+		return win.__phingooTerminalRegistry as Seam;
+	}
+
+	it("returns the centre of the first cell of the text", async () => {
+		const seam = await setup("first\r\nabcLINKdef");
+		// Column 3, viewport row 1 on a 20x5 grid in a 200x100 box: 10x20 cells.
+		expect(seam.cellPoint("s1", "LINK")).toEqual({ x: 135, y: 80 });
+	});
+
+	it("finds text that crosses a soft wrap and returns its first cell", async () => {
+		const seam = await setup(`${"x".repeat(18)}LINKED\r\n`);
+		expect(seam.cellPoint("s1", "LINKED")).toEqual({ x: 285, y: 60 });
+		expect(seam.cellPoint("s1", "KE")).toEqual({ x: 115, y: 80 });
+	});
+
+	it("returns null for text scrolled out of the viewport", async () => {
+		const lines = Array.from({ length: 30 }, (_, i) => `line-${i}`);
+		const seam = await setup(lines.join("\r\n"));
+		expect(seam.cellPoint("s1", "line-0")).toBeNull();
+		expect(seam.cellPoint("s1", "line-29")).not.toBeNull();
+	});
+
+	it("returns null for an unknown session", async () => {
+		const seam = await setup("x");
+		expect(seam.cellPoint("nope", "x")).toBeNull();
 	});
 });
 
