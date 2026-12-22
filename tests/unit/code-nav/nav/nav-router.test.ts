@@ -135,15 +135,19 @@ describe("nav-router gate", () => {
 		const { router, history, dispatch, confirmLeave } = setup();
 		history.push("wt1", at("src/a.ts"));
 		history.push("wt1", at("src/b.ts"));
+		history.push("wt1", at("src/c.ts"));
 		confirmLeave.mockResolvedValue("cancel");
 		await router.back("wt1");
-		expect(confirmLeave).toHaveBeenCalledWith("src/a.ts");
+		expect(confirmLeave).toHaveBeenCalledWith("src/b.ts");
 		expect(dispatch).not.toHaveBeenCalled();
+		expect(history.peekBack("wt1")?.file).toBe("src/b.ts");
+		expect(history.size("wt1")).toBe(3);
 
 		confirmLeave.mockResolvedValue("proceed");
 		await router.back("wt1");
+		expect(dispatch).toHaveBeenCalledTimes(1);
 		expect(dispatch).toHaveBeenCalledWith(
-			expect.objectContaining({ relativePath: "src/a.ts" }),
+			expect.objectContaining({ relativePath: "src/b.ts" }),
 		);
 	});
 
