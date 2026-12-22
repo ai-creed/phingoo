@@ -10,19 +10,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { FileService } from "../../../services/files/file-service.js";
 import { TerminalLinkResolver } from "../../../services/files/terminal-link-resolver.js";
 import { GitService } from "../../../services/git/git-service.js";
 import type { TerminalLinkCandidate } from "../../../shared/contracts/commands.js";
+import type { GitChange } from "../../../shared/models/git-change.js";
 
 let root = "";
 let outside = "";
@@ -430,7 +423,7 @@ describe("resolver listing use", () => {
 	const deps = () => ({
 		listAllUnignoredFiles: vi.fn(async () => ["a.ts"]),
 		listRootIgnoredFiles: vi.fn(async () => []),
-		listChangedFiles: vi.fn(async () => []),
+		listChangedFiles: vi.fn(async (): Promise<GitChange[]> => []),
 	});
 
 	it("reads no listing for a path that exists", async () => {
@@ -465,39 +458,60 @@ describe("resolver listing use", () => {
 	});
 
 	describe("across requests", () => {
-		afterEach(() => {
-			vi.useRealTimers();
-		});
-
-		it("shares one listing between concurrent and closely following requests", async () => {
+		it("shares one listing between concurrent requests", async () => {
 			const repo = makeRepo();
 			write(repo, "a.ts");
 			const mocked = deps();
+			let release = () => {};
+			const held = new Promise<void>((resolve) => (release = resolve));
+			mocked.listAllUnignoredFiles.mockImplementation(async () => {
+				await held;
+				return ["a.ts"];
+			});
+			mocked.listChangedFiles.mockImplementation(async () => {
+				await held;
+				return [];
+			});
 			const shared = new TerminalLinkResolver(mocked);
-			await Promise.all([
-				shared.resolve(repo, [name("a.ts")]),
-				shared.resolve(repo, [name("b.ts"), path("gone.ts")]),
-			]);
-			await expect(shared.resolve(repo, [name("a.ts")])).resolves.toEqual([
-				{ kind: "name", value: "a.ts", relativePath: "a.ts" },
-			]);
+			const first = shared.resolve(repo, [name("a.ts")]);
+			await vi.waitFor(() =>
+				expect(mocked.listAllUnignoredFiles).toHaveBeenCalled(),
+			);
+			const second = shared.resolve(repo, [name("b.ts"), path("gone.ts")]);
+			// Long enough for the second request to reach its own listing read.
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			release();
+			await Promise.all([first, second]);
 			expect(mocked.listAllUnignoredFiles).toHaveBeenCalledTimes(1);
 			expect(mocked.listRootIgnoredFiles).toHaveBeenCalledTimes(1);
 			expect(mocked.listChangedFiles).toHaveBeenCalledTimes(1);
 		});
 
-		it("finds a new file by name once the listing has expired", async () => {
-			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		it("finds a new file by name on the request after an answered one", async () => {
 			const repo = makeRepo();
 			write(repo, "a.ts");
 			write(repo, "new.ts");
 			const mocked = deps();
 			const shared = new TerminalLinkResolver(mocked);
-			await shared.resolve(repo, [name("new.ts")]);
+			await expect(shared.resolve(repo, [name("new.ts")])).resolves.toEqual([]);
 			mocked.listAllUnignoredFiles.mockResolvedValue(["a.ts", "new.ts"]);
-			vi.advanceTimersByTime(2_000);
 			await expect(shared.resolve(repo, [name("new.ts")])).resolves.toEqual([
 				{ kind: "name", value: "new.ts", relativePath: "new.ts" },
+			]);
+		});
+
+		it("finds a file deleted after an answered request", async () => {
+			const repo = makeRepo();
+			const mocked = deps();
+			const shared = new TerminalLinkResolver(mocked);
+			await expect(shared.resolve(repo, [path("gone.ts")])).resolves.toEqual(
+				[],
+			);
+			mocked.listChangedFiles.mockResolvedValue([
+				{ path: "gone.ts", status: "D" },
+			]);
+			await expect(shared.resolve(repo, [path("gone.ts")])).resolves.toEqual([
+				{ kind: "path", value: "gone.ts", relativePath: "gone.ts" },
 			]);
 		});
 
