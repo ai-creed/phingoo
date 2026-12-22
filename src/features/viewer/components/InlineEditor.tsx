@@ -71,6 +71,11 @@ type LoadState =
 			reason: string;
 	  };
 
+/** Text the app puts in the editor itself; typing never goes this way. */
+function showInEditor(editor: MonacoEditorInstance | null, text: string): void {
+	if (editor && editor.getValue() !== text) editor.setValue?.(text);
+}
+
 function describeOpenForEditReason(reason: string): string {
 	switch (reason) {
 		case "not-found":
@@ -447,6 +452,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 					setPristineContent(r.content);
 					setPristineMtimeMs(r.mtimeMs);
 					setBuffer(r.content);
+					showInEditor(editorRef.current, r.content);
 					setStatus({ kind: "saved", message: "Reloaded from disk" });
 				} else {
 					setStatus({
@@ -464,8 +470,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 
 		const handleDiscard = useCallback(() => {
 			setBuffer(pristineContent);
-			// Re-apply Monaco value in case editor model is ahead of React state.
-			editorRef.current?.setValue?.(pristineContent);
+			showInEditor(editorRef.current, pristineContent);
 		}, [pristineContent]);
 
 		// Reads Monaco itself: a close key pressed right after typing can arrive
@@ -507,6 +512,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 							if (r.content !== latestRef.current.pristineContent) {
 								setPristineContent(r.content);
 								setBuffer(r.content);
+								showInEditor(editorRef.current, r.content);
 								setLoad((prev) =>
 									prev.kind === "editable"
 										? { ...prev, content: r.content, mtimeMs: r.mtimeMs }
@@ -643,7 +649,10 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		}
 
 		const readOnly = load.kind !== "editable";
-		const value = readOnly ? load.content : buffer;
+		// The wrapper replaces the whole model whenever this prop changes, so typed
+		// text is never fed back through it: a render one keystroke behind would
+		// overwrite the newer text and move the cursor to the end.
+		const value = load.content;
 		const language = load.language;
 
 		return (

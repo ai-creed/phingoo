@@ -49,6 +49,7 @@ vi.mock("@monaco-editor/react", async () => {
 			return (
 				<textarea
 					data-testid="monaco"
+					data-value-prop={props.value}
 					defaultValue={props.value}
 					onChange={(e) => props.onChange?.(e.target.value)}
 				/>
@@ -279,5 +280,31 @@ describe("InlineEditor: an open file follows the disk", () => {
 		);
 		expect(monaco().value).toBe("new");
 		expect(consume).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("typed text is not handed back to the editor", () => {
+	beforeEach(() => {
+		openForEditMock.mockReset();
+		readMock.mockReset();
+		saveMock.mockReset();
+	});
+
+	// The wrapper replaces the whole model with a changed value prop. A prop that
+	// is one keystroke behind would overwrite the newer text and move the cursor.
+	it("keeps the value prop at the loaded text while the user types", async () => {
+		await mountDirty();
+		const ta = screen.getByTestId("monaco") as HTMLTextAreaElement;
+		expect(ta.value).toBe("hello x");
+		expect(ta.dataset.valueProp).toBe("hello");
+		expect(screen.getByTestId("editor-dirty-bar")).toBeTruthy();
+	});
+
+	it("discard still puts the loaded text back", async () => {
+		await mountDirty();
+		fireEvent.click(screen.getByRole("button", { name: /discard/i }));
+		const ta = screen.getByTestId("monaco") as HTMLTextAreaElement;
+		expect(ta.value).toBe("hello");
+		expect(screen.queryByTestId("editor-dirty-bar")).toBeNull();
 	});
 });

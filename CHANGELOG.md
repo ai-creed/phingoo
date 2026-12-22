@@ -33,6 +33,7 @@ Review and file viewing now open beside the terminal instead of covering it, so 
 
 - Files that are in a merge conflict are listed as modified or deleted by what is on disk, with the diff against your branch.
 - A file with a byte-order mark or mixed line endings no longer asks about unsaved changes when nothing was typed, and saving keeps the byte-order mark.
+- Typing fast in the file editor while the app is busy no longer drops characters or throws the cursor to the end of the file.
 
 ## [2.1.0] – 2026-12-14
 
