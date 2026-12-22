@@ -276,6 +276,33 @@ export async function setWorkAreaWidth(
 	expect(Math.abs(width - target)).toBeLessThanOrEqual(1);
 }
 
+/**
+ * The share of pixels inside `rect` (CSS px) that the window actually painted
+ * magenta: what is on screen, so a colour covered by a later layer counts 0.
+ */
+export function magentaShare(
+	app: ElectronApplication,
+	rect: { x: number; y: number; width: number; height: number },
+): Promise<number> {
+	return app.evaluate(async ({ BrowserWindow }, r) => {
+		const image =
+			await BrowserWindow.getAllWindows()[0]!.webContents.capturePage({
+				x: Math.round(r.x),
+				y: Math.round(r.y),
+				width: Math.round(r.width),
+				height: Math.round(r.height),
+			});
+		// BGRA or RGBA by platform: magenta is the same either way.
+		const bitmap = image.toBitmap();
+		let count = 0;
+		for (let i = 0; i + 3 < bitmap.length; i += 4) {
+			const [c0, green, c2] = [bitmap[i]!, bitmap[i + 1]!, bitmap[i + 2]!];
+			if (c0 - green > 40 && c2 - green > 40) count++;
+		}
+		return count / (bitmap.length / 4);
+	}, rect);
+}
+
 export const WIDE_WORK_AREA = 1200;
 export const NARROW_WORK_AREA = 700;
 

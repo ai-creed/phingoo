@@ -584,8 +584,11 @@
 
 	/* Raised surface: the edge line and the left-only shadow exist only beside
 	   the terminal. The shadow's negative spread cancels its blur vertically,
-	   so it never reaches above or below the work area. */
+	   so it never reaches above or below the work area. Positioned (without a
+	   z-index, so no stacking context) to paint after the positioned terminal
+	   area and its dim; a static box's shadow is drawn underneath them. */
 	.shell-companion-viewer[data-presentation="split"] {
+		position: relative;
 		flex: 1;
 		border-left: 1px solid var(--muted-foreground);
 		box-shadow: -12px 0 16px -8px var(--viewer-edge-shadow);

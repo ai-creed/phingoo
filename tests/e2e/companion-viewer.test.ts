@@ -36,6 +36,7 @@ import {
 	cellPoint,
 	closeButton,
 	closeSubjectList,
+	magentaShare,
 	ensureViewerClosed,
 	expectLine,
 	expectPresentation,
@@ -706,6 +707,47 @@ for (const theme of THEMES) {
 		const [offsetX, offsetY] = readPx(shadow);
 		expect(offsetX).toBeLessThan(0);
 		expect(offsetY).toBe(0);
+
+		// The shadow must reach the screen over the terminal, dimmed or not: paint
+		// it vivid and count what shows in a strip just left of the edge.
+		const strip = {
+			x: viewer.x - 8,
+			y: viewer.y + viewer.height / 2 - 10,
+			width: 6,
+			height: 20,
+		};
+		const paintShadow = (color: string | null) =>
+			viewerLocator(page).evaluate((el, c) => {
+				if (c === null)
+					(el as HTMLElement).style.removeProperty("--viewer-edge-shadow");
+				else (el as HTMLElement).style.setProperty("--viewer-edge-shadow", c);
+			}, color);
+		try {
+			await paintShadow("transparent");
+			await page.waitForTimeout(100);
+			expect(await magentaShare(app, strip)).toBe(0);
+			await paintShadow("rgb(255 0 255)");
+			// Most of the strip, not a sliver at the edge line.
+			await expect
+				.poll(() => magentaShare(app, strip), { timeout: 5_000 })
+				.toBeGreaterThan(0.6);
+
+			await page.emulateMedia({ reducedMotion: "reduce" });
+			await viewerLocator(page).focus();
+			await expect
+				.poll(() =>
+					page
+						.locator(sel.dim)
+						.evaluate((el) => Number.parseFloat(getComputedStyle(el).opacity)),
+				)
+				.toBeGreaterThan(0);
+			await expect
+				.poll(() => magentaShare(app, strip), { timeout: 5_000 })
+				.toBeGreaterThan(0.6);
+		} finally {
+			await paintShadow(null);
+			await page.emulateMedia({ reducedMotion: "no-preference" });
+		}
 	});
 
 	test(`elevation tokens [${theme}]: header, body and left edge use the theme tokens`, async () => {
