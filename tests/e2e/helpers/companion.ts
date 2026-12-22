@@ -247,8 +247,21 @@ export async function setWorkAreaWidth(
 ): Promise<void> {
 	// Falls back to the terminal layer on a build that has no work-area wrapper yet.
 	const area = page.locator(`${sel.workArea}, .shell-terminal-layer`).first();
+	// A width read before the renderer has taken the last setSize is stale, and
+	// a delta computed from it is applied twice (overshoot). Measure only once
+	// the page's viewport matches the window's content width.
+	const settledWidth = async () => {
+		const contentWidth = await app.evaluate(
+			({ BrowserWindow }) =>
+				BrowserWindow.getAllWindows()[0]!.getContentSize()[0]!,
+		);
+		await expect
+			.poll(() => page.evaluate(() => window.innerWidth), { timeout: 10_000 })
+			.toBe(contentWidth);
+		return area.evaluate((el) => el.getBoundingClientRect().width);
+	};
 	for (let attempt = 0; attempt < 5; attempt++) {
-		const width = await area.evaluate((el) => el.getBoundingClientRect().width);
+		const width = await settledWidth();
 		if (Math.abs(width - target) <= 1) return;
 		await app.evaluate(
 			({ BrowserWindow }, delta) => {
@@ -258,9 +271,8 @@ export async function setWorkAreaWidth(
 			},
 			Math.round(target - width),
 		);
-		await page.waitForTimeout(300);
 	}
-	const width = await area.evaluate((el) => el.getBoundingClientRect().width);
+	const width = await settledWidth();
 	expect(Math.abs(width - target)).toBeLessThanOrEqual(1);
 }
 
