@@ -303,6 +303,39 @@ describe("TerminalPane", () => {
 		expect(xtermDisposeMock).not.toHaveBeenCalled();
 	});
 
+	it("passes a live link context to attach, and a later context is read without re-attaching", () => {
+		const onOpenA = vi.fn();
+		const onOpenB = vi.fn();
+		const context = (worktreeId: string, onOpen: (target: never) => void) => ({
+			workspaceId: "ws",
+			worktreeId,
+			worktreeRoot: "/repo",
+			onOpen,
+		});
+		const { rerender } = renderPane({ linkContext: context("wt-a", onOpenA) });
+		const opts = (
+			attachMock.mock.calls[0] as unknown as [
+				string,
+				HTMLElement,
+				{ links: ReturnType<typeof context> },
+			]
+		)[2];
+		expect(opts.links.worktreeId).toBe("wt-a");
+
+		rerender(
+			<TerminalPane
+				session={makeSession()}
+				visible={true}
+				linkContext={context("wt-b", onOpenB)}
+			/>,
+		);
+		expect(attachMock).toHaveBeenCalledTimes(1);
+		expect(opts.links.worktreeId).toBe("wt-b");
+		opts.links.onOpen({ relativePath: "a", line: null, column: null } as never);
+		expect(onOpenB).toHaveBeenCalledTimes(1);
+		expect(onOpenA).not.toHaveBeenCalled();
+	});
+
 	it("mount attaches; measured callback fits, resizes the PTY, then resyncs the viewport", () => {
 		const { container } = renderPane();
 		const viewport = container.querySelector(".shell-terminal-pane__viewport");

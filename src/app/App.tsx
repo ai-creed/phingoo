@@ -2701,6 +2701,7 @@ function AppContent() {
 													>
 														<TerminalPanel
 															panelVisible={isActive}
+															workspaceId={ws.workspaceId}
 															companion={
 																isActive
 																	? presentation !== "closed"

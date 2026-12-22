@@ -169,6 +169,12 @@
 		overflow-anchor: none;
 	}
 
+	/* A verified path link under the pointer while the open modifier is held.
+	   xterm draws the link as underlined cells; the colour says it is clickable. */
+	.shell-terminal-pane__viewport .terminal-link-armed .xterm-underline-1 {
+		color: var(--info);
+	}
+
 	/* ---- R2 phone-watch presentation (pty-reflow child spec §5/§6) -------- */
 
 	/* Dims the frozen desktop snapshot underneath the chip/pleat so the user

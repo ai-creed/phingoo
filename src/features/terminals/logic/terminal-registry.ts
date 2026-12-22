@@ -1,10 +1,15 @@
-import { Terminal } from "xterm";
+import { Terminal, type IDisposable, type ILinkProvider } from "xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "xterm-addon-search";
 import { TERMINAL_SCROLLBACK_ROWS } from "../../../../shared/constants/terminal-geometry";
 import type { TerminalWatchStateEvent } from "../../../../shared/contracts/events";
-import { terminals } from "../../../lib/desktop-client";
+import { files, terminals } from "../../../lib/desktop-client";
 import { logRendererShellEvent } from "./shell-event-logger";
+import {
+	createTerminalLinkProvider,
+	isLinkModifier,
+	type TerminalLinkContext,
+} from "./terminal-link-provider";
 import {
 	applyWatchEvent,
 	captureBytes,
@@ -48,6 +53,11 @@ export type TerminalRegistryDeps = {
 	publishE2eSeam?: boolean;
 	/** Clock for pleat close times; defaults to `Date.now`. */
 	now?: () => number;
+	/** Builds the path-link provider for a terminal attached with a link context. */
+	createLinkProvider?(
+		term: Terminal,
+		context: TerminalLinkContext,
+	): ILinkProvider & { dispose(): void };
 };
 
 export type WatchView = {
@@ -78,7 +88,11 @@ export type TerminalRegistry = {
 	start(): void;
 	write(sessionId: string, data: string): void;
 	flush(sessionId: string): Promise<void>;
-	attach(sessionId: string, container: HTMLElement): AttachHandle;
+	attach(
+		sessionId: string,
+		container: HTMLElement,
+		opts?: { links?: TerminalLinkContext },
+	): AttachHandle;
 	detach(handle: AttachHandle): void;
 	isCurrent(handle: AttachHandle): boolean;
 	release(sessionId: string): void;
@@ -115,6 +129,8 @@ type TerminalEntry = {
 	writtenChars: number;
 	attachedEver: boolean;
 	measuredEver: boolean;
+	/** The path-link provider of the current attach, if it asked for links. */
+	links: { provider: { dispose(): void }; registration: IDisposable } | null;
 	/** False until the first live watch event or the seed settles (§3.5.2). */
 	watchResolved: boolean;
 	/** Output chunks and this session's live events, in arrival order, while unresolved. */
@@ -267,8 +283,16 @@ export function createTerminalRegistry(
 		entry.measurements.clear();
 	};
 
+	const dropLinks = (entry: TerminalEntry) => {
+		const links = entry.links;
+		entry.links = null;
+		links?.registration.dispose();
+		links?.provider.dispose();
+	};
+
 	const disposeEntry = (entry: TerminalEntry) => {
 		entry.disposed = true;
+		dropLinks(entry);
 		if (entry.rafId !== null) {
 			deps.frames.cancel(entry.rafId);
 			entry.rafId = null;
@@ -380,6 +404,7 @@ export function createTerminalRegistry(
 			writtenChars: 0,
 			attachedEver: false,
 			measuredEver: false,
+			links: null,
 			watchResolved: watchMap.has(sessionId),
 			watchQueue: [],
 		};
@@ -520,12 +545,20 @@ export function createTerminalRegistry(
 			return new Promise((resolve) => entry.term.write("", resolve));
 		},
 
-		attach(sessionId, container) {
+		attach(sessionId, container, opts) {
 			if (released.has(sessionId)) {
 				throw new Error("terminal-registry: session released");
 			}
 			const entry = entries.get(sessionId) ?? createEntry(sessionId, "attach");
 			cancelMeasurements(entry);
+			dropLinks(entry);
+			if (opts?.links && deps.createLinkProvider) {
+				const provider = deps.createLinkProvider(entry.term, opts.links);
+				entry.links = {
+					provider,
+					registration: entry.term.registerLinkProvider(provider),
+				};
+			}
 			const token = Symbol(sessionId);
 			entry.attachedTo = token;
 			entry.container = container;
@@ -543,6 +576,7 @@ export function createTerminalRegistry(
 			const entry = entries.get(handle.sessionId);
 			if (!entry || entry.attachedTo !== handle.token) return;
 			cancelMeasurements(entry);
+			dropLinks(entry);
 			heldQueue = heldQueue.filter((h) => h.token !== handle.token);
 			entry.attachedTo = null;
 			entry.container = null;
@@ -702,4 +736,13 @@ export const terminalRegistry: TerminalRegistry = createTerminalRegistry({
 		void logRendererShellEvent({ event, windowId: null, data });
 	},
 	publishE2eSeam: true,
+	createLinkProvider: (term, context) =>
+		createTerminalLinkProvider({
+			term,
+			context,
+			resolve: (workspaceId, worktreeId, candidates) =>
+				files.resolveTerminalLinks(workspaceId, worktreeId, candidates),
+			isModifier: isLinkModifier,
+			document,
+		}),
 });

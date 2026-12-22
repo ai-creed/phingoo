@@ -12,6 +12,7 @@ import {
 	terminalRegistry,
 	type AttachHandle,
 } from "../logic/terminal-registry";
+import type { TerminalLinkContext } from "../logic/terminal-link-provider";
 import {
 	clearStaleScrollIgnore,
 	syncViewportFromBuffer,
@@ -79,7 +80,26 @@ type Props = {
 	 * NOT — spec §6). Drives the slot's data-focus="typing" state.
 	 */
 	onTypingFocusChange?: (hasFocus: boolean) => void;
+	/** Ids and root for verified path links in this terminal; absent for no links. */
+	linkContext?: TerminalLinkContext;
 };
+
+function liveLinkContext(ref: {
+	current: TerminalLinkContext | undefined;
+}): TerminalLinkContext {
+	return {
+		get workspaceId() {
+			return ref.current?.workspaceId ?? "";
+		},
+		get worktreeId() {
+			return ref.current?.worktreeId ?? "";
+		},
+		get worktreeRoot() {
+			return ref.current?.worktreeRoot ?? "";
+		},
+		onOpen: (target) => ref.current?.onOpen(target),
+	};
+}
 
 /**
  * Attaches the session's registry-owned xterm terminal into this pane. The
@@ -99,6 +119,7 @@ export function TerminalPane({
 	onTitleChange,
 	onActivate,
 	onTypingFocusChange,
+	linkContext,
 }: Props) {
 	const watch = usePhoneWatchState(session.id);
 
@@ -136,6 +157,10 @@ export function TerminalPane({
 	isLiveRef.current = isLive;
 	const onTitleChangeRef = useRef(onTitleChange);
 	onTitleChangeRef.current = onTitleChange;
+	// The attach effect is keyed on the session only; a new callback identity
+	// must not re-attach the terminal, so the provider reads the context live.
+	const linkContextRef = useRef(linkContext);
+	linkContextRef.current = linkContext;
 
 	const [findOpen, setFindOpen] = useState(false);
 	const [findQuery, setFindQuery] = useState("");
@@ -285,7 +310,11 @@ export function TerminalPane({
 		const container = containerRef.current;
 		if (!container) return;
 
-		const handle = terminalRegistry.attach(session.id, container);
+		const handle = linkContextRef.current
+			? terminalRegistry.attach(session.id, container, {
+					links: liveLinkContext(linkContextRef),
+				})
+			: terminalRegistry.attach(session.id, container);
 		const { term } = handle;
 		handleRef.current = handle;
 		gate.arm();

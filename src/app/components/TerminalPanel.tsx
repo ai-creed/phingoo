@@ -22,6 +22,7 @@ import {
 import type { AgentProvider } from "../../features/terminals/logic/agent-launch";
 import { collabGlyphState } from "../../features/terminals/logic/agent-launch";
 import type { WhisperWorktreeState } from "../../../shared/models/ecosystem-plugin";
+import type { TerminalLinkTarget } from "../../features/terminals/logic/terminal-link-provider";
 import { normalizeTerminalTitle } from "../normalize-terminal-title";
 import { useSettings } from "../hooks/use-settings";
 
@@ -66,6 +67,10 @@ type Props = {
 	whisperState?: WhisperWorktreeState;
 	/** One-terminal presentation with a tab strip, used while the viewer is open. */
 	companion?: boolean;
+	/** Id of the workspace this panel belongs to; terminal path links need it. */
+	workspaceId?: string;
+	/** A verified path in terminal output was modifier-clicked. */
+	onOpenTerminalLink?(target: TerminalLinkTarget): void;
 };
 
 /**
@@ -96,6 +101,8 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 		onLaunchAgentInSlot,
 		whisperState,
 		companion = false,
+		workspaceId,
+		onOpenTerminalLink,
 	} = props;
 
 	const activeProcessId = activeSession?.activeProcessSessionId ?? null;
@@ -371,6 +378,16 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 									}
 									suppressAutoFocus={suppressAutoFocus}
 									focusSignal={terminalFocusSignal}
+									linkContext={
+										workspaceId && activeWorktree
+											? {
+													workspaceId,
+													worktreeId: activeWorktree.id,
+													worktreeRoot: activeWorktree.path,
+													onOpen: (target) => onOpenTerminalLink?.(target),
+												}
+											: undefined
+									}
 									onTitleChange={(title) => {
 										if (!process || process.origin !== "adHoc") return;
 										const nextLabel = normalizeTerminalTitle(title);
