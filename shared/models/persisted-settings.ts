@@ -54,6 +54,17 @@ const TerminalConfirmSchema = z.object({
 	close: z.boolean().default(true),
 });
 
+// shared/ cannot import src/, so these bounds repeat VIEWER_RATIO_MIN/MAX in
+// companion-layout.ts and REVIEW_RAIL_MIN/MAX.
+const CompanionViewerSplitRatioSchema = z.number().min(0.3).max(0.7);
+const CompanionViewerRailWidthSchema = z.number().int().min(240).max(520);
+
+const CompanionViewerSchema = z.object({
+	splitRatio: CompanionViewerSplitRatioSchema.default(0.5),
+	railPinned: z.boolean().default(false),
+	railWidth: CompanionViewerRailWidthSchema.default(320),
+});
+
 export const PersistedSettingsV1Schema = z.object({
 	version: z.literal(1),
 	theme: ThemeModeSchema.default("system"),
@@ -77,6 +88,11 @@ export const PersistedSettingsV1Schema = z.object({
 	terminalConfirm: TerminalConfirmSchema.default({
 		restart: true,
 		close: true,
+	}),
+	companionViewer: CompanionViewerSchema.default({
+		splitRatio: 0.5,
+		railPinned: false,
+		railWidth: 320,
 	}),
 });
 
@@ -117,6 +133,12 @@ const TerminalConfirmPatchSchema = z.object({
 	close: z.boolean().optional(),
 });
 
+const CompanionViewerPatchSchema = z.object({
+	splitRatio: CompanionViewerSplitRatioSchema.optional(),
+	railPinned: z.boolean().optional(),
+	railWidth: CompanionViewerRailWidthSchema.optional(),
+});
+
 // Built from the bare (non-`.default()`) field schemas rather than
 // `PersistedSettingsV1Schema.omit({version:true}).partial()`: in zod v4 a
 // field's `.default()` resolves on `undefined` input regardless of
@@ -134,6 +156,7 @@ export const SettingsPatchSchema = z.object({
 	usageTelemetry: UsageTelemetryPatchSchema.optional(),
 	phoneBridge: PhoneBridgePatchSchema.optional(),
 	terminalConfirm: TerminalConfirmPatchSchema.optional(),
+	companionViewer: CompanionViewerPatchSchema.optional(),
 });
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
 

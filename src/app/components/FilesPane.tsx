@@ -25,11 +25,10 @@ export type FilesPaneProps = {
 	onToggleShowIgnored: () => void;
 	mode: FilesPaneMode;
 	onModeChange: (mode: FilesPaneMode) => void;
-	onRequestClose: () => void;
 };
 
 export function FilesPane(props: FilesPaneProps) {
-	const { mode, onModeChange, onRequestClose } = props;
+	const { mode, onModeChange } = props;
 	const ref = getActiveWorktreeRef();
 	const ipcRef = ref
 		? { workspaceId: ref.workspaceId, worktreeId: ref.worktreeId }
@@ -89,7 +88,6 @@ export function FilesPane(props: FilesPaneProps) {
 			setCursor((c) => Math.min(c + 1, results.length - 1));
 		else if (e.key === "ArrowUp") setCursor((c) => Math.max(c - 1, 0));
 		else if (e.key === "Enter") pick(cursor);
-		else if (e.key === "Escape") onRequestClose();
 	}
 
 	return (

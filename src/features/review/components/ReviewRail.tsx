@@ -1,5 +1,5 @@
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { guardSubjectChange } from "../logic/guard-subject-change";
 import { CommitList } from "../../git/components/CommitList";
 import { ChangesList } from "../../git/components/ChangesList";
 import { FilesPane } from "../../../app/components/FilesPane";
@@ -38,8 +38,6 @@ type Props = {
 	handleSelectChangedFile: (relativePath: string) => void;
 	setDiscardPath: (next: string | null) => void;
 	handlePushBranch: (force: boolean) => Promise<void>;
-	requestFileSwitch: () => Promise<"proceed" | "cancel">;
-	onCloseReview: () => void;
 	/** Whether the in-pane install nudge should be shown at the bottom of the rail. */
 	installCtaVisible: boolean;
 	/** Opens the agent install modal from the in-pane install nudge. */
@@ -51,12 +49,10 @@ type Props = {
 };
 
 /**
- * Left rail of the review surface: the Files / Changes / Commits tab segments
- * plus the active list ladder (file tree, working-tree changes, or commit
- * history). Renders only the `shell-review-rail` section; the surrounding
- * `<Tabs>` context (and the diff viewer grid) stay in the host so the tab
- * triggers continue to drive the shared review mode. `header` is a layout slot
- * for the progress header and mark-viewed toggle.
+ * Left rail of the review surface: the active list ladder (file tree,
+ * working-tree changes, or commit history). Mode changes come from the viewer
+ * header; every selection here goes through `guardSubjectChange`. `header` is
+ * a layout slot for the progress header and mark-viewed toggle.
  */
 export function ReviewRail(props: Props): React.ReactElement {
 	const {
@@ -79,8 +75,6 @@ export function ReviewRail(props: Props): React.ReactElement {
 		handleSelectChangedFile,
 		setDiscardPath,
 		handlePushBranch,
-		requestFileSwitch,
-		onCloseReview,
 		installCtaVisible,
 		onOpenInstall,
 		onToggleViewed,
@@ -92,23 +86,6 @@ export function ReviewRail(props: Props): React.ReactElement {
 			className="shell-panel shell-review-rail"
 			data-testid="review-rail"
 		>
-			<div className="shell-review-rail__header">
-				<TabsList
-					aria-label="Review mode"
-					className="shell-review-tabs__list shell-review-tabs__segments"
-				>
-					<TabsTrigger value="files" className="shell-review-tab">
-						Files
-					</TabsTrigger>
-					<TabsTrigger value="changes" className="shell-review-tab">
-						Changes
-					</TabsTrigger>
-					<TabsTrigger value="commits" className="shell-review-tab">
-						Commits
-					</TabsTrigger>
-				</TabsList>
-			</div>
-
 			<div className="shell-review-rail__toolbar">{header}</div>
 
 			<ScrollArea className="shell-review-rail__scroll">
@@ -139,24 +116,30 @@ export function ReviewRail(props: Props): React.ReactElement {
 								selectedCommitFilePath={activeSession.selectedCommitFilePath}
 								activeDetail={commitDetailState.data}
 								onSelectCommit={(sha) =>
-									dispatch({
-										type: "session/selectCommit",
-										worktreeId: activeWorktree.id,
-										sha,
-									})
+									void guardSubjectChange(() =>
+										dispatch({
+											type: "session/selectCommit",
+											worktreeId: activeWorktree.id,
+											sha,
+										}),
+									)
 								}
 								onDeselectCommit={() =>
-									dispatch({
-										type: "session/clearSelectedCommit",
-										worktreeId: activeWorktree.id,
-									})
+									void guardSubjectChange(() =>
+										dispatch({
+											type: "session/clearSelectedCommit",
+											worktreeId: activeWorktree.id,
+										}),
+									)
 								}
 								onSelectCommitFile={(relativePath) =>
-									dispatch({
-										type: "session/selectCommitFile",
-										worktreeId: activeWorktree.id,
-										relativePath,
-									})
+									void guardSubjectChange(() =>
+										dispatch({
+											type: "session/selectCommitFile",
+											worktreeId: activeWorktree.id,
+											relativePath,
+										}),
+									)
 								}
 								remoteStatus={remoteStatus}
 								onPush={handlePushBranch}
@@ -173,15 +156,15 @@ export function ReviewRail(props: Props): React.ReactElement {
 								worktreeId={activeWorktree.id}
 								worktreeLabel={activeWorktree.label}
 								selectedFile={activeSession.selectedFilePath}
-								onSelect={async (relativePath) => {
-									const decision = await requestFileSwitch();
-									if (decision === "cancel") return;
-									dispatch({
-										type: "session/selectFile",
-										worktreeId: activeWorktree.id,
-										relativePath,
-									});
-								}}
+								onSelect={(relativePath) =>
+									void guardSubjectChange(() =>
+										dispatch({
+											type: "session/selectFile",
+											worktreeId: activeWorktree.id,
+											relativePath,
+										}),
+									)
+								}
 								changedFiles={changes}
 								gitSummaryError={gitSummaryError}
 								gitSummaryMessage={gitSummaryMessage}
@@ -209,7 +192,6 @@ export function ReviewRail(props: Props): React.ReactElement {
 										filesPaneMode,
 									})
 								}
-								onRequestClose={onCloseReview}
 							/>
 						</>
 					) : (
@@ -218,7 +200,11 @@ export function ReviewRail(props: Props): React.ReactElement {
 							worktreeId={activeWorktree.id}
 							changes={changes}
 							selectedPath={activeSession?.selectedChangedFilePath ?? null}
-							onSelect={handleSelectChangedFile}
+							onSelect={(relativePath) =>
+								void guardSubjectChange(() =>
+									handleSelectChangedFile(relativePath),
+								)
+							}
 							onDiscardChange={(relativePath) => setDiscardPath(relativePath)}
 							gitSummaryError={gitSummaryError}
 							gitSummaryStale={gitSummaryStale}

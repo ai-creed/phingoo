@@ -44,6 +44,73 @@ function xtermTarget(): HTMLElement {
 	return child;
 }
 
+function inputTarget(): HTMLElement {
+	const el = document.createElement("input");
+	document.body.appendChild(el);
+	return el;
+}
+
+describe("viewer.focusToggle predicate", () => {
+	it("fires on ⌘' from a terminal and from the page, not from an input", () => {
+		const s = entry("viewer.focusToggle");
+		expect(
+			s.predicate(
+				evt({ metaKey: true, key: "'", target: xtermTarget() }),
+				"mac",
+			),
+		).toBe(true);
+		expect(
+			s.predicate(
+				evt({ metaKey: true, key: "'", target: document.body }),
+				"mac",
+			),
+		).toBe(true);
+		expect(
+			s.predicate(
+				evt({ metaKey: true, key: "'", target: inputTarget() }),
+				"mac",
+			),
+		).toBe(false);
+		expect(
+			s.predicate(
+				evt({ ctrlKey: true, key: "'", target: document.body }),
+				"other",
+			),
+		).toBe(true);
+	});
+
+	it("fires from text fields inside the viewer", () => {
+		const s = entry("viewer.focusToggle");
+		const viewer = document.createElement("div");
+		viewer.className = "shell-companion-viewer";
+		const input = document.createElement("input");
+		const area = document.createElement("textarea");
+		viewer.append(input, area);
+		document.body.appendChild(viewer);
+		for (const target of [input, area]) {
+			expect(s.predicate(evt({ metaKey: true, key: "'", target }), "mac")).toBe(
+				true,
+			);
+		}
+	});
+
+	it("rejects the wrong modifier, extra modifiers and other keys", () => {
+		const s = entry("viewer.focusToggle");
+		expect(s.predicate(evt({ ctrlKey: true, key: "'" }), "mac")).toBe(false);
+		expect(s.predicate(evt({ metaKey: true, key: "'" }), "other")).toBe(false);
+		expect(
+			s.predicate(evt({ metaKey: true, shiftKey: true, key: "'" }), "mac"),
+		).toBe(false);
+		expect(s.predicate(evt({ metaKey: true, key: ";" }), "mac")).toBe(false);
+		expect(
+			s.predicate(
+				evt({ metaKey: true, key: "'", defaultPrevented: true }),
+				"mac",
+			),
+		).toBe(false);
+	});
+});
+
 describe("SHORTCUT_REGISTRY structure", () => {
 	const requiredIds = [
 		"files-overlay",
@@ -240,15 +307,17 @@ describe("terminal-first ownership — all shortcuts", () => {
 	};
 
 	// Shortcuts that must fire even when focus is inside the terminal pane.
-	// Cmd+P (Files), Cmd+J (Review), and Cmd+/ (Shortcuts help) are global
-	// navigation — the terminal binds none of these keys.
+	// Cmd+P (Files), Cmd+J (Review), Cmd+/ (Shortcuts help) and Cmd+. / Cmd+,
+	// (step) are global navigation — the terminal binds none of these keys.
 	const xtermShouldFire = new Set([
 		"files-overlay",
 		"review.open",
+		"review.fileNext",
+		"review.filePrev",
 		"shortcuts-help",
 	]);
 
-	it("only files-overlay, review.open and shortcuts-help fire when focus is inside .xterm; the rest stay blocked", () => {
+	it("only files-overlay, review.open, the step keys and shortcuts-help fire when focus is inside .xterm; the rest stay blocked", () => {
 		const target = xtermTarget();
 		for (const id of Object.keys(macTriggers)) {
 			const s = entry(id);
@@ -257,6 +326,15 @@ describe("terminal-first ownership — all shortcuts", () => {
 			expect(s.predicate(evt({ ...trigger, target }), "mac")).toBe(
 				xtermShouldFire.has(id),
 			);
+		}
+	});
+
+	it("the step keys stay blocked when focus is in a text input", () => {
+		const target = inputTarget();
+		for (const id of ["review.fileNext", "review.filePrev"]) {
+			expect(
+				entry(id).predicate(evt({ ...macTriggers[id], target }), "mac"),
+			).toBe(false);
 		}
 	});
 
@@ -348,6 +426,31 @@ describe("review.open predicate", () => {
 		expect(
 			entry("review.open").predicate(
 				evt({ metaKey: true, key: "j", target: input }),
+				"mac",
+			),
+		).toBe(false);
+	});
+
+	it("matches from text fields inside the viewer but not outside it", () => {
+		const viewer = document.createElement("div");
+		viewer.className = "shell-companion-viewer";
+		const input = document.createElement("input");
+		const area = document.createElement("textarea");
+		viewer.append(input, area);
+		document.body.appendChild(viewer);
+		for (const target of [input, area]) {
+			expect(
+				entry("review.open").predicate(
+					evt({ metaKey: true, key: "j", target }),
+					"mac",
+				),
+			).toBe(true);
+		}
+		const outside = document.createElement("input");
+		document.body.appendChild(outside);
+		expect(
+			entry("review.open").predicate(
+				evt({ metaKey: true, key: "j", target: outside }),
 				"mac",
 			),
 		).toBe(false);

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { closeApp } from "./fixtures/close-app";
-import { ensureReviewOverlayOpen } from "./helpers/review-overlay";
+import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
 let app: ElectronApplication | undefined;
 let page: Page;
@@ -127,13 +127,8 @@ test.describe.serial("Cumulative flow — Phase 2", () => {
 		// Phase 6: force clicks inside the review panel because the xterm pane
 		// in the same column keeps the accessibility tree in flux, causing
 		// Playwright's stability check to time out on the file list buttons.
-		await ensureReviewOverlayOpen(page);
-		// Wait for the portal entry animation to finish so the Changes tab is
-		// inside the viewport when we click it.
+		await ensureReviewRailOpen(page);
 		await expect(page.getByTestId("review-expanded-portal")).toBeVisible();
-		await expect(
-			page.getByTestId("review-expanded-portal"),
-		).not.toHaveAttribute("data-leaving", "true");
 		await page.getByRole("tab", { name: "Changes" }).click({ force: true });
 
 		const changedFileButton = page.getByRole("button", {

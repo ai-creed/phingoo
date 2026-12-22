@@ -62,6 +62,7 @@ import {
 	RefreshRemoteSchema,
 	LogShellEventSchema,
 	ListWorktreeFilesSchema,
+	ResolveTerminalLinksSchema,
 	SetEditorDirtySchema,
 	ConfirmCloseSchema,
 	DIAGNOSTICS_ATTENTION_EVENT,
@@ -106,6 +107,7 @@ import { TerminalService } from "../../services/terminals/terminal-service.js";
 import { resolvePtyCaptureDir } from "../../services/terminals/pty-capture-tee.js";
 import type { PtyInspectService } from "../../services/pty-inspect/pty-inspect-service.js";
 import { FileService } from "../../services/files/file-service.js";
+import { TerminalLinkResolver } from "../../services/files/terminal-link-resolver.js";
 import { GitService } from "../../services/git/git-service.js";
 import { homedir } from "node:os";
 import { bootstrapWorktreeMirror } from "../code-nav/refresh/bootstrap-worktree-mirror.js";
@@ -230,6 +232,11 @@ export function registerIpcHandlers(
 	const reviewCommentService = review.service;
 	const fileService = new FileService();
 	const gitService = new GitService();
+	const terminalLinkResolver = new TerminalLinkResolver({
+		listAllUnignoredFiles: (path) => fileService.listAllUnignoredFiles(path),
+		listRootIgnoredFiles: (path) => fileService.listRootIgnoredFiles(path),
+		listChangedFiles: (path) => gitService.listChangedFiles(path),
+	});
 
 	const safeSend = <T extends object>(channel: string, payload: T) => {
 		if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
@@ -552,6 +559,14 @@ export function registerIpcHandlers(
 		const repository = workspaceRegistry.get(workspaceId);
 		const worktree = await worktreeService.findWorktree(repository, worktreeId);
 		return fileService.listWorktreeFiles(worktree.path, { includeIgnored });
+	});
+
+	ipcMain.handle("files:resolveTerminalLinks", async (_event, raw: unknown) => {
+		const { workspaceId, worktreeId, candidates } =
+			ResolveTerminalLinksSchema.parse(raw);
+		const repository = workspaceRegistry.get(workspaceId);
+		const worktree = await worktreeService.findWorktree(repository, worktreeId);
+		return terminalLinkResolver.resolve(worktree.path, candidates);
 	});
 
 	// --- App-level close-gate ---

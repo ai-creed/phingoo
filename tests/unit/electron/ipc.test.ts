@@ -1,9 +1,27 @@
 // @vitest-environment node
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 
 const { handlers, handleMock, listeners, onMock } = vi.hoisted(() => {
 	const handlers = new Map<
@@ -49,9 +67,29 @@ const { worktreeServiceInstance, fileServiceInstance } = vi.hoisted(() => {
 		listFiles: vi.fn(),
 		listScopedFiles: vi.fn(),
 		listWorktreeFiles: vi.fn(),
+		listAllUnignoredFiles: vi.fn(),
+		listRootIgnoredFiles: vi.fn(),
 		readFile: vi.fn(),
 	};
 	return { worktreeServiceInstance, fileServiceInstance };
+});
+
+const { resolveSpy } = vi.hoisted(() => ({ resolveSpy: vi.fn() }));
+
+vi.mock("../../../services/files/terminal-link-resolver.js", async () => {
+	const actual = await vi.importActual<
+		typeof import("../../../services/files/terminal-link-resolver.js")
+	>("../../../services/files/terminal-link-resolver.js");
+	class SpiedResolver extends actual.TerminalLinkResolver {
+		override resolve(
+			worktreePath: string,
+			candidates: import("../../../shared/contracts/commands.js").TerminalLinkCandidate[],
+		) {
+			resolveSpy(worktreePath, candidates);
+			return super.resolve(worktreePath, candidates);
+		}
+	}
+	return { TerminalLinkResolver: SpiedResolver };
 });
 
 const { getAllWindowsMock } = vi.hoisted(() => ({
@@ -434,6 +472,211 @@ describe("registerIpcHandlers files:listWorktree identity resolution", () => {
 			handler({}, { workspaceId: "wk-ok", worktreeId: "wt-x" }),
 		).rejects.toThrow();
 		expect(worktreeServiceInstance.findWorktree).not.toHaveBeenCalled();
+	});
+});
+
+describe("registerIpcHandlers files:resolveTerminalLinks", () => {
+	let root = "";
+	let repo = "";
+	const repository = { repoId: "repo-1", rootPath: "/tmp/repo" };
+
+	beforeAll(async () => {
+		root = realpathSync(mkdtempSync(join(tmpdir(), "ipl-")));
+		const outside = join(root, "out");
+		repo = join(root, "r");
+		mkdirSync(outside);
+		mkdirSync(repo);
+		writeFileSync(join(outside, "secret.txt"), "secret\n");
+		writeFileSync(join(outside, "x.txt"), "x\n");
+		writeFileSync(join(repo, "inside.ts"), "export {};\n");
+		symlinkSync(join(outside, "secret.txt"), join(repo, "leak.txt"));
+		symlinkSync(outside, join(repo, "linkdir"));
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+		git("init", "-b", "main");
+		git("config", "user.email", "t@example.test");
+		git("config", "user.name", "t");
+		git("add", "-A");
+		git("commit", "-m", "c");
+		mkdirSync(join(repo, "d"));
+		writeFileSync(join(repo, "d", "gone.txt"), "g\n");
+		git("add", "-A");
+		git("commit", "-m", "d");
+		rmSync(join(repo, "d"), { recursive: true });
+		symlinkSync(join(outside, "missing"), join(repo, "d"));
+		const actual = await vi.importActual<
+			typeof import("../../../services/files/file-service.js")
+		>("../../../services/files/file-service.js");
+		const real = new actual.FileService();
+		fileServiceInstance.listAllUnignoredFiles.mockImplementation((path) =>
+			real.listAllUnignoredFiles(path),
+		);
+		fileServiceInstance.listRootIgnoredFiles.mockImplementation((path) =>
+			real.listRootIgnoredFiles(path),
+		);
+	});
+
+	afterAll(() => {
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	beforeEach(() => {
+		handlers.clear();
+		handleMock.mockClear();
+		resolveSpy.mockClear();
+		worktreeServiceInstance.findWorktree.mockReset();
+	});
+
+	const register = (registryGet: (workspaceId: string) => unknown) => {
+		registerIpcHandlers(
+			{
+				id: 1,
+				isDestroyed: () => false,
+				webContents: { isDestroyed: () => false, send: vi.fn() },
+			} as never,
+			{
+				workspacePersistence: {
+					readState: vi.fn(),
+					writeState: vi.fn(),
+				} as never,
+				settingsService: {
+					readState: vi.fn(),
+					readStateSync: vi.fn(),
+					writeState: vi.fn(),
+				} as never,
+				workspaceRegistry: {
+					register: vi.fn(),
+					get: vi.fn(registryGet),
+				} as never,
+				worktreeService: worktreeServiceInstance as never,
+				review: {
+					service: {
+						onChange: vi.fn(() => () => {}),
+						removeByWorktree: vi.fn(),
+						listByWorktree: vi.fn(() => []),
+						create: vi.fn(),
+						markAddressed: vi.fn(),
+						reopen: vi.fn(),
+						delete: vi.fn(),
+						rebaseWorktreeIds: vi.fn(),
+					},
+					mcpStatus: { port: null, bindError: null, getUrl: () => null },
+					worktreePathResolver: { resolve: vi.fn(), refresh: vi.fn() },
+				} as never,
+				getCortexEnabled: () => false,
+				resolveCortexBinary: async () => null,
+			},
+		);
+		const handler = handlers.get("files:resolveTerminalLinks");
+		expect(handler).toBeTypeOf("function");
+		return handler!;
+	};
+
+	const worktreeAt = (path: string) => ({
+		id: "wt-ok",
+		repositoryId: "repo-1",
+		branchName: "main",
+		path,
+		label: "main",
+		isMain: true,
+	});
+
+	const payload = (candidates: unknown[]) => ({
+		workspaceId: "wk-ok",
+		worktreeId: "wt-ok",
+		candidates,
+	});
+
+	it("rejects when the workspaceId is unknown", async () => {
+		const handler = register(() => {
+			throw new Error("Unknown workspace: wk-nope");
+		});
+		await expect(
+			handler({}, { ...payload([]), workspaceId: "wk-nope" }),
+		).rejects.toThrow(/Unknown workspace/);
+		expect(worktreeServiceInstance.findWorktree).not.toHaveBeenCalled();
+		expect(resolveSpy).not.toHaveBeenCalled();
+	});
+
+	it("rejects when the worktreeId is unknown", async () => {
+		worktreeServiceInstance.findWorktree.mockRejectedValueOnce(
+			new Error("Unknown worktree: wt-nope"),
+		);
+		const handler = register(() => repository);
+		await expect(
+			handler({}, { ...payload([]), worktreeId: "wt-nope" }),
+		).rejects.toThrow(/Unknown worktree/);
+		expect(worktreeServiceInstance.findWorktree).toHaveBeenCalledWith(
+			repository,
+			"wt-nope",
+		);
+		expect(resolveSpy).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["an absolute path", { kind: "path", value: "/etc/hosts" }],
+		["a .. segment", { kind: "path", value: "a/../../b" }],
+		["a name with a separator", { kind: "name", value: "a/b" }],
+	])(
+		"rejects a payload with %s without calling the resolver",
+		async (_l, bad) => {
+			const handler = register(() => repository);
+			await expect(
+				handler({}, payload([{ kind: "path", value: "inside.ts" }, bad])),
+			).rejects.toThrow();
+			expect(worktreeServiceInstance.findWorktree).not.toHaveBeenCalled();
+			expect(resolveSpy).not.toHaveBeenCalled();
+		},
+	);
+
+	it("passes the registry-resolved worktree path, not anything from the payload", async () => {
+		worktreeServiceInstance.findWorktree.mockResolvedValueOnce(
+			worktreeAt(repo),
+		);
+		const handler = register(() => repository);
+		const candidates = [{ kind: "path", value: "inside.ts" }];
+		const result = await handler(
+			{},
+			{ ...payload(candidates), worktreePath: "/etc", path: "/etc" },
+		);
+		expect(resolveSpy).toHaveBeenCalledTimes(1);
+		expect(resolveSpy).toHaveBeenCalledWith(repo, candidates);
+		expect(result).toEqual([
+			{ kind: "path", value: "inside.ts", relativePath: "inside.ts" },
+		]);
+	});
+
+	it("returns [] for a symlink leaving the worktree, by path and by name", async () => {
+		worktreeServiceInstance.findWorktree.mockResolvedValue(worktreeAt(repo));
+		const handler = register(() => repository);
+		await expect(
+			handler({}, payload([{ kind: "path", value: "leak.txt" }])),
+		).resolves.toEqual([]);
+		await expect(
+			handler({}, payload([{ kind: "name", value: "leak.txt" }])),
+		).resolves.toEqual([]);
+	});
+
+	it("returns [] for a deleted path below a dangling directory symlink", async () => {
+		worktreeServiceInstance.findWorktree.mockResolvedValue(worktreeAt(repo));
+		const handler = register(() => repository);
+		await expect(
+			handler({}, payload([{ kind: "path", value: "d/gone.txt" }])),
+		).resolves.toEqual([]);
+		await expect(
+			handler({}, payload([{ kind: "name", value: "gone.txt" }])),
+		).resolves.toEqual([]);
+	});
+
+	it("returns [] for a file below a directory symlink leaving the worktree", async () => {
+		worktreeServiceInstance.findWorktree.mockResolvedValue(worktreeAt(repo));
+		const handler = register(() => repository);
+		await expect(
+			handler({}, payload([{ kind: "path", value: "linkdir/x.txt" }])),
+		).resolves.toEqual([]);
+		await expect(
+			handler({}, payload([{ kind: "name", value: "x.txt" }])),
+		).resolves.toEqual([]);
 	});
 });
 

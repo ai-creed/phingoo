@@ -3,8 +3,12 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { FloatingShellPopover } from "../../../src/features/terminals/components/FloatingShellPopover";
 import type { ProcessSession } from "../../../shared/models/process-session";
 
+const paneProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock("../../../src/features/terminals/components/TerminalPane", () => ({
-	TerminalPane: () => <div data-testid="terminal-pane" />,
+	TerminalPane: (props: Record<string, unknown>) => {
+		paneProps.push(props);
+		return <div data-testid="terminal-pane" />;
+	},
 }));
 
 const proc = (status: ProcessSession["status"]): ProcessSession =>
@@ -62,6 +66,26 @@ describe("FloatingShellPopover", () => {
 		expect(onPin).toHaveBeenCalledWith("p1");
 		fireEvent.click(screen.getByTestId("floating-shell-close"));
 		expect(onClose).toHaveBeenCalledWith("p1");
+	});
+
+	it("gives its terminal no path links (no link context)", () => {
+		paneProps.length = 0;
+		render(
+			<FloatingShellPopover
+				process={proc("running")}
+				session={session}
+				theme={{} as never}
+				pinDisabled={false}
+				onMinimize={() => {}}
+				onPin={() => {}}
+				onClose={() => {}}
+				onTitleChange={() => {}}
+			/>,
+		);
+		expect(paneProps.length).toBeGreaterThan(0);
+		for (const props of paneProps) {
+			expect(props).not.toHaveProperty("linkContext");
+		}
 	});
 
 	it("disables pin when pinDisabled or exited", () => {

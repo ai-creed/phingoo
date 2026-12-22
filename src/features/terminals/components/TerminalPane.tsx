@@ -12,10 +12,15 @@ import {
 	terminalRegistry,
 	type AttachHandle,
 } from "../logic/terminal-registry";
+import type { TerminalLinkContext } from "../logic/terminal-link-provider";
 import {
 	clearStaleScrollIgnore,
 	syncViewportFromBuffer,
 } from "../logic/xterm-viewport-sync";
+import {
+	createPtyResizeGate,
+	type PtyResizeGate,
+} from "../logic/pty-resize-gate";
 import { usePhoneWatchState } from "../hooks/use-phone-watch-state";
 import { PhoneWatchChip } from "./PhoneWatchChip";
 import { PhoneWatchPleat } from "./PhoneWatchPleat";
@@ -54,6 +59,12 @@ type Props = {
 	 */
 	fitSignal?: number;
 	/**
+	 * Changes whenever the pane's slot is resized or shown by a layout transition
+	 * (viewer open or close, tab selection). A change fits once and sends one PTY
+	 * resize, even when the box and the terminal size did not change.
+	 */
+	resizeSignal?: number;
+	/**
 	 * xterm font size in px. Driven by the active layout's slot count so denser
 	 * layouts read more rows/cols (1–2 slots: 12, 3–4: 11, 5–6: 10). Defaults
 	 * to 12 when unspecified.
@@ -69,7 +80,26 @@ type Props = {
 	 * NOT — spec §6). Drives the slot's data-focus="typing" state.
 	 */
 	onTypingFocusChange?: (hasFocus: boolean) => void;
+	/** Ids and root for verified path links in this terminal; absent for no links. */
+	linkContext?: TerminalLinkContext;
 };
+
+function liveLinkContext(ref: {
+	current: TerminalLinkContext | undefined;
+}): TerminalLinkContext {
+	return {
+		get workspaceId() {
+			return ref.current?.workspaceId ?? "";
+		},
+		get worktreeId() {
+			return ref.current?.worktreeId ?? "";
+		},
+		get worktreeRoot() {
+			return ref.current?.worktreeRoot ?? "";
+		},
+		onOpen: (target) => ref.current?.onOpen(target),
+	};
+}
 
 /**
  * Attaches the session's registry-owned xterm terminal into this pane. The
@@ -83,11 +113,13 @@ export function TerminalPane({
 	focusSignal,
 	suppressAutoFocus = false,
 	fitSignal = 0,
+	resizeSignal = 0,
 	fontSize = 12,
 	theme,
 	onTitleChange,
 	onActivate,
 	onTypingFocusChange,
+	linkContext,
 }: Props) {
 	const watch = usePhoneWatchState(session.id);
 
@@ -108,6 +140,9 @@ export function TerminalPane({
 	// Tracks the last-handled fitSignal so the mount render is skipped (initial
 	// value matches) and only genuine bumps trigger a manual re-fit.
 	const fitSignalRef = useRef(fitSignal);
+	const gateRef = useRef<PtyResizeGate | null>(null);
+	if (!gateRef.current) gateRef.current = createPtyResizeGate();
+	const gate = gateRef.current;
 	const searchAddonRef = useRef<SearchAddon | null>(null);
 	const searchResultsDisposeRef = useRef<{ dispose: () => void } | null>(null);
 	const findInputRef = useRef<HTMLInputElement | null>(null);
@@ -122,6 +157,10 @@ export function TerminalPane({
 	isLiveRef.current = isLive;
 	const onTitleChangeRef = useRef(onTitleChange);
 	onTitleChangeRef.current = onTitleChange;
+	// The attach effect is keyed on the session only; a new callback identity
+	// must not re-attach the terminal, so the provider reads the context live.
+	const linkContextRef = useRef(linkContext);
+	linkContextRef.current = linkContext;
 
 	const [findOpen, setFindOpen] = useState(false);
 	const [findQuery, setFindQuery] = useState("");
@@ -188,8 +227,39 @@ export function TerminalPane({
 		paneRootRef.current?.setAttribute("data-terminal-rows", String(term.rows));
 	}, []);
 
+	// The only place that fits and sizes the PTY. It returns before asking the
+	// gate (so no box is recorded and an armed gate stays armed) whenever a fit
+	// would be wrong or meaningless: hidden, stale handle, terminal parked or held
+	// outside this pane, or no cell metrics yet.
+	const runFit = useCallback(
+		(handle: AttachHandle, source: "direct" | "observer") => {
+			const container = containerRef.current;
+			if (!container || !visibleRef.current) return;
+			if (!terminalRegistry.isCurrent(handle)) return;
+			const { term, fitAddon } = handle;
+			if (!term.element || !container.contains(term.element)) return;
+			if (!fitAddon.proposeDimensions()) return;
+			const box = {
+				width: container.clientWidth,
+				height: container.clientHeight,
+			};
+			if (!gate.shouldFit(box, source)) return;
+			// Before the fit: a resizing fit's own scrollTop write must keep
+			// the flag it sets for the scroll event it fires.
+			clearStaleScrollIgnore(term);
+			fitPreservingScroll(term, fitAddon);
+			publishGeometry(term);
+			if (gate.shouldSend(term.cols, term.rows) && isLiveRef.current) {
+				terminals
+					.resize(handle.sessionId, term.cols, term.rows)
+					.catch(() => undefined);
+			}
+		},
+		[gate, fitPreservingScroll, publishGeometry],
+	);
+
 	// Starts the pane's single measurement poll for `handle`. Once xterm has
-	// valid cell metrics, fit like the ResizeObserver path, size the PTY, and
+	// valid cell metrics, fit (unless another path already fitted this box) and
 	// resync the DOM scroll position from the buffer.
 	const startMeasure = useCallback(
 		(handle: AttachHandle) => {
@@ -197,22 +267,13 @@ export function TerminalPane({
 			const measured = () => {
 				// Belt-and-braces for a callback in flight in the same frame as a hide.
 				if (!visibleRef.current || !terminalRegistry.isCurrent(handle)) return;
-				const { term, fitAddon } = handle;
-				// Before the fit: a resizing fit's own scrollTop write must keep
-				// the flag it sets for the scroll event it fires.
-				clearStaleScrollIgnore(term);
-				fitPreservingScroll(term, fitAddon);
-				if (isLiveRef.current) {
-					terminals
-						.resize(handle.sessionId, term.cols, term.rows)
-						.catch(() => undefined);
-				}
-				syncViewportFromBuffer(term);
-				publishGeometry(term);
+				runFit(handle, "direct");
+				syncViewportFromBuffer(handle.term);
+				publishGeometry(handle.term);
 			};
 			cancelMeasureRef.current = handle.whenMeasured(measured);
 		},
-		[fitPreservingScroll, publishGeometry],
+		[runFit, publishGeometry],
 	);
 
 	// Log pane mount/unmount.
@@ -249,9 +310,14 @@ export function TerminalPane({
 		const container = containerRef.current;
 		if (!container) return;
 
-		const handle = terminalRegistry.attach(session.id, container);
+		const handle = linkContextRef.current
+			? terminalRegistry.attach(session.id, container, {
+					links: liveLinkContext(linkContextRef),
+				})
+			: terminalRegistry.attach(session.id, container);
 		const { term } = handle;
 		handleRef.current = handle;
+		gate.arm();
 
 		term.attachCustomKeyEventHandler((event) => {
 			// Shift+Enter: send literal newline so agent TUIs can distinguish it from
@@ -330,7 +396,7 @@ export function TerminalPane({
 		fontSizeRef.current = fontSize;
 		const handle = handleRef.current;
 		if (!handle || !terminalRegistry.isCurrent(handle)) return;
-		const { term, fitAddon } = handle;
+		const { term } = handle;
 		const changed = term.options.fontSize !== fontSize;
 		term.options.fontSize = fontSize;
 		// Test seam: expose the LIVE xterm option read back from the instance
@@ -339,11 +405,16 @@ export function TerminalPane({
 			"data-terminal-font-size",
 			String(term.options.fontSize),
 		);
-		if (!changed || !visible || !isLive) return;
-		fitAddon.fit();
-		publishGeometry(term);
-		terminals.resize(session.id, term.cols, term.rows).catch(() => undefined);
-	}, [fontSize, visible, isLive, session.id, publishGeometry]);
+		if (!changed) return;
+		// A new font size changes the grid at the same box.
+		gate.arm();
+		runFit(handle, "direct");
+	}, [fontSize, gate, runFit]);
+
+	// A terminal that comes back to life must be sized for its new process.
+	useEffect(() => {
+		if (isLive) gate.arm();
+	}, [isLive, gate]);
 
 	// Apply color-theme changes (app palette) without recreating the terminal.
 	useEffect(() => {
@@ -367,18 +438,35 @@ export function TerminalPane({
 
 	// Hide stops measurement; show re-measures. No viewport position is saved
 	// or restored: the buffer's own ydisp is authoritative, and the measured
-	// callback resyncs the DOM from it.
+	// callback resyncs the DOM from it. Showing and a resizeSignal bump are one
+	// effect so a tab selection (which changes both) arms and fits once. The
+	// mount run is skipped: the first fit after an attach is the measured one.
 	const lastVisibleRef = useRef(visible);
+	const transitionMountedRef = useRef(false);
+	const lastResizeSignalRef = useRef(resizeSignal);
 	useEffect(() => {
-		if (lastVisibleRef.current === visible) return;
+		const justShown = visible && !lastVisibleRef.current;
 		lastVisibleRef.current = visible;
-		cancelMeasureRef.current?.();
-		cancelMeasureRef.current = null;
-		if (!visible) return;
+		if (!transitionMountedRef.current) {
+			transitionMountedRef.current = true;
+			return;
+		}
+		if (!visible) {
+			cancelMeasureRef.current?.();
+			cancelMeasureRef.current = null;
+			return;
+		}
+		// A bare show must not arm: a pane hidden while the viewer was open still
+		// has its grid size, so closing the viewer sends it nothing.
+		if (lastResizeSignalRef.current !== resizeSignal) {
+			lastResizeSignalRef.current = resizeSignal;
+			gate.arm();
+		}
 		const handle = handleRef.current;
 		if (!handle || !terminalRegistry.isCurrent(handle)) return;
-		startMeasure(handle);
-	}, [visible, startMeasure]);
+		if (justShown) startMeasure(handle);
+		runFit(handle, "direct");
+	}, [visible, resizeSignal, gate, startMeasure, runFit]);
 
 	// Auto-focus the xterm instance when this pane becomes the active terminal,
 	// so the user can type immediately without an extra click.
@@ -386,8 +474,47 @@ export function TerminalPane({
 	// event — even when focused stays true (e.g. re-clicking the active tab
 	// after focus drifted to the tab bar button).
 	// Skip if the find bar is open — the find input holds focus in that case.
+	// Leaving Full only lifts suppressAutoFocus; taking focus then would pull it
+	// out of the viewer, so the next Esc would reach the terminal instead.
+	const prevAutoFocusInputsRef = useRef({
+		focusSignal,
+		focused,
+		visible,
+		findOpen,
+		suppressAutoFocus,
+	});
 	useEffect(() => {
+		const prev = prevAutoFocusInputsRef.current;
+		prevAutoFocusInputsRef.current = {
+			focusSignal,
+			focused,
+			visible,
+			findOpen,
+			suppressAutoFocus,
+		};
+		const onlySuppressLifted =
+			prev.suppressAutoFocus &&
+			!suppressAutoFocus &&
+			prev.focusSignal === focusSignal &&
+			prev.focused === focused &&
+			prev.visible === visible &&
+			prev.findOpen === findOpen;
+		if (onlySuppressLifted) return;
 		if (!focused || !visible || findOpen || suppressAutoFocus) return;
+		// ⌘T opens symbol search and, sharing the key with terminal.new, also
+		// spawns a terminal. Auto-focus is no longer suppressed beside a split
+		// viewer, so that new pane must not pull focus out of a text field the
+		// user is typing in. Checking the focused element (rather than a flag from
+		// the ⌘T handler) also covers any other late-mounting pane.
+		const active = document.activeElement;
+		if (
+			active instanceof HTMLElement &&
+			(active instanceof HTMLInputElement ||
+				active instanceof HTMLTextAreaElement) &&
+			!active.closest(".shell-terminal-pane")
+		) {
+			return;
+		}
 		handleRef.current?.term.focus();
 	}, [focusSignal, focused, visible, findOpen, suppressAutoFocus]);
 
@@ -397,15 +524,13 @@ export function TerminalPane({
 	useEffect(() => {
 		if (fitSignalRef.current === fitSignal) return;
 		fitSignalRef.current = fitSignal;
-		if (!visible || !isLive) return;
+		if (!visible) return;
 		const handle = handleRef.current;
 		if (!handle || !terminalRegistry.isCurrent(handle)) return;
-		const { term, fitAddon } = handle;
-		fitAddon.fit();
-		publishGeometry(term);
-		terminals.resize(session.id, term.cols, term.rows).catch(() => undefined);
-		term.scrollToBottom();
-	}, [fitSignal, visible, isLive, session.id, publishGeometry]);
+		gate.arm();
+		runFit(handle, "direct");
+		handle.term.scrollToBottom();
+	}, [fitSignal, visible, gate, runFit]);
 
 	// Resize on container dimension changes via ResizeObserver.
 	useEffect(() => {
@@ -413,19 +538,14 @@ export function TerminalPane({
 		if (!el) return;
 
 		const observer = new ResizeObserver(() => {
-			// Only fit/resize when the pane is actually visible.
-			if (!visible || !isLive) return;
 			const handle = handleRef.current;
-			if (!handle || !terminalRegistry.isCurrent(handle)) return;
-			const { term, fitAddon } = handle;
-			fitPreservingScroll(term, fitAddon);
-			publishGeometry(term);
-			terminals.resize(session.id, term.cols, term.rows).catch(() => undefined);
+			if (!handle) return;
+			runFit(handle, "observer");
 		});
 
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, [isLive, session.id, visible, fitPreservingScroll, publishGeometry]);
+	}, [isLive, session.id, visible, runFit]);
 
 	const runFind = useCallback(
 		(direction: "next" | "prev", queryOverride?: string) => {

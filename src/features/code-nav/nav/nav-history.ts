@@ -34,6 +34,20 @@ export class NavHistory {
 		return prev ?? top;
 	}
 
+	/** The entry back() would return, without moving the cursor. */
+	peekBack(wt: string): CortexNavLocation | null {
+		const s = this.get(wt);
+		const top = s.back[s.back.length - 1];
+		if (!top) return null;
+		return s.back[s.back.length - 2] ?? top;
+	}
+
+	/** The entry forward() would return, without moving the cursor. */
+	peekForward(wt: string): CortexNavLocation | null {
+		const s = this.get(wt);
+		return s.forward[s.forward.length - 1] ?? null;
+	}
+
 	forward(wt: string): CortexNavLocation | null {
 		const s = this.get(wt);
 		const top = s.forward.pop();

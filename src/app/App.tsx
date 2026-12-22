@@ -23,10 +23,13 @@ import {
 	MAX_FLOATING_SHELLS,
 } from "../features/workspace/logic/workspace-state";
 import { PresetManager } from "../features/terminals/components/PresetManager";
+import { CompanionViewer } from "../features/review/components/CompanionViewer";
+import { CompanionDivider } from "../features/review/components/CompanionDivider";
 import {
-	ReviewExpandedPortal,
-	type ReviewExpandedPortalHandle,
-} from "../features/review/components/ReviewExpandedPortal";
+	resolveViewerPresentation,
+	VIEWER_RATIO_DEFAULT,
+} from "../features/review/logic/companion-layout";
+import { useWorkAreaWidth } from "./hooks/use-work-area-width";
 import { useReviewComments } from "../features/review/hooks/use-review-comments";
 import { CodeNavHygiene } from "../features/code-nav/CodeNavHygiene";
 import { type NewCommentDraft } from "./components/ReviewArea";
@@ -50,7 +53,10 @@ import { findWorkspaceForWorktree } from "../features/workspace/logic/focus-targ
 import { useNoteBridgeReceiver } from "../features/workspace/hooks/use-note-bridge-receiver";
 import { attachAgentAttentionBridge } from "../features/terminals/logic/agent-attention-renderer-bridge";
 import { useAgentResumeBridge } from "./hooks/use-agent-resume-bridge";
-import type { GitChangeStatus } from "../../shared/models/git-change";
+import type {
+	GitChange,
+	GitChangeStatus,
+} from "../../shared/models/git-change";
 import {
 	repository as repositoryClient,
 	files,
@@ -61,7 +67,9 @@ import {
 	app as appClient,
 	plugins as pluginsClient,
 	terminals as terminalsClient,
+	git as gitClient,
 } from "../lib/desktop-client";
+import type { TerminalLinkTarget } from "../features/terminals/logic/terminal-link-provider";
 import {
 	hasInlineEditorsRegistered,
 	runInlineEditorDirtyGate,
@@ -160,6 +168,8 @@ import { AgentAttentionBanner } from "./components/AgentAttentionBanner";
 import { OnboardingLayer } from "../features/onboarding/components/OnboardingLayer";
 import { useOnboarding } from "../features/onboarding/hooks/use-onboarding";
 import { installCtaVisible } from "../features/review/logic/install-cta";
+import { guardSubjectChange } from "../features/review/logic/guard-subject-change";
+import { guardViewerClose } from "../features/review/logic/guard-viewer-close";
 import { IncompleteInstallBanner } from "../features/review/components/IncompleteInstallBanner";
 import { normalizeTerminalTitle } from "./normalize-terminal-title";
 import { CommandPalette } from "../features/command-palette/components/CommandPalette";
@@ -190,8 +200,11 @@ function AppContent() {
 		sidebarWidth,
 		handleReviewRailResizeStart,
 		handleSidebarResizeStart,
-	} = usePaneResizers({});
-	const [reviewOpen, setReviewOpen] = useState(false);
+	} = usePaneResizers({
+		reviewRailWidth: settings.companionViewer.railWidth,
+		onReviewRailWidthCommit: (width) =>
+			void updateSettings({ companionViewer: { railWidth: width } }),
+	});
 	const {
 		open: insightsOpen,
 		initialView: insightsInitialView,
@@ -202,15 +215,8 @@ function AppContent() {
 	} = useInsightsOverlayState();
 	const chipBarRef = useRef<HTMLDivElement>(null);
 	const mainColRef = useRef<HTMLElement>(null);
-	const expandedPortalRef = useRef<ReviewExpandedPortalHandle>(null);
-
-	function collapseReview() {
-		if (expandedPortalRef.current) {
-			expandedPortalRef.current.collapse();
-		} else {
-			setReviewOpen(false);
-		}
-	}
+	const workAreaRef = useRef<HTMLDivElement>(null);
+	const workAreaWidth = useWorkAreaWidth(workAreaRef);
 
 	const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 	const {
@@ -262,6 +268,38 @@ function AppContent() {
 		worktreesRef,
 		workspaceStateRef,
 	} = useActiveWorkspace();
+
+	const [terminalFocusSignal, setTerminalFocusSignal] = useState(0);
+
+	// ⌘T shows the rail for symbol search without writing the pinned setting.
+	const [railPeek, setRailPeek] = useState(false);
+	const endRailPeek = useCallback(() => setRailPeek(false), []);
+
+	const openViewer = useCallback(() => {
+		const worktreeId = workspaceStateRef.current.selectedWorktreeId;
+		if (!worktreeId) return;
+		dispatch({ type: "session/openViewer", worktreeId });
+	}, [dispatch, workspaceStateRef]);
+
+	// The terminal takes focus back on close; leaving Full alone must not.
+	const closeViewer = useCallback(() => {
+		guardViewerClose(() => {
+			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
+			if (!worktreeId) return;
+			dispatch({ type: "session/closeViewer", worktreeId });
+			setRailPeek(false);
+			setTerminalFocusSignal((n) => n + 1);
+		});
+	}, [dispatch, workspaceStateRef]);
+
+	const setViewerFull = useCallback(
+		(full: boolean) => {
+			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
+			if (!worktreeId) return;
+			dispatch({ type: "session/setViewerFull", worktreeId, full });
+		},
+		[dispatch, workspaceStateRef],
+	);
 
 	// Insights dashboard's workspace registry (§4.8 row seeding, shared with the
 	// Task 14 detached window): one entry per open repository/workspace, built
@@ -574,6 +612,38 @@ function AppContent() {
 		? (workspaceState.sessionsByWorktreeId[workspaceState.selectedWorktreeId] ??
 			null)
 		: null;
+	const viewerOpen = activeWorktree
+		? (activeSession?.viewerOpen ?? false)
+		: false;
+	const viewerWasOpenRef = useRef(viewerOpen);
+	useEffect(() => {
+		if (viewerWasOpenRef.current && !viewerOpen) setRailPeek(false);
+		viewerWasOpenRef.current = viewerOpen;
+	}, [viewerOpen]);
+	const presentation = resolveViewerPresentation({
+		open: viewerOpen,
+		full: activeSession?.viewerFull ?? false,
+		workAreaWidth,
+	});
+
+	// Live ratio while the divider is dragged; only the commit writes settings.
+	const [dragRatio, setDragRatio] = useState<number | null>(null);
+	const storedSplitRatio = settings.companionViewer.splitRatio;
+	useEffect(() => {
+		setDragRatio(null);
+	}, [storedSplitRatio]);
+	const commitSplitRatio = useCallback(
+		(ratio: number) => {
+			void updateSettings({ companionViewer: { splitRatio: ratio } });
+		},
+		[updateSettings],
+	);
+	const resetSplitRatio = useCallback(() => {
+		setDragRatio(null);
+		void updateSettings({
+			companionViewer: { splitRatio: VIEWER_RATIO_DEFAULT },
+		});
+	}, [updateSettings]);
 
 	// cmd+T (mac) / ctrl+T opens the code-nav symbol palette.
 	useEffect(() => {
@@ -592,22 +662,25 @@ function AppContent() {
 				if (!wid) return;
 				// Open the review overlay's Files tab in Symbols sub-mode and focus
 				// the search input (FilesPane focuses on entering symbols mode).
-				dispatch({
-					type: "session/setReviewMode",
-					worktreeId: wid,
-					reviewMode: "files",
+				void guardSubjectChange(() => {
+					dispatch({
+						type: "session/setReviewMode",
+						worktreeId: wid,
+						reviewMode: "files",
+					});
+					dispatch({
+						type: "session/setFilesPaneMode",
+						worktreeId: wid,
+						filesPaneMode: "symbols",
+					});
+					setRailPeek(true);
+					openViewer();
 				});
-				dispatch({
-					type: "session/setFilesPaneMode",
-					worktreeId: wid,
-					filesPaneMode: "symbols",
-				});
-				setReviewOpen(true);
 			}
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [dispatch]);
+	}, [dispatch, openViewer]);
 
 	// Register Monaco code-nav providers once on mount, lazily importing the
 	// monaco-dependent module so tests/unit/components/App-*.test.tsx (jsdom)
@@ -624,6 +697,19 @@ function AppContent() {
 				dispose = registerCodeNavProviders({
 					dispatch: dispatch as unknown as (action: unknown) => void,
 					toast: (msg) => console.warn(`[code-nav] ${msg}`),
+					// A jump inside the file the open editor already shows keeps its
+					// buffer, so it needs no prompt.
+					confirmLeave: async (targetFile) => {
+						const session = wtId
+							? workspaceStateRef.current.sessionsByWorktreeId[wtId]
+							: undefined;
+						if (
+							session?.reviewMode === "files" &&
+							session.selectedFilePath === targetFile
+						)
+							return "proceed";
+						return runInlineEditorDirtyGate();
+					},
 					getActive: () => {
 						if (!wsId || !wtId || !sessId) return null;
 						// Read nav state off the live ref so a state change since
@@ -720,7 +806,11 @@ function AppContent() {
 		[activeWorkspaceId, activeWorktree],
 	);
 
-	const [terminalFocusSignal, setTerminalFocusSignal] = useState(0);
+	const selectActiveProcessRef = useRef<(processId: string) => void>(NOOP);
+	const stableSelectActiveProcess = useCallback(
+		(processId: string) => selectActiveProcessRef.current(processId),
+		[],
+	);
 
 	function selectActiveProcess(processId: string) {
 		if (!activeWorktree) return;
@@ -768,6 +858,7 @@ function AppContent() {
 			textarea?.focus({ preventScroll: true });
 		}
 	}
+	selectActiveProcessRef.current = selectActiveProcess;
 
 	const {
 		sessions,
@@ -1445,9 +1536,9 @@ function AppContent() {
 	}, [activeWorktree?.id]);
 	const toggleReview = useCallback(() => {
 		if (!activeWorktree) return;
-		if (reviewOpen) collapseReview();
-		else setReviewOpen(true);
-	}, [activeWorktree?.id, reviewOpen]);
+		if (viewerOpen) closeViewer();
+		else openViewer();
+	}, [activeWorktree?.id, viewerOpen, openViewer, closeViewer]);
 	const startRenameSession = useCallback(() => {
 		if (!activeWorkspaceId || !activeWorktree) return;
 		setSidebarCollapsed(false);
@@ -1491,14 +1582,16 @@ function AppContent() {
 			const currentState = workspaceStateRef.current;
 			const currentWorktreeId = currentState.selectedWorktreeId;
 			if (!currentWorktreeId) return;
-			dispatch({
-				type: "session/setReviewMode",
-				worktreeId: currentWorktreeId,
-				reviewMode,
+			void guardSubjectChange(() => {
+				dispatch({
+					type: "session/setReviewMode",
+					worktreeId: currentWorktreeId,
+					reviewMode,
+				});
+				openViewer();
 			});
-			setReviewOpen(true);
 		},
-		[dispatch],
+		[dispatch, openViewer],
 	);
 	const openPlugins = useCallback(() => setPluginsDialogOpen(true), []);
 	const openPhoneBridge = useCallback(() => setPhoneBridgeDialogOpen(true), []);
@@ -1878,11 +1971,31 @@ function AppContent() {
 		[toggleReview],
 	);
 
-	// Reset the review overlay when the active workspace or worktree changes
-	// so it doesn't silently retarget the new worktree.
-	useEffect(() => {
-		setReviewOpen(false);
-	}, [activeWorkspaceId, activeWorktree?.id]);
+	// Cmd+' / Ctrl+' — move focus between the active terminal and the viewer.
+	// Only in a split: Full covers the terminal, so focusing it would type blind.
+	useKeyboardShortcut(
+		"viewer.focusToggle",
+		appPlatform,
+		(e) => {
+			if (presentation !== "split") return;
+			e.preventDefault();
+			const viewer = document.querySelector<HTMLElement>(
+				".shell-companion-viewer",
+			);
+			if (viewer && !viewer.contains(document.activeElement)) {
+				viewer.focus();
+				return;
+			}
+			// Focus the xterm input directly: TerminalPane's auto-focus declines
+			// while a viewer text field holds focus, so a signal bump would not land.
+			document
+				.querySelector<HTMLElement>(
+					'.shell-terminal-host[data-active="true"] .shell-terminal-pane[aria-hidden="false"] .xterm-helper-textarea',
+				)
+				?.focus();
+		},
+		[presentation],
+	);
 
 	// Cmd+Shift+R / Ctrl+Alt+R — rename active session
 	useKeyboardShortcut(
@@ -2062,15 +2175,54 @@ function AppContent() {
 	}
 
 	const handleOpenFilesChip = useCallback(() => {
-		if (filesChipTarget && activeWorktree) {
+		void guardSubjectChange(() => {
+			if (filesChipTarget && activeWorktree) {
+				dispatch({
+					type: "session/selectFile",
+					worktreeId: activeWorktree.id,
+					relativePath: filesChipTarget.path,
+				});
+			}
+			openViewer();
+		});
+	}, [filesChipTarget, activeWorktree, dispatch, openViewer]);
+
+	// Terminal links open without nav history and leave focus in the terminal.
+	// The change list is read fresh: a file edited since the last refresh must
+	// open in Changes, and the diff loader reads the same cached list.
+	const activeWorkspaceIdRef = useRef(activeWorkspaceId);
+	activeWorkspaceIdRef.current = activeWorkspaceId;
+	const handleOpenTerminalLink = useCallback(
+		async (target: TerminalLinkTarget) => {
+			const workspaceId = activeWorkspaceIdRef.current;
+			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
+			if (!workspaceId || !worktreeId) return;
+			if (!(await guardSubjectChange(() => {}))) return;
+			let changedFiles: GitChange[];
+			try {
+				const summary = await gitClient.readSummary(workspaceId, worktreeId);
+				dispatch({
+					type: "session/cacheGitSummarySuccess",
+					worktreeId,
+					gitSummary: summary,
+				});
+				changedFiles = summary.changedFiles;
+			} catch {
+				changedFiles =
+					workspaceStateRef.current.sessionsByWorktreeId[worktreeId]?.gitSummary
+						?.changedFiles ?? [];
+			}
 			dispatch({
-				type: "session/selectFile",
-				worktreeId: activeWorktree.id,
-				relativePath: filesChipTarget.path,
+				type: "session/openTerminalLink",
+				worktreeId,
+				relativePath: target.relativePath,
+				line: target.line,
+				column: target.column,
+				changed: changedFiles.some((c) => c.path === target.relativePath),
 			});
-		}
-		setReviewOpen(true);
-	}, [filesChipTarget, activeWorktree, dispatch]);
+		},
+		[dispatch, workspaceStateRef],
+	);
 
 	const { handleRemoveWorkspace } = useWorkspaceRemoval({
 		appWorkspaces,
@@ -2412,7 +2564,7 @@ function AppContent() {
 								activeWorkspaceId={activeWorkspaceId}
 								setSidebarCollapsed={setSidebarCollapsed}
 								setPendingRename={setPendingRename}
-								openReview={() => setReviewOpen(true)}
+								openReview={openViewer}
 								openCommandPalette={() => setCommandPaletteOpen(true)}
 								dispatch={dispatch}
 								noteSheetOpen={noteSheetOpen}
@@ -2551,81 +2703,185 @@ function AppContent() {
 								 * panel and panels by workspaceId, so switching only flips visibility —
 								 * no unmount/remount of the xterm instances.
 								 */}
-								<div className="shell-terminal-layer">
-									{appWorkspaces.workspaceOrder.map((id) => {
-										const ws = appWorkspaces.workspacesById[id];
-										if (!ws || ws.workspaceState === null) return null;
-										const isActive = ws.workspaceId === activeWorkspaceId;
-										const wsState = isActive
-											? workspaceState
-											: ws.workspaceState;
-										const wsSelectedWorktreeId = wsState.selectedWorktreeId;
-										const wsActiveWorktree = isActive
-											? activeWorktree
-											: (ws.worktrees.find(
-													(w) => w.id === wsSelectedWorktreeId,
-												) ?? null);
-										const wsActiveSession = isActive
-											? (activeSession ?? null)
-											: wsSelectedWorktreeId
-												? (wsState.sessionsByWorktreeId[wsSelectedWorktreeId] ??
-													null)
-												: null;
-										const wsSlotProcessIds =
-											wsActiveSession?.slotProcessIds ?? [null];
-										return (
-											<div
-												key={ws.workspaceId}
-												className="shell-terminal-host"
-												data-active={isActive ? "true" : "false"}
-												data-workspace-id={ws.workspaceId}
-											>
-												<TerminalPanel
-													panelVisible={isActive}
-													suppressAutoFocus={isActive && reviewOpen}
-													terminalTheme={terminalTheme}
-													workspaceState={wsState}
-													activeWorktree={wsActiveWorktree}
-													activeSession={wsActiveSession}
-													sessions={sessions}
-													layoutId={wsActiveSession?.terminalLayoutId ?? "1"}
-													slotProcessIds={wsSlotProcessIds}
-													terminalFocusSignal={terminalFocusSignal}
-													whisperState={
-														wsActiveWorktree
-															? whisperStates.get(wsActiveWorktree.id)
-															: undefined
-													}
-													// Workspace-pinned dispatch so terminal title (OSC) updates
-													// emitted by a hidden workspace's PTY always route to THAT
-													// workspace, not whichever one is currently active. A fresh
-													// scoped dispatch is created per event to avoid stale base
-													// state.
-													dispatch={(action) =>
-														createScopedWorkspaceDispatch(ws.workspaceId)(
-															action,
-														)
-													}
-													selectActiveProcess={
-														isActive ? selectActiveProcess : NOOP
-													}
-													onCloseSlot={isActive ? handleCloseProcess : NOOP}
-													onRestartSlot={isActive ? handleRestartProcess : NOOP}
-													onPromoteSlot={isActive ? handlePromoteSlot : NOOP}
-													onStartShellInSlot={
-														isActive ? handleStartShellInSlot : NOOP
-													}
-													agentProviders={visibleProviders(agentClis)}
-													onLaunchAgentInSlot={
-														isActive ? handleLaunchAgentInSlot : NOOP
-													}
-													findProcessByTerminalSessionId={
-														findProcessByTerminalSessionId
-													}
-												/>
-											</div>
-										);
-									})}
+								<div
+									className="shell-work-area"
+									ref={workAreaRef}
+									data-presentation={presentation}
+									style={
+										{
+											"--viewer-ratio": dragRatio ?? storedSplitRatio,
+										} as React.CSSProperties
+									}
+								>
+									<div className="shell-work-area__terminals">
+										<div className="shell-terminal-layer">
+											{appWorkspaces.workspaceOrder.map((id) => {
+												const ws = appWorkspaces.workspacesById[id];
+												if (!ws || ws.workspaceState === null) return null;
+												const isActive = ws.workspaceId === activeWorkspaceId;
+												const wsState = isActive
+													? workspaceState
+													: ws.workspaceState;
+												const wsSelectedWorktreeId = wsState.selectedWorktreeId;
+												const wsActiveWorktree = isActive
+													? activeWorktree
+													: (ws.worktrees.find(
+															(w) => w.id === wsSelectedWorktreeId,
+														) ?? null);
+												const wsActiveSession = isActive
+													? (activeSession ?? null)
+													: wsSelectedWorktreeId
+														? (wsState.sessionsByWorktreeId[
+																wsSelectedWorktreeId
+															] ?? null)
+														: null;
+												const wsSlotProcessIds =
+													wsActiveSession?.slotProcessIds ?? [null];
+												return (
+													<div
+														key={ws.workspaceId}
+														className="shell-terminal-host"
+														data-active={isActive ? "true" : "false"}
+														data-workspace-id={ws.workspaceId}
+													>
+														<TerminalPanel
+															panelVisible={isActive}
+															workspaceId={ws.workspaceId}
+															companion={
+																isActive
+																	? presentation !== "closed"
+																	: (wsActiveSession?.viewerOpen ?? false)
+															}
+															suppressAutoFocus={
+																isActive &&
+																(presentation === "full" ||
+																	presentation === "forced-full")
+															}
+															terminalTheme={terminalTheme}
+															workspaceState={wsState}
+															activeWorktree={wsActiveWorktree}
+															activeSession={wsActiveSession}
+															sessions={sessions}
+															layoutId={
+																wsActiveSession?.terminalLayoutId ?? "1"
+															}
+															slotProcessIds={wsSlotProcessIds}
+															terminalFocusSignal={terminalFocusSignal}
+															whisperState={
+																wsActiveWorktree
+																	? whisperStates.get(wsActiveWorktree.id)
+																	: undefined
+															}
+															// Workspace-pinned dispatch so terminal title (OSC) updates
+															// emitted by a hidden workspace's PTY always route to THAT
+															// workspace, not whichever one is currently active. A fresh
+															// scoped dispatch is created per event to avoid stale base
+															// state.
+															dispatch={(action) =>
+																createScopedWorkspaceDispatch(ws.workspaceId)(
+																	action,
+																)
+															}
+															selectActiveProcess={
+																isActive ? stableSelectActiveProcess : NOOP
+															}
+															onCloseSlot={isActive ? handleCloseProcess : NOOP}
+															onRestartSlot={
+																isActive ? handleRestartProcess : NOOP
+															}
+															onPromoteSlot={
+																isActive ? handlePromoteSlot : NOOP
+															}
+															onStartShellInSlot={
+																isActive ? handleStartShellInSlot : NOOP
+															}
+															agentProviders={visibleProviders(agentClis)}
+															onLaunchAgentInSlot={
+																isActive ? handleLaunchAgentInSlot : NOOP
+															}
+															findProcessByTerminalSessionId={
+																findProcessByTerminalSessionId
+															}
+															onOpenTerminalLink={
+																isActive ? handleOpenTerminalLink : undefined
+															}
+														/>
+													</div>
+												);
+											})}
+										</div>
+										<div className="shell-terminal-dim" />
+									</div>
+									{presentation === "split" && activeWorktree && (
+										<CompanionDivider
+											workAreaRef={workAreaRef}
+											onRatio={setDragRatio}
+											onCommit={commitSplitRatio}
+											onReset={resetSplitRatio}
+										/>
+									)}
+									{presentation !== "closed" && activeWorktree && (
+										<CompanionViewer
+											presentation={presentation}
+											onClose={closeViewer}
+											onExitFull={() => setViewerFull(false)}
+										>
+											<CodeNavHygiene
+												workspaceId={activeWorkspaceId ?? ""}
+												worktreeId={activeWorktree.id}
+												worktreeRoot={activeWorktree.path}
+											/>
+											<ReviewArea
+												activeWorktree={activeWorktree}
+												activeSession={activeSession ?? null}
+												activeWorkspaceId={activeWorkspaceId}
+												workspaceState={workspaceState}
+												changes={changes}
+												openCommentCounts={openCommentCounts}
+												commitHistoryState={commitHistoryState}
+												commitDetailState={commitDetailState}
+												diffState={diffState}
+												remoteStatus={remoteStatus}
+												selectedCommitOpenCommentCount={
+													selectedCommitOpenCommentCount
+												}
+												gitSummaryError={gitSummaryError}
+												gitSummaryMessage={gitSummaryMessage}
+												gitSummaryStale={gitSummaryStale}
+												reviewState={reviewState}
+												reviewRailWidth={reviewRailWidth}
+												handleReviewRailResizeStart={
+													handleReviewRailResizeStart
+												}
+												resolvedTheme={resolvedTheme}
+												installCtaVisible={installCtaShown}
+												onOpenInstall={() => setInstallModalOpen(true)}
+												dispatch={dispatch}
+												handlePushBranch={handlePushBranch}
+												handleSelectChangedFile={handleSelectChangedFile}
+												setDiscardPath={setDiscardPath}
+												bumpRefreshKey={() => setRefreshKey((k) => k + 1)}
+												addingDraft={addingDraft}
+												setAddingDraft={setAddingDraft}
+												updateAddingDraftBody={updateAddingDraftBody}
+												pendingCommentJump={pendingCommentJump}
+												onConsumePendingCommentJump={() =>
+													setPendingCommentJump(0)
+												}
+												onOpenViewer={openViewer}
+												presentation={presentation}
+												onToggleFull={() =>
+													setViewerFull(!(activeSession?.viewerFull ?? false))
+												}
+												onSetFull={setViewerFull}
+												onOpenFilesOverlay={openFilesOverlay}
+												onRefresh={handleRefreshChanges}
+												onCloseReview={closeViewer}
+												railPeek={railPeek}
+												onEndRailPeek={endRailPeek}
+											/>
+										</CompanionViewer>
+									)}
 								</div>
 							</div>
 							{activeWorktree && (
@@ -2693,7 +2949,7 @@ function AppContent() {
 								/>
 							)}
 
-							{activeWorktree && (
+							{activeWorktree && presentation === "closed" && (
 								<ReviewChipBar
 									isDirty={activeSummary?.isDirty ?? false}
 									changedFileCount={changes.length}
@@ -2702,62 +2958,9 @@ function AppContent() {
 									addressedCommentCount={addressedCommentCount}
 									canOpenFiles={canOpenFiles}
 									onRefresh={handleRefreshChanges}
-									onOpen={() => setReviewOpen(true)}
+									onOpen={openViewer}
 									onOpenFiles={handleOpenFilesChip}
 								/>
-							)}
-							{reviewOpen && activeWorktree && (
-								<ReviewExpandedPortal
-									ref={expandedPortalRef}
-									mainColRef={mainColRef}
-									chipBarRef={chipBarRef}
-									onCollapse={() => setReviewOpen(false)}
-									onRefresh={handleRefreshChanges}
-									reviewMode={activeSession?.reviewMode ?? "files"}
-									isDirty={activeSummary?.isDirty ?? false}
-									changedFileCount={changes.length}
-								>
-									<CodeNavHygiene
-										workspaceId={activeWorkspaceId ?? ""}
-										worktreeId={activeWorktree.id}
-										worktreeRoot={activeWorktree.path}
-									/>
-									<ReviewArea
-										activeWorktree={activeWorktree}
-										activeSession={activeSession ?? null}
-										activeWorkspaceId={activeWorkspaceId}
-										workspaceState={workspaceState}
-										changes={changes}
-										openCommentCounts={openCommentCounts}
-										commitHistoryState={commitHistoryState}
-										commitDetailState={commitDetailState}
-										diffState={diffState}
-										remoteStatus={remoteStatus}
-										selectedCommitOpenCommentCount={
-											selectedCommitOpenCommentCount
-										}
-										gitSummaryError={gitSummaryError}
-										gitSummaryMessage={gitSummaryMessage}
-										gitSummaryStale={gitSummaryStale}
-										reviewState={reviewState}
-										reviewRailWidth={reviewRailWidth}
-										handleReviewRailResizeStart={handleReviewRailResizeStart}
-										resolvedTheme={resolvedTheme}
-										installCtaVisible={installCtaShown}
-										onOpenInstall={() => setInstallModalOpen(true)}
-										dispatch={dispatch}
-										handlePushBranch={handlePushBranch}
-										handleSelectChangedFile={handleSelectChangedFile}
-										setDiscardPath={setDiscardPath}
-										bumpRefreshKey={() => setRefreshKey((k) => k + 1)}
-										addingDraft={addingDraft}
-										setAddingDraft={setAddingDraft}
-										updateAddingDraftBody={updateAddingDraftBody}
-										pendingCommentJump={pendingCommentJump}
-										onConsumePendingCommentJump={() => setPendingCommentJump(0)}
-										onCloseReview={() => setReviewOpen(false)}
-									/>
-								</ReviewExpandedPortal>
 							)}
 							{insightsOpen && (
 								<InsightsOverlay

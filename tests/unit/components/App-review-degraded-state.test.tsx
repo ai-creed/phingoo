@@ -9,6 +9,9 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ensureReviewOverlayOpen } from "../helpers/review-overlay";
+import { pinRail, unpinRail } from "../helpers/pin-rail";
+
+afterEach(unpinRail);
 
 // Mock TerminalPane to avoid xterm canvas dependency in jsdom
 vi.mock("../../../src/features/terminals/components/TerminalPane", () => ({
@@ -217,6 +220,8 @@ async function loadRepositoryWithTwoWorktrees() {
 }
 
 async function loadRepositoryAndSwitchToCommits() {
+	// The commit list under test lives in the rail, which is hidden by default.
+	pinRail();
 	mockOpenRepository.mockResolvedValueOnce({
 		workspaceId: "r1",
 		repository: {
@@ -258,16 +263,16 @@ async function loadRepositoryAndSwitchToCommits() {
 
 	// Wait for the workspace to appear
 	await waitFor(() => {
-		expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
+		expect(screen.getByRole("tab", { name: /Files/ })).toBeInTheDocument();
 	});
 
 	// Switch to "commits" review mode
-	await user.click(screen.getByRole("tab", { name: "Commits" }));
+	await user.click(screen.getByRole("tab", { name: /Commits/ }));
 
 	await waitFor(() => {
-		expect(screen.getByRole("tab", { name: "Commits" })).toHaveAttribute(
-			"data-state",
-			"active",
+		expect(screen.getByRole("tab", { name: /Commits/ })).toHaveAttribute(
+			"aria-selected",
+			"true",
 		);
 	});
 }
@@ -337,8 +342,8 @@ describe("App — degraded commit history read", () => {
 
 		failHistory = true;
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
-				name: /refresh review/i,
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
+				name: "Refresh",
 			}),
 		);
 
@@ -395,8 +400,8 @@ describe("App — degraded commit history read", () => {
 		// Refresh with the commit removed
 		currentEntries = [];
 		fireEvent.click(
-			within(screen.getByTestId("review-chipbar")).getByRole("button", {
-				name: /refresh review/i,
+			within(screen.getByTestId("review-expanded-portal")).getByRole("button", {
+				name: "Refresh",
 			}),
 		);
 

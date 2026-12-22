@@ -18,6 +18,19 @@ describe("NavHistory", () => {
 		expect(h.forward("wt1")?.file).toBe("b.ts");
 	});
 
+	it("peekBack and peekForward read the entry without moving the cursor", () => {
+		const h = new NavHistory({ capacity: 5 });
+		expect(h.peekBack("wt1")).toBeNull();
+		expect(h.peekForward("wt1")).toBeNull();
+		h.push("wt1", loc("a.ts"));
+		h.push("wt1", loc("b.ts"));
+		expect(h.peekBack("wt1")?.file).toBe("a.ts");
+		expect(h.peekBack("wt1")?.file).toBe("a.ts");
+		expect(h.back("wt1")?.file).toBe("a.ts");
+		expect(h.peekForward("wt1")?.file).toBe("b.ts");
+		expect(h.forward("wt1")?.file).toBe("b.ts");
+	});
+
 	it("push clears forward stack", () => {
 		const h = new NavHistory({ capacity: 5 });
 		h.push("wt1", loc("a.ts"));

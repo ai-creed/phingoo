@@ -26,8 +26,15 @@ function setup(opts: { paneTransient?: boolean } = {}) {
 		},
 		paneTransient: opts.paneTransient ?? false,
 	});
-	const router = new NavRouter({ history, dispatch, toast, getActive });
-	return { router, history, dispatch, toast, getActive };
+	const confirmLeave = vi.fn().mockResolvedValue("proceed");
+	const router = new NavRouter({
+		history,
+		dispatch,
+		toast,
+		getActive,
+		confirmLeave,
+	});
+	return { router, history, dispatch, toast, getActive, confirmLeave };
 }
 
 describe("NavRouter", () => {
@@ -86,5 +93,88 @@ describe("NavRouter", () => {
 		expect(dispatch).toHaveBeenCalledWith(
 			expect.objectContaining({ relativePath: "src/p.ts" }),
 		);
+	});
+});
+
+describe("nav-router gate", () => {
+	const at = (file: string) => ({
+		workspaceId: "ws1",
+		worktreeId: "wt1",
+		file,
+		line: 1,
+	});
+
+	it("navigate on cancel", async () => {
+		const { router, history, dispatch, confirmLeave } = setup();
+		confirmLeave.mockResolvedValue("cancel");
+		const pushSpy = vi.spyOn(history, "push");
+		await router.navigate(target);
+		expect(confirmLeave).toHaveBeenCalledWith("src/u.ts");
+		expect(pushSpy).not.toHaveBeenCalled();
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+
+	it("navigate on proceed", async () => {
+		const { router, history, dispatch, confirmLeave } = setup();
+		const pushSpy = vi.spyOn(history, "push");
+		await router.navigate(target);
+		expect(confirmLeave).toHaveBeenCalledWith("src/u.ts");
+		expect(pushSpy).toHaveBeenCalledTimes(1);
+		expect(dispatch).toHaveBeenCalledWith(
+			expect.objectContaining({ relativePath: "src/u.ts" }),
+		);
+	});
+
+	it("navigate across worktrees does not ask", async () => {
+		const { router, confirmLeave } = setup();
+		await router.navigate({ ...target, worktreeId: "other" });
+		expect(confirmLeave).not.toHaveBeenCalled();
+	});
+
+	it("back on cancel", async () => {
+		const { router, history, dispatch, confirmLeave } = setup();
+		history.push("wt1", at("src/a.ts"));
+		history.push("wt1", at("src/b.ts"));
+		history.push("wt1", at("src/c.ts"));
+		confirmLeave.mockResolvedValue("cancel");
+		await router.back("wt1");
+		expect(confirmLeave).toHaveBeenCalledWith("src/b.ts");
+		expect(dispatch).not.toHaveBeenCalled();
+		expect(history.peekBack("wt1")?.file).toBe("src/b.ts");
+		expect(history.size("wt1")).toBe(3);
+
+		confirmLeave.mockResolvedValue("proceed");
+		await router.back("wt1");
+		expect(dispatch).toHaveBeenCalledTimes(1);
+		expect(dispatch).toHaveBeenCalledWith(
+			expect.objectContaining({ relativePath: "src/b.ts" }),
+		);
+	});
+
+	it("forward on cancel", async () => {
+		const { router, history, dispatch, confirmLeave } = setup();
+		history.push("wt1", at("src/a.ts"));
+		history.push("wt1", at("src/b.ts"));
+		await router.back("wt1");
+		dispatch.mockClear();
+		confirmLeave.mockClear();
+		confirmLeave.mockResolvedValue("cancel");
+		await router.forward("wt1");
+		expect(confirmLeave).toHaveBeenCalledWith("src/b.ts");
+		expect(dispatch).not.toHaveBeenCalled();
+
+		confirmLeave.mockResolvedValue("proceed");
+		await router.forward("wt1");
+		expect(dispatch).toHaveBeenCalledWith(
+			expect.objectContaining({ relativePath: "src/b.ts" }),
+		);
+	});
+
+	it("back with nothing to go back to does not ask", async () => {
+		const { router, dispatch, confirmLeave } = setup();
+		await router.back("wt1");
+		await router.forward("wt1");
+		expect(confirmLeave).not.toHaveBeenCalled();
+		expect(dispatch).not.toHaveBeenCalled();
 	});
 });

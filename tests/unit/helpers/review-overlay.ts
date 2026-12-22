@@ -1,9 +1,9 @@
 import { fireEvent, screen } from "@testing-library/react";
 
 /**
- * Idempotent helper: opens the review overlay if it is not currently open.
- * Safe to call multiple times. The overlay is rendered via createPortal to
- * document.body with data-testid="review-expanded-portal".
+ * Idempotent helper: opens the review viewer if it is not currently open.
+ * Safe to call multiple times. The viewer renders in the work area with
+ * data-testid="review-expanded-portal".
  */
 export function ensureReviewOverlayOpen(): void {
 	const portal = screen.queryByTestId("review-expanded-portal");

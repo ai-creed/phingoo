@@ -31,7 +31,57 @@ describe("PersistedSettingsV1Schema", () => {
 				relayBaseUrl: "",
 			},
 			terminalConfirm: { restart: true, close: true },
+			companionViewer: { splitRatio: 0.5, railPinned: false, railWidth: 320 },
 		});
+	});
+
+	it("companionViewer defaults when absent", () => {
+		expect(
+			PersistedSettingsV1Schema.parse({ version: 1, theme: "dark" })
+				.companionViewer,
+		).toEqual({ splitRatio: 0.5, railPinned: false, railWidth: 320 });
+	});
+
+	it("companionViewer fills missing keys inside a partial stored object", () => {
+		expect(
+			PersistedSettingsV1Schema.parse({
+				version: 1,
+				companionViewer: { splitRatio: 0.3 },
+			}).companionViewer,
+		).toEqual({ splitRatio: 0.3, railPinned: false, railWidth: 320 });
+	});
+
+	it("rejects a ratio outside 0.3–0.7", () => {
+		for (const splitRatio of [0.8, 0.29]) {
+			expect(
+				SettingsPatchSchema.safeParse({ companionViewer: { splitRatio } })
+					.success,
+			).toBe(false);
+		}
+		expect(
+			SettingsPatchSchema.safeParse({ companionViewer: { splitRatio: 0.7 } })
+				.success,
+		).toBe(true);
+	});
+
+	it("rejects a rail width outside 240–520 or non-integer", () => {
+		for (const railWidth of [239, 521, 300.5]) {
+			expect(
+				SettingsPatchSchema.safeParse({ companionViewer: { railWidth } })
+					.success,
+			).toBe(false);
+		}
+		expect(
+			SettingsPatchSchema.safeParse({ companionViewer: { railWidth: 520 } })
+				.success,
+		).toBe(true);
+	});
+
+	it("companionViewer patch stays bare: an omitted sibling is absent, not defaulted", () => {
+		const patch = SettingsPatchSchema.parse({
+			companionViewer: { railPinned: true },
+		});
+		expect(patch.companionViewer).toEqual({ railPinned: true });
 	});
 
 	it("codexLimitAlerts patch parses bare and defaults to true when absent", () => {

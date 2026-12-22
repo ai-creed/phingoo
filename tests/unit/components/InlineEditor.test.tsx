@@ -63,6 +63,10 @@ import {
 	type InlineEditorHandle,
 } from "../../../src/features/viewer/components/InlineEditor";
 import { files, app } from "../../../src/lib/desktop-client";
+import {
+	hasDirtyInlineEditors,
+	listInlineEditors,
+} from "../../../src/features/viewer/inline-editor-registry";
 
 const openForEditMock = files.openForEdit as unknown as ReturnType<
 	typeof vi.fn
@@ -257,6 +261,20 @@ describe("InlineEditor — requestSwitch", () => {
 		const allSave = await screen.findAllByRole("button", { name: /save/i });
 		fireEvent.click(allSave[allSave.length - 1]);
 		await expect(p).resolves.toBe("proceed");
+	});
+
+	it("tells the registry synchronously whether its buffer is dirty", async () => {
+		openForEditMock.mockResolvedValueOnce({
+			ok: true,
+			content: "hello",
+			mtimeMs: 100,
+		});
+		render(<InlineEditor {...base} relativePath="NOTES.md" />);
+		const ta = (await screen.findByTestId("monaco")) as HTMLTextAreaElement;
+		await waitFor(() => expect(listInlineEditors()).toHaveLength(1));
+		expect(hasDirtyInlineEditors()).toBe(false);
+		fireEvent.change(ta, { target: { value: "hello x" } });
+		await waitFor(() => expect(hasDirtyInlineEditors()).toBe(true));
 	});
 });
 

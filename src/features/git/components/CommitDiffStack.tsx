@@ -13,6 +13,7 @@ type Props = {
 	detail: GitCommitDetail;
 	focusedPath: string | null;
 	resolvedTheme: ResolvedTheme;
+	sideBySide: boolean;
 	onEditorMount?: (
 		filePath: string,
 		editor: import("monaco-editor").editor.IStandaloneDiffEditor,
@@ -67,6 +68,7 @@ type DiffEditorSlotProps = {
 	file: GitCommitFileDiff;
 	singleFile: boolean;
 	resolvedTheme: ResolvedTheme;
+	sideBySide: boolean;
 	onEditorMount?: (
 		filePath: string,
 		editor: import("monaco-editor").editor.IStandaloneDiffEditor,
@@ -78,6 +80,7 @@ function DiffEditorSlot({
 	file,
 	singleFile,
 	resolvedTheme,
+	sideBySide,
 	onEditorMount,
 	onEditorUnmount,
 }: DiffEditorSlotProps) {
@@ -123,7 +126,9 @@ function DiffEditorSlot({
 			options={{
 				readOnly: true,
 				fontSize: 12,
-				renderSideBySide: true,
+				renderSideBySide: sideBySide,
+				useInlineViewWhenSpaceIsLimited: !sideBySide,
+				compactMode: !sideBySide,
 				minimap: { enabled: false },
 				scrollBeyondLastLine: false,
 				glyphMargin: true,
@@ -172,6 +177,7 @@ export function CommitDiffStack({
 	detail,
 	focusedPath,
 	resolvedTheme,
+	sideBySide,
 	onEditorMount,
 	onEditorUnmount,
 }: Props) {
@@ -305,6 +311,7 @@ export function CommitDiffStack({
 									file={cache.diff}
 									singleFile={singleFile}
 									resolvedTheme={resolvedTheme}
+									sideBySide={sideBySide}
 									onEditorMount={onEditorMount}
 									onEditorUnmount={onEditorUnmount}
 								/>

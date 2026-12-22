@@ -103,8 +103,8 @@ test.describe.serial("Files overlay", () => {
 		await expect(page.getByTestId("files-overlay")).toHaveCount(0);
 		await expect(page.getByTestId("review-expanded-portal")).toBeVisible();
 		await expect(page.getByRole("tab", { name: /files/i })).toHaveAttribute(
-			"data-state",
-			"active",
+			"aria-selected",
+			"true",
 		);
 	});
 

@@ -63,8 +63,6 @@ function renderRail() {
 				handleSelectChangedFile={() => {}}
 				setDiscardPath={() => {}}
 				handlePushBranch={async () => {}}
-				requestFileSwitch={async () => "proceed" as const}
-				onCloseReview={() => {}}
 				installCtaVisible={false}
 				onOpenInstall={() => {}}
 				header={<div data-testid="rail-header-slot" />}

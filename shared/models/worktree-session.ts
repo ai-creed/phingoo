@@ -16,6 +16,10 @@ export type WorktreeSession = {
 	title: string;
 	note: string;
 	reviewMode: ReviewMode;
+	/** Companion viewer beside the terminal is open. */
+	viewerOpen: boolean;
+	/** Viewer fills the work area instead of splitting it. */
+	viewerFull: boolean;
 	/**
 	 * Files-tab sub-mode: browse files (tree) vs search symbols. Persisted in
 	 * the session snapshot, mirroring `reviewMode`. Default `"files"`.
@@ -68,7 +72,31 @@ export type WorktreeSession = {
 	 * absent from PersistedWorktreeSessionSchema so reveals never replay on
 	 * restart. See docs/superpowers/specs/2026-05-29-code-nav-mvp-design.md §304.
 	 */
-	pendingReveal: { line: number; column?: number; capturedAt: number } | null;
+	pendingReveal: {
+		relativePath: string;
+		/** Null for a terminal open without a line; the open still has its own identity. */
+		line: number | null;
+		column?: number;
+		capturedAt: number;
+		/** The terminal keeps focus: the editor reveals the line without taking it. */
+		keepFocus?: boolean;
+		/** A terminal open returns a Markdown file to its preview. */
+		resetMarkdownView?: boolean;
+	} | null;
+	/**
+	 * One-shot hunk reveal for a terminal link into Changes, consumed once the
+	 * file's diff has computed. Memory-only.
+	 */
+	pendingDiffReveal: {
+		relativePath: string;
+		line: number | null;
+		capturedAt: number;
+	} | null;
+	/**
+	 * The Changes file a refresh cleared because it no longer differs from the
+	 * base. Display only: the pane names it instead of reading a diff. Memory-only.
+	 */
+	unchangedFilePath: string | null;
 	/**
 	 * Marks the main pane as a transient preview when the last nav came from
 	 * `source === "definition"`. The NavRouter uses it to replace in place on

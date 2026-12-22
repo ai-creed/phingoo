@@ -124,6 +124,7 @@ describe("CommitDiffStack", () => {
 				detail={detail}
 				focusedPath="src/index.ts"
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 
@@ -145,6 +146,7 @@ describe("CommitDiffStack", () => {
 				detail={detail}
 				focusedPath="src/index.ts"
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 
@@ -161,6 +163,7 @@ describe("CommitDiffStack", () => {
 				detail={detail}
 				focusedPath="src/index.ts"
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 		// focusedPath alone won't re-expand if it didn't change; bump it via null
@@ -172,6 +175,7 @@ describe("CommitDiffStack", () => {
 				detail={detail}
 				focusedPath={null}
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 		rerender(
@@ -181,6 +185,7 @@ describe("CommitDiffStack", () => {
 				detail={detail}
 				focusedPath="src/index.ts"
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 		expect(await screen.findByTestId("mock-diff-editor")).toBeInTheDocument();
@@ -200,6 +205,7 @@ describe("CommitDiffStack", () => {
 				detail={multiFileDetail}
 				focusedPath={null}
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 
@@ -210,6 +216,7 @@ describe("CommitDiffStack", () => {
 				detail={multiFileDetail}
 				focusedPath="src/shell.css"
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 
@@ -226,6 +233,7 @@ describe("CommitDiffStack", () => {
 				detail={multiFileDetail}
 				focusedPath={null}
 				resolvedTheme="dark"
+				sideBySide={false}
 			/>,
 		);
 
@@ -244,6 +252,7 @@ describe("CommitDiffStack", () => {
 				detail={detail}
 				focusedPath="src/index.ts"
 				resolvedTheme="dark"
+				sideBySide={false}
 				onEditorUnmount={() => {}}
 			/>,
 		);
@@ -259,6 +268,7 @@ describe("CommitDiffStack", () => {
 				detail={detail}
 				focusedPath="src/index.ts"
 				resolvedTheme="dark"
+				sideBySide={false}
 				onEditorUnmount={() => {}}
 			/>,
 		);
@@ -276,6 +286,7 @@ describe("CommitDiffStack", () => {
 				detail={detail}
 				focusedPath="src/index.ts"
 				resolvedTheme="dark"
+				sideBySide={false}
 				onEditorUnmount={onUnmount}
 			/>,
 		);
@@ -302,6 +313,7 @@ describe("CommitDiffStack", () => {
 				detail={multiFileDetail}
 				focusedPath="src/index.ts"
 				resolvedTheme="light"
+				sideBySide={false}
 				onEditorMount={onMount}
 				onRequestFocus={() => {}}
 			/>,

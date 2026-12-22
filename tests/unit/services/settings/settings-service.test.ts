@@ -173,6 +173,22 @@ describe("SettingsService.writeState terminalConfirm", () => {
 	});
 });
 
+describe("SettingsService.writeState companionViewer", () => {
+	it("a partial companionViewer patch keeps the other keys", async () => {
+		const svc = new SettingsService(settingsPath, legacyPath);
+		await svc.readState();
+		await svc.writeState({ companionViewer: { splitRatio: 0.4 } });
+		const after = await svc.writeState({
+			companionViewer: { railPinned: true },
+		});
+		expect(after.companionViewer).toEqual({
+			splitRatio: 0.4,
+			railPinned: true,
+			railWidth: 320,
+		});
+	});
+});
+
 // Mirrors the four async readState() cases above — readStateSync() backs the
 // preload's synchronous settings:readSync IPC so settings.initial can be
 // served before first paint, and must share identical parse/seed semantics.

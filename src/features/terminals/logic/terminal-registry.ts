@@ -1,10 +1,15 @@
-import { Terminal } from "xterm";
+import { Terminal, type IDisposable, type ILinkProvider } from "xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "xterm-addon-search";
 import { TERMINAL_SCROLLBACK_ROWS } from "../../../../shared/constants/terminal-geometry";
 import type { TerminalWatchStateEvent } from "../../../../shared/contracts/events";
-import { terminals } from "../../../lib/desktop-client";
+import { files, terminals } from "../../../lib/desktop-client";
 import { logRendererShellEvent } from "./shell-event-logger";
+import {
+	createTerminalLinkProvider,
+	isLinkModifier,
+	type TerminalLinkContext,
+} from "./terminal-link-provider";
 import {
 	applyWatchEvent,
 	captureBytes,
@@ -48,6 +53,11 @@ export type TerminalRegistryDeps = {
 	publishE2eSeam?: boolean;
 	/** Clock for pleat close times; defaults to `Date.now`. */
 	now?: () => number;
+	/** Builds the path-link provider for a terminal attached with a link context. */
+	createLinkProvider?(
+		term: Terminal,
+		context: TerminalLinkContext,
+	): ILinkProvider & { dispose(): void };
 };
 
 export type WatchView = {
@@ -78,7 +88,11 @@ export type TerminalRegistry = {
 	start(): void;
 	write(sessionId: string, data: string): void;
 	flush(sessionId: string): Promise<void>;
-	attach(sessionId: string, container: HTMLElement): AttachHandle;
+	attach(
+		sessionId: string,
+		container: HTMLElement,
+		opts?: { links?: TerminalLinkContext },
+	): AttachHandle;
 	detach(handle: AttachHandle): void;
 	isCurrent(handle: AttachHandle): boolean;
 	release(sessionId: string): void;
@@ -115,6 +129,8 @@ type TerminalEntry = {
 	writtenChars: number;
 	attachedEver: boolean;
 	measuredEver: boolean;
+	/** The path-link provider of the current attach, if it asked for links. */
+	links: { provider: { dispose(): void }; registration: IDisposable } | null;
 	/** False until the first live watch event or the seed settles (§3.5.2). */
 	watchResolved: boolean;
 	/** Output chunks and this session's live events, in arrival order, while unresolved. */
@@ -128,8 +144,66 @@ type E2eWindow = Window & {
 	__phingooTerminalRegistry?: {
 		entries: TerminalRegistry["debugEntries"];
 		holdAttach: TerminalRegistry["setAttachHold"];
+		logicalLines(sessionId: string): string[];
+		cellPoint(sessionId: string, text: string): { x: number; y: number } | null;
 	};
 };
+
+/**
+ * Client coordinates of the centre of the first cell of `text` in the viewport.
+ * A soft-wrapped run is searched as one string so text crossing a wrap is found.
+ */
+function cellPointOf(
+	term: Terminal,
+	text: string,
+): { x: number; y: number } | null {
+	const screen = term.element?.querySelector(".xterm-screen");
+	if (!screen || text === "") return null;
+	const box = screen.getBoundingClientRect();
+	const buffer = term.buffer.active;
+	const { cols, rows } = term;
+
+	let run = "";
+	// For each UTF-16 unit of `run`, where it is drawn.
+	let cells: Array<{ col: number; row: number }> = [];
+	const flush = (): { col: number; row: number } | null => {
+		const at = run.indexOf(text);
+		const hit = at >= 0 ? cells[at] : undefined;
+		run = "";
+		cells = [];
+		return hit ?? null;
+	};
+	for (let row = 0; row < rows; row++) {
+		const line = buffer.getLine(buffer.viewportY + row);
+		if (!line) continue;
+		if (!line.isWrapped || row === 0) {
+			const hit = flush();
+			if (hit) return pointOf(box, cols, rows, hit);
+		}
+		for (let col = 0; col < cols; col++) {
+			const cell = line.getCell(col);
+			// Width 0 is the right half of a wide character.
+			if (!cell || cell.getWidth() === 0) continue;
+			const chars = cell.getChars() || " ";
+			run += chars;
+			for (let i = 0; i < chars.length; i++) cells.push({ col, row });
+		}
+	}
+	const hit = flush();
+	return hit ? pointOf(box, cols, rows, hit) : null;
+}
+
+function pointOf(
+	box: DOMRect,
+	cols: number,
+	rows: number,
+	cell: { col: number; row: number },
+): { x: number; y: number } {
+	return {
+		x: box.left + ((cell.col + 0.5) * box.width) / cols,
+		y: box.top + ((cell.row + 0.5) * box.height) / rows,
+	};
+}
 
 export function createTerminalRegistry(
 	deps: TerminalRegistryDeps,
@@ -172,6 +246,29 @@ export function createTerminalRegistry(
 		win.__phingooTerminalRegistry = {
 			entries: () => registry.debugEntries(),
 			holdAttach: (on) => registry.setAttachHold(on),
+			logicalLines: (sessionId) => {
+				const buffer = entries.get(sessionId)?.term.buffer.active;
+				if (!buffer) return [];
+				const lines: string[] = [];
+				for (let y = 0; y < buffer.length; y++) {
+					const row = buffer.getLine(y);
+					if (!row) continue;
+					// Untrimmed so a space at a wrap boundary survives the join.
+					const text = row.translateToString(false);
+					if (row.isWrapped && lines.length > 0)
+						lines[lines.length - 1] += text;
+					else lines.push(text);
+				}
+				const trimmed = lines.map((line) => line.trimEnd());
+				while (trimmed.length > 0 && trimmed[trimmed.length - 1] === "") {
+					trimmed.pop();
+				}
+				return trimmed;
+			},
+			cellPoint: (sessionId, text) => {
+				const entry = entries.get(sessionId);
+				return entry ? cellPointOf(entry.term, text) : null;
+			},
 		};
 	};
 
@@ -186,8 +283,16 @@ export function createTerminalRegistry(
 		entry.measurements.clear();
 	};
 
+	const dropLinks = (entry: TerminalEntry) => {
+		const links = entry.links;
+		entry.links = null;
+		links?.registration.dispose();
+		links?.provider.dispose();
+	};
+
 	const disposeEntry = (entry: TerminalEntry) => {
 		entry.disposed = true;
+		dropLinks(entry);
 		if (entry.rafId !== null) {
 			deps.frames.cancel(entry.rafId);
 			entry.rafId = null;
@@ -299,6 +404,7 @@ export function createTerminalRegistry(
 			writtenChars: 0,
 			attachedEver: false,
 			measuredEver: false,
+			links: null,
 			watchResolved: watchMap.has(sessionId),
 			watchQueue: [],
 		};
@@ -439,12 +545,20 @@ export function createTerminalRegistry(
 			return new Promise((resolve) => entry.term.write("", resolve));
 		},
 
-		attach(sessionId, container) {
+		attach(sessionId, container, opts) {
 			if (released.has(sessionId)) {
 				throw new Error("terminal-registry: session released");
 			}
 			const entry = entries.get(sessionId) ?? createEntry(sessionId, "attach");
 			cancelMeasurements(entry);
+			dropLinks(entry);
+			if (opts?.links && deps.createLinkProvider) {
+				const provider = deps.createLinkProvider(entry.term, opts.links);
+				entry.links = {
+					provider,
+					registration: entry.term.registerLinkProvider(provider),
+				};
+			}
 			const token = Symbol(sessionId);
 			entry.attachedTo = token;
 			entry.container = container;
@@ -462,6 +576,7 @@ export function createTerminalRegistry(
 			const entry = entries.get(handle.sessionId);
 			if (!entry || entry.attachedTo !== handle.token) return;
 			cancelMeasurements(entry);
+			dropLinks(entry);
 			heldQueue = heldQueue.filter((h) => h.token !== handle.token);
 			entry.attachedTo = null;
 			entry.container = null;
@@ -621,4 +736,13 @@ export const terminalRegistry: TerminalRegistry = createTerminalRegistry({
 		void logRendererShellEvent({ event, windowId: null, data });
 	},
 	publishE2eSeam: true,
+	createLinkProvider: (term, context) =>
+		createTerminalLinkProvider({
+			term,
+			context,
+			resolve: (workspaceId, worktreeId, candidates) =>
+				files.resolveTerminalLinks(workspaceId, worktreeId, candidates),
+			isModifier: isLinkModifier,
+			document,
+		}),
 });

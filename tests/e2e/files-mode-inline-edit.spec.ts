@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeApp } from "./fixtures/close-app";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
-import { ensureReviewOverlayOpen } from "./helpers/review-overlay";
+import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
 let app: ElectronApplication | undefined;
 let page: Page;
@@ -87,7 +87,7 @@ test.describe.serial("Files-mode inline edit", () => {
 			.getByRole("button", { name: "feature-a", exact: true });
 		await expect(featureA).toBeVisible({ timeout: 15_000 });
 		await featureA.click();
-		await ensureReviewOverlayOpen(page);
+		await ensureReviewRailOpen(page);
 		await page.getByRole("tab", { name: "Files" }).click({ force: true });
 		// Files tab is mounted once we can see a tree row for a known file.
 		const notesRow = page

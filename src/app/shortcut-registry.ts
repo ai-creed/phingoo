@@ -41,14 +41,23 @@ function isNoteSheetShortcut(e: KeyboardEvent, platform: Platform): boolean {
 	return e.ctrlKey && !e.metaKey;
 }
 
+function isInsideCompanionViewer(target: HTMLElement | null): boolean {
+	return !!target?.closest?.(".shell-companion-viewer");
+}
+
 function isReviewOpenShortcut(e: KeyboardEvent, platform: Platform): boolean {
 	if (e.defaultPrevented) return false;
 	const keyIsJ = e.key === "j" || e.key === "J";
 	if (!keyIsJ) return false;
 	if (e.altKey || e.shiftKey) return false;
 	// allowXterm: Cmd+J (Open Review) is global navigation and must fire even when
-	// focus is inside the terminal pane.
-	if (targetOwnsTyping(e.target as HTMLElement | null, { allowXterm: true }))
+	// focus is inside the terminal pane. It also closes the viewer, so the
+	// viewer's own text fields must not swallow it.
+	const target = e.target as HTMLElement | null;
+	if (
+		!isInsideCompanionViewer(target) &&
+		targetOwnsTyping(target, { allowXterm: true })
+	)
 		return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
@@ -319,7 +328,9 @@ function isReviewFileNextShortcut(
 	// Cmd/Ctrl+. (no Shift) — on US/most layouts e.key === "."
 	if (e.key !== ".") return false;
 	if (e.shiftKey || e.altKey) return false;
-	if (targetOwnsTyping(e.target as HTMLElement | null)) return false;
+	// allowXterm: the terminal binds no Cmd+. so stepping works while it has focus.
+	if (targetOwnsTyping(e.target as HTMLElement | null, { allowXterm: true }))
+		return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
 }
@@ -331,7 +342,8 @@ function isReviewFilePrevShortcut(
 	if (e.defaultPrevented) return false;
 	if (e.key !== ",") return false;
 	if (e.shiftKey || e.altKey) return false;
-	if (targetOwnsTyping(e.target as HTMLElement | null)) return false;
+	if (targetOwnsTyping(e.target as HTMLElement | null, { allowXterm: true }))
+		return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
 }
@@ -374,6 +386,28 @@ function isReviewMarkViewedShortcut(
 	if (e.key !== "v" && e.key !== "V") return false;
 	if (e.altKey || !e.shiftKey) return false;
 	if (targetOwnsTyping(e.target as HTMLElement | null)) return false;
+	if (platform === "mac") return e.metaKey && !e.ctrlKey;
+	return e.ctrlKey && !e.metaKey;
+}
+
+// ⌘' / Ctrl+' — move focus between the active terminal and the viewer.
+// allowXterm so it works from a terminal. Ctrl+\ was rejected: a terminal
+// reads it as SIGQUIT.
+function isViewerFocusToggleShortcut(
+	e: KeyboardEvent,
+	platform: Platform,
+): boolean {
+	if (e.defaultPrevented) return false;
+	if (e.key !== "'") return false;
+	if (e.altKey || e.shiftKey) return false;
+	const target = e.target as HTMLElement | null;
+	// A chord types no character, and the viewer's text fields (editor, picker,
+	// symbol search, comment box) are exactly where focus must be able to leave.
+	if (
+		!isInsideCompanionViewer(target) &&
+		targetOwnsTyping(target, { allowXterm: true })
+	)
+		return false;
 	if (platform === "mac") return e.metaKey && !e.ctrlKey;
 	return e.ctrlKey && !e.metaKey;
 }
@@ -546,6 +580,13 @@ export const SHORTCUT_REGISTRY: AppShortcut[] = [
 		mac: "⌘J",
 		other: "Ctrl+J",
 		predicate: isReviewOpenShortcut,
+	},
+	{
+		id: "viewer.focusToggle",
+		label: "Focus terminal / viewer",
+		mac: "⌘'",
+		other: "Ctrl+'",
+		predicate: isViewerFocusToggleShortcut,
 	},
 	{
 		id: "rename-session",

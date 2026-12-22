@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GitDiff } from "../../../../shared/models/git-diff";
+import type { GitChange } from "../../../../shared/models/git-change";
 import type { GitCommitDetail } from "../../../../shared/models/git-commit-review";
 import type { Worktree } from "../../../../shared/models/worktree";
 import type { WorktreeSession } from "../../../../shared/models/worktree-session";
@@ -7,7 +8,10 @@ import type {
 	ReviewComment,
 	ReviewCommentSource,
 } from "../../../../shared/models/review-comment";
-import type { ReviewLoadState } from "../../../app/hooks/review-load-state";
+import type {
+	DiffLoadState,
+	ReviewLoadState,
+} from "../../../app/hooks/review-load-state";
 import type { WorkspaceAction } from "../../workspace/logic/workspace-state";
 import type { ResolvedTheme } from "../../../lib/use-theme";
 import type { NewCommentDraft } from "../../../app/components/ReviewArea";
@@ -16,7 +20,10 @@ import { DiffViewer } from "../../viewer/components/DiffViewer";
 import { FileViewer } from "../../viewer/components/FileViewer";
 import type { InlineEditorHandle } from "../../viewer/components/InlineEditor";
 import { InlineMountsBridge } from "./InlineMountsBridge";
+import { ViewerState } from "./ViewerState";
+import { guardSubjectChange } from "../logic/guard-subject-change";
 import { filterForInlineMount } from "../logic/inline-mount-filter";
+import { pickHunkLine } from "../logic/hunk-reveal";
 import {
 	scrollToLineRange,
 	installAddAffordances,
@@ -34,8 +41,12 @@ type Props = {
 	activeWorktree: Worktree;
 	activeSession: WorktreeSession | null;
 	activeWorkspaceId: string | null;
-	diffState: ReviewLoadState<GitDiff>;
+	diffState: DiffLoadState;
 	commitDetailState: ReviewLoadState<GitCommitDetail>;
+	changes: GitChange[];
+	sideBySide: boolean;
+	onSearchFiles: () => void;
+	onClose: () => void;
 	reviewState: ReviewState;
 	registry: DiffEditorRegistry;
 	resolvedTheme: ResolvedTheme;
@@ -74,6 +85,10 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 		activeWorkspaceId,
 		diffState,
 		commitDetailState,
+		changes,
+		sideBySide,
+		onSearchFiles,
+		onClose,
 		reviewState,
 		registry,
 		resolvedTheme,
@@ -92,12 +107,24 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 
 	const toast = useToast();
 
+	const pendingDiffReveal = activeSession?.pendingDiffReveal ?? null;
+	// A terminal-originated reveal keeps focus in the terminal.
+	const terminalRevealPending = pendingDiffReveal !== null;
+
+	// The registry is invisible to React, so a computed diff is mirrored here to
+	// let the reveal effect run once the editor has something to reveal.
+	const [diffComputed, setDiffComputed] = useState<{
+		path: string;
+		seq: number;
+	} | null>(null);
+	const diffSeqRef = useRef(0);
+
 	const focusHostEditor = useCallback(
 		(filePath: string | null) => {
-			if (!filePath) return;
+			if (!filePath || terminalRevealPending) return;
 			registry.get(filePath)?.getModifiedEditor().focus();
 		},
-		[registry],
+		[registry, terminalRevealPending],
 	);
 
 	const ensureFileFocused = useCallback(
@@ -289,7 +316,14 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 				},
 			});
 
+			const markComputed = () =>
+				setDiffComputed({ path: filePath, seq: ++diffSeqRef.current });
+			if (editor.getLineChanges?.() != null) markComputed();
+			const diffSub = editor.onDidUpdateDiff?.(markComputed);
+
 			editor.onDidDispose(() => {
+				diffSub?.dispose();
+				setDiffComputed((cur) => (cur?.path === filePath ? null : cur));
 				disposeAdd();
 				pill.dispose();
 				pillsRef.current.delete(filePath);
@@ -318,8 +352,121 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 		);
 	}, [currentFilePath, addingDraft]);
 
+	const diffData = diffState.data;
+	const diffPath = diffData?.path ?? null;
+	// A re-click on the shown file must reveal against the diff read after the
+	// click, not the one on screen. Recorded during render, before the editor's
+	// effects can report a recompute: the computed-diff seq the current data
+	// arrived at, and whether its text equals the data before it (then Monaco
+	// recomputes nothing and the line changes on screen are already current).
+	const diffDataMarkRef = useRef<{
+		data: GitDiff | null;
+		seq: number;
+		sameText: boolean;
+	}>({ data: null, seq: 0, sameText: false });
+	if (diffDataMarkRef.current.data !== diffData) {
+		const prev = diffDataMarkRef.current.data;
+		diffDataMarkRef.current = {
+			data: diffData,
+			seq: diffSeqRef.current,
+			sameText:
+				prev !== null &&
+				diffData !== null &&
+				prev.path === diffData.path &&
+				prev.originalContent === diffData.originalContent &&
+				prev.modifiedContent === diffData.modifiedContent,
+		};
+	}
+	const diffMark = diffDataMarkRef.current;
+	const revealReady =
+		pendingDiffReveal !== null &&
+		diffComputed !== null &&
+		diffComputed.path === diffPath &&
+		(diffState.requestedAt ?? -Infinity) >= pendingDiffReveal.capturedAt &&
+		(diffMark.sameText || diffComputed.seq > diffMark.seq);
+	useEffect(() => {
+		if (!pendingDiffReveal || activeSession?.reviewMode !== "changes") return;
+		if (!diffPath || diffPath !== pendingDiffReveal.relativePath) return;
+		if (!revealReady) return;
+		const editor = registry.get(diffPath);
+		if (!editor) return;
+		const deleted = changes.some(
+			(c) => c.path === diffPath && c.status === "D",
+		);
+		const target = deleted
+			? editor.getOriginalEditor()
+			: editor.getModifiedEditor();
+		const line = pickHunkLine(
+			editor.getLineChanges() ?? [],
+			pendingDiffReveal.line,
+		);
+		if (line !== null) target.revealLineInCenter(line);
+		dispatch({
+			type: "session/consumePendingDiffReveal",
+			worktreeId: activeWorktree.id,
+		});
+	}, [
+		pendingDiffReveal,
+		activeSession?.reviewMode,
+		diffPath,
+		revealReady,
+		registry,
+		changes,
+		dispatch,
+		activeWorktree.id,
+	]);
+
 	const draftBelongsHere =
 		addingDraft !== null && addingDraft.filePath === currentFilePath;
+
+	// Working-tree changes are diffed against HEAD, not the merge target.
+	const baseName = "HEAD";
+	const unchangedFilePath = activeSession?.unchangedFilePath ?? null;
+	const changesEmptyState = (() => {
+		if (changes.length === 0) {
+			return (
+				<ViewerState
+					title="Working tree is clean"
+					lines={[`No changes to review on ${baseName}.`]}
+					actions={[
+						{
+							label: "Browse commits",
+							onClick: () =>
+								void guardSubjectChange(() =>
+									dispatch({
+										type: "session/setReviewMode",
+										worktreeId: activeWorktree.id,
+										reviewMode: "commits",
+									}),
+								),
+						},
+					]}
+				/>
+			);
+		}
+		if (unchangedFilePath) {
+			return (
+				<ViewerState
+					title="No changes in this file"
+					lines={[`${unchangedFilePath} matches ${baseName}.`]}
+					actions={[
+						{
+							label: "Show the file",
+							onClick: () =>
+								void guardSubjectChange(() =>
+									dispatch({
+										type: "session/selectFile",
+										worktreeId: activeWorktree.id,
+										relativePath: unchangedFilePath,
+									}),
+								),
+						},
+					]}
+				/>
+			);
+		}
+		return null;
+	})();
 
 	return (
 		<section className="shell-panel shell-viewer-panel">
@@ -424,6 +571,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 					detail={commitDetailState.data}
 					focusedPath={activeSession.selectedCommitFilePath}
 					resolvedTheme={resolvedTheme}
+					sideBySide={sideBySide}
 					onEditorMount={(filePath, editor) => {
 						handleDiffEditorMount(filePath, editor);
 					}}
@@ -445,6 +593,8 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 							worktreeId: activeWorktree.id,
 						})
 					}
+					onSearchFiles={onSearchFiles}
+					onClose={onClose}
 				/>
 			) : activeSession?.reviewMode === "changes" && diffState.data ? (
 				<DiffViewer
@@ -454,6 +604,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 					originalContent={diffState.data.originalContent}
 					modifiedContent={diffState.data.modifiedContent}
 					resolvedTheme={resolvedTheme}
+					sideBySide={sideBySide}
 					onMount={(filePath, editor) => {
 						handleDiffEditorMount(filePath, editor);
 					}}
@@ -467,6 +618,11 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 			  activeSession.selectedChangedFilePath &&
 			  diffState.data === null ? (
 				<p className="shell-empty-state">Loading diff…</p>
+			) : activeSession?.reviewMode === "changes" && changesEmptyState ? (
+				changesEmptyState
+			) : activeSession?.reviewMode === "commits" &&
+			  !activeSession.selectedCommitSha ? (
+				<p className="shell-empty-state">Select a commit to inspect it.</p>
 			) : (
 				<p className="shell-empty-state">
 					Select a file or changed file to inspect it.

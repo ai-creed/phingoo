@@ -115,6 +115,12 @@
 	--hljs-deletion-fg: #ffdcd7;
 	--hljs-deletion-bg: #67060c;
 
+	/* Companion viewer: left-falling edge shadow and the terminal dim level
+	 * while focus is inside the viewer (contrast-gated by
+	 * viewer-dim-contrast.test.ts). */
+	--viewer-edge-shadow: rgb(0 0 0 / 60%);
+	--viewer-dim-opacity: 0.45;
+
 	color: var(--foreground);
 	background: var(--background);
 }
@@ -194,6 +200,8 @@
 	--provider-other: var(--muted-foreground);
 	--provider-cursor: #0e7490;
 	--provider-antigravity: #6d28d9;
+	--viewer-edge-shadow: oklch(0.129 0.042 264.695 / 22%);
+	--viewer-dim-opacity: 0.15;
 }
 
 /* ---- warm theme: existing palette via shadcn token names ---- */
@@ -259,6 +267,8 @@
 	--provider-other: var(--muted-foreground);
 	--provider-cursor: #22b8d0;
 	--provider-antigravity: #8b5cf6;
+	--viewer-edge-shadow: rgb(0 0 0 / 60%);
+	--viewer-dim-opacity: 0.45;
 }
 
 /* ---- Terminal UI theme: WebTUI-style stepped ladder on shadcn token names
@@ -330,6 +340,8 @@
 	 * `--shell-border-width` is declared above in :root block, and chrome
 	 * borders draw with `var(--shell-border-width) solid …`; here it widens to 2px. */
 	--shell-border-width: 2px;
+	--viewer-edge-shadow: rgb(0 0 0 / 60%);
+	--viewer-dim-opacity: 0.45;
 }
 
 @theme inline {

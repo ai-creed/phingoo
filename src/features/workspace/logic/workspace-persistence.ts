@@ -103,6 +103,8 @@ export function buildWorkspaceSnapshot(
 				title: session.title,
 				note: session.note,
 				reviewMode: session.reviewMode,
+				viewerOpen: session.viewerOpen,
+				viewerFull: session.viewerFull,
 				filesPaneMode: session.filesPaneMode,
 				viewerMode: session.viewerMode,
 				selectedFilePath: session.selectedFilePath,

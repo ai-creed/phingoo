@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import type { GitChange } from "../../../shared/models/git-change";
-import type { GitDiff } from "../../../shared/models/git-diff";
 import { git } from "../../lib/desktop-client";
-import type { ReviewLoadState } from "./review-load-state";
+import type { DiffLoadState } from "./review-load-state";
 
 type Options = {
 	workspaceId: string | null;
@@ -16,9 +15,9 @@ type Options = {
  * last successful result on transient failures so the renderer can keep the
  * previous diff visible.
  */
-export function useDiffLoader(options: Options): ReviewLoadState<GitDiff> {
+export function useDiffLoader(options: Options): DiffLoadState {
 	const { workspaceId, worktreeId, selectedChangedFilePath, changes } = options;
-	const [diffState, setDiffState] = useState<ReviewLoadState<GitDiff>>({
+	const [diffState, setDiffState] = useState<DiffLoadState>({
 		data: null,
 		stale: false,
 		message: null,
@@ -34,12 +33,18 @@ export function useDiffLoader(options: Options): ReviewLoadState<GitDiff> {
 			return;
 		}
 		let cancelled = false;
+		const requestedAt = Date.now();
 		setDiffState((prev) => ({ ...prev, message: null }));
 		git
 			.readDiff(workspaceId, worktreeId, selectedChangedFilePath)
 			.then((result) => {
 				if (!cancelled) {
-					setDiffState({ data: result, stale: false, message: null });
+					setDiffState({
+						data: result,
+						stale: false,
+						message: null,
+						requestedAt,
+					});
 				}
 			})
 			.catch(() => {
@@ -54,6 +59,7 @@ export function useDiffLoader(options: Options): ReviewLoadState<GitDiff> {
 						message: canPreserve
 							? "Couldn't refresh diff. Showing last successful result."
 							: "Couldn't load diff.",
+						requestedAt,
 					};
 				});
 			});

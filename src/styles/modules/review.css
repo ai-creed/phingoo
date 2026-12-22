@@ -2,15 +2,6 @@
  * overrides in app.themes (spec §4.2). Theme COLOR variance belongs in
  * tokens.css, not here. */
 @layer app.components {
-	/* Composed on top of `.shell-review-chipbar`: the chip bar provides the
-   shared row layout / fonts; the portal variant only swaps the divider
-   direction (collapsed bar separates from the body BELOW it, expanded
-   bar separates from the body ABOVE it). */
-	.shell-review-expanded-portal__header.shell-review-chipbar {
-		border-top: none;
-		border-bottom: var(--shell-border-width) solid var(--pane-border-review);
-	}
-
 	.shell-review-expanded-portal__body {
 		min-height: 0;
 		display: grid;
@@ -41,7 +32,7 @@
 
 	.shell-review-rail {
 		display: grid;
-		grid-template-rows: auto auto minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
 		padding: 0;
 		min-width: 0;
 		min-height: 0;
@@ -504,25 +495,398 @@
 	/* ── Review expanded portal ──────────────────────────── */
 
 	.shell-review-expanded-portal {
-		position: fixed;
-		/* left/top/right set via inline style — never hard-code right: 0 because
-	   .shell-layout has viewport padding; the main column does not reach the edge */
-		bottom: 0;
-		z-index: 30;
 		display: flex;
 		flex-direction: column;
 		background: var(--panel-bg);
 		border: var(--shell-border-width) solid var(--pane-border-review);
-		border-bottom: 0;
-		border-radius: var(--radius-md) var(--radius-md) 0 0;
-		box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.4);
-		transform: translateY(0);
-		transition: transform 220ms ease-out;
+		border-radius: var(--radius-md);
 		overflow: hidden;
 	}
 
-	.shell-review-expanded-portal[data-leaving="true"] {
-		transform: translateY(100%);
+	/* ── Work area: terminals and the companion viewer side by side ── */
+
+	.shell-work-area {
+		position: relative;
+		display: flex;
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
+
+	.shell-work-area__terminals {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	/* The terminal box is the same in split, full and forced-full, so opening
+	   Full never resizes it. No width transition: a split snaps. */
+	.shell-work-area:not([data-presentation="closed"])
+		> .shell-work-area__terminals {
+		flex: 0 0 calc((1 - var(--viewer-ratio)) * 100%);
+	}
+
+	.shell-terminal-dim {
+		position: absolute;
+		inset: 0;
+		background: var(--background);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 120ms;
+	}
+
+	.shell-work-area[data-presentation="split"]:has(
+			.shell-companion-viewer:focus-within
+		)
+		.shell-terminal-dim {
+		opacity: var(--viewer-dim-opacity);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.shell-terminal-dim {
+			transition: none;
+		}
+	}
+
+	/* Starts at the terminal/viewer boundary and overlaps the viewer's first
+	   6px, so the terminal keeps its full width and no flex space is taken. */
+	.shell-companion-divider {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: calc((1 - var(--viewer-ratio)) * 100%);
+		width: 6px;
+		z-index: 2;
+		cursor: col-resize;
+	}
+
+	.shell-companion-divider::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		width: 2px;
+		background: transparent;
+	}
+
+	.shell-companion-divider:hover::before {
+		background: var(--primary);
+	}
+
+	.shell-companion-viewer {
+		min-width: 0;
+		min-height: 0;
+	}
+
+	/* Raised surface: the edge line and the left-only shadow exist only beside
+	   the terminal. The shadow's negative spread cancels its blur vertically,
+	   so it never reaches above or below the work area. Positioned (without a
+	   z-index, so no stacking context) to paint after the positioned terminal
+	   area and its dim; a static box's shadow is drawn underneath them. */
+	.shell-companion-viewer[data-presentation="split"] {
+		position: relative;
+		flex: 1;
+		border-left: 1px solid var(--muted-foreground);
+		box-shadow: -12px 0 16px -8px var(--viewer-edge-shadow);
+	}
+
+	.shell-companion-viewer:is(
+		[data-presentation="full"],
+		[data-presentation="forced-full"]
+	) {
+		border-left: none;
+		box-shadow: none;
+	}
+
+	.shell-companion-viewer .shell-review-expanded-portal__body {
+		background: var(--popover);
+	}
+
+	/* ── Viewer header: two rows, then the subject picker ── */
+
+	.shell-viewer-header {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		font-family: var(--font-ui);
+		font-size: 12px;
+		color: var(--foreground);
+		background: var(--secondary);
+		/* The narrow-viewer tiers below key off the header's own width, not the
+		   window's, because the split ratio changes it independently. */
+		container: viewer-header / inline-size;
+	}
+
+	/* Rows never wrap: the picker is the one flexible item and the controls
+	   give up their text (container queries below) before it runs out of room. */
+	.shell-viewer-header__row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		flex-wrap: nowrap;
+		min-width: 0;
+		padding: var(--space-1) var(--space-2);
+	}
+
+	.shell-viewer-header__row + .shell-viewer-header__row {
+		border-top: var(--shell-border-width) solid var(--border);
+	}
+
+	.shell-viewer-header__tabs,
+	.shell-viewer-header__segment {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		flex: none;
+	}
+
+	.shell-viewer-header__spacer {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.shell-viewer-header__tab,
+	.shell-viewer-header__button {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		flex: none;
+		padding: var(--space-1) var(--space-2);
+		font: inherit;
+		color: var(--foreground);
+		background: transparent;
+		border: var(--shell-border-width) solid transparent;
+		border-radius: var(--radius-sm);
+		cursor: pointer;
+	}
+
+	/* The same translucent foreground wash the terminal slot header uses: a
+	   plain ladder token would equal the --secondary row in dark and tui, and
+	   --accent is the brand colour in dark and light, which hides the label. */
+	.shell-viewer-header__tab:hover:not(:disabled),
+	.shell-viewer-header__button:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+	}
+
+	.shell-viewer-header__tab:focus-visible,
+	.shell-viewer-header__button:focus-visible,
+	.shell-viewer-picker__label:focus-visible {
+		outline: var(--shell-border-width) solid var(--accent);
+		outline-offset: 1px;
+	}
+
+	.shell-viewer-picker__row:focus-visible {
+		/* Inside the scrolling list an outer offset would be clipped. */
+		outline: var(--shell-border-width) solid var(--accent);
+		outline-offset: -2px;
+	}
+
+	.shell-viewer-header__tab[aria-selected="true"],
+	.shell-viewer-header__button[aria-pressed="true"] {
+		border-color: var(--primary);
+	}
+
+	.shell-viewer-header__button:disabled {
+		color: var(--muted-foreground);
+		cursor: default;
+	}
+
+	.shell-viewer-header__count,
+	.shell-viewer-header__counter,
+	.shell-viewer-header__progress {
+		flex: none;
+		color: var(--muted-foreground);
+	}
+
+	/* Narrow viewer: controls keep their icon and give up their text (aria-label
+	   and title still name them). The widths are what each row needs with the
+	   picker at 80px, measured in the app, plus room for a file name: row 2
+	   needs 540px with labels, 312px without. */
+	@container viewer-header (max-width: 680px) {
+		.shell-viewer-header__row
+			+ .shell-viewer-header__row
+			.shell-viewer-header__label {
+			display: none;
+		}
+	}
+
+	/* Row 1 needs 581px with Tree and Full spelled out. */
+	@container viewer-header (max-width: 600px) {
+		.shell-viewer-header__button .shell-viewer-header__label {
+			display: none;
+		}
+	}
+
+	@container viewer-header (max-width: 540px) {
+		/* Compact 1/3: the word stays for assistive tech and the title. */
+		.shell-viewer-header__progress-word {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	/* The narrowest split (30% of a work area that is still split) is 264px:
+	   tabs lose their text. In Changes mode the Changes tab also drops its
+	   changed count, because the n/m viewed count next to it ends in the same
+	   total; Files and Commits have no viewed count, so there the tab keeps it.
+	   The viewed count, the step position and Side by side never hide; Unified
+	   hides in a split only, because a split is always Unified (Side by side
+	   asks for Full), and it shows in Full and forced Full so the user can
+	   switch back. */
+	@container viewer-header (max-width: 460px) {
+		.shell-viewer-header__tab .shell-viewer-header__label,
+		.shell-viewer-header[data-mode="changes"] .shell-viewer-header__count,
+		.shell-viewer-header[data-presentation="split"]
+			[data-testid="viewer-diff-unified"] {
+			display: none;
+		}
+
+		/* Room for a long file name next to the compact count, position and
+		   Side by side: AC19 needs about 240px for the picker at a 30% split
+		   of a 1440 window. */
+		.shell-viewer-header__row,
+		.shell-viewer-header__tabs,
+		.shell-viewer-header__segment {
+			gap: 2px;
+		}
+
+		.shell-viewer-header__row {
+			padding-inline: var(--space-1);
+		}
+
+		/* Keeps the digits off the picker's border at the 2px row gap. */
+		.shell-viewer-header__counter {
+			margin-left: 2px;
+		}
+
+		.shell-viewer-header__tab,
+		.shell-viewer-header__button {
+			padding: calc(var(--space-1) - 1px);
+		}
+
+		.shell-viewer-header .shell-viewer-picker__label {
+			padding-inline: var(--space-1);
+		}
+	}
+
+	/* The dropdown is absolutely positioned inside the viewer, not a body
+	   portal, so it moves and clips with the viewer. */
+	.shell-viewer-picker {
+		--viewer-row-height: 28px;
+		position: relative;
+		flex: 1 1 0;
+		/* Enough for a file name; the tiers below free the room for it. */
+		min-width: 5rem;
+	}
+
+	.shell-viewer-picker__label,
+	.shell-viewer-picker__row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		min-width: 0;
+		font: inherit;
+		color: var(--foreground);
+		text-align: left;
+		background: transparent;
+		border: none;
+		cursor: pointer;
+	}
+
+	/* A block, not a flex container: text-overflow and text-align only apply
+	   to the element's own inline content. */
+	.shell-viewer-picker__label {
+		display: block;
+		padding: var(--space-1) var(--space-2);
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		border: var(--shell-border-width) solid var(--border);
+		border-radius: var(--radius-sm);
+	}
+
+	.shell-viewer-picker__label[data-placeholder="true"] {
+		color: var(--muted-foreground);
+	}
+
+	/* rtl puts the ellipsis at the front so the file name stays visible; the
+	   <bdi> inside keeps the characters in reading order. */
+	.shell-viewer-picker [data-truncate="start"] {
+		direction: rtl;
+		text-align: left;
+	}
+
+	.shell-viewer-picker__dropdown {
+		position: absolute;
+		top: 100%;
+		left: 0;
+		right: 0;
+		z-index: 5;
+		display: flex;
+		flex-direction: column;
+		margin-top: var(--space-1);
+		background: var(--popover);
+		border: var(--shell-border-width) solid var(--border);
+	}
+
+	.shell-viewer-picker__caption {
+		padding: var(--space-1) var(--space-2);
+		color: var(--muted-foreground);
+		border-bottom: var(--shell-border-width) solid var(--border);
+	}
+
+	.shell-viewer-picker__list {
+		max-height: calc(14 * var(--viewer-row-height));
+		overflow-y: auto;
+	}
+
+	.shell-viewer-picker__row {
+		height: var(--viewer-row-height);
+		padding: 0 var(--space-2);
+	}
+
+	.shell-viewer-picker__row:hover {
+		background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+	}
+
+	.shell-viewer-picker__row[aria-current] {
+		background: var(--secondary);
+		box-shadow: inset 2px 0 0 var(--primary);
+	}
+
+	.shell-viewer-picker__status {
+		flex: none;
+		color: var(--muted-foreground);
+	}
+
+	.shell-viewer-picker__text {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.shell-viewer-picker__viewed {
+		flex: none;
+		color: var(--success);
+	}
+
+	.shell-companion-viewer:is(
+		[data-presentation="full"],
+		[data-presentation="forced-full"]
+	) {
+		position: absolute;
+		inset: 0;
 	}
 
 	.shell-review-expanded-portal .shell-review-expanded-portal__body {
@@ -1370,9 +1734,71 @@
 	.shell-viewer-panel > .shell-error {
 		padding: var(--space-4);
 	}
+
+	/* ── Viewer states: loading, not found, clean, unchanged ── */
+
+	.shell-viewer-state {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-1);
+		min-height: 0;
+		height: 100%;
+		padding: var(--space-4);
+		text-align: center;
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
+
+	.shell-viewer-state__title {
+		margin: 0;
+		color: var(--foreground);
+		font-size: 13px;
+	}
+
+	.shell-viewer-state__title[data-tone="error"] {
+		color: var(--danger);
+	}
+
+	.shell-viewer-state__line {
+		margin: 0;
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	.shell-viewer-state__actions {
+		display: flex;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+
+	.shell-viewer-state__actions .shell-viewer-header__button {
+		border-color: var(--border);
+	}
+
+	/* Header above the rail and diff grid; the grid clips, the header must not. */
+	.shell-review-area {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	.shell-review-area > .shell-review-shell {
+		flex: 1;
+	}
 }
 
 @layer app.themes {
+	/* tui's --accent equals the header surface, so the ring would vanish. */
+	[data-theme="tui"] .shell-viewer-header__tab:focus-visible,
+	[data-theme="tui"] .shell-viewer-header__button:focus-visible,
+	[data-theme="tui"] .shell-viewer-picker__label:focus-visible,
+	[data-theme="tui"] .shell-viewer-picker__row:focus-visible {
+		outline-color: var(--primary);
+	}
+
 	/* Split from the shared `[data-theme="light"] .shell-terminal-tab:hover,
 	 * [data-theme="light"] .shell-review-tab:hover { background: ... }` rule —
 	 * the terminal half moved to modules/terminals.css (Task 5). */
@@ -1419,8 +1845,7 @@
 	 * cross-feature group; see modules/files.css, modules/terminals.css,
 	 * modules/viewer.css, modules/primitives.css ×2, modules/dialogs.css and
 	 * modules/usage.css ×2 for the rest). */
-	[data-theme="tui"]
-		:is(.shell-review-selection-pill, .shell-review-expanded-portal) {
+	[data-theme="tui"] .shell-review-selection-pill {
 		box-shadow: none;
 	}
 

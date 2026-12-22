@@ -276,6 +276,13 @@ const api: PhingooDesktopApi = {
 				includeIgnored: opts.includeIgnored,
 			});
 		},
+		resolveTerminalLinks(workspaceId, worktreeId, candidates) {
+			return ipcRenderer.invoke("files:resolveTerminalLinks", {
+				workspaceId,
+				worktreeId,
+				candidates,
+			});
+		},
 		read(workspaceId, worktreeId, relativePath) {
 			return ipcRenderer.invoke("files:read", {
 				workspaceId,

@@ -24,7 +24,10 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { closeApp } from "./fixtures/close-app";
-import { ensureReviewOverlayOpen } from "./helpers/review-overlay";
+import {
+	ensureReviewOverlayOpen,
+	ensureReviewRailOpen,
+} from "./helpers/review-overlay";
 import type { ReviewComment } from "../../shared/models/review-comment";
 
 let app: ElectronApplication | undefined;
@@ -77,19 +80,13 @@ async function relaunch() {
  * editor, and return. Callers can then trigger comment shortcuts or hover glyphs.
  */
 async function openIndexTsDiff() {
-	await ensureReviewOverlayOpen(page);
-	// Wait for the portal entry animation to finish so the Changes tab is inside
-	// the viewport before clicking.
+	await ensureReviewRailOpen(page);
 	await expect(page.getByTestId("review-expanded-portal")).toBeVisible();
-	await expect(page.getByTestId("review-expanded-portal")).not.toHaveAttribute(
-		"data-leaving",
-		"true",
-	);
 	await page.getByRole("tab", { name: "Changes" }).click({ force: true });
 
-	const changedFileButton = page.getByRole("button", {
-		name: /src\/index\.ts/i,
-	});
+	const changedFileButton = page
+		.getByTestId("review-rail")
+		.getByRole("button", { name: /src\/index\.ts/i });
 	await expect(changedFileButton).toBeVisible({ timeout: 15_000 });
 	await changedFileButton.click({ force: true });
 
@@ -100,7 +97,9 @@ async function openIndexTsDiff() {
 
 	// Click into the modified editor to give it focus
 	const modifiedPane = page.locator(".modified-in-monaco-diff-editor");
-	const viewLines = modifiedPane.locator(".view-line");
+	const viewLines = modifiedPane.locator(
+		".view-lines:not(.line-delete) .view-line",
+	);
 	await expect(viewLines.first()).toBeVisible({ timeout: 10_000 });
 	const firstLine = viewLines.first();
 	const box = await firstLine.boundingBox();
@@ -118,7 +117,9 @@ async function openIndexTsDiff() {
  */
 async function addInlineComment(commentText: string) {
 	const modifiedPane = page.locator(".modified-in-monaco-diff-editor");
-	const viewLines = modifiedPane.locator(".view-line");
+	const viewLines = modifiedPane.locator(
+		".view-lines:not(.line-delete) .view-line",
+	);
 	const firstLine = viewLines.first();
 	const box = await firstLine.boundingBox();
 	if (!box) throw new Error("No bounding box for first view-line");
@@ -189,7 +190,9 @@ async function addInlineComment(commentText: string) {
  */
 async function addInlineCommentDoubleClick(commentText: string) {
 	const modifiedPane = page.locator(".modified-in-monaco-diff-editor");
-	const viewLines = modifiedPane.locator(".view-line");
+	const viewLines = modifiedPane.locator(
+		".view-lines:not(.line-delete) .view-line",
+	);
 	const firstLine = viewLines.first();
 	const box = await firstLine.boundingBox();
 	if (!box) throw new Error("No bounding box for first view-line");
@@ -345,7 +348,9 @@ test.describe.serial("Review comments — inline UX", () => {
 		// In headless Electron hover events may not fire reliably; fall back to
 		// the keyboard shortcut Meta+Shift+A (installCommentKeyBindings).
 		const modifiedPane = page.locator(".modified-in-monaco-diff-editor");
-		const viewLines = modifiedPane.locator(".view-line");
+		const viewLines = modifiedPane.locator(
+			".view-lines:not(.line-delete) .view-line",
+		);
 		const firstLine = viewLines.first();
 		const box = await firstLine.boundingBox();
 		if (!box) throw new Error("No bounding box for first view-line");
@@ -441,10 +446,13 @@ test.describe.serial("Review comments — inline UX", () => {
 
 		// The review chip shows the worktree-wide unresolved/all comment count.
 		// Addressing the sole comment drops the unresolved count to 0 while the
-		// total stays 1, so the label reads "0/1".
+		// total stays 1, so the label reads "0/1". The REVIEW bar is hidden while
+		// the viewer is open, so close it to read the chip.
 		const commentsChip = page.getByTestId("review-chipbar-comments");
+		await page.getByRole("button", { name: "Close viewer" }).click();
 		await expect(commentsChip).toBeVisible({ timeout: 10_000 });
 		await expect(commentsChip).toContainText("0/1", { timeout: 5_000 });
+		await ensureReviewOverlayOpen(page);
 
 		// The thread stays visible but the queue row should reflect addressed state.
 		// To test reopen: click the Reopen button (component stays in expanded view).
@@ -464,7 +472,9 @@ test.describe.serial("Review comments — inline UX", () => {
 		});
 
 		// Reopening restores the unresolved count to 1, so the label reads "1/1".
+		await page.getByRole("button", { name: "Close viewer" }).click();
 		await expect(commentsChip).toContainText("1/1", { timeout: 5_000 });
+		await ensureReviewOverlayOpen(page);
 	});
 
 	test("persist across reload", async () => {
@@ -547,8 +557,10 @@ test.describe.serial("Review comments — inline UX", () => {
 		// to addressed. The two comments in this file ("rename x" + "minimap dot
 		// check") keep the total at 2 while the unresolved count drops to 1, so the
 		// review chip reads "1/2".
+		await page.getByRole("button", { name: "Close viewer" }).click();
 		const commentsChip = page.getByTestId("review-chipbar-comments");
 		await expect(commentsChip).toContainText("1/2", { timeout: 10_000 });
+		await ensureReviewOverlayOpen(page);
 	});
 
 	test("the open-comments chip is a non-interactive unresolved/all count label", async () => {
@@ -556,11 +568,14 @@ test.describe.serial("Review comments — inline UX", () => {
 		await openIndexTsDiff();
 		// After the resolve test, one comment is unresolved and one is addressed in
 		// this file, so the chip reads "1/2". The chip is now a plain label (a
-		// <span>), not a button, so it has no click behavior to exercise.
+		// <span>), not a button, so it has no click behavior to exercise. The
+		// REVIEW bar is hidden while the viewer is open.
+		await page.getByRole("button", { name: "Close viewer" }).click();
 		const commentsChip = page.getByTestId("review-chipbar-comments");
 		await expect(commentsChip).toBeVisible({ timeout: 10_000 });
 		await expect(commentsChip).toContainText("1/2", { timeout: 10_000 });
 		await expect(commentsChip).toHaveJSProperty("tagName", "SPAN");
+		await ensureReviewOverlayOpen(page);
 	});
 
 	test("Commits mode shows the progress header and mark-viewed toggle", async () => {
@@ -662,7 +677,7 @@ test.describe.serial("Review comments — inline UX", () => {
 		// viewport. index.ts is a single line, so its content is always
 		// present in .view-lines once scrollToLineRange has revealed it.
 		const viewLines = page.locator(
-			".modified-in-monaco-diff-editor .view-lines",
+			".modified-in-monaco-diff-editor .view-lines:not(.line-delete)",
 		);
 		await expect(viewLines).toContainText("phase-2", { timeout: 5_000 });
 	});
@@ -787,7 +802,6 @@ test.describe.serial("Review comments — inline UX", () => {
 	test("'e' opens the focused thread's edit textarea; Escape closes it and 'j' still navigates", async () => {
 		test.setTimeout(120_000);
 		await openIndexTsDiff();
-
 		await focusAnOpenThread();
 		await page.keyboard.press("e");
 

@@ -10,6 +10,7 @@ import {
 	hasInlineEditorsRegistered,
 	runInlineEditorDirtyGate,
 } from "../../features/viewer/inline-editor-registry";
+import { guardSubjectChange } from "../../features/review/logic/guard-subject-change";
 import { ShortcutsHelp } from "../../features/shortcuts/ShortcutsHelp";
 import { UpdateBanner } from "../../features/updater/UpdateBanner";
 import { NoteSheet } from "../../features/workspace/components/NoteSheet";
@@ -142,12 +143,14 @@ export function MainColumnChrome(props: Props): React.ReactElement {
 						}}
 						onDirtyClick={() => {
 							if (!activeWorktree) return;
-							dispatch({
-								type: "session/setReviewMode",
-								worktreeId: activeWorktree.id,
-								reviewMode: "changes",
+							void guardSubjectChange(() => {
+								dispatch({
+									type: "session/setReviewMode",
+									worktreeId: activeWorktree.id,
+									reviewMode: "changes",
+								});
+								openReview();
 							});
-							openReview();
 						}}
 						onFilesClick={() => setFilesOverlayOpen(true)}
 						onCommandsClick={openCommandPalette}

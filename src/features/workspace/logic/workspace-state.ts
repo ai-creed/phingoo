@@ -87,6 +87,9 @@ export function worktreeTerminalProcessIds(
 	return [...session.processSessionIds, ...session.floatingShellIds];
 }
 
+// A fresh open is always the split; Full survives a close but never a reopen.
+const openViewerFields = { viewerOpen: true, viewerFull: false } as const;
+
 export type WorkspaceAction =
 	| { type: "workspace/loadWorktrees"; worktrees: Worktree[] }
 	| { type: "session/selectWorktree"; worktreeId: string }
@@ -96,6 +99,9 @@ export type WorkspaceAction =
 			worktreeId: string;
 			reviewMode: ReviewMode;
 	  }
+	| { type: "session/openViewer"; worktreeId: string }
+	| { type: "session/closeViewer"; worktreeId: string }
+	| { type: "session/setViewerFull"; worktreeId: string; full: boolean }
 	| {
 			type: "session/setFilesPaneMode";
 			worktreeId: string;
@@ -128,6 +134,15 @@ export type WorkspaceAction =
 			transient: boolean;
 	  }
 	| { type: "session/consumePendingReveal"; worktreeId: string }
+	| { type: "session/consumePendingDiffReveal"; worktreeId: string }
+	| {
+			type: "session/openTerminalLink";
+			worktreeId: string;
+			relativePath: string;
+			line: number | null;
+			column: number | null;
+			changed: boolean;
+	  }
 	| {
 			type: "session/selectChangedFile";
 			worktreeId: string;
@@ -353,6 +368,8 @@ function createSession(worktree: Worktree): WorktreeSession {
 		title: "",
 		note: "",
 		reviewMode: "files",
+		viewerOpen: false,
+		viewerFull: false,
 		filesPaneMode: "files",
 		viewerMode: "file",
 		gitSummary: null,
@@ -377,6 +394,8 @@ function createSession(worktree: Worktree): WorktreeSession {
 		treeShowIgnored: false,
 		task: null,
 		pendingReveal: null,
+		pendingDiffReveal: null,
+		unchangedFilePath: null,
 		paneTransient: false,
 		navLocation: null,
 		floatingShellIds: [],
@@ -528,6 +547,8 @@ function restorePersistedSession(
 		title: snapshot.title ?? "",
 		note: snapshot.note,
 		reviewMode: snapshot.reviewMode,
+		viewerOpen: snapshot.viewerOpen,
+		viewerFull: snapshot.viewerFull,
 		filesPaneMode: snapshot.filesPaneMode ?? "files",
 		viewerMode: snapshot.viewerMode,
 		selectedFilePath: snapshot.selectedFilePath,
@@ -1260,20 +1281,32 @@ export function workspaceReducer(
 	}
 
 	if (action.type === "session/cacheGitSummarySuccess") {
-		return updateSession(state, action.worktreeId, (session) => ({
-			...session,
-			gitSummary: action.gitSummary,
-			gitSummaryError: false,
-			gitSummaryStale: false,
-			gitSummaryMessage: null,
-			selectedChangedFilePath:
-				session.selectedChangedFilePath &&
-				!action.gitSummary.changedFiles.some(
-					(change) => change.path === session.selectedChangedFilePath,
-				)
+		return updateSession(state, action.worktreeId, (session) => {
+			const listed = (path: string | null) =>
+				path !== null &&
+				action.gitSummary.changedFiles.some((change) => change.path === path);
+			const cleared =
+				session.selectedChangedFilePath !== null &&
+				!listed(session.selectedChangedFilePath);
+			const returned = listed(session.unchangedFilePath);
+			return {
+				...session,
+				gitSummary: action.gitSummary,
+				gitSummaryError: false,
+				gitSummaryStale: false,
+				gitSummaryMessage: null,
+				selectedChangedFilePath: cleared
 					? null
-					: session.selectedChangedFilePath,
-		}));
+					: returned
+						? session.unchangedFilePath
+						: session.selectedChangedFilePath,
+				unchangedFilePath: cleared
+					? session.selectedChangedFilePath
+					: returned
+						? null
+						: session.unchangedFilePath,
+			};
+		});
 	}
 
 	if (action.type === "session/cacheGitSummaryFailure") {
@@ -1629,7 +1662,20 @@ export function workspaceReducer(
 	if (action.type === "session/setNote") {
 		nextSession = { ...session, note: action.note };
 	} else if (action.type === "session/setReviewMode") {
-		nextSession = { ...session, reviewMode: action.reviewMode };
+		nextSession = {
+			...session,
+			reviewMode: action.reviewMode,
+			unchangedFilePath: null,
+			pendingReveal: null,
+			pendingDiffReveal: null,
+		};
+	} else if (action.type === "session/openViewer") {
+		if (session.viewerOpen) return state;
+		nextSession = { ...session, ...openViewerFields };
+	} else if (action.type === "session/closeViewer") {
+		nextSession = { ...session, viewerOpen: false };
+	} else if (action.type === "session/setViewerFull") {
+		nextSession = { ...session, viewerFull: action.full };
 	} else if (action.type === "session/setFilesPaneMode") {
 		nextSession = { ...session, filesPaneMode: action.filesPaneMode };
 	} else if (action.type === "session/setReviewSidebarWidth") {
@@ -1658,20 +1704,27 @@ export function workspaceReducer(
 			reviewMode: "files",
 			viewerMode: "file",
 			selectedFilePath: action.relativePath,
+			unchangedFilePath: null,
+			pendingReveal: null,
+			pendingDiffReveal: null,
 			paneTransient: false,
 			navLocation: { file: action.relativePath, line: 1 },
 		};
 	} else if (action.type === "session/selectFileAtLocation") {
 		nextSession = {
 			...session,
+			...(session.viewerOpen ? {} : openViewerFields),
 			reviewMode: "files",
 			viewerMode: "file",
 			selectedFilePath: action.relativePath,
+			unchangedFilePath: null,
 			pendingReveal: {
+				relativePath: action.relativePath,
 				line: action.revealLine,
 				column: action.revealColumn,
 				capturedAt: Date.now(),
 			},
+			pendingDiffReveal: null,
 			paneTransient: action.transient,
 			navLocation: {
 				file: action.relativePath,
@@ -1682,6 +1735,49 @@ export function workspaceReducer(
 	} else if (action.type === "session/consumePendingReveal") {
 		if (!session.pendingReveal) return state;
 		nextSession = { ...session, pendingReveal: null };
+	} else if (action.type === "session/consumePendingDiffReveal") {
+		if (!session.pendingDiffReveal) return state;
+		nextSession = { ...session, pendingDiffReveal: null };
+	} else if (action.type === "session/openTerminalLink") {
+		const capturedAt = Date.now();
+		nextSession = {
+			...session,
+			...(session.viewerOpen ? {} : openViewerFields),
+			unchangedFilePath: null,
+			paneTransient: false,
+			...(action.changed
+				? {
+						reviewMode: "changes",
+						viewerMode: "diff",
+						selectedChangedFilePath: action.relativePath,
+						navLocation: null,
+						pendingReveal: null,
+						pendingDiffReveal: {
+							relativePath: action.relativePath,
+							line: action.line,
+							capturedAt,
+						},
+					}
+				: {
+						reviewMode: "files",
+						viewerMode: "file",
+						selectedFilePath: action.relativePath,
+						pendingDiffReveal: null,
+						pendingReveal: {
+							relativePath: action.relativePath,
+							line: action.line,
+							...(action.column === null ? {} : { column: action.column }),
+							capturedAt,
+							keepFocus: true,
+							resetMarkdownView: true,
+						},
+						navLocation: {
+							file: action.relativePath,
+							line: action.line ?? 1,
+							...(action.column === null ? {} : { column: action.column }),
+						},
+					}),
+		};
 	} else if (action.type === "session/selectChangedFile") {
 		// Switching to a diff leaves code-nav mode: end any transient preview
 		// and clear the code-pane nav location so the next jump doesn't push a
@@ -1691,6 +1787,9 @@ export function workspaceReducer(
 			reviewMode: "changes",
 			viewerMode: "diff",
 			selectedChangedFilePath: action.relativePath,
+			unchangedFilePath: null,
+			pendingReveal: null,
+			pendingDiffReveal: null,
 			paneTransient: false,
 			navLocation: null,
 		};
@@ -1701,6 +1800,9 @@ export function workspaceReducer(
 			viewerMode: "commit",
 			selectedCommitSha: action.sha,
 			selectedCommitFilePath: null,
+			unchangedFilePath: null,
+			pendingReveal: null,
+			pendingDiffReveal: null,
 		};
 	} else if (action.type === "session/selectCommitFile") {
 		nextSession = {

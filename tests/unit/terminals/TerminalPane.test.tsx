@@ -28,6 +28,7 @@ const {
 	detachMock,
 	isCurrentMock,
 	whenMeasuredMock,
+	proposeDimensionsMock,
 	measureRuns,
 	measureCancels,
 	registryState,
@@ -56,9 +57,13 @@ const {
 		onDidChangeResults: searchOnDidChangeResultsMock,
 	};
 	const ensureSearchAddonMock = vi.fn(() => searchAddon);
+	const proposeDimensionsMock = vi.fn<
+		() => { cols: number; rows: number } | undefined
+	>(() => ({ cols: 80, rows: 24 }));
 	const fakeTerm = {
 		cols: 80,
 		rows: 24,
+		element: document.createElement("div"),
 		buffer: xtermBufferMock,
 		options: {} as Record<string, unknown>,
 		onTitleChange: xtermOnTitleChangeMock,
@@ -94,17 +99,20 @@ const {
 		pleat: null,
 		view: { chip: null, pleat: null },
 	};
-	const attachMock = vi.fn((sessionId: string, _container: HTMLElement) => ({
-		token: Symbol(sessionId),
-		sessionId,
-		term: fakeTerm,
-		fitAddon: { fit: fitMock },
-		get lastTitle() {
-			return registryState.lastTitle;
-		},
-		ensureSearchAddon: ensureSearchAddonMock,
-		whenMeasured: whenMeasuredMock,
-	}));
+	const attachMock = vi.fn((sessionId: string, container: HTMLElement) => {
+		container.appendChild(fakeTerm.element);
+		return {
+			token: Symbol(sessionId),
+			sessionId,
+			term: fakeTerm,
+			fitAddon: { fit: fitMock, proposeDimensions: proposeDimensionsMock },
+			get lastTitle() {
+				return registryState.lastTitle;
+			},
+			ensureSearchAddon: ensureSearchAddonMock,
+			whenMeasured: whenMeasuredMock,
+		};
+	});
 	return {
 		resizeMock: vi.fn(() => Promise.resolve()),
 		sendInputMock: vi.fn(() => Promise.resolve()),
@@ -131,6 +139,7 @@ const {
 		detachMock: vi.fn(),
 		isCurrentMock: vi.fn(() => true),
 		whenMeasuredMock,
+		proposeDimensionsMock,
 		measureRuns,
 		measureCancels,
 		registryState,
@@ -235,6 +244,25 @@ function runLatestMeasure() {
 	act(() => run());
 }
 
+// jsdom reports 0x0 for every element, which is a valid box that never changes.
+function setPaneBox(width: number, height: number) {
+	const viewports = document.querySelectorAll(".shell-terminal-pane__viewport");
+	const viewport = viewports[viewports.length - 1]!;
+	Object.defineProperty(viewport, "clientWidth", {
+		configurable: true,
+		value: width,
+	});
+	Object.defineProperty(viewport, "clientHeight", {
+		configurable: true,
+		value: height,
+	});
+}
+
+function fireObserver() {
+	const observer = resizeObserverRecords[resizeObserverRecords.length - 1];
+	act(() => observer.callback([], observer as never));
+}
+
 describe("TerminalPane", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -249,6 +277,8 @@ describe("TerminalPane", () => {
 		fakeTerm._core.viewport._ignoreNextScrollEvent = false;
 		xtermBufferMock.active = { viewportY: 100, baseY: 100, cursorY: 23 };
 		fitMock.mockReset();
+		proposeDimensionsMock.mockReset();
+		proposeDimensionsMock.mockReturnValue({ cols: 80, rows: 24 });
 		isCurrentMock.mockReturnValue(true);
 		resizeMock.mockImplementation(() => Promise.resolve());
 		sendInputMock.mockImplementation(() => Promise.resolve());
@@ -271,6 +301,39 @@ describe("TerminalPane", () => {
 		expect(detachMock).toHaveBeenCalledTimes(1);
 		expect(detachMock).toHaveBeenCalledWith(handle);
 		expect(xtermDisposeMock).not.toHaveBeenCalled();
+	});
+
+	it("passes a live link context to attach, and a later context is read without re-attaching", () => {
+		const onOpenA = vi.fn();
+		const onOpenB = vi.fn();
+		const context = (worktreeId: string, onOpen: (target: never) => void) => ({
+			workspaceId: "ws",
+			worktreeId,
+			worktreeRoot: "/repo",
+			onOpen,
+		});
+		const { rerender } = renderPane({ linkContext: context("wt-a", onOpenA) });
+		const opts = (
+			attachMock.mock.calls[0] as unknown as [
+				string,
+				HTMLElement,
+				{ links: ReturnType<typeof context> },
+			]
+		)[2];
+		expect(opts.links.worktreeId).toBe("wt-a");
+
+		rerender(
+			<TerminalPane
+				session={makeSession()}
+				visible={true}
+				linkContext={context("wt-b", onOpenB)}
+			/>,
+		);
+		expect(attachMock).toHaveBeenCalledTimes(1);
+		expect(opts.links.worktreeId).toBe("wt-b");
+		opts.links.onOpen({ relativePath: "a", line: null, column: null } as never);
+		expect(onOpenB).toHaveBeenCalledTimes(1);
+		expect(onOpenA).not.toHaveBeenCalled();
 	});
 
 	it("mount attaches; measured callback fits, resizes the PTY, then resyncs the viewport", () => {
@@ -317,6 +380,8 @@ describe("TerminalPane", () => {
 		xtermBufferMock.active = { viewportY: 40, baseY: 140, cursorY: 23 };
 		expect(whenMeasuredMock).toHaveBeenCalledTimes(1);
 
+		// The box changed while hidden, so the show fits (a bare show arms nothing).
+		setPaneBox(1000, 500);
 		rerender(<TerminalPane session={session} visible={true} />);
 		expect(whenMeasuredMock).toHaveBeenCalledTimes(2);
 		runLatestMeasure();
@@ -425,6 +490,7 @@ describe("TerminalPane", () => {
 			fakeTerm.rows = 41;
 		});
 
+		setPaneBox(1000, 500);
 		const observer = resizeObserverRecords[0];
 		act(() => observer.callback([], observer as never));
 
@@ -706,29 +772,35 @@ describe("TerminalPane", () => {
 	});
 
 	it("preserves cursor-anchored scroll after fit on container resize", () => {
-		xtermBufferMock.active = { viewportY: 100, baseY: 100, cursorY: 23 };
 		renderPane();
-
+		runLatestMeasure();
+		fitMock.mockClear();
+		xtermScrollLinesMock.mockClear();
+		resizeMock.mockClear();
+		xtermBufferMock.active = { viewportY: 100, baseY: 100, cursorY: 23 };
 		fitMock.mockImplementation(() => {
 			xtermBufferMock.active = { viewportY: 0, baseY: 110, cursorY: 23 };
+			fakeTerm.cols = 100;
 		});
 
-		const observer = resizeObserverRecords[0];
-		observer.callback([], observer as never);
+		setPaneBox(1000, 500);
+		fireObserver();
 
-		expect(fitMock).toHaveBeenCalled();
+		expect(fitMock).toHaveBeenCalledTimes(1);
 		// newCursorAbsY=133, offset=23, target=110, delta=110
 		expect(xtermScrollLinesMock).toHaveBeenCalledWith(110);
-		expect(resizeMock).toHaveBeenCalledWith("term-1", 80, 24);
+		expect(resizeMock).toHaveBeenCalledWith("term-1", 100, 24);
 	});
 
 	it("does not scroll to bottom after resize when user has scrolled up", () => {
 		renderPane();
-
+		runLatestMeasure();
+		fitMock.mockClear();
+		xtermScrollToBottomMock.mockClear();
 		xtermBufferMock.active = { viewportY: 50, baseY: 100, cursorY: 23 };
 
-		const observer = resizeObserverRecords[0];
-		observer.callback([], observer as never);
+		setPaneBox(1000, 500);
+		fireObserver();
 
 		expect(fitMock).toHaveBeenCalled();
 		expect(xtermScrollToBottomMock).not.toHaveBeenCalled();
@@ -849,6 +921,40 @@ describe("TerminalPane", () => {
 		expect(xtermFocusMock).toHaveBeenCalled();
 	});
 
+	it("lifting suppressAutoFocus alone does not focus", () => {
+		const session = makeSession();
+		const { rerender } = render(
+			<TerminalPane
+				session={session}
+				visible={true}
+				focused={true}
+				suppressAutoFocus={true}
+				focusSignal={1}
+			/>,
+		);
+		expect(xtermFocusMock).not.toHaveBeenCalled();
+		rerender(
+			<TerminalPane
+				session={session}
+				visible={true}
+				focused={true}
+				suppressAutoFocus={false}
+				focusSignal={1}
+			/>,
+		);
+		expect(xtermFocusMock).not.toHaveBeenCalled();
+		rerender(
+			<TerminalPane
+				session={session}
+				visible={true}
+				focused={true}
+				suppressAutoFocus={false}
+				focusSignal={2}
+			/>,
+		);
+		expect(xtermFocusMock).toHaveBeenCalledTimes(1);
+	});
+
 	it("notifies blur when focus leaves the pane", () => {
 		const { container } = renderPane();
 		const section = container.querySelector(".shell-terminal-pane")!;
@@ -910,5 +1016,246 @@ describe("TerminalPane", () => {
 				.getAttribute("data-phone-watching"),
 		).toBe("false");
 		expect(container.querySelector(".shell-watch-pleat")).not.toBeNull();
+	});
+
+	describe("fit and PTY resize gate", () => {
+		const live = () => makeSession();
+		const exited = () => makeSession({ status: "exited", exitCode: 0 });
+
+		function paneElement(
+			session: TerminalSession,
+			props: Partial<React.ComponentProps<typeof TerminalPane>>,
+		) {
+			return <TerminalPane session={session} visible={true} {...props} />;
+		}
+
+		it("initial attach fits on the measured path only", () => {
+			renderPane();
+
+			fireObserver();
+			expect(fitMock).not.toHaveBeenCalled();
+			expect(resizeMock).not.toHaveBeenCalled();
+
+			runLatestMeasure();
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+		});
+
+		it("a parked terminal records no box", () => {
+			const session = live();
+			const { rerender, container } = render(
+				paneElement(session, { resizeSignal: 0 }),
+			);
+			const viewport = container.querySelector(
+				".shell-terminal-pane__viewport",
+			)!;
+			document.body.appendChild(fakeTerm.element);
+
+			rerender(paneElement(session, { resizeSignal: 1 }));
+			fireObserver();
+			expect(fitMock).not.toHaveBeenCalled();
+			expect(resizeMock).not.toHaveBeenCalled();
+
+			viewport.appendChild(fakeTerm.element);
+			runLatestMeasure();
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+		});
+
+		it.each(["measured first", "observer first"])(
+			"fit gate: show fits once and sends once (%s)",
+			(order) => {
+				const session = live();
+				const { rerender } = render(
+					paneElement(session, { visible: false, resizeSignal: 0 }),
+				);
+
+				rerender(paneElement(session, { visible: true, resizeSignal: 1 }));
+				if (order === "measured first") {
+					runLatestMeasure();
+					fireObserver();
+				} else {
+					fireObserver();
+					runLatestMeasure();
+				}
+
+				expect(fitMock).toHaveBeenCalledTimes(1);
+				expect(resizeMock).toHaveBeenCalledTimes(1);
+			},
+		);
+
+		it("a resizeSignal bump fits once and sends once at an unchanged box", () => {
+			const session = live();
+			const { rerender } = render(paneElement(session, { resizeSignal: 0 }));
+			runLatestMeasure();
+			fitMock.mockClear();
+			resizeMock.mockClear();
+
+			rerender(paneElement(session, { resizeSignal: 1 }));
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+
+			fireObserver();
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+		});
+
+		it("the observer alone at an unchanged box does not fit", () => {
+			renderPane();
+			runLatestMeasure();
+			fitMock.mockClear();
+			resizeMock.mockClear();
+
+			fireObserver();
+			expect(fitMock).not.toHaveBeenCalled();
+
+			setPaneBox(1000, 500);
+			fireObserver();
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).not.toHaveBeenCalled();
+
+			fitMock.mockImplementation(() => {
+				fakeTerm.cols = 81;
+			});
+			setPaneBox(1100, 500);
+			fireObserver();
+			expect(fitMock).toHaveBeenCalledTimes(2);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledWith("term-1", 81, 24);
+		});
+
+		it("a hidden pane never fits", () => {
+			const session = live();
+			const { rerender } = render(paneElement(session, { resizeSignal: 1 }));
+			runLatestMeasure();
+
+			rerender(
+				paneElement(session, { visible: false, resizeSignal: 0, fitSignal: 0 }),
+			);
+			fitMock.mockClear();
+			resizeMock.mockClear();
+
+			setPaneBox(1000, 500);
+			fireObserver();
+			rerender(
+				paneElement(session, { visible: false, resizeSignal: 0, fitSignal: 1 }),
+			);
+			setPaneBox(1200, 500);
+			fireObserver();
+
+			expect(fitMock).not.toHaveBeenCalled();
+			expect(resizeMock).not.toHaveBeenCalled();
+		});
+
+		it("an exited terminal fits once on show and sends nothing", () => {
+			const session = exited();
+			const { rerender } = render(
+				paneElement(session, { visible: false, resizeSignal: 0 }),
+			);
+
+			rerender(paneElement(session, { visible: true, resizeSignal: 1 }));
+
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).not.toHaveBeenCalled();
+		});
+
+		it("selecting an exited tab fits once", () => {
+			const session = exited();
+			const { rerender } = render(
+				paneElement(session, { visible: false, resizeSignal: 0 }),
+			);
+
+			rerender(paneElement(session, { visible: true, resizeSignal: 1 }));
+			runLatestMeasure();
+			fireObserver();
+
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).not.toHaveBeenCalled();
+		});
+
+		it("selecting a live tab fits once and sends once", () => {
+			const session = live();
+			const { rerender } = render(
+				paneElement(session, { visible: false, resizeSignal: 0 }),
+			);
+
+			rerender(paneElement(session, { visible: true, resizeSignal: 1 }));
+			runLatestMeasure();
+			fireObserver();
+
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+		});
+
+		it("a bare show at an unchanged box fits nothing and sends nothing", () => {
+			const session = live();
+			const { rerender } = render(paneElement(session, { visible: true }));
+			runLatestMeasure();
+			rerender(paneElement(session, { visible: false }));
+			fitMock.mockClear();
+			resizeMock.mockClear();
+
+			rerender(paneElement(session, { visible: true }));
+			runLatestMeasure();
+			fireObserver();
+
+			expect(fitMock).not.toHaveBeenCalled();
+			expect(resizeMock).not.toHaveBeenCalled();
+		});
+
+		it("a bare show after the box changed while hidden fits once and sends once", () => {
+			const session = live();
+			const { rerender } = render(paneElement(session, { visible: true }));
+			runLatestMeasure();
+			rerender(paneElement(session, { visible: false }));
+			fitMock.mockClear();
+			resizeMock.mockClear();
+			setPaneBox(1000, 500);
+			fitMock.mockImplementation(() => {
+				fakeTerm.cols = 120;
+			});
+
+			rerender(paneElement(session, { visible: true }));
+			runLatestMeasure();
+			fireObserver();
+
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledWith("term-1", 120, 24);
+		});
+
+		it("no cell metrics yet: a callback does not fit and leaves the gate armed", () => {
+			proposeDimensionsMock.mockReturnValue(undefined);
+			renderPane();
+
+			runLatestMeasure();
+			expect(fitMock).not.toHaveBeenCalled();
+			expect(resizeMock).not.toHaveBeenCalled();
+
+			proposeDimensionsMock.mockReturnValue({ cols: 80, rows: 24 });
+			runLatestMeasure();
+			expect(fitMock).toHaveBeenCalledTimes(1);
+			expect(resizeMock).toHaveBeenCalledTimes(1);
+		});
+
+		it("the skipped measured callback still resyncs", () => {
+			const session = live();
+			const { container, rerender } = render(
+				paneElement(session, { visible: false, resizeSignal: 0 }),
+			);
+			const root = container.querySelector(".shell-terminal-pane")!;
+			rerender(paneElement(session, { visible: true, resizeSignal: 1 }));
+			setPaneBox(1000, 500);
+			fireObserver();
+			expect(fitMock).toHaveBeenCalledTimes(2);
+			viewportResetMock.mockClear();
+			root.removeAttribute("data-terminal-cols");
+
+			runLatestMeasure();
+
+			expect(fitMock).toHaveBeenCalledTimes(2);
+			expect(viewportResetMock).toHaveBeenCalledTimes(1);
+			expect(root.getAttribute("data-terminal-cols")).toBe("80");
+		});
 	});
 });

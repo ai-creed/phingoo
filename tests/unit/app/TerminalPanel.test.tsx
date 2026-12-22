@@ -3,20 +3,37 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TerminalPanel } from "../../../src/app/components/TerminalPanel";
 import { DEFAULT_PERSISTED_SETTINGS } from "../../../shared/models/persisted-settings";
 
-vi.mock("../../../src/features/terminals/components/TerminalPane", () => ({
-	TerminalPane: (props: {
-		onTypingFocusChange?: (has: boolean) => void;
-		session: { id: string };
-	}) => (
-		<div
-			data-testid="terminal-pane-stub"
-			data-session={props.session.id}
-			tabIndex={0}
-			onFocus={() => props.onTypingFocusChange?.(true)}
-			onBlur={() => props.onTypingFocusChange?.(false)}
-		/>
-	),
-}));
+const paneLifecycle = vi.hoisted(() => ({ mounts: 0, unmounts: 0 }));
+
+vi.mock("../../../src/features/terminals/components/TerminalPane", async () => {
+	const { useEffect } = await import("react");
+	return {
+		TerminalPane: (props: {
+			onTypingFocusChange?: (has: boolean) => void;
+			session: { id: string };
+			visible: boolean;
+			resizeSignal?: number;
+		}) => {
+			useEffect(() => {
+				paneLifecycle.mounts += 1;
+				return () => {
+					paneLifecycle.unmounts += 1;
+				};
+			}, []);
+			return (
+				<div
+					data-testid="terminal-pane-stub"
+					data-session={props.session.id}
+					data-visible={String(props.visible)}
+					data-resize-signal={props.resizeSignal ?? 0}
+					tabIndex={0}
+					onFocus={() => props.onTypingFocusChange?.(true)}
+					onBlur={() => props.onTypingFocusChange?.(false)}
+				/>
+			);
+		},
+	};
+});
 
 const settingsFixture = {
 	settings: {
@@ -31,6 +48,8 @@ vi.mock("../../../src/app/hooks/use-settings", async (importOriginal) => ({
 }));
 
 beforeEach(() => {
+	paneLifecycle.mounts = 0;
+	paneLifecycle.unmounts = 0;
 	settingsFixture.settings.terminalConfirm = { restart: true, close: true };
 	settingsFixture.update.mockReset();
 });
@@ -376,5 +395,125 @@ describe("TerminalPanel collab glyph", () => {
 		const props = { ...collabProps(), whisperState: undefined };
 		render(<TerminalPanel {...props} />);
 		expect(screen.queryByTestId("slot-collab-0")).not.toBeInTheDocument();
+	});
+});
+
+describe("TerminalPanel companion", () => {
+	function companionProps(active: string | null = "b") {
+		const props = baseProps("2-v", ["a", "b"]);
+		return {
+			...props,
+			activeSession: { activeProcessSessionId: active } as never,
+			companion: true,
+		};
+	}
+	const pane = (id: string) =>
+		document.querySelector(
+			`[data-testid="terminal-pane-stub"][data-session="t-${id}"]`,
+		)!;
+
+	it("companion shows only the active slot", () => {
+		render(<TerminalPanel {...companionProps()} />);
+		expect(pane("b")).toHaveAttribute("data-visible", "true");
+		expect(pane("a")).toHaveAttribute("data-visible", "false");
+		expect(screen.getAllByRole("tablist")).toHaveLength(1);
+		expect(
+			document.querySelector(".shell-terminal-slot__header"),
+		).not.toBeInTheDocument();
+	});
+
+	it.each([false, true])(
+		"hidden slots get visible false (companion in full, suppressAutoFocus %s)",
+		(suppressAutoFocus) => {
+			render(
+				<TerminalPanel
+					{...companionProps()}
+					suppressAutoFocus={suppressAutoFocus}
+				/>,
+			);
+			expect(pane("a")).toHaveAttribute("data-visible", "false");
+			expect(pane("b")).toHaveAttribute("data-visible", "true");
+		},
+	);
+
+	it("keeps every TerminalPane mounted across companion on/off", () => {
+		const props = companionProps();
+		const { rerender } = render(<TerminalPanel {...props} companion={false} />);
+		rerender(<TerminalPanel {...props} companion />);
+		rerender(<TerminalPanel {...props} companion={false} />);
+		expect(paneLifecycle.mounts).toBe(2);
+		expect(paneLifecycle.unmounts).toBe(0);
+	});
+
+	it("companion on and off bumps resizeSignal for the shown pane only", () => {
+		const props = companionProps();
+		const { rerender } = render(<TerminalPanel {...props} companion={false} />);
+		rerender(<TerminalPanel {...props} companion />);
+		expect(pane("b")).toHaveAttribute("data-resize-signal", "1");
+		expect(pane("a")).toHaveAttribute("data-resize-signal", "0");
+		rerender(<TerminalPanel {...props} companion={false} />);
+		expect(pane("b")).toHaveAttribute("data-resize-signal", "2");
+		expect(pane("a")).toHaveAttribute("data-resize-signal", "0");
+	});
+
+	it("an active-slot change in the grid never changes a resizeSignal", () => {
+		const props = companionProps("a");
+		const { rerender } = render(<TerminalPanel {...props} companion={false} />);
+		rerender(<TerminalPanel {...props} companion />);
+		rerender(<TerminalPanel {...props} companion={false} />);
+		const before = [pane("a"), pane("b")].map((p) =>
+			p.getAttribute("data-resize-signal"),
+		);
+
+		rerender(
+			<TerminalPanel
+				{...props}
+				activeSession={{ activeProcessSessionId: "b" } as never}
+				companion={false}
+			/>,
+		);
+
+		expect(
+			[pane("a"), pane("b")].map((p) => p.getAttribute("data-resize-signal")),
+		).toEqual(before);
+	});
+
+	it("companion fallback", () => {
+		const props = companionProps("gone");
+		render(<TerminalPanel {...props} />);
+		expect(props.selectActiveProcess).toHaveBeenCalledTimes(1);
+		expect(props.selectActiveProcess).toHaveBeenCalledWith("a");
+		expect(pane("a")).toHaveAttribute("data-visible", "true");
+	});
+
+	it("companion with no process shows the empty-slot launcher", () => {
+		const props = baseProps("2-v", [null, null]);
+		render(
+			<TerminalPanel
+				{...props}
+				activeSession={{ activeProcessSessionId: null } as never}
+				companion
+			/>,
+		);
+		expect(screen.getByTestId("slot-cta-0")).toBeInTheDocument();
+		expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+	});
+
+	it("restart on a running process in companion opens the confirm dialog", () => {
+		const props = companionProps();
+		render(<TerminalPanel {...props} />);
+		fireEvent.click(screen.getByLabelText("Restart shell"));
+		expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument();
+		fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+		expect(props.onRestartSlot).toHaveBeenCalledWith("b");
+	});
+
+	it("companion leaves floating shells", () => {
+		const { rerender } = render(
+			<TerminalPanel {...companionProps()} companion={false} />,
+		);
+		expect(document.querySelector(".floating-shell-pills")).toBeNull();
+		rerender(<TerminalPanel {...companionProps()} companion />);
+		expect(document.querySelector(".floating-shell-pills")).toBeNull();
 	});
 });

@@ -225,6 +225,14 @@ export class SettingsService {
 						},
 					}
 				: {}),
+			...(patch.companionViewer
+				? {
+						companionViewer: {
+							...current.companionViewer,
+							...patch.companionViewer,
+						},
+					}
+				: {}),
 			version: 1,
 		});
 	}

@@ -57,6 +57,13 @@ export const ICON_GLYPHS = {
 	restart: { fallback: "↻", nf: "\u{F0709}" }, // nf-md-restart
 	"md-check": { fallback: "✓", nf: "\u{F012C}" }, // nf-md-check
 	"md-close": { fallback: "×", nf: "\u{F0156}" }, // nf-md-close
+	diff: { fallback: "±", nf: "" }, // octicon diff U+F440
+	"git-commit": { fallback: "o", nf: "" }, // octicon git-commit U+F417
+	"file-tree": { fallback: "tree", nf: "\u{F0645}" }, // nf-md-file-tree
+	list: { fallback: "≡", nf: "" }, // nf-fa-list U+F03A
+	expand: { fallback: "⤢", nf: "" }, // nf-fa-expand U+F065
+	columns: { fallback: "▥", nf: "" }, // octicon columns U+F4B4
+	"table-columns": { fallback: "▥", nf: "" }, // nf-fa-columns U+F0DB
 } as const;
 
 export type IconName = keyof typeof ICON_GLYPHS;

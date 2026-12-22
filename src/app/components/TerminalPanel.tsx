@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ProcessSession } from "../../../shared/models/process-session";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
 import type { Worktree } from "../../../shared/models/worktree";
@@ -14,9 +14,15 @@ import { TerminalPane } from "../../features/terminals/components/TerminalPane";
 import { useTerminalFontSize } from "../../features/terminals/hooks/use-terminal-font-size";
 import { EmptySlotLauncher } from "../../features/terminals/components/EmptySlotLauncher";
 import { ProviderLogo } from "../../features/terminals/components/ProviderLogo";
+import { CompanionTabStrip } from "../../features/terminals/components/CompanionTabStrip";
+import {
+	companionTabs,
+	resolveCompanionSlot,
+} from "../../features/terminals/logic/companion-slots";
 import type { AgentProvider } from "../../features/terminals/logic/agent-launch";
 import { collabGlyphState } from "../../features/terminals/logic/agent-launch";
 import type { WhisperWorktreeState } from "../../../shared/models/ecosystem-plugin";
+import type { TerminalLinkTarget } from "../../features/terminals/logic/terminal-link-provider";
 import { normalizeTerminalTitle } from "../normalize-terminal-title";
 import { useSettings } from "../hooks/use-settings";
 
@@ -59,6 +65,12 @@ type Props = {
 	) => { process: ProcessSession; workspaceId: string } | null;
 	/** Live whisper state for THIS panel's worktree; drives the collab glyph. */
 	whisperState?: WhisperWorktreeState;
+	/** One-terminal presentation with a tab strip, used while the viewer is open. */
+	companion?: boolean;
+	/** Id of the workspace this panel belongs to; terminal path links need it. */
+	workspaceId?: string;
+	/** A verified path in terminal output was modifier-clicked. */
+	onOpenTerminalLink?(target: TerminalLinkTarget): void;
 };
 
 /**
@@ -88,7 +100,42 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 		agentProviders,
 		onLaunchAgentInSlot,
 		whisperState,
+		companion = false,
+		workspaceId,
+		onOpenTerminalLink,
 	} = props;
+
+	const activeProcessId = activeSession?.activeProcessSessionId ?? null;
+	const resolved = resolveCompanionSlot(slotProcessIds, activeProcessId);
+	const shown = companion ? resolved : null;
+	const shownProcessId = shown?.processId ?? null;
+
+	// Sticky per process: a pane's signal only changes when it is the shown pane
+	// at a companion on/off transition or a tab selection, never on an
+	// active-slot change in the grid, which would force a fit with no layout change.
+	const [resize, setResize] = useState({
+		signals: {} as Record<string, number>,
+		companion,
+		shownProcessId,
+	});
+	if (
+		resize.companion !== companion ||
+		(companion && resize.shownProcessId !== shownProcessId)
+	) {
+		const target = resolved?.processId;
+		setResize({
+			signals: target
+				? { ...resize.signals, [target]: (resize.signals[target] ?? 0) + 1 }
+				: resize.signals,
+			companion,
+			shownProcessId,
+		});
+	}
+	useEffect(() => {
+		if (shownProcessId && shownProcessId !== activeProcessId) {
+			selectActiveProcess(shownProcessId);
+		}
+	}, [shownProcessId, activeProcessId, selectActiveProcess]);
 
 	// Per-process refit counters; bumping one tells that slot's pane to re-fit
 	// and scroll to the bottom (manual recovery for vanished shell text).
@@ -142,22 +189,58 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 	const isMasterFamily =
 		layout.distribution === "master" || layout.distribution === "double-master";
 
+	const stripTabs = companion
+		? companionTabs(slotProcessIds).flatMap(({ processId, slotIndex }) => {
+				const process = workspaceState.processSessionsById[processId];
+				return process ? [{ process, slotIndex }] : [];
+			})
+		: [];
+	const firstEmptySlot = slotProcessIds.findIndex((id) => id === null);
+
 	return (
-		<section className="shell-panel shell-terminal-section">
+		<section
+			className="shell-panel shell-terminal-section"
+			data-companion={shown ? "true" : undefined}
+		>
+			{companion && shown && (
+				<CompanionTabStrip
+					tabs={stripTabs}
+					activeProcessId={shown.processId}
+					whisperState={whisperState}
+					onSelect={selectActiveProcess}
+					onRefit={requestRefit}
+					onRestart={(process) => requestSlotAction("restart", process)}
+					onClose={(process) => requestSlotAction("close", process)}
+				/>
+			)}
 			<div
 				className="shell-terminal-panel__grid"
 				style={{
-					gridTemplateColumns: layout.gridTemplateColumns,
-					gridTemplateRows: layout.gridTemplateRows,
+					gridTemplateColumns: companion ? "1fr" : layout.gridTemplateColumns,
+					gridTemplateRows: companion ? "1fr" : layout.gridTemplateRows,
 				}}
 			>
+				{companion && !shown && firstEmptySlot >= 0 && (
+					<div className="shell-terminal-slot shell-terminal-slot--empty">
+						<EmptySlotLauncher
+							slotIndex={firstEmptySlot}
+							providers={agentProviders}
+							onLaunchAgent={onLaunchAgentInSlot}
+							onStartShell={onStartShellInSlot}
+						/>
+					</div>
+				)}
 				{slotProcessIds.map((processId, slotIndex) => {
 					const placement = layout.slotPlacements[slotIndex];
-					const cellStyle = {
-						gridColumn: placement.gridColumn,
-						gridRow: placement.gridRow,
-					};
+					const isShown = !companion || shown?.slotIndex === slotIndex;
+					const cellStyle = companion
+						? { gridColumn: "1 / 1", gridRow: "1 / 1" }
+						: {
+								gridColumn: placement.gridColumn,
+								gridRow: placement.gridRow,
+							};
 					if (!processId) {
+						if (companion) return null;
 						return (
 							<div
 								key={`empty-${slotIndex}`}
@@ -186,6 +269,7 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 							key={processId}
 							className="shell-terminal-slot"
 							style={cellStyle}
+							hidden={!isShown}
 							data-testid={`slot-${slotIndex}`}
 							data-top-row={isTopRow ? "true" : "false"}
 							data-process-id={processId}
@@ -197,92 +281,95 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 										: "none"
 							}
 						>
-							<header className="shell-terminal-slot__header">
-								{process && (
-									<span
-										className="shell-terminal-slot__badge"
-										data-testid={`slot-badge-${slotIndex}`}
-										data-attention={process.attentionState}
-										data-status={process.status}
-										title={`${process.status}${
-											process.exitCode != null
-												? ` (exit ${process.exitCode})`
-												: ""
-										}`}
-									/>
-								)}
-								{process?.provider && process.provider !== "other" && (
-									<ProviderLogo provider={process.provider} />
-								)}
-								{process &&
-									(() => {
-										const collab = collabGlyphState(process, whisperState);
-										return collab ? (
-											<span
-												className="shell-terminal-slot__collab"
-												title={
-													collab.ready
-														? `${collab.pairLabel} · ready for workflows`
-														: collab.pairLabel
-												}
-												data-testid={`slot-collab-${slotIndex}`}
-											>
-												<Icon name="link" />
-											</span>
-										) : null;
-									})()}
-								<span className="shell-terminal-slot__label">
-									{process?.label ?? "shell"}
-								</span>
-								{isMasterFamily && isChild && (
-									<button
-										type="button"
-										aria-label="Promote to master"
-										title="Promote to master"
-										data-testid={`slot-promote-${slotIndex}`}
-										onClick={() => onPromoteSlot(slotIndex)}
-									>
-										<Icon name="arrow-up" />
-									</button>
-								)}
-								{process && (
-									<button
-										type="button"
-										aria-label="Refit terminal"
-										title="Refit & scroll to bottom"
-										data-testid={`slot-refit-${slotIndex}`}
-										onClick={() => requestRefit(process.id)}
-									>
-										<Icon name="download" />
-									</button>
-								)}
-								{process && (
-									<button
-										type="button"
-										aria-label="Restart shell"
-										title="Restart"
-										data-testid={`slot-restart-${slotIndex}`}
-										onClick={() => requestSlotAction("restart", process)}
-									>
-										<Icon name="refresh" />
-									</button>
-								)}
-								{process && (
-									<button
-										type="button"
-										aria-label="Close shell"
-										title="Close"
-										data-testid={`slot-close-${slotIndex}`}
-										onClick={() => requestSlotAction("close", process)}
-									>
-										<Icon name="close" />
-									</button>
-								)}
-							</header>
+							{!companion && (
+								<header className="shell-terminal-slot__header">
+									{process && (
+										<span
+											className="shell-terminal-slot__badge"
+											data-testid={`slot-badge-${slotIndex}`}
+											data-attention={process.attentionState}
+											data-status={process.status}
+											title={`${process.status}${
+												process.exitCode != null
+													? ` (exit ${process.exitCode})`
+													: ""
+											}`}
+										/>
+									)}
+									{process?.provider && process.provider !== "other" && (
+										<ProviderLogo provider={process.provider} />
+									)}
+									{process &&
+										(() => {
+											const collab = collabGlyphState(process, whisperState);
+											return collab ? (
+												<span
+													className="shell-terminal-slot__collab"
+													title={
+														collab.ready
+															? `${collab.pairLabel} · ready for workflows`
+															: collab.pairLabel
+													}
+													data-testid={`slot-collab-${slotIndex}`}
+												>
+													<Icon name="link" />
+												</span>
+											) : null;
+										})()}
+									<span className="shell-terminal-slot__label">
+										{process?.label ?? "shell"}
+									</span>
+									{isMasterFamily && isChild && (
+										<button
+											type="button"
+											aria-label="Promote to master"
+											title="Promote to master"
+											data-testid={`slot-promote-${slotIndex}`}
+											onClick={() => onPromoteSlot(slotIndex)}
+										>
+											<Icon name="arrow-up" />
+										</button>
+									)}
+									{process && (
+										<button
+											type="button"
+											aria-label="Refit terminal"
+											title="Refit & scroll to bottom"
+											data-testid={`slot-refit-${slotIndex}`}
+											onClick={() => requestRefit(process.id)}
+										>
+											<Icon name="download" />
+										</button>
+									)}
+									{process && (
+										<button
+											type="button"
+											aria-label="Restart shell"
+											title="Restart"
+											data-testid={`slot-restart-${slotIndex}`}
+											onClick={() => requestSlotAction("restart", process)}
+										>
+											<Icon name="refresh" />
+										</button>
+									)}
+									{process && (
+										<button
+											type="button"
+											aria-label="Close shell"
+											title="Close"
+											data-testid={`slot-close-${slotIndex}`}
+											onClick={() => requestSlotAction("close", process)}
+										>
+											<Icon name="close" />
+										</button>
+									)}
+								</header>
+							)}
 							{termSession && (
 								<TerminalPane
 									session={termSession}
-									visible={panelVisible}
+									visible={panelVisible && isShown}
+									resizeSignal={resize.signals[processId] ?? 0}
 									fitSignal={fitSignals[processId] ?? 0}
 									fontSize={terminalFontSize}
 									theme={terminalTheme}
@@ -291,6 +378,16 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 									}
 									suppressAutoFocus={suppressAutoFocus}
 									focusSignal={terminalFocusSignal}
+									linkContext={
+										workspaceId && activeWorktree
+											? {
+													workspaceId,
+													worktreeId: activeWorktree.id,
+													worktreeRoot: activeWorktree.path,
+													onOpen: (target) => onOpenTerminalLink?.(target),
+												}
+											: undefined
+									}
 									onTitleChange={(title) => {
 										if (!process || process.origin !== "adHoc") return;
 										const nextLabel = normalizeTerminalTitle(title);

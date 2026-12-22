@@ -18,6 +18,7 @@ import {
 import {
 	PersistedProcessSessionSchema,
 	PersistedWorkspaceStateSchema,
+	WorkspaceSnapshotSchema,
 } from "../../../shared/models/persisted-workspace-state";
 import type {
 	PersistedSavedWorkspace,
@@ -113,6 +114,8 @@ describe("buildWorkspaceSnapshot", () => {
 					title: "",
 					note: "resume here",
 					reviewMode: "files",
+					viewerOpen: false,
+					viewerFull: false,
 					filesPaneMode: "files",
 					viewerMode: "file",
 					selectedFilePath: null,
@@ -470,6 +473,8 @@ describe("splitPendingRestores", () => {
 					title: "",
 					note: "main note",
 					reviewMode: "files" as const,
+					viewerOpen: false,
+					viewerFull: false,
 					filesPaneMode: "files" as const,
 					viewerMode: "file" as const,
 					selectedFilePath: "README.md",
@@ -488,6 +493,8 @@ describe("splitPendingRestores", () => {
 					title: "",
 					note: "feature note",
 					reviewMode: "changes" as const,
+					viewerOpen: false,
+					viewerFull: false,
 					filesPaneMode: "files" as const,
 					viewerMode: "diff" as const,
 					selectedFilePath: null,
@@ -522,6 +529,8 @@ describe("splitPendingRestores", () => {
 					title: "",
 					note: "",
 					reviewMode: "files" as const,
+					viewerOpen: false,
+					viewerFull: false,
 					filesPaneMode: "files" as const,
 					viewerMode: "file" as const,
 					selectedFilePath: null,
@@ -570,6 +579,8 @@ describe("rebaseSnapshotPaths", () => {
 					title: "",
 					note: "main",
 					reviewMode: "files",
+					viewerOpen: false,
+					viewerFull: false,
 					filesPaneMode: "files",
 					viewerMode: "file",
 					selectedFilePath: null,
@@ -588,6 +599,8 @@ describe("rebaseSnapshotPaths", () => {
 					title: "",
 					note: "feature",
 					reviewMode: "files",
+					viewerOpen: false,
+					viewerFull: false,
 					filesPaneMode: "files",
 					viewerMode: "file",
 					selectedFilePath: null,
@@ -627,6 +640,8 @@ describe("rebaseSnapshotPaths", () => {
 					title: "",
 					note: "",
 					reviewMode: "files",
+					viewerOpen: false,
+					viewerFull: false,
 					filesPaneMode: "files",
 					viewerMode: "file",
 					selectedFilePath: null,
@@ -732,6 +747,8 @@ function makeSession(
 		title: "",
 		note,
 		reviewMode: "files",
+		viewerOpen: false,
+		viewerFull: false,
 		filesPaneMode: "files",
 		viewerMode: "file",
 		selectedFilePath: null,
@@ -1151,5 +1168,45 @@ describe("mergePendingIntoSaved", () => {
 	it("returns the same reference when the pending list is empty", () => {
 		const saved = makeSavedWorkspace("/repos/b", [makeSession("/repos/b")]);
 		expect(mergePendingIntoSaved(saved, [])).toBe(saved);
+	});
+});
+
+describe("viewer fields persistence", () => {
+	it("round trip: viewer fields survive serialize, parse and restore", () => {
+		const trees = ["a", "b"].map((id) => ({
+			id,
+			repositoryId: "repo-1",
+			branchName: id,
+			path: `/repo/${id}`,
+			label: id,
+			isMain: id === "a",
+		}));
+		let state = createWorkspaceState(trees);
+		state = workspaceReducer(state, {
+			type: "session/openViewer",
+			worktreeId: "a",
+		});
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: "a",
+			full: true,
+		});
+
+		const snapshot = WorkspaceSnapshotSchema.parse(
+			JSON.parse(JSON.stringify(buildWorkspaceSnapshot("/repo", null, state))),
+		);
+		const restored = workspaceReducer(createWorkspaceState(trees), {
+			type: "workspace/restoreSnapshot",
+			workspaceId: "ws-test",
+			worktrees: trees,
+			snapshot,
+		});
+
+		const pick = (id: string) => {
+			const s = restored.sessionsByWorktreeId[id];
+			return [s.viewerOpen, s.viewerFull];
+		};
+		expect(pick("a")).toEqual([true, true]);
+		expect(pick("b")).toEqual([false, false]);
 	});
 });

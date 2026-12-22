@@ -22,7 +22,7 @@ describe("runInlineEditorDirtyGate", () => {
 		const requestSwitch = vi.fn(async () => "proceed" as const);
 		registerInlineEditor(
 			{ workspaceId: "ws", worktreeId: "wt", relativePath: "a.md" },
-			{ requestSwitch },
+			{ requestSwitch, isDirty: () => true },
 		);
 		await expect(runInlineEditorDirtyGate()).resolves.toBe("proceed");
 		expect(requestSwitch).toHaveBeenCalledTimes(1);
@@ -33,11 +33,11 @@ describe("runInlineEditorDirtyGate", () => {
 		const second = vi.fn(async () => "proceed" as const);
 		registerInlineEditor(
 			{ workspaceId: "ws", worktreeId: "wt", relativePath: "a.md" },
-			{ requestSwitch: first },
+			{ requestSwitch: first, isDirty: () => true },
 		);
 		registerInlineEditor(
 			{ workspaceId: "ws", worktreeId: "wt", relativePath: "b.md" },
-			{ requestSwitch: second },
+			{ requestSwitch: second, isDirty: () => true },
 		);
 		await expect(runInlineEditorDirtyGate()).resolves.toBe("cancel");
 		expect(first).toHaveBeenCalledTimes(1);
@@ -50,11 +50,11 @@ describe("runInlineEditorDirtyGate", () => {
 		const b = vi.fn(async () => "proceed" as const);
 		registerInlineEditor(
 			{ workspaceId: "ws", worktreeId: "wt", relativePath: "a.md" },
-			{ requestSwitch: a },
+			{ requestSwitch: a, isDirty: () => true },
 		);
 		registerInlineEditor(
 			{ workspaceId: "ws", worktreeId: "wt", relativePath: "b.md" },
-			{ requestSwitch: b },
+			{ requestSwitch: b, isDirty: () => true },
 		);
 		await expect(runInlineEditorDirtyGate()).resolves.toBe("proceed");
 		expect(a).toHaveBeenCalledTimes(1);

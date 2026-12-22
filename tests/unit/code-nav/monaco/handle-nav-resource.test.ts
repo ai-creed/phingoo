@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { handleNavResource } from "../../../../src/features/code-nav/monaco/handle-nav-resource.js";
 import { encodeCortexUri } from "../../../../src/features/code-nav/nav/cortex-uri.js";
 import { toFileUri } from "../../../../src/features/code-nav/nav/nav-file-uri.js";
+import { NavHistory } from "../../../../src/features/code-nav/nav/nav-history.js";
+import { NavRouter } from "../../../../src/features/code-nav/nav/nav-router.js";
 
 function deps(over: Partial<Parameters<typeof handleNavResource>[3]> = {}) {
 	const navigate = vi.fn(async () => {});
@@ -94,6 +96,42 @@ describe("handleNavResource", () => {
 		expect(handled).toBe(true);
 		expect(toast).toHaveBeenCalledWith("Path outside this worktree");
 		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("is gated", async () => {
+		const dispatch = vi.fn();
+		const confirmLeave = vi.fn().mockResolvedValue("cancel");
+		const router = new NavRouter({
+			history: new NavHistory({ capacity: 5 }),
+			dispatch,
+			toast: () => {},
+			getActive: () => ({
+				workspaceId: "ws1",
+				worktreeId: "/wt",
+				sessionId: "s1",
+				currentLocation: null,
+				paneTransient: false,
+			}),
+			confirmLeave,
+		});
+		const { d } = deps({ getRouter: () => router });
+		const cortex = encodeCortexUri({
+			workspaceId: "ws1",
+			worktreeId: "/wt",
+			file: "src/b.ts",
+			line: 7,
+		});
+		expect(await handleNavResource(cortex, undefined, "link", d)).toBe(true);
+		expect(
+			await handleNavResource(
+				toFileUri("/wt", "src/a.ts"),
+				{ startLineNumber: 3, startColumn: 1 },
+				"definition",
+				d,
+			),
+		).toBe(true);
+		expect(confirmLeave).toHaveBeenCalledTimes(2);
+		expect(dispatch).not.toHaveBeenCalled();
 	});
 
 	it("returns false for an unrelated scheme", async () => {

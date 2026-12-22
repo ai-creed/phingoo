@@ -274,6 +274,48 @@ export const WorktreeFileEntrySchema = z.object({
 
 export const ListWorktreeFilesResultSchema = z.array(WorktreeFileEntrySchema);
 
+const RelativeLinkPathSchema = z
+	.string()
+	.min(1)
+	.refine((value) => !value.includes("\0"), "NUL is not allowed")
+	.refine(
+		(value) =>
+			!value.startsWith("/") &&
+			!value.startsWith("\\") &&
+			!/^[A-Za-z]:/.test(value),
+		"A link path must be relative",
+	)
+	.refine(
+		(value) => !value.split(/[/\\]/).includes(".."),
+		"A link path must not contain a .. segment",
+	);
+
+const LinkNameSchema = z
+	.string()
+	.min(1)
+	.refine(
+		(value) => !/[/\\\0]/.test(value) && value !== "." && value !== "..",
+		"A link name is a bare file name",
+	);
+
+export const TerminalLinkCandidateSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("path"), value: RelativeLinkPathSchema }),
+	z.object({ kind: z.literal("name"), value: LinkNameSchema }),
+]);
+
+export const ResolveTerminalLinksSchema = z.object({
+	workspaceId: z.string().min(1),
+	worktreeId: z.string().min(1),
+	candidates: z.array(TerminalLinkCandidateSchema),
+});
+
+export type TerminalLinkCandidate = z.infer<typeof TerminalLinkCandidateSchema>;
+export type TerminalLinkResolution = {
+	kind: "path" | "name";
+	value: string;
+	relativePath: string;
+};
+
 export const ReadGitSummarySchema = z.object({
 	workspaceId: z.string().min(1),
 	worktreeId: z.string().min(1),
@@ -637,6 +679,11 @@ export type PhingooDesktopApi = {
 			worktreeId: string,
 			opts: { includeIgnored: boolean },
 		): Promise<WorktreeFileEntry[]>;
+		resolveTerminalLinks(
+			workspaceId: string,
+			worktreeId: string,
+			candidates: TerminalLinkCandidate[],
+		): Promise<TerminalLinkResolution[]>;
 		read(
 			workspaceId: string,
 			worktreeId: string,

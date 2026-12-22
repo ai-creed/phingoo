@@ -1238,6 +1238,8 @@ describe("workspaceReducer — Phase 5 persistence restore", () => {
 						title: "",
 						note: "resume here",
 						reviewMode: "changes",
+						viewerOpen: false,
+						viewerFull: false,
 						filesPaneMode: "files",
 						viewerMode: "diff",
 						selectedFilePath: null,
@@ -1289,6 +1291,8 @@ describe("workspaceReducer — Phase 5 persistence restore", () => {
 				title: "",
 				note: "later",
 				reviewMode: "files",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "file",
 				selectedFilePath: "src/new-file.ts",
@@ -1331,6 +1335,8 @@ describe("workspaceReducer — Phase 5 persistence restore", () => {
 				title: "",
 				note: "",
 				reviewMode: "commits",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "commit",
 				selectedFilePath: null,
@@ -1363,6 +1369,8 @@ describe("workspaceReducer — Phase 5 persistence restore", () => {
 				title: "",
 				note: "",
 				reviewMode: "files",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "file",
 				selectedFilePath: null,
@@ -2773,6 +2781,8 @@ describe("restore resets agentAttentionReasons", () => {
 						title: "",
 						note: "restored",
 						reviewMode: "files",
+						viewerOpen: false,
+						viewerFull: false,
 						filesPaneMode: "files",
 						viewerMode: "file",
 						selectedFilePath: null,
@@ -2842,6 +2852,8 @@ describe("restore resets agentAttentionReasons", () => {
 						title: "",
 						note: "",
 						reviewMode: "files",
+						viewerOpen: false,
+						viewerFull: false,
 						filesPaneMode: "files",
 						viewerMode: "file",
 						selectedFilePath: null,
@@ -2901,6 +2913,8 @@ describe("restore resets agentAttentionReasons", () => {
 				title: "",
 				note: "lazy restore",
 				reviewMode: "files",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "file",
 				selectedFilePath: null,
@@ -2960,6 +2974,8 @@ describe("restore resets agentAttentionReasons", () => {
 				title: "",
 				note: "",
 				reviewMode: "files",
+				viewerOpen: false,
+				viewerFull: false,
 				filesPaneMode: "files",
 				viewerMode: "file",
 				selectedFilePath: null,
@@ -3771,5 +3787,477 @@ describe("worktreeTerminalProcessIds", () => {
 				floatingShellIds: [],
 			}),
 		).toEqual([]);
+	});
+});
+
+describe("workspaceReducer — companion viewer state", () => {
+	const id = "main";
+	const initial = () => createWorkspaceState(worktrees);
+	const open = (state: ReturnType<typeof initial>) =>
+		workspaceReducer(state, { type: "session/openViewer", worktreeId: id });
+
+	it("starts closed and not Full", () => {
+		const session = initial().sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([false, false]);
+	});
+
+	it("viewer actions leave layout and selection untouched", () => {
+		const base = initial();
+		// Every protected field holds a non-default value, so a reset would show.
+		const before = {
+			...base.sessionsByWorktreeId[id],
+			terminalLayoutId: "2-v" as const,
+			slotProcessIds: ["p1", "p2"],
+			reviewMode: "commits" as const,
+			viewerMode: "commit" as const,
+			selectedFilePath: "src/a.ts",
+			selectedChangedFilePath: "src/b.ts",
+			selectedCommitSha: "abc1234",
+			selectedCommitFilePath: "src/c.ts",
+			pendingReveal: {
+				relativePath: "src/a.ts",
+				line: 7,
+				column: 2,
+				capturedAt: 123,
+			},
+		};
+		const state = {
+			...base,
+			sessionsByWorktreeId: { ...base.sessionsByWorktreeId, [id]: before },
+		};
+		const opened = open(state);
+		expect(opened.sessionsByWorktreeId[id]).toEqual({
+			...before,
+			viewerOpen: true,
+			viewerFull: false,
+		});
+		const full = workspaceReducer(opened, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		expect(full.sessionsByWorktreeId[id]).toEqual({
+			...before,
+			viewerOpen: true,
+			viewerFull: true,
+		});
+		const closed = workspaceReducer(full, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		expect(closed.sessionsByWorktreeId[id]).toEqual({
+			...before,
+			viewerOpen: false,
+			viewerFull: true,
+		});
+	});
+
+	it("closeViewer keeps viewerFull", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		const session = state.sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([false, true]);
+	});
+
+	it("openViewer clears viewerFull when the viewer was closed", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		const session = open(state).sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([true, false]);
+	});
+
+	it("openViewer on an open viewer in Full changes nothing", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		expect(open(state)).toBe(state);
+	});
+
+	it("selectFileAtLocation opens a closed viewer in split", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		state = workspaceReducer(state, {
+			type: "session/selectFileAtLocation",
+			worktreeId: id,
+			relativePath: "src/a.ts",
+			revealLine: 3,
+			transient: false,
+		});
+		const session = state.sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([true, false]);
+		expect(session.selectedFilePath).toBe("src/a.ts");
+	});
+
+	it("selectFileAtLocation keeps an open Full viewer in Full", () => {
+		let state = open(initial());
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/selectFileAtLocation",
+			worktreeId: id,
+			relativePath: "src/a.ts",
+			revealLine: 3,
+			transient: false,
+		});
+		const session = state.sessionsByWorktreeId[id];
+		expect([session.viewerOpen, session.viewerFull]).toEqual([true, true]);
+	});
+});
+
+describe("workspaceReducer — openTerminalLink", () => {
+	const id = "main";
+	const link = (
+		state: ReturnType<typeof createWorkspaceState>,
+		over: Partial<{
+			relativePath: string;
+			line: number | null;
+			column: number | null;
+			changed: boolean;
+		}> = {},
+	) =>
+		workspaceReducer(state, {
+			type: "session/openTerminalLink",
+			worktreeId: id,
+			relativePath: "src/a.ts",
+			line: 58,
+			column: 7,
+			changed: false,
+			...over,
+		});
+	const fresh = () => createWorkspaceState(worktrees);
+	const sessionOf = (state: ReturnType<typeof fresh>) =>
+		state.sessionsByWorktreeId[id];
+
+	it("openTerminalLink on a changed file", () => {
+		const base = fresh();
+		const seeded = {
+			...base,
+			sessionsByWorktreeId: {
+				...base.sessionsByWorktreeId,
+				[id]: {
+					...sessionOf(base),
+					navLocation: { file: "x.ts", line: 3 },
+					paneTransient: true,
+				},
+			},
+		};
+		const session = sessionOf(link(seeded, { changed: true }));
+		expect(session.reviewMode).toBe("changes");
+		expect(session.viewerMode).toBe("diff");
+		expect(session.selectedChangedFilePath).toBe("src/a.ts");
+		expect(session.pendingDiffReveal).toMatchObject({
+			relativePath: "src/a.ts",
+			line: 58,
+		});
+		expect(session.pendingReveal).toBeNull();
+		expect(session.viewerOpen).toBe(true);
+		expect(session.navLocation).toBeNull();
+		expect(session.paneTransient).toBe(false);
+	});
+
+	it("openTerminalLink on an unchanged file", () => {
+		const session = sessionOf(link(fresh()));
+		expect(session.reviewMode).toBe("files");
+		expect(session.viewerMode).toBe("file");
+		expect(session.selectedFilePath).toBe("src/a.ts");
+		expect(session.pendingReveal).toMatchObject({
+			relativePath: "src/a.ts",
+			line: 58,
+			column: 7,
+			keepFocus: true,
+			resetMarkdownView: true,
+		});
+		expect(session.pendingDiffReveal).toBeNull();
+		expect(session.viewerOpen).toBe(true);
+		expect(session.paneTransient).toBe(false);
+	});
+
+	it("without a line on an unchanged file still records the open", () => {
+		const first = sessionOf(link(fresh(), { line: null, column: null }));
+		expect(first.pendingReveal).toMatchObject({
+			relativePath: "src/a.ts",
+			line: null,
+			keepFocus: true,
+			resetMarkdownView: true,
+		});
+		const second = sessionOf(
+			link(link(fresh(), { line: null, column: null }), {
+				line: null,
+				column: null,
+			}),
+		);
+		expect(second.pendingReveal).not.toBe(first.pendingReveal);
+	});
+
+	it("selectFileAtLocation never sets resetMarkdownView", () => {
+		const state = workspaceReducer(fresh(), {
+			type: "session/selectFileAtLocation",
+			worktreeId: id,
+			relativePath: "src/a.ts",
+			revealLine: 3,
+			transient: false,
+		});
+		const reveal = sessionOf(state).pendingReveal;
+		expect(reveal?.relativePath).toBe("src/a.ts");
+		expect(reveal?.resetMarkdownView).toBeUndefined();
+		expect(reveal?.keepFocus).toBeUndefined();
+	});
+
+	describe("a superseded reveal is dropped", () => {
+		const withReveal = (kind: "file" | "diff") => {
+			const state = link(fresh(), { changed: kind === "diff" });
+			return state;
+		};
+		const act = (
+			state: ReturnType<typeof fresh>,
+			action: Parameters<typeof workspaceReducer>[1],
+		) => sessionOf(workspaceReducer(state, action));
+
+		it.each([
+			["selectFile", { type: "session/selectFile", relativePath: "b.ts" }],
+			[
+				"selectChangedFile",
+				{ type: "session/selectChangedFile", relativePath: "b.ts" },
+			],
+			["selectCommit", { type: "session/selectCommit", sha: "abc" }],
+			[
+				"setReviewMode",
+				{ type: "session/setReviewMode", reviewMode: "commits" },
+			],
+		] as const)("%s drops a file reveal", (_name, partial) => {
+			const session = act(withReveal("file"), {
+				...partial,
+				worktreeId: id,
+			} as never);
+			expect(session.pendingReveal).toBeNull();
+		});
+
+		it.each([
+			[
+				"selectChangedFile",
+				{ type: "session/selectChangedFile", relativePath: "b.ts" },
+			],
+			["selectFile", { type: "session/selectFile", relativePath: "b.ts" }],
+			[
+				"selectFileAtLocation",
+				{
+					type: "session/selectFileAtLocation",
+					relativePath: "b.ts",
+					revealLine: 1,
+					transient: false,
+				},
+			],
+			["selectCommit", { type: "session/selectCommit", sha: "abc" }],
+			["setReviewMode", { type: "session/setReviewMode", reviewMode: "files" }],
+		] as const)("%s drops a diff reveal", (_name, partial) => {
+			const session = act(withReveal("diff"), {
+				...partial,
+				worktreeId: id,
+			} as never);
+			expect(session.pendingDiffReveal).toBeNull();
+		});
+
+		it("openTerminalLink sets one and nulls the other", () => {
+			const diff = sessionOf(link(withReveal("file"), { changed: true }));
+			expect(diff.pendingReveal).toBeNull();
+			expect(diff.pendingDiffReveal).not.toBeNull();
+			const file = sessionOf(link(withReveal("diff")));
+			expect(file.pendingDiffReveal).toBeNull();
+			expect(file.pendingReveal).not.toBeNull();
+		});
+
+		it("consumePendingDiffReveal clears it", () => {
+			const state = workspaceReducer(withReveal("diff"), {
+				type: "session/consumePendingDiffReveal",
+				worktreeId: id,
+			});
+			expect(sessionOf(state).pendingDiffReveal).toBeNull();
+		});
+	});
+
+	it("openTerminalLink from closed clears viewerFull", () => {
+		let state = workspaceReducer(fresh(), {
+			type: "session/openViewer",
+			worktreeId: id,
+		});
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		state = workspaceReducer(state, {
+			type: "session/closeViewer",
+			worktreeId: id,
+		});
+		const session = sessionOf(link(state));
+		expect([session.viewerOpen, session.viewerFull]).toEqual([true, false]);
+	});
+
+	it("openTerminalLink from open in Full keeps viewerFull", () => {
+		let state = workspaceReducer(fresh(), {
+			type: "session/openViewer",
+			worktreeId: id,
+		});
+		state = workspaceReducer(state, {
+			type: "session/setViewerFull",
+			worktreeId: id,
+			full: true,
+		});
+		const session = sessionOf(link(state));
+		expect([session.viewerOpen, session.viewerFull]).toEqual([true, true]);
+	});
+
+	it("never changes terminalLayoutId or slotProcessIds", () => {
+		const base = fresh();
+		const state = {
+			...base,
+			sessionsByWorktreeId: {
+				...base.sessionsByWorktreeId,
+				[id]: {
+					...sessionOf(base),
+					terminalLayoutId: "2-v" as const,
+					slotProcessIds: ["p1", "p2"],
+				},
+			},
+		};
+		for (const changed of [true, false]) {
+			const session = sessionOf(link(state, { changed }));
+			expect(session.terminalLayoutId).toBe("2-v");
+			expect(session.slotProcessIds).toEqual(["p1", "p2"]);
+		}
+	});
+});
+
+describe("workspaceReducer — unchangedFilePath", () => {
+	const summary = (paths: string[]) => ({
+		branchName: "main",
+		isDirty: paths.length > 0,
+		changedFileCount: paths.length,
+		changedFiles: paths.map((path) => ({ path, status: "M" as const })),
+		recentCommits: [],
+	});
+	const onChangesA = () => {
+		let state = createWorkspaceState(worktrees);
+		state = workspaceReducer(state, {
+			type: "session/cacheGitSummarySuccess",
+			worktreeId: "main",
+			gitSummary: summary(["a.ts", "b.ts"]),
+		});
+		return workspaceReducer(state, {
+			type: "session/selectChangedFile",
+			worktreeId: "main",
+			relativePath: "a.ts",
+		});
+	};
+	const reverted = () =>
+		workspaceReducer(onChangesA(), {
+			type: "session/cacheGitSummarySuccess",
+			worktreeId: "main",
+			gitSummary: summary(["b.ts"]),
+		});
+
+	it("refresh keeps the reverted path for display", () => {
+		const session = reverted().sessionsByWorktreeId.main;
+		expect(session.selectedChangedFilePath).toBeNull();
+		expect(session.unchangedFilePath).toBe("a.ts");
+	});
+
+	it("selects the path again when a later summary lists it", () => {
+		const state = workspaceReducer(reverted(), {
+			type: "session/cacheGitSummarySuccess",
+			worktreeId: "main",
+			gitSummary: summary(["a.ts", "b.ts"]),
+		});
+		const session = state.sessionsByWorktreeId.main;
+		expect(session.selectedChangedFilePath).toBe("a.ts");
+		expect(session.unchangedFilePath).toBeNull();
+	});
+
+	it("keeps the field when a later summary still lacks the path", () => {
+		const state = workspaceReducer(reverted(), {
+			type: "session/cacheGitSummarySuccess",
+			worktreeId: "main",
+			gitSummary: summary(["b.ts", "c.ts"]),
+		});
+		expect(state.sessionsByWorktreeId.main.unchangedFilePath).toBe("a.ts");
+	});
+
+	const resets: Array<[string, Parameters<typeof workspaceReducer>[1]]> = [
+		[
+			"selectChangedFile",
+			{
+				type: "session/selectChangedFile",
+				worktreeId: "main",
+				relativePath: "b.ts",
+			},
+		],
+		[
+			"selectFile",
+			{ type: "session/selectFile", worktreeId: "main", relativePath: "a.ts" },
+		],
+		[
+			"selectFileAtLocation",
+			{
+				type: "session/selectFileAtLocation",
+				worktreeId: "main",
+				relativePath: "a.ts",
+				revealLine: 1,
+				transient: false,
+			},
+		],
+		[
+			"selectCommit",
+			{ type: "session/selectCommit", worktreeId: "main", sha: "x" },
+		],
+		[
+			"setReviewMode",
+			{
+				type: "session/setReviewMode",
+				worktreeId: "main",
+				reviewMode: "commits",
+			},
+		],
+	];
+	for (const [name, action] of resets) {
+		it(`${name} resets it`, () => {
+			const state = workspaceReducer(reverted(), action);
+			expect(state.sessionsByWorktreeId.main.unchangedFilePath).toBeNull();
+		});
+	}
+
+	it("is absent from the persisted snapshot", () => {
+		expect(Object.keys(PersistedWorktreeSessionSchema.shape)).not.toContain(
+			"unchangedFilePath",
+		);
 	});
 });

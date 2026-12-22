@@ -78,6 +78,10 @@ function renderPane(reviewState: ReturnType<typeof buildReviewState>) {
 				reviewState={reviewState}
 				registry={createDiffEditorRegistry()}
 				resolvedTheme="light"
+				changes={[{ path: "a.ts", status: "M" }]}
+				sideBySide={false}
+				onSearchFiles={() => {}}
+				onClose={() => {}}
 				hideAddressed={false}
 				currentFilePath={null}
 				addingDraft={null}

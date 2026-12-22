@@ -13,8 +13,27 @@ import type { InsightsMemoryStatusSnapshot } from "../../../shared/contracts/com
 
 type ChromeProps = ComponentProps<typeof MainColumnChrome>;
 
+const gate = vi.hoisted(() => vi.fn());
+vi.mock("../../../src/features/viewer/inline-editor-registry", async () => ({
+	...(await vi.importActual<
+		typeof import("../../../src/features/viewer/inline-editor-registry")
+	>("../../../src/features/viewer/inline-editor-registry")),
+	runInlineEditorDirtyGate: gate,
+	hasInlineEditorsRegistered: () => true,
+}));
 vi.mock("../../../src/features/workspace/components/SessionChipBar", () => ({
-	SessionChipBar: ({ plugins }: { plugins: ReactNode }) => <div>{plugins}</div>,
+	SessionChipBar: ({
+		plugins,
+		onDirtyClick,
+	}: {
+		plugins: ReactNode;
+		onDirtyClick: () => void;
+	}) => (
+		<div>
+			{plugins}
+			<button onClick={onDirtyClick}>N changed</button>
+		</div>
+	),
 }));
 vi.mock("../../../src/app/components/PhoneBridgeEntryButton", () => ({
 	PhoneBridgeEntryButton: () => null,
@@ -45,6 +64,8 @@ function snapshot(
 
 function renderChrome(extra: { onOpenInsightsMemory?: () => void } = {}) {
 	const onOpenInsights = vi.fn();
+	const openReview = vi.fn();
+	const dispatch = vi.fn();
 	const props = {
 		downloadingBannerInfo: null,
 		downloadedBannerInfo: null,
@@ -58,9 +79,9 @@ function renderChrome(extra: { onOpenInsightsMemory?: () => void } = {}) {
 		activeWorkspaceId: "ws1",
 		setSidebarCollapsed: vi.fn(),
 		setPendingRename: vi.fn(),
-		openReview: vi.fn(),
+		openReview,
 		openCommandPalette: vi.fn(),
-		dispatch: vi.fn(),
+		dispatch,
 		noteSheetOpen: false,
 		setNoteSheetOpen: vi.fn(),
 		filesOverlayOpen: false,
@@ -77,10 +98,11 @@ function renderChrome(extra: { onOpenInsightsMemory?: () => void } = {}) {
 		...extra,
 	};
 	render(<MainColumnChrome {...(props as unknown as ChromeProps)} />);
-	return { onOpenInsights };
+	return { onOpenInsights, openReview, dispatch };
 }
 
 afterEach(() => {
+	gate.mockReset();
 	(window as unknown as { phingoo?: unknown }).phingoo = undefined;
 });
 
@@ -124,5 +146,29 @@ describe("MainColumnChrome insights chip memory badge", () => {
 			await screen.findByLabelText("Insights — memory: 1 warning"),
 		);
 		expect(onOpenInsights).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("MainColumnChrome dirty chip", () => {
+	it("dirty chip is gated", async () => {
+		gate.mockResolvedValue("cancel");
+		const cancelled = renderChrome();
+		fireEvent.click(screen.getByRole("button", { name: "N changed" }));
+		await act(async () => {});
+		expect(gate).toHaveBeenCalledTimes(1);
+		expect(cancelled.dispatch).not.toHaveBeenCalled();
+		expect(cancelled.openReview).not.toHaveBeenCalled();
+	});
+
+	it("dirty chip switches to Changes and opens the viewer on proceed", async () => {
+		gate.mockResolvedValue("proceed");
+		const { dispatch, openReview } = renderChrome();
+		fireEvent.click(screen.getByRole("button", { name: "N changed" }));
+		await waitFor(() => expect(openReview).toHaveBeenCalledTimes(1));
+		expect(dispatch).toHaveBeenCalledWith({
+			type: "session/setReviewMode",
+			worktreeId: "w1",
+			reviewMode: "changes",
+		});
 	});
 });
