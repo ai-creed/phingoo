@@ -93,6 +93,7 @@ type Props = {
 	handleSelectChangedFile: (relativePath: string) => void;
 	setDiscardPath: (next: string | null) => void;
 	bumpRefreshKey: () => void;
+	refreshKey?: number;
 	addingDraft: NewCommentDraft | null;
 	setAddingDraft: (next: NewCommentDraft | null) => void;
 	updateAddingDraftBody: (body: string) => void;
@@ -143,6 +144,7 @@ export function ReviewArea(props: Props): React.ReactElement {
 		handleSelectChangedFile,
 		setDiscardPath,
 		bumpRefreshKey,
+		refreshKey,
 		addingDraft,
 		setAddingDraft,
 		updateAddingDraftBody,
@@ -604,8 +606,14 @@ export function ReviewArea(props: Props): React.ReactElement {
 	const sideBySide = diffLayout === "side-by-side" && presentation !== "split";
 
 	const hasMinimap = reviewMode !== "files" && currentFilePath;
+	// A split viewer can be narrower than the rail's stored width, so there the
+	// rail is held to a share of the viewer and the file keeps the rest.
+	const railCapped = presentation === "split";
+	const railColumn = railCapped
+		? "minmax(0, var(--review-rail-cap))"
+		: `minmax(0, ${reviewRailWidth}px)`;
 	const gridTemplateColumns = [
-		railVisible ? `minmax(0, ${reviewRailWidth}px) 8px` : null,
+		railVisible ? `${railColumn} 8px` : null,
 		"minmax(0, 1fr)",
 		hasMinimap ? "24px" : null,
 	]
@@ -651,7 +659,14 @@ export function ReviewArea(props: Props): React.ReactElement {
 					className="shell-review-grid"
 					data-testid="review-grid"
 					data-focused-thread-id={focusedThreadId ?? ""}
-					style={{ gridTemplateColumns }}
+					style={
+						{
+							gridTemplateColumns,
+							...(railCapped
+								? { "--review-rail-cap": `min(${reviewRailWidth}px, 40%)` }
+								: {}),
+						} as React.CSSProperties
+					}
 				>
 					{railVisible ? (
 						<>
@@ -718,6 +733,7 @@ export function ReviewArea(props: Props): React.ReactElement {
 						setAddingDraft={setAddingDraft}
 						updateAddingDraftBody={updateAddingDraftBody}
 						bumpRefreshKey={bumpRefreshKey}
+						refreshKey={refreshKey}
 						dispatch={dispatch}
 						inlineEditorRef={inlineEditorRef}
 						focusedThreadId={focusedThreadId}

@@ -921,6 +921,41 @@ describe("TerminalPane", () => {
 		expect(xtermFocusMock).toHaveBeenCalled();
 	});
 
+	it("does not pull focus out of an editable Monaco editor, whose input is a div", () => {
+		const editor = document.createElement("div");
+		editor.className = "monaco-editor";
+		const sink = document.createElement("div");
+		sink.tabIndex = 0;
+		editor.appendChild(sink);
+		document.body.appendChild(editor);
+		sink.focus();
+		try {
+			renderPane({ focused: true });
+			expect(xtermFocusMock).not.toHaveBeenCalled();
+		} finally {
+			editor.remove();
+		}
+	});
+
+	it("still takes focus from a read-only Monaco editor", () => {
+		const host = document.createElement("div");
+		host.setAttribute("data-readonly-editor", "");
+		const editor = document.createElement("div");
+		editor.className = "monaco-editor";
+		const sink = document.createElement("div");
+		sink.tabIndex = 0;
+		editor.appendChild(sink);
+		host.appendChild(editor);
+		document.body.appendChild(host);
+		sink.focus();
+		try {
+			renderPane({ focused: true });
+			expect(xtermFocusMock).toHaveBeenCalled();
+		} finally {
+			host.remove();
+		}
+	});
+
 	it("lifting suppressAutoFocus alone does not focus", () => {
 		const session = makeSession();
 		const { rerender } = render(

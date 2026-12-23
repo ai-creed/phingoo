@@ -48,6 +48,8 @@ import {
 import { PRODUCT_NAME } from "../../shared/constants/brand";
 import type { ProcessSession } from "../../shared/models/process-session";
 import type { WorktreeSession } from "../../shared/models/worktree-session";
+import type { GitSummary } from "../../shared/models/git-summary";
+import { viewerSubjectKey } from "../features/workspace/logic/viewer-subject-key";
 import { createSamanthaSliceBuilder } from "../features/workspace/logic/samantha-slice-builder";
 import { findWorkspaceForWorktree } from "../features/workspace/logic/focus-target";
 import { useNoteBridgeReceiver } from "../features/workspace/hooks/use-note-bridge-receiver";
@@ -1972,12 +1974,13 @@ function AppContent() {
 	);
 
 	// Cmd+' / Ctrl+' — move focus between the active terminal and the viewer.
-	// Only in a split: Full covers the terminal, so focusing it would type blind.
+	// Full covers the terminal, so there the key only brings focus into the
+	// viewer: focusing the terminal would type blind.
 	useKeyboardShortcut(
 		"viewer.focusToggle",
 		appPlatform,
 		(e) => {
-			if (presentation !== "split") return;
+			if (presentation === "closed") return;
 			e.preventDefault();
 			const viewer = document.querySelector<HTMLElement>(
 				".shell-companion-viewer",
@@ -1986,6 +1989,7 @@ function AppContent() {
 				viewer.focus();
 				return;
 			}
+			if (presentation !== "split") return;
 			// Focus the xterm input directly: TerminalPane's auto-focus declines
 			// while a viewer text field holds focus, so a signal bump would not land.
 			document
@@ -1996,6 +2000,16 @@ function AppContent() {
 		},
 		[presentation],
 	);
+
+	// A viewer that covers the terminal must not leave focus in it: Esc and
+	// typed text would reach an agent the user cannot see.
+	const viewerCoversTerminal =
+		presentation === "full" || presentation === "forced-full";
+	useEffect(() => {
+		if (!viewerCoversTerminal) return;
+		if (!document.activeElement?.closest(".xterm")) return;
+		document.querySelector<HTMLElement>(".shell-companion-viewer")?.focus();
+	}, [viewerCoversTerminal]);
 
 	// Cmd+Shift+R / Ctrl+Alt+R — rename active session
 	useKeyboardShortcut(
@@ -2192,33 +2206,54 @@ function AppContent() {
 	// open in Changes, and the diff loader reads the same cached list.
 	const activeWorkspaceIdRef = useRef(activeWorkspaceId);
 	activeWorkspaceIdRef.current = activeWorkspaceId;
+	const terminalLinkSeqRef = useRef(0);
 	const handleOpenTerminalLink = useCallback(
 		async (target: TerminalLinkTarget) => {
 			const workspaceId = activeWorkspaceIdRef.current;
 			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
 			if (!workspaceId || !worktreeId) return;
-			if (!(await guardSubjectChange(() => {}))) return;
+			const seq = ++terminalLinkSeqRef.current;
+			const subjectNow = () =>
+				viewerSubjectKey(
+					workspaceStateRef.current.sessionsByWorktreeId[worktreeId],
+				);
+			const subjectAtClick = subjectNow();
 			let changedFiles: GitChange[];
+			let summary: GitSummary | null = null;
 			try {
-				const summary = await gitClient.readSummary(workspaceId, worktreeId);
-				dispatch({
-					type: "session/cacheGitSummarySuccess",
-					worktreeId,
-					gitSummary: summary,
-				});
+				summary = await gitClient.readSummary(workspaceId, worktreeId);
 				changedFiles = summary.changedFiles;
 			} catch {
 				changedFiles =
 					workspaceStateRef.current.sessionsByWorktreeId[worktreeId]?.gitSummary
 						?.changedFiles ?? [];
 			}
-			dispatch({
-				type: "session/openTerminalLink",
-				worktreeId,
-				relativePath: target.relativePath,
-				line: target.line,
-				column: target.column,
-				changed: changedFiles.some((c) => c.path === target.relativePath),
+			// A newer click, another selection or a worktree switch made during
+			// the read wins over this one.
+			const superseded =
+				seq !== terminalLinkSeqRef.current ||
+				workspaceStateRef.current.selectedWorktreeId !== worktreeId ||
+				subjectNow() !== subjectAtClick;
+			if (summary) {
+				dispatch({
+					type: "session/cacheGitSummarySuccess",
+					worktreeId,
+					gitSummary: summary,
+				});
+			}
+			if (superseded) return;
+			// The gate runs after the read so the open follows its answer with no
+			// wait in between: text typed during the read is still asked about.
+			await guardSubjectChange(() => {
+				if (seq !== terminalLinkSeqRef.current) return;
+				dispatch({
+					type: "session/openTerminalLink",
+					worktreeId,
+					relativePath: target.relativePath,
+					line: target.line,
+					column: target.column,
+					changed: changedFiles.some((c) => c.path === target.relativePath),
+				});
 			});
 		},
 		[dispatch, workspaceStateRef],
@@ -2861,6 +2896,7 @@ function AppContent() {
 												handleSelectChangedFile={handleSelectChangedFile}
 												setDiscardPath={setDiscardPath}
 												bumpRefreshKey={() => setRefreshKey((k) => k + 1)}
+												refreshKey={refreshKey}
 												addingDraft={addingDraft}
 												setAddingDraft={setAddingDraft}
 												updateAddingDraftBody={updateAddingDraftBody}

@@ -518,6 +518,113 @@ describe("GitService", () => {
 				true,
 			);
 		});
+
+		describe("during a merge with conflicts", () => {
+			const write = (name: string, content: string) =>
+				writeFileSync(join(worktreePath, name), content);
+
+			beforeEach(() => {
+				write("both-modified.ts", "both base\n");
+				write("deleted-by-them.ts", "ud base\n");
+				write("deleted-by-us.ts", "du base\n");
+				write("renamed.ts", "one\ntwo\nthree\nfour\n");
+				git("add -A");
+				git('commit -m "conflict base"');
+				git("checkout -b theirs");
+				write("both-modified.ts", "both theirs\n");
+				write("both-added.ts", "added theirs\n");
+				write("deleted-by-us.ts", "du theirs\n");
+				git("rm -q deleted-by-them.ts");
+				git("mv renamed.ts renamed-theirs.ts");
+				git("add -A");
+				git('commit -m "theirs"');
+				git("checkout feature-a");
+				write("both-modified.ts", "both ours\n");
+				write("both-added.ts", "added ours\n");
+				write("deleted-by-them.ts", "ud ours\n");
+				git("rm -q deleted-by-us.ts");
+				git("mv renamed.ts renamed-ours.ts");
+				git("add -A");
+				git('commit -m "ours"');
+				expect(() => git("merge theirs")).toThrow();
+
+				const codes = execSync("git status --porcelain=v1", {
+					cwd: worktreePath,
+					encoding: "utf8",
+				});
+				expect(codes.trimEnd().split("\n").sort()).toEqual([
+					"AA both-added.ts",
+					"AU renamed-ours.ts",
+					"DD renamed.ts",
+					"DU deleted-by-us.ts",
+					"UA renamed-theirs.ts",
+					"UD deleted-by-them.ts",
+					"UU both-modified.ts",
+				]);
+			});
+
+			it("reports unmerged files on disk as modified and missing ones as deleted", async () => {
+				await expect(service.listChangedFiles(worktreePath)).resolves.toEqual([
+					{ path: "both-added.ts", status: "M" },
+					{ path: "both-modified.ts", status: "M" },
+					{ path: "deleted-by-them.ts", status: "M" },
+					{ path: "deleted-by-us.ts", status: "M" },
+					{ path: "renamed-ours.ts", status: "M" },
+					{ path: "renamed-theirs.ts", status: "M" },
+					{ path: "renamed.ts", status: "D" },
+				]);
+			});
+
+			it.each([
+				["UD", "deleted-by-them.ts", "ud ours\n", "ud ours\n"],
+				["DU", "deleted-by-us.ts", "", "du theirs\n"],
+				[
+					"AU",
+					"renamed-ours.ts",
+					"one\ntwo\nthree\nfour\n",
+					"one\ntwo\nthree\nfour\n",
+				],
+				["UA", "renamed-theirs.ts", "", "one\ntwo\nthree\nfour\n"],
+				["DD", "renamed.ts", "", ""],
+			])(
+				"diffs HEAD against the working tree for %s",
+				async (_code, path, originalContent, modifiedContent) => {
+					await expect(
+						service.readDiff(worktreePath, path),
+					).resolves.toMatchObject({ originalContent, modifiedContent });
+				},
+			);
+
+			it.each([
+				["AA", "both-added.ts", "added"],
+				["UU", "both-modified.ts", "both"],
+			])(
+				"diffs HEAD against the conflict-marked file for %s",
+				async (_code, path, prefix) => {
+					const diff = await service.readDiff(worktreePath, path);
+					expect(diff.originalContent).toBe(`${prefix} ours\n`);
+					expect(diff.modifiedContent).toContain("<<<<<<<");
+					expect(diff.modifiedContent).toContain(`${prefix} ours\n`);
+					expect(diff.modifiedContent).toContain(`${prefix} theirs\n`);
+				},
+			);
+
+			it("reports an unmerged file removed from disk as deleted", async () => {
+				rmSync(join(worktreePath, "both-modified.ts"));
+
+				const changes = await service.listChangedFiles(worktreePath);
+				expect(changes).toContainEqual({
+					path: "both-modified.ts",
+					status: "D",
+				});
+				await expect(
+					service.readDiff(worktreePath, "both-modified.ts"),
+				).resolves.toMatchObject({
+					originalContent: "both ours\n",
+					modifiedContent: "",
+				});
+			});
+		});
 	});
 
 	describe("discardChange", () => {

@@ -106,6 +106,7 @@ export const FileViewer = forwardRef<InlineEditorHandle, InlineEditorProps>(
 						relativePath={props.relativePath}
 						pendingReveal={props.pendingReveal}
 						onConsumePendingReveal={props.onConsumePendingReveal}
+						reloadKey={props.reloadKey}
 						onSearchFiles={props.onSearchFiles}
 						onClose={props.onClose}
 					/>

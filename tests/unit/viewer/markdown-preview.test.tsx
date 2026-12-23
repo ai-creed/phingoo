@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../src/lib/desktop-client", () => ({
 	files: {
@@ -19,6 +19,11 @@ const base = {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	readMock.mockReset();
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
 });
 
 describe("MarkdownPreview — loading", () => {
@@ -90,5 +95,66 @@ describe("MarkdownPreview — failure states", () => {
 		});
 		render(<MarkdownPreview {...base} relativePath="secret.md" />);
 		await screen.findByText("Permission denied.");
+	});
+});
+
+describe("MarkdownPreview — follows the disk", () => {
+	const md = (content: string) => ({
+		ok: true,
+		view: { path: "plan.md", content, language: "markdown" },
+	});
+
+	it("a refresh re-reads the file and keeps the page on screen meanwhile", async () => {
+		readMock.mockResolvedValueOnce(md("old text"));
+		const view = render(
+			<MarkdownPreview {...base} relativePath="plan.md" reloadKey={0} />,
+		);
+		await screen.findByText("old text");
+		let finish!: (r: unknown) => void;
+		readMock.mockReturnValueOnce(
+			new Promise((resolve) => {
+				finish = resolve;
+			}),
+		);
+		view.rerender(
+			<MarkdownPreview {...base} relativePath="plan.md" reloadKey={1} />,
+		);
+		await act(async () => {});
+		expect(screen.getByText("old text")).toBeInTheDocument();
+		await act(async () => {
+			finish(md("new text"));
+		});
+		expect(await screen.findByText("new text")).toBeInTheDocument();
+	});
+
+	it("a new reveal for the open file re-reads it before it is consumed", async () => {
+		const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+		Element.prototype.scrollIntoView = vi.fn();
+		readMock.mockResolvedValueOnce(md("old text"));
+		const consume = vi.fn();
+		const view = render(<MarkdownPreview {...base} relativePath="plan.md" />);
+		await screen.findByText("old text");
+		now.mockReturnValue(3000);
+		let finish!: (r: unknown) => void;
+		readMock.mockReturnValueOnce(
+			new Promise((resolve) => {
+				finish = resolve;
+			}),
+		);
+		view.rerender(
+			<MarkdownPreview
+				{...base}
+				relativePath="plan.md"
+				pendingReveal={{ relativePath: "plan.md", line: 1, capturedAt: 2000 }}
+				onConsumePendingReveal={consume}
+			/>,
+		);
+		await act(async () => {});
+		expect(consume).not.toHaveBeenCalled();
+		await act(async () => {
+			finish(md("new text"));
+		});
+		await screen.findByText("new text");
+		await waitFor(() => expect(consume).toHaveBeenCalledTimes(1));
 	});
 });

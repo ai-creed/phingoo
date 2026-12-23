@@ -2019,6 +2019,27 @@ test.describe("terminal path links (slice 3)", () => {
 		await expectNoLinkAt(id, "and/or");
 	});
 
+	test("a path inside a tool call, with a line range, and in a compiler position all link, and ⌘-click opens the wrapped one", async () => {
+		test.setTimeout(120_000);
+		commitFiles({
+			"src/wrapped.ts": "export const wrapped = 1;\n",
+			"src/ranged.ts": "export const ranged = 1;\n",
+			"src/tsc.ts": "export const tsc = 1;\n",
+		});
+		const id = await linkTerminal();
+		await printLines(id, [
+			"Update(src/wrapped.ts)",
+			"see src/ranged.ts:1-2",
+			"src/tsc.ts(1,5): error TS2322",
+		]);
+
+		await expectLinkAt(id, "src/wrapped.ts");
+		await expectLinkAt(id, "src/ranged.ts");
+		await expectLinkAt(id, "src/tsc.ts");
+		await modClickTerminalText(page, id, "src/wrapped.ts");
+		await expectFilesOn("src/wrapped.ts");
+	});
+
 	test("AC23: Makefile, 42 and café.ts link by bare name and ⌘-click on café.ts opens it", async () => {
 		test.setTimeout(120_000);
 		commitFiles({

@@ -15,6 +15,7 @@ import { FileService } from "../../../services/files/file-service.js";
 import { TerminalLinkResolver } from "../../../services/files/terminal-link-resolver.js";
 import { GitService } from "../../../services/git/git-service.js";
 import type { TerminalLinkCandidate } from "../../../shared/contracts/commands.js";
+import type { GitChange } from "../../../shared/models/git-change.js";
 
 let root = "";
 let outside = "";
@@ -422,7 +423,7 @@ describe("resolver listing use", () => {
 	const deps = () => ({
 		listAllUnignoredFiles: vi.fn(async () => ["a.ts"]),
 		listRootIgnoredFiles: vi.fn(async () => []),
-		listChangedFiles: vi.fn(async () => []),
+		listChangedFiles: vi.fn(async (): Promise<GitChange[]> => []),
 	});
 
 	it("reads no listing for a path that exists", async () => {
@@ -454,5 +455,99 @@ describe("resolver listing use", () => {
 		expect(mocked.listAllUnignoredFiles).toHaveBeenCalledTimes(1);
 		expect(mocked.listRootIgnoredFiles).toHaveBeenCalledTimes(1);
 		expect(mocked.listChangedFiles).toHaveBeenCalledTimes(1);
+	});
+
+	describe("across requests", () => {
+		it("shares one listing between concurrent requests", async () => {
+			const repo = makeRepo();
+			write(repo, "a.ts");
+			const mocked = deps();
+			let release = () => {};
+			const held = new Promise<void>((resolve) => (release = resolve));
+			mocked.listAllUnignoredFiles.mockImplementation(async () => {
+				await held;
+				return ["a.ts"];
+			});
+			mocked.listChangedFiles.mockImplementation(async () => {
+				await held;
+				return [];
+			});
+			const shared = new TerminalLinkResolver(mocked);
+			const first = shared.resolve(repo, [name("a.ts")]);
+			await vi.waitFor(() =>
+				expect(mocked.listAllUnignoredFiles).toHaveBeenCalled(),
+			);
+			const second = shared.resolve(repo, [name("b.ts"), path("gone.ts")]);
+			// Long enough for the second request to reach its own listing read.
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			release();
+			await Promise.all([first, second]);
+			expect(mocked.listAllUnignoredFiles).toHaveBeenCalledTimes(1);
+			expect(mocked.listRootIgnoredFiles).toHaveBeenCalledTimes(1);
+			expect(mocked.listChangedFiles).toHaveBeenCalledTimes(1);
+		});
+
+		it("finds a new file by name on the request after an answered one", async () => {
+			const repo = makeRepo();
+			write(repo, "a.ts");
+			write(repo, "new.ts");
+			const mocked = deps();
+			const shared = new TerminalLinkResolver(mocked);
+			await expect(shared.resolve(repo, [name("new.ts")])).resolves.toEqual([]);
+			mocked.listAllUnignoredFiles.mockResolvedValue(["a.ts", "new.ts"]);
+			await expect(shared.resolve(repo, [name("new.ts")])).resolves.toEqual([
+				{ kind: "name", value: "new.ts", relativePath: "new.ts" },
+			]);
+		});
+
+		it("finds a file deleted after an answered request", async () => {
+			const repo = makeRepo();
+			const mocked = deps();
+			const shared = new TerminalLinkResolver(mocked);
+			await expect(shared.resolve(repo, [path("gone.ts")])).resolves.toEqual(
+				[],
+			);
+			mocked.listChangedFiles.mockResolvedValue([
+				{ path: "gone.ts", status: "D" },
+			]);
+			await expect(shared.resolve(repo, [path("gone.ts")])).resolves.toEqual([
+				{ kind: "path", value: "gone.ts", relativePath: "gone.ts" },
+			]);
+		});
+
+		it("finds a new file by path at once", async () => {
+			const repo = makeRepo();
+			const shared = new TerminalLinkResolver(deps());
+			await expect(shared.resolve(repo, [path("new.ts")])).resolves.toEqual([]);
+			write(repo, "new.ts");
+			await expect(shared.resolve(repo, [path("new.ts")])).resolves.toEqual([
+				{ kind: "path", value: "new.ts", relativePath: "new.ts" },
+			]);
+		});
+
+		it("keeps the listings of two worktrees apart", async () => {
+			const [one, two] = [makeRepo(), makeRepo()];
+			write(one, "a.ts");
+			const shared = new TerminalLinkResolver({
+				...deps(),
+				listAllUnignoredFiles: async (at) => (at === one ? ["a.ts"] : []),
+			});
+			await expect(shared.resolve(one, [name("a.ts")])).resolves.toHaveLength(
+				1,
+			);
+			await expect(shared.resolve(two, [name("a.ts")])).resolves.toEqual([]);
+		});
+
+		it("does not keep a failed listing", async () => {
+			const repo = makeRepo();
+			write(repo, "a.ts");
+			const mocked = deps();
+			mocked.listAllUnignoredFiles.mockRejectedValueOnce(new Error("git"));
+			const shared = new TerminalLinkResolver(mocked);
+			await expect(shared.resolve(repo, [name("a.ts")])).resolves.toEqual([]);
+			await expect(shared.resolve(repo, [name("a.ts")])).resolves.toHaveLength(
+				1,
+			);
+		});
 	});
 });

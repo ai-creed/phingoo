@@ -48,6 +48,52 @@ describe("extractLinkCandidates", () => {
 		});
 	});
 
+	it.each([
+		["Update(src/app/App.tsx)", "src/app/App.tsx", "src/app/App.tsx"],
+		["Read(src/a.ts), then", "src/a.ts", "src/a.ts"],
+		["Read(src/a.ts, 10)", "src/a.ts", "src/a.ts"],
+		["(src/a.ts)", "src/a.ts", "src/a.ts"],
+		["Edit(app/(group)/page.tsx)", "app/(group)/page.tsx", null],
+		["file=src/a.ts", "src/a.ts", "src/a.ts"],
+		['--config="src/a.json"', "src/a.json", "src/a.json"],
+		["Read(file=src/a.ts)", "src/a.ts", "src/a.ts"],
+	])("finds the path inside %j", (line, text, linked) => {
+		const [first] = extractLinkCandidates(line);
+		expect(first).toMatchObject({ text, line: null, column: null });
+		expect(line.slice(first.start, first.end)).toBe(linked ?? text);
+	});
+
+	it.each([
+		["src/app/App.tsx:10-20", "src/app/App.tsx:10-20", 10, null],
+		["src/a.ts:10:3-9", "src/a.ts:10:3-9", 10, 3],
+		["src/a.ts(12,5): error TS2322", "src/a.ts(12,5)", 12, 5],
+		["src/a.ts(12)", "src/a.ts(12)", 12, null],
+		["a.ts(12,5): error TS2322", "a.ts(12,5)", 12, 5],
+		["Read(src/a.ts:12:7)", "src/a.ts:12:7", 12, 7],
+		["file=src/a.ts:12", "src/a.ts:12", 12, null],
+	])("reads the position printed in %j", (text, linked, line, column) => {
+		const [first] = extractLinkCandidates(text);
+		expect(first).toMatchObject({ line, column });
+		expect(first.text).toBe(linked.replace(/[:(]\d.*$/, ""));
+		expect(text.slice(first.start, first.end)).toBe(linked);
+	});
+
+	it.each([
+		["app/(group)/page.tsx"],
+		["copy(1).txt"],
+		["data/year=2024/part.csv"],
+	])("keeps %j whole: the punctuation belongs to the file name", (line) => {
+		const [first] = extractLinkCandidates(line);
+		expect(first).toMatchObject({ text: line, start: 0, end: line.length });
+	});
+
+	it("keeps the full token as another reading of a key=path form", () => {
+		expect(extractLinkCandidates("year=2024/part.csv")[0]).toMatchObject({
+			text: "2024/part.csv",
+			wholeText: "year=2024/part.csv",
+		});
+	});
+
 	it("drops a token that is only wrapping punctuation", () => {
 		expect(extractLinkCandidates("() ... ,;")).toEqual([]);
 	});
@@ -90,6 +136,15 @@ describe("classifyCandidate", () => {
 	it.each([["C:/Windows/x.ts"], ["a\0b"], [""], ["/Users/me/repo/"]])(
 		"never yields an item the IPC schema would reject: %j",
 		(text) => expect(classifyCandidate(text, root)).toEqual([]),
+	);
+
+	it.each([
+		["./a:/app", []],
+		["/Users/me/repo/a:/app", []],
+		["a/b:/c", [{ kind: "path", value: "a/b:/c" }]],
+		["b/./c:/d", [{ kind: "path", value: "b/c:/d" }]],
+	])("drops a form of %j that starts like a drive letter", (text, want) =>
+		expect(classifyCandidate(text, root)).toEqual(want),
 	);
 
 	it("sends no absolute path when the worktree root is empty", () => {

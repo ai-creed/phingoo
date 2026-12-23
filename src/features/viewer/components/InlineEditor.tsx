@@ -19,6 +19,7 @@ import { EditorDirtyBar } from "./EditorDirtyBar";
 import { SaveConflictDialog } from "./SaveConflictDialog";
 import { FileLoadingState, FileNotFoundState } from "./FileStates";
 import { registerInlineEditor } from "../inline-editor-registry";
+import { sameEditorText, withOriginalBom } from "../logic/editor-text";
 import { setActiveViewerFile } from "../../code-nav/nav/active-viewer-file";
 
 type MonacoEditorInstance = Parameters<OnMount>[0];
@@ -40,6 +41,8 @@ export type InlineEditorProps = {
 	onDirtyChange?: (dirty: boolean) => void;
 	pendingReveal?: InlineEditorPendingReveal | null;
 	onConsumePendingReveal?: () => void;
+	/** Advances on a refresh: a clean open file is read from disk again. */
+	reloadKey?: number;
 	onSearchFiles?: () => void;
 	onClose?: () => void;
 };
@@ -67,6 +70,11 @@ type LoadState =
 			message: string;
 			reason: string;
 	  };
+
+/** Text the app puts in the editor itself; typing never goes this way. */
+function showInEditor(editor: MonacoEditorInstance | null, text: string): void {
+	if (editor && editor.getValue() !== text) editor.setValue?.(text);
+}
 
 function describeOpenForEditReason(reason: string): string {
 	switch (reason) {
@@ -130,6 +138,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			onSaved,
 			onDirtyChange,
 			pendingReveal,
+			reloadKey,
 			onConsumePendingReveal,
 			onSearchFiles,
 			onClose,
@@ -162,7 +171,8 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			((decision: "proceed" | "cancel") => void) | null
 		>(null);
 
-		const dirty = load.kind === "editable" && buffer !== pristineContent;
+		const dirty =
+			load.kind === "editable" && !sameEditorText(buffer, pristineContent);
 
 		// Push dirty bit to main + notify parent on every transition.
 		useEffect(() => {
@@ -191,10 +201,15 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		// file each successful load and each Monaco mount was for.
 		const [loadedIdentity, setLoadedIdentity] = useState<string | null>(null);
 		const [mountedIdentity, setMountedIdentity] = useState<string | null>(null);
+		// When the read behind the shown text started. A reveal captured after it
+		// was printed against newer text, so the file is read again first.
+		const [readAt, setReadAt] = useState(0);
 
 		// Initial load, keyed on file identity.
 		useEffect(() => {
 			let cancelled = false;
+			const startedAt = Date.now();
+			setReadAt(startedAt);
 			setLoad({ kind: "loading" });
 			setLoadedIdentity(null);
 			setMountedIdentity(null);
@@ -275,6 +290,10 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 
 			return () => {
 				cancelled = true;
+				// The prompt belongs to the file that is going away: whoever asked
+				// must not be left waiting on an answer nobody can give.
+				switchResolverRef.current?.("cancel");
+				switchResolverRef.current = null;
 			};
 		}, [identity, workspaceId, worktreeId, relativePath, basename, canEdit]);
 
@@ -330,8 +349,17 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		// Apply a one-shot pendingReveal once Monaco is ready and the file has
 		// loaded. Mirrors the pendingCommentJump pattern in App.tsx — reveal
 		// then dispatch consume so the same target isn't replayed on remount.
+		const revealAt =
+			pendingReveal?.relativePath === relativePath
+				? pendingReveal.capturedAt
+				: 0;
+		// Unsaved text is never replaced, so a reveal does not wait on it.
+		const revealWaitsForRead =
+			loadedIdentity === identity && revealAt > readAt && !dirty;
 		const revealReady =
-			loadedIdentity === identity && mountedIdentity === identity;
+			loadedIdentity === identity &&
+			mountedIdentity === identity &&
+			!revealWaitsForRead;
 		useEffect(() => {
 			if (!revealReady || !pendingReveal) return;
 			if (pendingReveal.relativePath !== relativePath) return;
@@ -351,8 +379,9 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		}, [revealReady, relativePath, pendingReveal, onConsumePendingReveal]);
 
 		const runSave = useCallback(
-			async (expectedMtimeMs: number, content: string): Promise<boolean> => {
+			async (expectedMtimeMs: number, editorText: string): Promise<boolean> => {
 				if (saving) return false;
+				const content = withOriginalBom(editorText, pristineContent);
 				setSaving(true);
 				setStatus(null);
 				try {
@@ -366,7 +395,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 					if (result.ok) {
 						setPristineContent(content);
 						setPristineMtimeMs(result.mtimeMs);
-						setBuffer(content);
+						setBuffer(editorText);
 						setStatus({
 							kind: "saved",
 							message: `Saved ${new Date().toLocaleTimeString()}`,
@@ -393,13 +422,13 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 					setSaving(false);
 				}
 			},
-			[onSaved, relativePath, saving, workspaceId, worktreeId],
+			[onSaved, pristineContent, relativePath, saving, workspaceId, worktreeId],
 		);
 
 		const handleSave = useCallback(async (): Promise<boolean> => {
 			if (load.kind !== "editable") return false;
 			const latest = editorRef.current?.getValue() ?? buffer;
-			if (latest === pristineContent) return false;
+			if (sameEditorText(latest, pristineContent)) return false;
 			return runSave(pristineMtimeMs, latest);
 		}, [buffer, load.kind, pristineContent, pristineMtimeMs, runSave]);
 
@@ -423,6 +452,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 					setPristineContent(r.content);
 					setPristineMtimeMs(r.mtimeMs);
 					setBuffer(r.content);
+					showInEditor(editorRef.current, r.content);
 					setStatus({ kind: "saved", message: "Reloaded from disk" });
 				} else {
 					setStatus({
@@ -440,22 +470,97 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 
 		const handleDiscard = useCallback(() => {
 			setBuffer(pristineContent);
-			// Re-apply Monaco value in case editor model is ahead of React state.
-			editorRef.current?.setValue?.(pristineContent);
+			showInEditor(editorRef.current, pristineContent);
 		}, [pristineContent]);
 
 		// Reads Monaco itself: a close key pressed right after typing can arrive
 		// before React has rendered the last onChange into `buffer`.
 		const isDirty = useCallback(() => {
 			if (load.kind !== "editable") return false;
-			return (editorRef.current?.getValue() ?? buffer) !== pristineContent;
+			return !sameEditorText(
+				editorRef.current?.getValue() ?? buffer,
+				pristineContent,
+			);
 		}, [buffer, load.kind, pristineContent]);
+
+		// Reads the open file again on a refresh, and before a reveal that is newer
+		// than the shown text: an agent may have rewritten the file since.
+		const latestRef = useRef({ isDirty, load, pristineContent });
+		latestRef.current = { isDirty, load, pristineContent };
+		const reloadKeyRef = useRef(reloadKey);
+		useEffect(() => {
+			const refreshed = reloadKeyRef.current !== reloadKey;
+			reloadKeyRef.current = reloadKey;
+			if (!refreshed && !revealWaitsForRead) return;
+			if (loadedIdentity !== identity) return;
+			const startedAt = Date.now();
+			if (latestRef.current.isDirty()) {
+				setReadAt(startedAt);
+				return;
+			}
+			let cancelled = false;
+			void (async () => {
+				try {
+					if (latestRef.current.load.kind === "editable") {
+						const r = await files.openForEdit(
+							workspaceId,
+							worktreeId,
+							relativePath,
+						);
+						if (cancelled) return;
+						if (r.ok && !latestRef.current.isDirty()) {
+							if (r.content !== latestRef.current.pristineContent) {
+								setPristineContent(r.content);
+								setBuffer(r.content);
+								showInEditor(editorRef.current, r.content);
+								setLoad((prev) =>
+									prev.kind === "editable"
+										? { ...prev, content: r.content, mtimeMs: r.mtimeMs }
+										: prev,
+								);
+							}
+							setPristineMtimeMs(r.mtimeMs);
+						}
+					} else {
+						const r = await files.read(workspaceId, worktreeId, relativePath);
+						if (cancelled) return;
+						if (r.ok) {
+							setLoad((prev) =>
+								prev.kind === "readonly" && prev.content !== r.view.content
+									? { ...prev, content: r.view.content }
+									: prev,
+							);
+						}
+					}
+				} catch {
+					// The shown text stays; the next refresh tries again.
+				}
+				if (!cancelled) setReadAt(startedAt);
+			})();
+			return () => {
+				cancelled = true;
+			};
+		}, [
+			reloadKey,
+			revealWaitsForRead,
+			loadedIdentity,
+			identity,
+			workspaceId,
+			worktreeId,
+			relativePath,
+		]);
 
 		const requestSwitch = useCallback(
 			() =>
 				new Promise<"proceed" | "cancel">((resolve) => {
 					if (!isDirty()) {
 						resolve("proceed");
+						return;
+					}
+					// One prompt, one answer: a request made while it is open is
+					// dropped, so the first asker's resolver is never replaced.
+					if (switchResolverRef.current) {
+						resolve("cancel");
 						return;
 					}
 					switchResolverRef.current = resolve;
@@ -544,7 +649,10 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		}
 
 		const readOnly = load.kind !== "editable";
-		const value = readOnly ? load.content : buffer;
+		// The wrapper replaces the whole model whenever this prop changes, so typed
+		// text is never fed back through it: a render one keystroke behind would
+		// overwrite the newer text and move the cursor to the end.
+		const value = load.content;
 		const language = load.language;
 
 		return (

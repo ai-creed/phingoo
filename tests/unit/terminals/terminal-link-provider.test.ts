@@ -1,6 +1,9 @@
 import type { ILink, Terminal } from "xterm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TerminalLinkResolution } from "../../../shared/contracts/commands";
+import {
+	ResolveTerminalLinksSchema,
+	type TerminalLinkResolution,
+} from "../../../shared/contracts/commands";
 import {
 	createTerminalLinkProvider,
 	LINK_ARMED_CLASS,
@@ -129,6 +132,7 @@ const live: Array<{ dispose(): void }> = [];
 afterEach(() => {
 	for (const provider of live.splice(0)) provider.dispose();
 	vi.restoreAllMocks();
+	vi.useRealTimers();
 });
 function setupLive(rows: FakeRow[], cols?: number) {
 	const made = setup(rows, cols);
@@ -410,9 +414,7 @@ describe("terminal link provider", () => {
 			a.leave!(mouse(), a.text);
 			b.hover!(mouse(), b.text);
 			b.activate(mouse(true), b.text);
-			await t.deferred[0].settle([hit("src/a.ts")]);
-			expect(t.onOpen).not.toHaveBeenCalled();
-			await t.deferred[1].settle([hit("src/a.ts"), hit("src/b.ts")]);
+			await t.deferred[0].settle([hit("src/a.ts"), hit("src/b.ts")]);
 			expect(t.onOpen).toHaveBeenCalledExactlyOnceWith({
 				relativePath: "src/b.ts",
 				line: null,
@@ -545,6 +547,188 @@ describe("terminal link provider", () => {
 			const second = t.link("src/a.ts");
 			second.hover!(event, second.text);
 			expect(t.resolve).toHaveBeenCalledTimes(2);
+		});
+	});
+
+	describe("one answer serves the words of a line", () => {
+		const enter = (link: ILink) => link.hover!(mouse(), link.text);
+		const exit = (link: ILink) => link.leave!(mouse(), link.text);
+
+		it("asks once for a sweep across the line, joining the pending request", async () => {
+			const t = setupLive([{ text: "see src/a.ts and src/b.ts" }]);
+			for (const text of ["see", "src/a.ts", "and"]) {
+				const link = t.link(text);
+				enter(link);
+				exit(link);
+			}
+			const last = t.link("src/b.ts");
+			enter(last);
+			expect(t.resolve).toHaveBeenCalledTimes(1);
+			await t.deferred[0].settle([hit("src/b.ts")]);
+			expect(dec(last).underline).toBe(true);
+		});
+
+		it("reuses an answer that already arrived", async () => {
+			const t = setupLive([{ text: "see src/a.ts" }]);
+			t.answerNext([hit("src/a.ts")]);
+			const see = t.link("see");
+			enter(see);
+			await flush();
+			exit(see);
+			const link = t.link("src/a.ts");
+			enter(link);
+			await flush();
+			expect(t.resolve).toHaveBeenCalledTimes(1);
+			expect(dec(link).underline).toBe(true);
+		});
+
+		it("asks for itself when the answer that arrived has no link for this word", async () => {
+			const t = setupLive([{ text: "see src/a.ts" }]);
+			t.answerNext([]);
+			const see = t.link("see");
+			enter(see);
+			await flush();
+			exit(see);
+			t.answerNext([hit("src/a.ts")]);
+			const link = t.link("src/a.ts");
+			enter(link);
+			await flush();
+			expect(t.resolve).toHaveBeenCalledTimes(2);
+			expect(dec(link).underline).toBe(true);
+		});
+
+		it("asks again once the answer is a few seconds old", async () => {
+			vi.useFakeTimers({ toFake: ["Date"] });
+			const t = setupLive([{ text: "see src/a.ts" }]);
+			t.answerNext([hit("src/a.ts")]);
+			const see = t.link("see");
+			enter(see);
+			await flush();
+			exit(see);
+			vi.setSystemTime(Date.now() + 5_000);
+			enter(t.link("src/a.ts"));
+			expect(t.resolve).toHaveBeenCalledTimes(2);
+		});
+
+		it("asks again for a word that already used the answer", async () => {
+			const t = setupLive([{ text: "src/a.ts src/b.ts" }]);
+			t.answerNext([hit("src/a.ts"), hit("src/b.ts")]);
+			const first = t.link("src/a.ts");
+			enter(first);
+			await flush();
+			exit(first);
+			const other = t.link("src/b.ts");
+			enter(other);
+			exit(other);
+			expect(t.resolve).toHaveBeenCalledTimes(1);
+			t.answerNext([hit("src/a.ts")]);
+			const again = t.link("src/a.ts");
+			enter(again);
+			await flush();
+			expect(t.resolve).toHaveBeenCalledTimes(2);
+			expect(dec(again).underline).toBe(true);
+		});
+
+		it("does not reuse a failed request", async () => {
+			const t = setupLive([{ text: "see src/a.ts" }]);
+			t.resolve.mockImplementationOnce(() => Promise.reject(new Error("no")));
+			const see = t.link("see");
+			enter(see);
+			await flush();
+			exit(see);
+			t.answerNext([hit("src/a.ts")]);
+			const link = t.link("src/a.ts");
+			enter(link);
+			await flush();
+			expect(t.resolve).toHaveBeenCalledTimes(2);
+			expect(dec(link).underline).toBe(true);
+		});
+	});
+
+	it("a drive-like token does not cost the other paths of its line their links", async () => {
+		const t = setupLive(
+			[{ text: "docker run -v ./a:/app -f docker/Dockerfile" }],
+			60,
+		);
+		const link = t.link("docker/Dockerfile");
+		link.hover!(mouse(), link.text);
+		const [workspaceId, worktreeId, candidates] = t.resolve.mock.calls[0];
+		expect(
+			ResolveTerminalLinksSchema.safeParse({
+				workspaceId,
+				worktreeId,
+				candidates,
+			}).success,
+		).toBe(true);
+		expect(candidates).toContainEqual({
+			kind: "path",
+			value: "docker/Dockerfile",
+		});
+	});
+
+	it("a wrapped tool call links only the path inside it", () => {
+		const t = setupLive([{ text: "Update(src/a.ts)" }]);
+		const [link] = t.provide();
+		expect(link.text).toBe("src/a.ts");
+		expect(link.range).toEqual({
+			start: { x: 8, y: 1 },
+			end: { x: 15, y: 1 },
+		});
+	});
+
+	it("a key=path token opens the file named by the full token when that is the one that exists", async () => {
+		const t = setupLive([{ text: "year=2024/part.csv" }]);
+		t.answerNext([hit("year=2024/part.csv")]);
+		const [link] = t.provide();
+		link.hover!(mouse(), link.text);
+		await flush();
+		link.activate(mouse(true), link.text);
+		expect(t.onOpen).toHaveBeenCalledWith(
+			expect.objectContaining({ relativePath: "year=2024/part.csv" }),
+		);
+	});
+
+	describe("a very long wrapped run", () => {
+		const COLS = 40;
+		const ROWS = 3000;
+		/** Every row is a full 40 cells: a path that names its row, then filler. */
+		const longRun = () =>
+			Array.from({ length: ROWS }, (_, index) => ({
+				text: `src/f${String(index).padStart(4, "0")}.ts `.padEnd(COLS, " x"),
+				wrapped: index > 0,
+			}));
+
+		it("reads only the rows near the pointer", () => {
+			const t = setupLive(longRun(), COLS);
+			const getLine = vi.spyOn(t.term.buffer.active, "getLine");
+			t.provide(1501);
+			const read = getLine.mock.calls.map(([y]) => y);
+			expect(Math.min(...read)).toBeGreaterThan(1300);
+			expect(Math.max(...read)).toBeLessThan(1700);
+		});
+
+		it("maps a link in the middle of the run to its own cells", () => {
+			const t = setupLive(longRun(), COLS);
+			expect(t.link("src/f1500.ts", 1501).range).toEqual({
+				start: { x: 1, y: 1501 },
+				end: { x: 12, y: 1501 },
+			});
+		});
+
+		it("caps the request and still links the hovered row", async () => {
+			const t = setupLive(longRun(), COLS);
+			t.answerNext([hit("src/f1500.ts")]);
+			const link = t.link("src/f1500.ts", 1501);
+			link.hover!(mouse(), link.text);
+			await flush();
+			const sent = t.resolve.mock.calls[0][2] as unknown[];
+			expect(sent.length).toBeLessThanOrEqual(200);
+			expect(dec(link).underline).toBe(true);
+		});
+
+		it("offers no link for a token cut off by the edge of the window", () => {
+			const t = setupLive(wrap(`${"d/".repeat(6000)}a.ts`, COLS), COLS);
+			expect(t.provide(150)).toEqual([]);
 		});
 	});
 
