@@ -198,7 +198,10 @@ export class ClaudeTruth {
 				return;
 			case "PostToolUse":
 			case "PostToolUseFailure":
-				if (d.tool_name === "AskUserQuestion" || d.tool_name === "ExitPlanMode") {
+				if (
+					d.tool_name === "AskUserQuestion" ||
+					d.tool_name === "ExitPlanMode"
+				) {
 					// The form/plan dialog closed with an answer. For a question
 					// form this hook, not a key, is the moment it was submitted.
 					const i = this.pending.indexOf(String(d.tool_name));
@@ -215,7 +218,17 @@ export class ClaudeTruth {
 				this.turnActive = false;
 				this.pending = [];
 				this.openPrompts = Math.max(0, this.openPrompts - 1);
-				if (this.openPrompts > 0) {
+				if (
+					Array.isArray(d.background_tasks) &&
+					d.background_tasks.length > 0
+				) {
+					// The turn "stopped" with a background agent or command still
+					// running; Claude resumes by itself when it finishes. Neither
+					// `done` nor `working` is honest here. Later tool hooks and
+					// the final Stop (no background tasks) label it again.
+					this.turnActive = true;
+					this.label("unknown", "hook.Stop.background-tasks-running");
+				} else if (this.openPrompts > 0) {
 					// A prompt typed ahead is still queued: Claude either starts
 					// it now (another Stop follows) or already folded it into
 					// this turn. Hooks cannot tell yet, so say so.

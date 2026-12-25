@@ -14,6 +14,7 @@ import type {
 	TerminalErrorEvent,
 	TerminalWatchStateEvent,
 	AttentionVerdictEvent,
+	AttentionExternalVerdictEvent,
 	AttentionFocusSessionEvent,
 	AttentionSyncContext,
 } from "./events.js";
@@ -47,6 +48,11 @@ import type {
 	ReviewCommentChangedEvent,
 } from "./review-comments.js";
 import type { NoteBridgeReply, NoteBridgeRequest } from "./note-bridge.js";
+import type {
+	AttentionHookCliStatus,
+	AttentionHookRequest,
+	AttentionHookResult,
+} from "./attention-hooks.js";
 import type {
 	AgentAttentionBridgeReply,
 	AgentAttentionBridgeRequest,
@@ -799,6 +805,17 @@ export type PhingooDesktopApi = {
 			listener: (event: AttentionFocusSessionEvent) => void,
 		): () => void;
 		syncContext(context: AttentionSyncContext): void;
+		// Agents running outside the app's terminals, per worktree. Optional
+		// like `hooks` below so older test stubs of this slice stay valid.
+		onExternalVerdict?(
+			listener: (event: AttentionExternalVerdictEvent) => void,
+		): () => void;
+		// Opt-in hook installer (Settings → Attention). Ids only, no paths.
+		hooks?: {
+			status(): Promise<AttentionHookCliStatus[]>;
+			preview(request: AttentionHookRequest): Promise<AttentionHookResult>;
+			apply(request: AttentionHookRequest): Promise<AttentionHookResult>;
+		};
 	};
 	system: {
 		onUpdateAvailable(listener: (info: UpdateInfo) => void): () => void;

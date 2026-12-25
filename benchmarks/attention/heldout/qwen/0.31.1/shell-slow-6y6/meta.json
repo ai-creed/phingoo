@@ -1,0 +1,15 @@
+{
+	"id": "shell-slow-6y6",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-amber-willow-lib",
+	"scenario": "shell-slow",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798218849769,
+	"durationSec": 28.605,
+	"exitCode": 129
+}

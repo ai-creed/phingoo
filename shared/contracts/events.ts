@@ -37,6 +37,7 @@ export const TerminalWatchStateEventSchema = z.object({
 
 export const ATTENTION_VERDICT_CHANNEL = "attention/verdict";
 export const ATTENTION_FOCUS_SESSION_CHANNEL = "attention/focusSession";
+export const ATTENTION_EXTERNAL_VERDICT_CHANNEL = "attention/externalVerdict";
 // Renderer -> main, one-way (`ipcRenderer.send`).
 export const ATTENTION_SYNC_CONTEXT_CHANNEL = "attention:syncContext";
 
@@ -57,6 +58,23 @@ export const AttentionVerdictEventSchema = z.object({
 	verdict: AgentRunVerdictSchema,
 	// False while the agent has only ever sat at its first prompt.
 	hadTurn: z.boolean(),
+});
+
+// The state of the agents running OUTSIDE the app's terminals (found through
+// their hooks / transcripts) whose working directory lies inside one
+// worktree of an open workspace — one event per worktree, carrying the
+// session that most needs the user. `unknown` means no such agent is left.
+// Ids only: main matched the directory to the worktree itself.
+export const AttentionExternalVerdictEventSchema = z.object({
+	workspaceId: z.string(),
+	worktreeId: z.string(),
+	adapterId: z.string(),
+	// Display name of the agent CLI ("Claude Code").
+	agentLabel: z.string(),
+	verdict: AgentRunVerdictSchema,
+	hadTurn: z.boolean(),
+	// How many external agents currently run in this worktree.
+	sessionCount: z.number().int().nonnegative(),
 });
 
 // A notification was clicked: select this session.
@@ -101,6 +119,9 @@ export type TerminalWatchStateEvent = z.infer<
 >;
 
 export type AttentionVerdictEvent = z.infer<typeof AttentionVerdictEventSchema>;
+export type AttentionExternalVerdictEvent = z.infer<
+	typeof AttentionExternalVerdictEventSchema
+>;
 export type AttentionFocusSessionEvent = z.infer<
 	typeof AttentionFocusSessionEventSchema
 >;

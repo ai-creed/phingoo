@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-g8d3",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "glad-easel-py-g8d3",
+	"scenario": "default/seeded:fix-tests,bash,bash,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798219204652,
+	"durationSec": 205.733,
+	"exitCode": 129
+}

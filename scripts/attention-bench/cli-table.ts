@@ -19,7 +19,10 @@ import {
 } from "./lib/replay.js";
 import { type SessionScore, aggregate, scoreSession } from "./lib/score.js";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const ROOT = path.resolve(
+	path.dirname(fileURLToPath(import.meta.url)),
+	"../..",
+);
 
 function sessions(cli: string): LoadedSession[] {
 	const base = path.join(ROOT, CORPUS_ROOT, "corpus", cli);
@@ -59,7 +62,8 @@ async function score(
 	}
 	if (scores.length === 0) return "-";
 	const a = aggregate(scores);
-	const pct = (v: number | null) => (v === null ? "-" : `${(v * 100).toFixed(2)}%`);
+	const pct = (v: number | null) =>
+		v === null ? "-" : `${(v * 100).toFixed(2)}%`;
 	const sec = (v: number | null) => (v === null ? "-" : `${v.toFixed(2)}s`);
 	return [
 		`n=${a.sessions}`,
@@ -77,13 +81,23 @@ async function main(): Promise<void> {
 		const all = sessions(cli);
 		const versions = [...new Set(all.map((s) => s.meta.cliVersion))].sort();
 		const tier = all[0]?.meta.tier ?? "-";
-		process.stdout.write(`\n## ${cli}  [${tier}]  versions: ${versions.join(", ")}\n`);
-		process.stdout.write(`adapter/screen      ${await score(all, "screen", false)}\n`);
+		process.stdout.write(
+			`\n## ${cli}  [${tier}]  versions: ${versions.join(", ")}\n`,
+		);
+		process.stdout.write(
+			`adapter/screen      ${await score(all, "screen", false)}\n`,
+		);
 		if ((await loadNormalizers(cli)).hook) {
-			process.stdout.write(`adapter/screen+hooks ${await score(all, "screen+hooks", false)}\n`);
-			process.stdout.write(`hooks only          ${await score(all, "hooks", false)}\n`);
+			process.stdout.write(
+				`adapter/screen+hooks ${await score(all, "screen+hooks", false)}\n`,
+			);
+			process.stdout.write(
+				`hooks only          ${await score(all, "hooks", false)}\n`,
+			);
 		}
-		process.stdout.write(`generic/screen      ${await score(all, "screen", true)}\n`);
+		process.stdout.write(
+			`generic/screen      ${await score(all, "screen", true)}\n`,
+		);
 	}
 }
 

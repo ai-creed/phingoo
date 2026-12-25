@@ -151,11 +151,38 @@ receiver calls it.
   the best match the signal is **dropped** (`ambiguous-cwd`): attributing a
   "needs input" to the wrong agent is a false "needs you", and the screen
   still covers both.
+- **By cwd, CLI-aware** — a tracked session known to run a different CLI
+  than the one reporting is not a candidate (a Codex hook never flips a
+  Claude Code terminal).
 - **External** — a cwd that matches no pty session creates a session keyed
-  `cwd:<path>` (an agent the app did not spawn). It has no screen and never
-  holds a timer; it ends on its own `session-end` signal. Its verdicts reach
-  the notifier and the diagnostics log; they are not pushed to the renderer
-  (§10, open decision 4).
+  `cwd:<path>` (an agent the app did not spawn) — in the standalone notifier.
+  **In the app this is switched off** (`externalSessions: false`): there the
+  `ExternalSessionWatcher` owns external sessions (it also reads transcripts
+  and expires silent ones) and `ExternalAttentionRouter` routes them; see
+  the hooks spec §3a.
+
+### 4.5 The agent left
+
+A pty is a login shell: when the agent CLI quits, the shell prompt returns,
+the adapter reads `unknown`, and the core (by design) keeps its last verdict.
+The service therefore withdraws — emits `unknown` and starts the session over
+with a clean core, still tracked — when:
+
+- the agent's own **`session-end`** hook arrives for a pty session (at once);
+- the screen has read **`unknown` at every sample for `unknownWithdrawMs`
+  (10 s)** while a verdict stood, *and* the adapter had recognized at least
+  one screen of this agent before (an agent it cannot read at all — hooks
+  only — is never withdrawn for it). The run starts at the first unknown
+  sample; a recognized frame ends it, a hook/transcript signal restarts its
+  clock. At the deadline the screen is read once more through the session's
+  single timer, because a silent shell prompt produces no output to sample.
+
+Untracking (the renderer no longer lists the process) and the pty exit were
+already withdrawals. Known limit: Claude Code versions that render inline
+(2.1.118 in the corpus) leave their input box on screen after `/exit`; the
+Claude adapter still reads that frame as `done`, so without the `session-end`
+hook the verdict stands until the box scrolls away or the terminal is
+cleared. That is an adapter question (`detector/adapters/claude.ts`).
 
 ## 5. Renderer: the `detector` attention source
 
@@ -256,6 +283,8 @@ Decision logic is pure (`decideNotification`, `countWaiting`,
 |---|---|---|
 | `attention/verdict` | main → renderer | `{terminalSessionId, adapterId, verdict, hadTurn}` |
 | `attention/focusSession` | main → renderer | `{terminalSessionId}` |
+| `attention/externalVerdict` | main → renderer | `{workspaceId, worktreeId, adapterId, agentLabel, verdict, hadTurn, sessionCount}` — agents outside the app, per worktree |
+| `attentionHooks:status` / `:preview` / `:apply` | renderer → main (invoke) | `{target, action}` — CLI id + `install`/`uninstall`; never a path |
 | `attention:syncContext` | renderer → main (one-way) | `{workspaceId, resync, agents[], visibleTerminalSessionIds[], suppressedWorktreeIds[], worktreeLabels{}}` |
 
 All three carry ids and display labels only; main resolves the working
@@ -313,13 +342,13 @@ samples). The logger stays opt-in (`PHINGOO_AGENT_ATTENTION_LOG`).
    the row even when that session is on screen, until it is selected again or
    the next turn starts. The alternative is to show `idle` for a turn that
    ended in view.
-3. **Agent exits, shell stays.** A pty is a login shell; when the agent CLI
-   quits, the shell prompt returns and the adapter reads `unknown`, which
-   never displaces a known state. The last verdict therefore stands until the
-   shell exits or another agent starts. A "the agent left" rule (shell prompt
-   detection or a `session-end` hook) would fix it.
-4. **External sessions in the UI.** Agents the app did not spawn (signals
-   keyed by cwd) get notifications and log entries but no sidebar row.
+3. **Agent exits, shell stays.** Resolved in §4.5 (10 s of unrecognized
+   screen, or the `session-end` hook). Open: the 10 s value, and the inline
+   Claude Code exit screen noted there.
+4. **External sessions in the UI.** Resolved as the smallest slice: an
+   external agent whose directory lies inside a worktree of an open workspace
+   shows on that worktree's session (hooks spec §3a); others only notify.
+   There is still no list of external agents.
 5. **Samantha contract.** Detector transitions are sent as `source:
    "terminal"`; adding a `detector` value needs a coordinated change.
 6. **Notifications in `legacy` mode.** The notifier is driven by detector

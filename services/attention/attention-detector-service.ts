@@ -9,6 +9,7 @@ import {
 	type AgentRunVerdict,
 	type AgentSignal,
 	type BufferLike,
+	type ScreenReading,
 } from "./detector/index.js";
 
 // Main-process host of the attention detector (spec
@@ -93,15 +94,45 @@ export type AttentionDetectorServiceDeps = {
 	clearTimer?: (handle: AttentionTimerHandle) => void;
 	sampleIntervalMs?: number;
 	enabled?: boolean;
+	/**
+	 * How long a tracked session's screen may read `unknown` without a break,
+	 * while a verdict stands, before the service withdraws that verdict ("the
+	 * agent left" — see `trackUnknownRun`). 0 disables the rule.
+	 */
+	unknownWithdrawMs?: number;
+	/**
+	 * Whether a cwd-routed signal that matches no pty session creates an
+	 * "external" session here (default true: the standalone notifier). The app
+	 * passes false — there the `ExternalSessionWatcher` owns external sessions
+	 * (it also sees transcripts and expires silent ones), and tracking them
+	 * twice would notify twice.
+	 */
+	externalSessions?: boolean;
 };
 
 export const DEFAULT_SAMPLE_INTERVAL_MS = 100;
+export const DEFAULT_UNKNOWN_WITHDRAW_MS = 10_000;
 
 type Session = {
 	key: string;
 	meta: AttentionTrackedSession;
 	external: boolean;
+	/** The real adapter; `detector` runs on a recording wrapper of it. */
+	adapter: AgentAdapter;
 	detector: AgentStateDetector;
+	/** What the adapter made of the most recent frame; null before any. */
+	lastReading: ScreenReading | null;
+	/**
+	 * Start of the current unbroken run of `unknown` screen readings while a
+	 * verdict stands, or null. See `trackUnknownRun`.
+	 */
+	unknownSince: number | null;
+	/**
+	 * True once the adapter has recognized a screen of this agent. Only then
+	 * does a screen that reads `unknown` mean anything: an agent the adapter
+	 * cannot read at all (hooks only) must not be withdrawn for it.
+	 */
+	screenRecognized: boolean;
 	hadTurn: boolean;
 	/** Last verdict handed to listeners (state + detail), or null. */
 	emittedState: AgentRunState;
@@ -142,6 +173,8 @@ export class AttentionDetectorService implements AttentionSignalSink {
 		AttentionDetectorServiceDeps["clearTimer"]
 	>;
 	private readonly sampleIntervalMs: number;
+	private readonly unknownWithdrawMs: number;
+	private readonly externalSessions: boolean;
 	private enabled: boolean;
 	private disposed = false;
 
@@ -153,6 +186,9 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			deps.clearTimer ??
 			((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
 		this.sampleIntervalMs = deps.sampleIntervalMs ?? DEFAULT_SAMPLE_INTERVAL_MS;
+		this.unknownWithdrawMs =
+			deps.unknownWithdrawMs ?? DEFAULT_UNKNOWN_WITHDRAW_MS;
+		this.externalSessions = deps.externalSessions ?? true;
 		this.enabled = deps.enabled ?? true;
 	}
 
@@ -190,8 +226,32 @@ export class AttentionDetectorService implements AttentionSignalSink {
 		return {
 			verdict: session.detector.current(),
 			hadTurn: session.hadTurn,
-			adapterId: session.detector.adapter.id,
+			adapterId: session.adapter.id,
 		};
+	}
+
+	/**
+	 * True when one of the app's own agent terminals plausibly IS the agent an
+	 * outside source (a transcript file, a hook without a terminal id) reports
+	 * from `cwd`: a tracked pty session whose working directory contains it
+	 * and, when both sides know it, runs the same CLI. Used to keep such a
+	 * session from also being listed as "external".
+	 */
+	ownsAgentAt(cwd: string, adapterId?: string | null): boolean {
+		const target = normalizeCwd(cwd);
+		for (const session of this.sessions.values()) {
+			if (session.external || !session.meta.cwd) continue;
+			if (!isInside(target, normalizeCwd(session.meta.cwd))) continue;
+			if (
+				adapterId &&
+				session.adapter !== genericAdapter &&
+				session.adapter.id !== adapterId
+			) {
+				continue;
+			}
+			return true;
+		}
+		return false;
 	}
 
 	// -----------------------------------------------------------------------
@@ -213,10 +273,11 @@ export class AttentionDetectorService implements AttentionSignalSink {
 				cwd: meta.cwd ?? existing.meta.cwd,
 				worktreeId: meta.worktreeId ?? existing.meta.worktreeId,
 			};
-			if (existing.detector.adapter === genericAdapter) {
+			if (existing.adapter === genericAdapter) {
 				const next = pickAdapter(existing.meta);
 				if (next !== genericAdapter) {
-					existing.detector = new AgentStateDetector(next, this.now());
+					existing.adapter = next;
+					this.resetDetector(existing);
 					this.requestSample(existing, 0);
 				}
 			}
@@ -298,11 +359,14 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			if (!session) return { delivered: false, reason: "unknown-session" };
 		} else {
 			const cwd = normalizeCwd(target.cwd);
-			const match = this.matchByCwd(cwd);
+			const match = this.matchByCwd(cwd, options?.adapterId);
 			if (match === "ambiguous") {
 				return { delivered: false, reason: "ambiguous-cwd" };
 			}
 			session = match ?? undefined;
+			if (!session && !this.externalSessions) {
+				return { delivered: false, reason: "unknown-session" };
+			}
 			if (!session) {
 				to = "external";
 				const key = `cwd:${cwd}`;
@@ -332,8 +396,17 @@ export class AttentionDetectorService implements AttentionSignalSink {
 		}
 		const key = session.key;
 		if (this.enabled) {
-			session.detector.pushSignal(signal);
-			this.emitIfChanged(session);
+			if (!session.external && signal.kind === "session-end") {
+				// The agent itself says it is gone (quit, /clear, logout) while
+				// its shell lives on: stop vouching for what it last showed. A
+				// new agent in the same terminal starts from a clean detector.
+				this.withdraw(session);
+			} else {
+				session.detector.pushSignal(signal);
+				// A signal proves the agent is alive whatever the screen reads.
+				if (session.unknownSince !== null) session.unknownSince = this.now();
+				this.emitIfChanged(session);
+			}
 			this.arm(session);
 		}
 		// An external session has no pty exit to end it; its own session-end
@@ -353,13 +426,8 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			for (const session of this.sessions.values()) {
 				this.cancelTimer(session);
 				session.sampleDueAt = null;
-				if (session.emittedState !== "unknown") this.emitReset(session);
 				// Start clean if the detector is switched back on.
-				session.detector = new AgentStateDetector(
-					session.detector.adapter,
-					this.now(),
-				);
-				session.hadTurn = false;
+				this.withdraw(session);
 			}
 			return;
 		}
@@ -389,7 +457,12 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			key,
 			meta,
 			external,
+			adapter,
+			// Replaced just below; the wrapper needs the session object.
 			detector: new AgentStateDetector(adapter, this.now()),
+			lastReading: null,
+			unknownSince: null,
+			screenRecognized: false,
 			hadTurn: false,
 			emittedState: "unknown",
 			emittedDetail: null,
@@ -398,17 +471,103 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			timer: null,
 			timerAt: null,
 		};
+		this.resetDetector(session);
 		this.sessions.set(key, session);
 		return session;
 	}
 
-	/** The one tracked pty agent session whose cwd contains `cwd`, if unique. */
-	private matchByCwd(cwd: string): Session | "ambiguous" | null {
+	/**
+	 * Give the session a fresh core. The core runs on a thin wrapper of the
+	 * adapter that records each screen reading, so the service can see "the
+	 * adapter recognizes nothing here" (which the core, by design, swallows:
+	 * `unknown` never displaces a known state) without reading a frame twice.
+	 */
+	private resetDetector(session: Session): void {
+		const adapter = session.adapter;
+		const recording: AgentAdapter = {
+			id: adapter.id,
+			label: adapter.label,
+			binaries: adapter.binaries,
+			titlePattern: adapter.titlePattern,
+			settle: adapter.settle,
+			readScreen: (frame) => {
+				const reading = adapter.readScreen(frame);
+				session.lastReading = reading;
+				if (reading.state !== "unknown") session.screenRecognized = true;
+				return reading;
+			},
+		};
+		session.detector = new AgentStateDetector(recording, this.now());
+		session.lastReading = null;
+		session.unknownSince = null;
+		session.screenRecognized = false;
+		session.hadTurn = false;
+	}
+
+	/**
+	 * Stop vouching for a session that stays tracked: emit the `unknown`
+	 * verdict (the renderer's legacy path resumes, the badge drops it) and
+	 * start over with a clean core, so nothing of the agent that left leaks
+	 * into whatever runs in that terminal next.
+	 */
+	private withdraw(session: Session): void {
+		if (session.emittedState !== "unknown") this.emitReset(session);
+		this.resetDetector(session);
+	}
+
+	/**
+	 * "The agent left" rule. A pty is a login shell: when the agent CLI quits,
+	 * the shell prompt comes back, the adapter reads `unknown`, and the core
+	 * keeps the last verdict for ever. So: once a verdict stands, the adapter
+	 * has shown it can read this agent's screens, and the screen has then read
+	 * `unknown` at every sample for `unknownWithdrawMs`, the verdict is
+	 * withdrawn. The run starts at the first unknown sample (which only output
+	 * produces); a recognized frame ends it and a hook/transcript signal
+	 * restarts its clock. At the deadline the screen is read once more — a
+	 * silent shell prompt produces no further output to sample — via the
+	 * session's single timer; a session with nothing to withdraw holds none.
+	 */
+	private trackUnknownRun(session: Session, now: number): void {
+		if (this.unknownWithdrawMs <= 0) return;
+		const standing = session.detector.current().state !== "unknown";
+		if (
+			!standing ||
+			!session.screenRecognized ||
+			session.lastReading?.state !== "unknown"
+		) {
+			session.unknownSince = null;
+			return;
+		}
+		if (session.unknownSince === null) {
+			session.unknownSince = now;
+			return;
+		}
+		if (now - session.unknownSince >= this.unknownWithdrawMs) {
+			this.withdraw(session);
+		}
+	}
+
+	/**
+	 * The one tracked pty agent session whose cwd contains `cwd`, if unique.
+	 * A session known to run a different CLI than the one reporting is not a
+	 * candidate: a Codex hook must not flip a Claude Code terminal's state.
+	 */
+	private matchByCwd(
+		cwd: string,
+		adapterId?: string,
+	): Session | "ambiguous" | null {
 		let best: Session | null = null;
 		let bestLength = -1;
 		let tie = false;
 		for (const session of this.sessions.values()) {
 			if (session.external || !session.meta.cwd) continue;
+			if (
+				adapterId &&
+				session.adapter !== genericAdapter &&
+				session.adapter.id !== adapterId
+			) {
+				continue;
+			}
 			const sessionCwd = normalizeCwd(session.meta.cwd);
 			if (!isInside(cwd, sessionCwd)) continue;
 			if (sessionCwd.length > bestLength) {
@@ -448,6 +607,10 @@ export class AttentionDetectorService implements AttentionSignalSink {
 		if (deadline !== null && deadline > session.lastPolledAt) {
 			due = due === null ? deadline : Math.min(due, deadline);
 		}
+		if (session.unknownSince !== null) {
+			const recheck = session.unknownSince + this.unknownWithdrawMs;
+			due = due === null ? recheck : Math.min(due, recheck);
+		}
 		if (due === null) {
 			this.cancelTimer(session);
 			return;
@@ -468,9 +631,18 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			return;
 		}
 		const now = this.now();
-		if (session.sampleDueAt !== null && session.sampleDueAt <= now) {
-			session.sampleDueAt = null;
+		const recheckDue =
+			session.unknownSince !== null &&
+			now - session.unknownSince >= this.unknownWithdrawMs;
+		if (
+			(session.sampleDueAt !== null && session.sampleDueAt <= now) ||
+			recheckDue
+		) {
+			if (session.sampleDueAt !== null && session.sampleDueAt <= now) {
+				session.sampleDueAt = null;
+			}
 			this.sample(session, now);
+			this.trackUnknownRun(session, now);
 		} else {
 			session.detector.poll(now);
 		}
@@ -483,6 +655,8 @@ export class AttentionDetectorService implements AttentionSignalSink {
 		// Looked up every time, so a replaced mirror is picked up on the next
 		// sample and a disposed one simply stops producing frames.
 		const mirror = this.getMirror(session.key);
+		// No frame, no reading: a missing mirror is not "nothing recognized".
+		session.lastReading = null;
 		if (!mirror) {
 			session.detector.poll(now);
 			return;
@@ -545,7 +719,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			terminalSessionId: session.external ? null : session.key,
 			cwd: session.meta.cwd,
 			worktreeId: session.meta.worktreeId,
-			adapterId: session.detector.adapter.id,
+			adapterId: session.adapter.id,
 			provider: session.meta.provider,
 			verdict,
 			previousState,

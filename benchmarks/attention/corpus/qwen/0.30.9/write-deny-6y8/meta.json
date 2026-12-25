@@ -1,0 +1,15 @@
+{
+	"id": "write-deny-6y8",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-tidy-valley-app",
+	"scenario": "write-deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798218252152,
+	"durationSec": 21.305,
+	"exitCode": 129
+}

@@ -1,0 +1,15 @@
+{
+	"id": "multi-turn-66b",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-vivid-cedar-api",
+	"scenario": "multi-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798219437133,
+	"durationSec": 47.422,
+	"exitCode": null
+}

@@ -77,8 +77,18 @@ export function normalizeClaudeHook(
 	const p = record(payload);
 	if (!p) return null;
 	switch (p.hook_event_name) {
-		case "SessionStart":
-			return signal("session-start", at, clip(p.source, 40));
+		case "SessionStart": {
+			// On Claude Code this hook fires when the idle prompt is up
+			// (startup, --resume, /clear), so it is reported as the end of a
+			// turn: the detector deliberately gives the generic
+			// `session-start` no state because other CLIs fire theirs before
+			// onboarding. After a compaction (`compact`) the surrounding turn
+			// may still be running, so that one stays stateless.
+			const source = clip(p.source, 40);
+			return source === "compact"
+				? signal("session-start", at, source)
+				: signal("turn-end", at, null);
+		}
 		case "UserPromptSubmit":
 			return signal("turn-start", at);
 		case "PreToolUse":
@@ -105,7 +115,13 @@ export function normalizeClaudeHook(
 			}
 			if (type) return null; // auth_success and other FYI types
 			// Versions before `notification_type` carry only the sentence.
-			if (message && /needs your (?:permission|approval)/i.test(message)) {
+			// Seen: "Claude needs your permission to use Bash", "Claude Code
+			// needs your approval for the plan", "Claude Code needs your
+			// attention" (question forms).
+			if (
+				message &&
+				/needs your (?:permission|approval|attention)/i.test(message)
+			) {
 				return signal("needs-input", at, message);
 			}
 			if (message && /waiting for your input/i.test(message)) {

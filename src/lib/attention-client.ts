@@ -11,9 +11,21 @@ function bridge(): PhingooDesktopApi["attention"] {
 	return (window.phingoo as PhingooDesktopApi | undefined)?.attention;
 }
 
-export const attention: NonNullable<PhingooDesktopApi["attention"]> = {
+type AttentionBridge = NonNullable<PhingooDesktopApi["attention"]>;
+
+export const attention: Required<Omit<AttentionBridge, "hooks">> = {
 	onVerdict: (listener) => bridge()?.onVerdict(listener) ?? (() => {}),
 	onFocusSession: (listener) =>
 		bridge()?.onFocusSession(listener) ?? (() => {}),
 	syncContext: (context) => bridge()?.syncContext(context),
+	onExternalVerdict: (listener) =>
+		bridge()?.onExternalVerdict?.(listener) ?? (() => {}),
 };
+
+/**
+ * The opt-in hook installer (Settings → Attention), or `null` where the
+ * bridge does not offer it — the settings row then does not render at all.
+ */
+export function attentionHooks(): AttentionBridge["hooks"] | null {
+	return bridge()?.hooks ?? null;
+}

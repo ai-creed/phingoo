@@ -1,0 +1,15 @@
+{
+	"id": "crush-1.2.0-cancel-205",
+	"cli": "crush",
+	"cliVersion": "1.2.0",
+	"tier": "scripted-model",
+	"repo": "hollow-ember-crush-205",
+	"scenario": "cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/1.2.0/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218266675,
+	"durationSec": 76.448,
+	"exitCode": 0
+}

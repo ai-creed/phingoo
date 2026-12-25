@@ -16,7 +16,9 @@ const INTERRUPT_HINT =
 	/\b(?:esc|escape|ctrl\s*\+\s*c|ctrl-c)\b(?:\s+(?:press\s+)?again)?\s+(?:to\s+)?(?:interrupt|cancel|stop)\b/i;
 const ENTER_HINT =
 	/\b(?:enter|return|↵|⏎)\b[^\n]{0,10}?\b(?:to\s+)?(?:confirm|select|continue|submit|approve)\b/i;
-const KEY_BUTTONS = /\[y\]\s*(?:Approve|Yes|Allow)\b.*\[n\]\s*(?:Deny|No|Reject)\b/i;
+// A line made of nothing but key buttons: "[y] Approve   [n] Deny".
+const KEY_BUTTONS =
+	/^\s*[│┃|]?\s*\[y\]\s*(?:Approve|Yes|Allow)\s+\[n\]\s*(?:Deny|No|Reject)\s*[│┃|]?\s*$/i;
 // A yes/no question only counts while nothing has been typed after it.
 const YES_NO_OPEN =
 	/(?:\(y\/n\)|\[y\/n\]|\[Y\/n\]|\[y\/N\]|\(Y\)es\/\(N\)o[^\n]*\]|\[\(y\)es,\s*\(n\)o\])\s*[:?]?\s*$/;
@@ -25,6 +27,15 @@ const NUMBERED_CHOICE = /^\s*[│┃|]?\s*(?:[❯›>→]\s*)?\d+\.\s+\S/;
 const BUTTON_ROW = /\b(?:Allow|Yes|Approve)\b.*\b(?:Deny|Reject|No)\b/;
 const RULE = /^\s*[│┃]?\s*[─━╭╰╹▀]{8,}/;
 const PROMPT = /^\s*[│┃]?\s*(?:[a-z][a-z-]*>|[>❯›])(?:\s.*)?$/;
+
+/** A rule directly above `row`, or above up to three unbroken lines (aider lists the files in the chat there). */
+function ruleAbove(lines: readonly string[], row: number): boolean {
+	for (let i = row - 1; i >= Math.max(0, row - 4); i--) {
+		if (RULE.test(lines[i])) return true;
+		if (lines[i].trim() === "") return false;
+	}
+	return false;
+}
 
 export function readGenericScreen(frame: ScreenFrame): ScreenReading {
 	const tail = bottomLines(frame, 14);
@@ -39,7 +50,7 @@ export function readGenericScreen(frame: ScreenFrame): ScreenReading {
 	if (YES_NO_OPEN.test(lastLine)) {
 		return reading("waiting", "generic.yes-no", unbox(lastLine));
 	}
-	const confirm = findLine(tail.slice(-5), ENTER_HINT);
+	const confirm = findLine(tail, ENTER_HINT);
 	const choices = tail.filter((l) => NUMBERED_CHOICE.test(l)).length;
 	if (
 		confirm &&
@@ -49,7 +60,7 @@ export function readGenericScreen(frame: ScreenFrame): ScreenReading {
 	) {
 		return reading("waiting", "generic.confirm-menu", question());
 	}
-	if (findLine(tail.slice(-5), KEY_BUTTONS)) {
+	if (findLine(tail, KEY_BUTTONS)) {
 		return reading("waiting", "generic.confirm-keys", question());
 	}
 
@@ -57,16 +68,22 @@ export function readGenericScreen(frame: ScreenFrame): ScreenReading {
 		return reading("working", "generic.interrupt-hint");
 	}
 
-	// Input prompt framed by a rule or box within the bottom rows.
-	const end = lastContentRow(frame);
+	// An input prompt framed by a rule, with the cursor parked in it. (A
+	// line-oriented CLI leaves the submitted prompt on screen while it works,
+	// but the cursor has moved on.)
+	const row = frame.cursorRow;
 	const lines = frame.lines;
-	for (let i = end; i >= Math.max(1, end - 8); i--) {
-		if (!PROMPT.test(lines[i])) continue;
-		const ruleAbove = RULE.test(lines[i - 1]);
-		if (!ruleAbove && !RULE.test(lines[i + 1] ?? "")) continue;
-		// Some TUIs keep the box on screen during a turn and put the spinner
-		// as the last transcript line above it, however far up that is.
-		let above = i - (ruleAbove ? 2 : 1);
+	if (
+		row >= lastContentRow(frame) - 6 &&
+		PROMPT.test(lines[row] ?? "") &&
+		(ruleAbove(lines, row) || RULE.test(lines[row + 1] ?? ""))
+	) {
+		// Some TUIs keep the input box during a turn and show the spinner as
+		// the last transcript line above it, however far up that is.
+		let above = row - 1;
+		while (above >= 0 && !RULE.test(lines[above]) && lines[above].trim() !== "")
+			above--;
+		if (above >= 0 && RULE.test(lines[above])) above--;
 		while (above >= 0 && lines[above].trim() === "") above--;
 		if (above >= 0 && INTERRUPT_HINT.test(lines[above])) {
 			return reading("working", "generic.interrupt-hint");

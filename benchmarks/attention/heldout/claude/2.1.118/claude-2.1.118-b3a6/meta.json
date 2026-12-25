@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-b3a6",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "no-login",
+	"repo": "fuzzy-nectar-go-b3a6",
+	"scenario": "fresh:login-screen",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798218902000,
+	"durationSec": 20.745,
+	"exitCode": 129
+}

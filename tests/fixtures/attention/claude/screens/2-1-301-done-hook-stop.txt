@@ -1,0 +1,30 @@
+ 
+  The island had no electricity beyond the lamp, and the lamp had no need of it. The great lens
+  turned on its bath of mercury, a slow weight of glass that Teodor wound every four hours through
+  the night. He liked the work. Winding was a kind of conversation. The mechanism answered with a
+  small iron sigh, and he answered back by checking the oil.
+
+  The supply boat came on the first Tuesday of each month. Usually it brought flour, paraffin, and
+  the newspaper, three weeks old by the time he read it. This February it brought a young woman
+  named Imke, who had been sent by the mainland council to write a report on whether the light
+  should be automated.
+
+  "You understand," she said on the landing, shielding her eyes from the wind, "that the machines
+  can do this now. Sensors. Timers. Nobody needs
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Without using any tools, explain in about 80 words what a race condition is.                      
+
+● A race condition happens when a program's correct behavior depends on the timing or ordering of
+  concurrent operations, and two or more threads or processes access shared state without
+  coordination. If one thread reads a value, another writes to it, and the first then acts on stale
+  data, the result depends on which operation happens to run first. The bug is often intermittent
+  and hard to reproduce. Typical fixes include locks, atomic operations, or message passing that
+  enforces a consistent order.
+
+✻ Churned for 1s · done 4:51 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents

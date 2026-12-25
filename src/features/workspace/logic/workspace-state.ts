@@ -333,6 +333,16 @@ export type WorkspaceAction =
 			onlyIfTerminalSessionId?: string;
 	  }
 	| {
+			// The attention detector's verdict for agents that run OUTSIDE the
+			// app's terminals, in this worktree's directory (spec 2026-12-25
+			// hooks §3). Session-level because no process row belongs to them;
+			// `reason: null` withdraws it. Authoritative like the process-level
+			// detector reason: the latest replaces the previous, no rank gate.
+			type: "session/reportExternalDetectorVerdict";
+			worktreeId: string;
+			reason: AgentAttentionReason | null;
+	  }
+	| {
 			type: "session/reportAgentAttention";
 			worktreeId: string;
 			reason: AgentAttentionReason;
@@ -1459,6 +1469,44 @@ export function workspaceReducer(
 		};
 	}
 
+	if (action.type === "session/reportExternalDetectorVerdict") {
+		const session = state.sessionsByWorktreeId[action.worktreeId];
+		if (!session) return state;
+		if (action.reason !== null && action.reason.source !== "detector") {
+			return state;
+		}
+		const current = session.agentAttentionReasons.detector;
+		let nextReasons: AgentAttentionReasonsBySource;
+		if (action.reason === null) {
+			if (!current) return state;
+			const { detector: _withdrawn, ...remaining } =
+				session.agentAttentionReasons;
+			nextReasons = remaining;
+		} else {
+			if (
+				current &&
+				current.state === action.reason.state &&
+				current.summary === action.reason.summary
+			) {
+				return state;
+			}
+			nextReasons = {
+				...session.agentAttentionReasons,
+				detector: action.reason,
+			};
+		}
+		return {
+			...state,
+			sessionsByWorktreeId: {
+				...state.sessionsByWorktreeId,
+				[action.worktreeId]: {
+					...session,
+					agentAttentionReasons: nextReasons,
+				},
+			},
+		};
+	}
+
 	if (action.type === "session/reportAgentAttention") {
 		const session = state.sessionsByWorktreeId[action.worktreeId];
 		if (!session) return state;
@@ -1608,11 +1656,26 @@ export function workspaceReducer(
 				},
 			};
 		}
+		// A LIVE external-detector reason (an agent outside the app that is
+		// waiting / working / at its prompt) survives a clear-all for the same
+		// reason the process-level one does: looking at the worktree does not
+		// answer that agent's prompt. Only its next verdict changes it.
+		const external = session.agentAttentionReasons.detector;
+		const kept: AgentAttentionReasonsBySource =
+			external && isLiveDetectorState(external.state)
+				? { detector: external }
+				: {};
+		if (
+			Object.keys(session.agentAttentionReasons).length ===
+			Object.keys(kept).length
+		) {
+			return state;
+		}
 		return {
 			...state,
 			sessionsByWorktreeId: {
 				...state.sessionsByWorktreeId,
-				[action.worktreeId]: { ...session, agentAttentionReasons: {} },
+				[action.worktreeId]: { ...session, agentAttentionReasons: kept },
 			},
 		};
 	}

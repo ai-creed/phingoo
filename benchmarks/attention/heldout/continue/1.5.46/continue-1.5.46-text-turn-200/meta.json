@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.46-text-turn-200",
+	"cli": "continue",
+	"cliVersion": "1.5.46",
+	"tier": "scripted-model",
+	"repo": "quiet-lantern-continue-200",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.46/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/1yhmnbm/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219074338,
+	"durationSec": 38.086,
+	"exitCode": 0
+}

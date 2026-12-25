@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-a9s4",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "lucid-rocket-go-a9s4",
+	"scenario": "acceptEdits/seeded:fix-tests,idle,bash,fix-tests,question",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode acceptEdits",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218664138,
+	"durationSec": 200.541,
+	"exitCode": 0
+}

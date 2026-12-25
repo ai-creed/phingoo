@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.76-text-turn-200",
+	"cli": "cline",
+	"cliVersion": "3.0.76",
+	"tier": "scripted-model",
+	"repo": "eager-ribbon-cline-200",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.76/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/1wihmfi/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/1wihmfi/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218693549,
+	"durationSec": 55.142,
+	"exitCode": 0
+}

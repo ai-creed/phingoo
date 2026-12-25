@@ -7,6 +7,7 @@ import type {
 	RestoreDepth,
 	ThemeMode,
 } from "../../../../shared/models/persisted-settings";
+import { AttentionHooksSettings } from "./AttentionHooksSettings.js";
 import { InsightsSettingsControls } from "./InsightsSettingsControls.js";
 import { PhoneBridgeSettingsSection } from "./PhoneBridgeSettingsSection.js";
 
@@ -255,6 +256,7 @@ export function SettingsDialog({
 								</label>
 							</div>
 						))}
+						<AttentionHooksSettings />
 					</section>
 
 					<section className="settings-dialog__section">

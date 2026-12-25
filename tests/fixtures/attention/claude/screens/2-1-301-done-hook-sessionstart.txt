@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.301
+▝▜██████▀  claude-nonexistent-9 · Claude API
+ ▝▝   ▝▝   /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/idle-easel-go-c8d1
+
+⚠ Model "claude-nonexistent-9" isn't recognized · context assumed to be 200k tokens · update Claude Code, or see 
+  https://code.claude.com/docs/en/model-config
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                      ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "fix lint errors"
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents

@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.150.0-resize-s41-003",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "scripted-model",
+	"repo": "codex-zephyr-proxy",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798218547186,
+	"durationSec": 69.395,
+	"exitCode": 0
+}

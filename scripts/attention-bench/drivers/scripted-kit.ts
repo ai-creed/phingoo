@@ -44,6 +44,10 @@ export const INSTALL_ROOT =
 	process.env.PHINGOO_BENCH_CLI_ROOT ??
 	"/tmp/claude-0/s/559388172298/scratchpad";
 
+// Recording slots are shared machine-wide; PHINGOO_BENCH_IDLE_SCALE < 1
+// shortens the long idle tails (never below 30 s) so more sessions fit.
+const IDLE_SCALE = Number(process.env.PHINGOO_BENCH_IDLE_SCALE ?? 1);
+
 export type LaunchContext = {
 	version: string;
 	/** `<INSTALL_ROOT>/<cli>/<version>` */
@@ -806,7 +810,7 @@ function makeKit(
 			await ctl.sleep(50);
 		},
 		async idle(ms) {
-			await ctl.sleep(ms);
+			await ctl.sleep(Math.max(Math.min(ms, 30_000), ms * IDLE_SCALE));
 		},
 		async resize(cols, rows) {
 			ctl.resize(cols, rows);

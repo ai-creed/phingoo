@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.46-multi-tool-203",
+	"cli": "continue",
+	"cliVersion": "1.5.46",
+	"tier": "scripted-model",
+	"repo": "brisk-quarry-continue-203",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.46/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/1n9is08/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219112523,
+	"durationSec": 71.277,
+	"exitCode": 0
+}

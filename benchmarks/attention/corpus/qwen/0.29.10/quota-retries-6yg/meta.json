@@ -1,0 +1,15 @@
+{
+	"id": "quota-retries-6yg",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-hollow-garnet-svc",
+	"scenario": "quota-retries",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218389532,
+	"durationSec": 24.798,
+	"exitCode": 129
+}

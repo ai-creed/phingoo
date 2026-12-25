@@ -1,0 +1,45 @@
+ Context
+
+ bash test.sh fails. It writes a\n\nb\n\n\nc\n to sample.txt, runs bash count.sh sample.txt, and expects 3. The README says the script
+ "Counts non-empty lines", and the comment in count.sh says the same.
+
+ count.sh runs grep -c "" "$1". An empty pattern matches every line, including blank ones, so the sample file yields 6 and the test fails
+ with FAIL: expected 3, got 6. The bug is the pattern, not the test.
+
+ Approach
+
+ Change the single line in count.sh from grep -c "" "$1" to grep -c . "$1". . matches any line with at least one character, so blank lines
+ are skipped and the sample yields 3.
+
+ Open question: should a line containing only spaces or tabs count as empty? The test does not cover this.
+ - Recommended: grep -c . "$1" counts a whitespace-only line as non-empty. It is the smallest change and matches the literal "non-empty".
+ - Alternative: grep -c '[^[:space:]]' "$1" treats whitespace-only lines as empty. Use this if "empty" should mean "blank".
+
+ Critical files
+
+ - /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/zesty-ferry-sh-d610/count.sh (line 5): the only change.
+ - test.sh: no change. The test is correct.
+ - README.md: no change. It already describes the intended behavior.
+
+ Verification
+
+ 1. Run bash test.sh from the repo root. Expect ok and exit code 0.
+ 2. Spot-check edge cases by hand:
+   - an empty file gives 0;
+   - a file with no trailing newline (printf 'a\nb') gives 2;
+   - if the alternative is chosen, a line of spaces is not counted.
+ 3. Note: test.sh writes sample.txt into the repo root. That file is not in .gitignore, so it will show as untracked after the test runs.
+ Consider adding it to .gitignore or having the test clean up. This is outside the requested fix, so it is left out unless you want it.
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Claude has written up a plan and is ready to execute. Would you like to proceed?
+
+ ❯ 1. Yes, and use auto mode
+   2. Yes, manually approve edits
+   3. Tell Claude what to change
+      shift+tab to approve with this feedback
+
+ ctrl+g to edit in Vim ·
+ /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/zesty-ferry-sh-d610/plans/the-test-for-this-wobbly-tiger.md
+

@@ -67,7 +67,7 @@ export function appendEvent(eventsFile: string, event: SessionEvent): void {
 const SLOT_DIR =
 	process.env.ATTENTION_BENCH_SLOT_DIR ??
 	path.join(os.tmpdir(), "phingoo-attention-bench-slots");
-const SLOTS = Number(process.env.ATTENTION_BENCH_SLOTS ?? 4);
+const SLOTS = Number(process.env.ATTENTION_BENCH_SLOTS ?? 8);
 const MAX_LOAD = Number(process.env.ATTENTION_BENCH_MAX_LOAD ?? os.cpus().length * 1.5);
 
 function pidAlive(pid: number): boolean {

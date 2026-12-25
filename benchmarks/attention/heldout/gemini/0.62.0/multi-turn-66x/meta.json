@@ -1,0 +1,15 @@
+{
+	"id": "multi-turn-66x",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-zesty-tundra-app",
+	"scenario": "multi-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218471919,
+	"durationSec": 58.486,
+	"exitCode": null
+}

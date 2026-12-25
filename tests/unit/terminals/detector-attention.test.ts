@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	detectorVerdictToReason,
+	externalVerdictToReason,
 	isLiveDetectorState,
 } from "../../../src/features/terminals/logic/detector-attention";
 import type { AgentRunVerdict } from "../../../shared/models/agent-run-state";
@@ -96,5 +97,66 @@ describe("isLiveDetectorState", () => {
 		expect(isLiveDetectorState("idle")).toBe(true);
 		expect(isLiveDetectorState("ready")).toBe(false);
 		expect(isLiveDetectorState("failed")).toBe(false);
+	});
+});
+
+describe("externalVerdictToReason", () => {
+	const event = (
+		over: Partial<Parameters<typeof externalVerdictToReason>[0]> = {},
+	) => ({
+		verdict: verdict({ state: "waiting", source: "hook", detail: null }),
+		hadTurn: true,
+		agentLabel: "Claude Code",
+		sessionCount: 1,
+		...over,
+	});
+
+	it("is a detector reason whose summary says it is external", () => {
+		expect(externalVerdictToReason(event(), 7)).toEqual({
+			state: "waiting",
+			source: "detector",
+			summary: "external Claude Code: waiting for your answer",
+			nextAction: null,
+			reportedAt: 7,
+		});
+		expect(
+			externalVerdictToReason(
+				event({
+					verdict: verdict({
+						state: "waiting",
+						detail: "Permission needed: Bash",
+					}),
+				}),
+				7,
+			)?.summary,
+		).toBe("external Claude Code: Permission needed: Bash");
+	});
+
+	it("mentions the other external agents in the same worktree", () => {
+		expect(
+			externalVerdictToReason(event({ sessionCount: 3, agentLabel: "" }), 7)
+				?.summary,
+		).toBe("external agent (+2 more): waiting for your answer");
+	});
+
+	it("uses the same state mapping, including done before any turn", () => {
+		const state = (s: AgentRunVerdict["state"], hadTurn = true) =>
+			externalVerdictToReason(
+				event({ verdict: verdict({ state: s }), hadTurn }),
+				1,
+			)?.state;
+		expect(state("working")).toBe("active");
+		expect(state("done")).toBe("ready");
+		expect(state("done", false)).toBe("idle");
+		expect(state("failed")).toBe("failed");
+	});
+
+	it("is null when no external agent is left", () => {
+		expect(
+			externalVerdictToReason(
+				event({ verdict: verdict({ state: "unknown", source: "none" }) }),
+				1,
+			),
+		).toBeNull();
 	});
 });

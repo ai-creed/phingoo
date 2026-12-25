@@ -59,16 +59,68 @@ export type ThrowawayRepo = {
 };
 
 const ADJECTIVES = [
-	"amber", "brisk", "calm", "dusty", "eager", "faint", "glad", "hazy", "idle",
-	"jolly", "keen", "lucid", "mellow", "nimble", "odd", "plain", "quiet",
-	"rusty", "sly", "tidy", "umber", "vivid", "wary", "young", "zesty", "bold",
-	"crisp", "damp", "even", "fuzzy",
+	"amber",
+	"brisk",
+	"calm",
+	"dusty",
+	"eager",
+	"faint",
+	"glad",
+	"hazy",
+	"idle",
+	"jolly",
+	"keen",
+	"lucid",
+	"mellow",
+	"nimble",
+	"odd",
+	"plain",
+	"quiet",
+	"rusty",
+	"sly",
+	"tidy",
+	"umber",
+	"vivid",
+	"wary",
+	"young",
+	"zesty",
+	"bold",
+	"crisp",
+	"damp",
+	"even",
+	"fuzzy",
 ];
 const NOUNS = [
-	"abacus", "beacon", "cactus", "dynamo", "ember", "ferry", "gadget", "harbor",
-	"inkwell", "jigsaw", "kettle", "lantern", "magnet", "nectar", "orchard",
-	"pebble", "quill", "rocket", "saddle", "tunnel", "utensil", "violin",
-	"walnut", "yarn", "zipper", "anvil", "bucket", "compass", "drum", "easel",
+	"abacus",
+	"beacon",
+	"cactus",
+	"dynamo",
+	"ember",
+	"ferry",
+	"gadget",
+	"harbor",
+	"inkwell",
+	"jigsaw",
+	"kettle",
+	"lantern",
+	"magnet",
+	"nectar",
+	"orchard",
+	"pebble",
+	"quill",
+	"rocket",
+	"saddle",
+	"tunnel",
+	"utensil",
+	"violin",
+	"walnut",
+	"yarn",
+	"zipper",
+	"anvil",
+	"bucket",
+	"compass",
+	"drum",
+	"easel",
 ];
 
 type Template = {
@@ -101,7 +153,7 @@ const TEMPLATES: Template[] = [
 		topic: "the median function in stats.py",
 		files: (name) => ({
 			"stats.py":
-				'def mean(values):\n    return sum(values) / len(values)\n\n\ndef median(values):\n    ordered = sorted(values)\n    mid = len(ordered) // 2\n    if len(ordered) % 2 == 0:\n        return ordered[mid]\n    return ordered[mid]\n',
+				"def mean(values):\n    return sum(values) / len(values)\n\n\ndef median(values):\n    ordered = sorted(values)\n    mid = len(ordered) // 2\n    if len(ordered) % 2 == 0:\n        return ordered[mid]\n    return ordered[mid]\n",
 			"test_stats.py":
 				"from stats import mean, median\n\n\ndef test_mean():\n    assert mean([1, 2, 3]) == 2\n\n\ndef test_median_even():\n    assert median([1, 2, 3, 4]) == 2.5\n\n\ndef test_median_odd():\n    assert median([3, 1, 2]) == 2\n",
 			"README.md": `# ${name}\n\nSmall statistics helpers. Run \`python3 -m pytest -q\`.\n`,
@@ -167,7 +219,11 @@ const TEMPLATES: Template[] = [
  * Create one throwaway repository under `root`. `serial` makes the name
  * unique across a recording run (and across runs when it carries the run id).
  */
-export function makeRepo(root: string, rng: Rng, serial: string): ThrowawayRepo {
+export function makeRepo(
+	root: string,
+	rng: Rng,
+	serial: string,
+): ThrowawayRepo {
 	const template = rng.pick(TEMPLATES);
 	const name = `${rng.pick(ADJECTIVES)}-${rng.pick(NOUNS)}-${template.lang}-${serial}`;
 	const dir = path.join(root, name);
@@ -181,7 +237,13 @@ export function makeRepo(root: string, rng: Rng, serial: string): ThrowawayRepo 
 	const git = (...args: string[]) =>
 		execFileSync(
 			"git",
-			["-c", "user.email=bench@example.invalid", "-c", "user.name=bench", ...args],
+			[
+				"-c",
+				"user.email=bench@example.invalid",
+				"-c",
+				"user.name=bench",
+				...args,
+			],
 			{ cwd: dir, stdio: "ignore" },
 		);
 	git("init", "-q");

@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-d610",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "zesty-ferry-sh-d610",
+	"scenario": "plan/seeded:plan,fix-tests,subagent,long-run,compact,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798217679264,
+	"durationSec": 181.826,
+	"exitCode": 129
+}

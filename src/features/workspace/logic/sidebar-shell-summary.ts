@@ -328,6 +328,27 @@ export function buildWorktreeAttentionDisplay(input: {
 		});
 	}
 
+	// An agent running outside the app's terminals, in this worktree (the
+	// detector's session-level reason). It reads live state like the
+	// process-level detector reason: `waiting` does not retire by age and is
+	// not acknowledged by looking; `failed` is acknowledgeable as elsewhere.
+	// While a workflow runs it may only say "active" (spec D1).
+	const external = input.sessionAgentAttentionReasons.detector;
+	if (external) {
+		const acknowledged =
+			external.state === "failed" &&
+			clearedAt !== null &&
+			external.reportedAt <= clearedAt;
+		const quiet = external.state === "idle" || external.state === "stale";
+		const muted = input.suppressNonWorkflow && external.state !== "active";
+		if (!acknowledged && !quiet && !muted) {
+			candidates.push({
+				state: agentStateToSidebarShell(external.state),
+				context: `${external.state}: ${external.summary}`,
+			});
+		}
+	}
+
 	const session = candidates.reduce<{
 		state: SidebarShellState;
 		context: string;

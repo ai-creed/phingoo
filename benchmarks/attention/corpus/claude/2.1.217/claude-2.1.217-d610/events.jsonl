@@ -104,3 +104,11 @@
 {"ts":1798217809267,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.96}}}
 {"ts":1798217819268,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.89}}}
 {"ts":1798217829267,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.75}}}
+{"ts":1798217837984,"kind":"hook","name":"Notification","data":{"session_id":"58c13175-3344-47b3-95f2-7fdf108dc835","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/zesty-ferry-sh-d610/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-zesty-ferry-sh-d610/58c13175-3344-47b3-95f2-7fdf108dc835.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/zesty-ferry-sh-d610","prompt_id":"ca8e4025-838e-4f9d-9cbe-226fbecfe018","hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"}}
+{"ts":1798217839267,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.64}}}
+{"ts":1798217849267,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.62}}}
+{"ts":1798217859501,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.68}}}
+{"ts":1798217860726,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798217860740,"kind":"hook","name":"SessionEnd","data":{"session_id":"58c13175-3344-47b3-95f2-7fdf108dc835","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/zesty-ferry-sh-d610/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-zesty-ferry-sh-d610/58c13175-3344-47b3-95f2-7fdf108dc835.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/zesty-ferry-sh-d610","prompt_id":"ca8e4025-838e-4f9d-9cbe-226fbecfe018","hook_event_name":"SessionEnd","reason":"other"}}
+{"ts":1798217861090,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798217861092,"kind":"driver","name":"machine-load","data":{"atStart":4.73,"atEnd":0.68}}

@@ -1,0 +1,13 @@
+{"ts":1798218045326,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798218046887,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"gated","offered":[]}}
+{"ts":1798218047912,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"gated"}}
+{"ts":1798218049010,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"gated","aborted":false}}
+{"ts":1798218049011,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798218062749,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.answered-yes"}}
+{"ts":1798218062767,"kind":"model","name":"request","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":[]}}
+{"ts":1798218067524,"kind":"model","name":"response-start","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798218071545,"kind":"model","name":"response-end","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798218071546,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798218101548,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798218101562,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798218101564,"kind":"driver","name":"machine-load","data":{"atStart":0.6,"atEnd":0.79}}

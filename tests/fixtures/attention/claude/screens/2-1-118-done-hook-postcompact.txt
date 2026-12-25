@@ -1,0 +1,40 @@
+╭─── Claude Code v2.1.118 ─────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                                        │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with instructions for Cla… │
+│                                                    │ ─────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ Recent activity                                                 │
+│                      ▝▜█████▛▘                     │ No recent activity                                              │
+│                        ▘▘ ▝▝                       │                                                                 │
+│                                                    │                                                                 │
+│           claude-haiku-5-5 · Claude API            │                                                                 │
+│   /…/claude-bench-work/repos/damp-tunnel-ts-b3a1   │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+✻ Conversation compacted (ctrl+o for history)
+
+
+❯ /compact                                                                                                              
+  ⎿  Compacted (ctrl+o to see full summary)
+     PreCompact [bash "/home/user/phingoo/scripts/attention-bench/drivers/claude-hook.sh" PreCompact] completed
+     successfully
+     PostCompact [bash "/home/user/phingoo/scripts/attention-bench/drivers/claude-hook.sh" PostCompact] completed
+     successfully
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+
+
+
+
+
+
+
+
+
+
+
+
+
+

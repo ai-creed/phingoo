@@ -47,9 +47,18 @@ const final = (rng: Rng, text?: string): MockStep => ({
 	tag: "final",
 });
 
+// No repository file names here: aider would first ask "Add file to the
+// chat?" for a mentioned file and only then "Run shell command?".
+const SHELL_COMMANDS = [
+	"node --version",
+	'node -e "console.log(6 * 7)"',
+	'node -p "process.platform"',
+	"node --version && echo ok",
+] as const;
+
 const shellStep = (rng: Rng): MockStep => ({
 	thinkMs: rng.int(1000, 6000),
-	text: `I'll run the script to check.\n\n\`\`\`bash\n${rng.pick(["node a.js", "node a.js && echo ok", 'node -e "console.log(6 * 7)"'])}\n\`\`\`\n`,
+	text: `I'll check the runtime first.\n\n\`\`\`bash\n${rng.pick(SHELL_COMMANDS)}\n\`\`\`\n`,
 	streamMs: rng.int(400, 2500),
 	tag: "gated",
 });

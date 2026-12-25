@@ -1,0 +1,3 @@
+{"ts":1798218681268,"kind":"exit","name":"exit","data":{"exitCode":1}}
+{"ts":1798218695367,"kind":"driver","name":"host-lag-max","data":{"lagMs":2}}
+{"ts":1798218695372,"kind":"driver","name":"machine-load","data":{"atStart":1.15,"atEnd":1.77}}

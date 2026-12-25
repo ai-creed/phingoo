@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-d614",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "crisp-nectar-sh-d614",
+	"scenario": "default/trusted:question,idle,bash,bash,question",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218347898,
+	"durationSec": 138.478,
+	"exitCode": 0
+}

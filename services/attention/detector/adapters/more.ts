@@ -1,4 +1,5 @@
 import type { AgentAdapter } from "../types.js";
+import { aiderAdapter } from "./aider.js";
 import { clineAdapter } from "./cline.js";
 import { copilotAdapter } from "./copilot.js";
 import { crushAdapter } from "./crush.js";
@@ -10,6 +11,7 @@ import { opencodeAdapter } from "./opencode.js";
 export const MORE_AGENT_ADAPTERS: readonly AgentAdapter[] = [
 	opencodeAdapter,
 	copilotAdapter,
+	aiderAdapter,
 	crushAdapter,
 	clineAdapter,
 	kiloAdapter,

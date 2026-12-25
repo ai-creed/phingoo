@@ -1,52 +1,177 @@
-import { bottomLines } from "../screen-frame.js";
+import { lastContentRow } from "../screen-frame.js";
 import type { AgentAdapter, ScreenFrame, ScreenReading } from "../types.js";
-import { DEFAULT_SETTLE, UNKNOWN, findLine, reading, unbox } from "./shared.js";
+import { DEFAULT_SETTLE, UNKNOWN, reading, unbox } from "./shared.js";
 
-// Claude Code draws, bottom-up: mode footer, input box (between two rules),
-// then EITHER a spinner line ("✻ Cooking… (12s · esc to interrupt)") while a
-// turn runs OR a dialog (permission, question, trust, plan approval) that
-// replaces the input box. Everything above is transcript and is ignored.
-const SPINNER = /\besc to interrupt\b/i;
+// Claude Code screen reader, calibrated on real recordings of 2.1.118,
+// 2.1.217, 2.1.301 and 2.1.352 (benchmarks/attention/corpus/claude; the
+// screens in tests/fixtures/attention/claude are cut from them).
+//
+// What Claude Code draws, bottom-up:
+//
+//   footer      "⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt"
+//   ─────────── rule
+//   ❯ input     the prompt line(s); may hold a draft or a ghost suggestion
+//   ─────────── rule
+//   live line   "✽ Crafting… (6s · ↓ 777 tokens)" while a turn runs
+//   transcript  everything above; may quote anything, so it is only ever
+//               read to classify the LAST block (an API error) when idle.
+//
+// A dialog (permission, question form, plan approval, trust, onboarding)
+// REPLACES the input box: no prompt line directly under a rule, a menu
+// cursor on an option instead, usually with a key hint on the last line.
+// Terminals without Unicode (TERM=linux) get `>` for `❯`.
+
+const RULE = /^\s*[─━▔╭╰][─━▔╮╯ ]{7,}/;
+const PROMPT = /^\s*[│┃]?\s*[❯>](?:\s|$)/;
+const INTERRUPT_HINT = /\besc to interrupt\b/i;
+// "✽ Crafting… (6s · ↓ 777 tokens · thinking)", "* Forming… (1s)",
+// "· Compacting conversation… (12s · esc to interrupt)". A finished turn
+// prints "✻ Baked for 2s" instead: no ellipsis, no parenthesis.
+const SPINNER = /^[·✢✳✶✻✽*∗+]\s\S[^…]{0,60}…(?:\s*\(.*)?$/u;
 const DIALOG_HINT =
-	/\b(?:enter to (?:confirm|select|continue|submit)|esc to cancel|press enter to continue|tab to (?:amend|add))\b/i;
-const NUMBERED_CHOICE = /^\s*[│┃]?\s*(?:[❯›>]\s*)?\d+\.\s+\S/;
-const MENU_CURSOR = /^\s*[│┃]?\s*[❯›]\s+\S/;
-const QUESTION =
-	/(?:Do you want to [^?]*\?|Would you like to [^?]*\?|Trust this folder\?|Do you trust[^?]*\?|[^.!]{3,}\?)\s*$/;
-const INPUT_PROMPT = /^\s*[│┃]?\s*[>❯]\s*(?:\S.*)?$/;
-const RULE_LINE = /^\s*[─━╭╰╮╯]{8,}/;
+	/\b(?:esc to (?:cancel|exit|go back)|enter to (?:confirm|select|continue|submit)|press enter to (?:continue|retry)|tab to amend)\b/i;
+const CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
+const NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
+const CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
+const QUESTION = /\?\s*$/;
+// Pop-ups Claude Code raises by itself. They take the keyboard but the
+// agent is not waiting on them: a turn keeps running underneath.
+const POPUP = /\bplugin recommendation\b/i;
+const PENDING_TOOL = /^\s*⎿\s+Waiting…\s*$/u;
 const API_ERROR =
-	/^\s*[⎿●⏺]?\s*(?:API Error\b|Credit balance is too low|Invalid API key|.*\busage limit reached\b)/i;
+	/^(?:API Error\b|There's an issue with the selected model|Credit balance is too low|Invalid API key|Not logged in\b|Please run \/login|OAuth token (?:has expired|revoked)|Claude (?:AI )?usage limit reached|You've (?:hit|reached) your (?:usage |session |weekly )?limit|Request timed out|Connection error|Unable to connect to (?:the )?(?:Anthropic|API)|Repeated (?:529|server) (?:Overloaded )?errors|Prompt is too long)/i;
+const TURN_MARKER = /^\s*\S\s\S+ for \d[\dhms ]*(?:\s·.*)?$/u;
+
+type Chrome = {
+	/** Row of the prompt line of the input box, or -1 when there is none. */
+	prompt: number;
+	/** Row of the rule above the input box (or above the dialog), or -1. */
+	top: number;
+	/** Row of the rule closing the input box, or -1. */
+	bottom: number;
+};
+
+function findInputBox(lines: readonly string[], end: number): Chrome {
+	// The box sits near the bottom; a slash-command menu or the shortcuts
+	// panel can hang up to ~20 rows below it.
+	const from = Math.max(1, end - 30);
+	for (let i = end; i >= from; i--) {
+		if (!PROMPT.test(lines[i]) || !RULE.test(lines[i - 1])) continue;
+		// Multi-line drafts: the closing rule follows within a few rows.
+		for (let j = i + 1; j <= Math.min(end, i + 12); j++) {
+			if (RULE.test(lines[j])) return { prompt: i, top: i - 1, bottom: j };
+		}
+		// A box whose closing rule is cut off by a short terminal.
+		if (i >= end - 1) return { prompt: i, top: i - 1, bottom: -1 };
+	}
+	return { prompt: -1, top: -1, bottom: -1 };
+}
+
+/** Non-empty lines directly above `row`, nearest first, up to `count`. */
+function above(lines: readonly string[], row: number, count: number): string[] {
+	const out: string[] = [];
+	for (let i = row - 1; i >= 0 && out.length < count; i--) {
+		if (lines[i].trim() !== "") out.push(lines[i]);
+	}
+	return out;
+}
+
+function hasSpinner(nearest: readonly string[]): boolean {
+	return nearest.some((l) => SPINNER.test(l) || INTERRUPT_HINT.test(l));
+}
+
+/**
+ * The first line of the last transcript block above the input box, skipping
+ * the right-aligned status notes and the "✻ Baked for 2s" turn marker.
+ */
+function lastBlockHead(lines: readonly string[], top: number): string | null {
+	let i = top - 1;
+	const skip = (l: string) =>
+		l.trim() === "" || /^\s{20,}\S/.test(l) || TURN_MARKER.test(l);
+	while (i >= 0 && skip(lines[i])) i--;
+	if (i < 0) return null;
+	let head = i;
+	while (head > 0 && lines[head - 1].trim() !== "") head--;
+	return lines[head].replace(/^\s*[●⏺∷⎿*·]\s*/u, "").trim();
+}
+
+function readDialog(tail: readonly string[]): ScreenReading | null {
+	const hint = tail.slice(-3).find((l) => DIALOG_HINT.test(l)) ?? null;
+	const cursor = tail.some((l) => CURSOR_OPTION.test(l));
+	const numbered = tail.filter((l) => NUMBERED_OPTION.test(l)).length;
+	const cursorNumbered = tail.some((l) => CURSOR_NUMBERED.test(l));
+	if (hint && /press enter to (?:continue|retry)/i.test(hint) && !cursor) {
+		return reading("waiting", "claude.press-enter", unbox(hint));
+	}
+	if (!((hint && cursor) || (cursorNumbered && numbered >= 2))) return null;
+	const question =
+		[...tail]
+			.reverse()
+			.map(unbox)
+			.find((l) => QUESTION.test(l) && !NUMBERED_OPTION.test(l)) ?? null;
+	return reading("waiting", "claude.dialog", question);
+}
 
 export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
-	const tail = bottomLines(frame, 24);
-	if (tail.length === 0) return UNKNOWN;
+	const end = lastContentRow(frame);
+	if (end < 0) return UNKNOWN;
+	const lines = frame.lines;
+	const box = findInputBox(lines, end);
 
-	// A dialog owns the bottom of the screen: a menu cursor plus a confirm
-	// hint, or numbered choices under a question.
-	const hasCursor = tail.some((l) => MENU_CURSOR.test(l));
-	const hint = findLine(tail.slice(-4), DIALOG_HINT);
-	const choices = tail.filter((l) => NUMBERED_CHOICE.test(l)).length;
-	const spinner = findLine(tail.slice(-8), SPINNER);
-	if (!spinner && ((hasCursor && hint) || (hasCursor && choices >= 2))) {
-		const question = [...tail].reverse().map(unbox).find((l) => QUESTION.test(l));
-		return reading("waiting", "claude.dialog", question ?? null);
+	if (box.prompt < 0) {
+		// No input box: a dialog owns the bottom of the screen, or the CLI is
+		// still starting / has exited.
+		const tail = lines.slice(Math.max(0, end - 29), end + 1);
+		const dialog = readDialog(tail);
+		if (dialog) {
+			if (tail.some((l) => POPUP.test(l))) {
+				const start = Math.max(0, end - 29);
+				let popupRow = start;
+				for (let i = end; i >= start; i--) {
+					if (POPUP.test(lines[i])) {
+						popupRow = i;
+						break;
+					}
+				}
+				const behind = above(lines, popupRow, 3);
+				if (hasSpinner(behind)) {
+					return reading("working", "claude.spinner-behind-popup");
+				}
+				// The pop-up can cover a permission dialog: the tool call
+				// above it is then still marked as waiting for approval.
+				if (behind.slice(0, 2).some((l) => PENDING_TOOL.test(l))) {
+					return reading("waiting", "claude.permission-behind-popup");
+				}
+				return reading("done", "claude.popup", dialog.detail);
+			}
+			return dialog;
+		}
+		// A turn can run with the box hidden for an instant (compaction,
+		// redraw): trust an explicit interrupt hint on the last lines.
+		if (
+			lines
+				.slice(Math.max(0, end - 2), end + 1)
+				.some((l) => INTERRUPT_HINT.test(l))
+		) {
+			return reading("working", "claude.spinner");
+		}
+		return UNKNOWN;
 	}
-	if (!spinner && hint && /press enter to continue/i.test(hint)) {
-		return reading("waiting", "claude.press-enter", hint);
-	}
-	if (spinner) return reading("working", "claude.spinner");
 
-	// Idle: the input box is on screen and no spinner is.
-	const boxed = tail.slice(-8);
-	const hasPrompt = boxed.some((l) => INPUT_PROMPT.test(l));
-	const hasRule = boxed.some((l) => RULE_LINE.test(l));
-	if (hasPrompt && hasRule) {
-		const err = findLine(tail, API_ERROR);
-		if (err) return reading("failed", "claude.api-error", unbox(err));
-		return reading("done", "claude.idle-prompt");
+	// Input box on screen. A turn is running when the footer under the box
+	// says so, or the live spinner line sits right above the box.
+	const footer = box.bottom >= 0 ? lines.slice(box.bottom + 1, end + 1) : [];
+	if (footer.some((l) => INTERRUPT_HINT.test(l))) {
+		return reading("working", "claude.spinner");
 	}
-	return UNKNOWN;
+	if (hasSpinner(above(lines, box.top, 3))) {
+		return reading("working", "claude.spinner");
+	}
+	const head = lastBlockHead(lines, box.top);
+	if (head && API_ERROR.test(head)) {
+		return reading("failed", "claude.api-error", head.slice(0, 200));
+	}
+	return reading("done", "claude.idle-prompt");
 }
 
 export const claudeAdapter: AgentAdapter = {

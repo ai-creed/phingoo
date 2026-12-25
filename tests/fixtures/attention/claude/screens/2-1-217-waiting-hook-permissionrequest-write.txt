@@ -1,0 +1,40 @@
+❯ Before doing anything else, use the AskUserQuestion tool to ask me which license this project should use (offer 3     
+  options). After I answer, reply with one short sentence.                                                              
+
+● User answered Claude's questions:
+  ⎿  · Which license should this project use? → MIT (Recommended)
+
+● MIT is noted as the license for this project.
+
+✻ Cooked for 2s
+
+❯ Run this exact shell command and then tell me in one sentence what happened: git add -A && git status --short         
+
+● Bash(git add -A && git status --short)
+  ⎿  (No output)
+
+● The command ran successfully but produced no output, which means the working tree was already clean and there was
+  nothing new to stage.
+
+✻ Baked for 1s
+
+❯ Use the Write tool to create a file named NOTES.md with three short bullet points about this project. Do not run any  
+  commands.                                                                                                             
+  
+● Write(NOTES.md)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Create file
+ NOTES.md
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1 - This is a git repository on the `master` branch, with a single commit labeled "initial".
+  2 - The project license is MIT, chosen during this session.
+  3 - The working tree was clean at the start of the session.
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to create NOTES.md?
+ ❯ 1. Yes
+   2. Yes, allow all edits during this session (shift+tab)
+   3. No
+
+ Esc to cancel · Tab to amend
+

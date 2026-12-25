@@ -422,6 +422,210 @@ describe("AttentionDetectorService", () => {
 		});
 	});
 
+	describe("the agent left (shell prompt came back)", () => {
+		it("withdraws once the screen has read unknown for 10 s, with no further output", () => {
+			const { clock, changes, addAgent, output, states } = setup();
+			const mirror = addAgent("a", SPINNER);
+			clock.advance(0);
+			output("a", mirror, IDLE);
+			clock.advance(1_000);
+			expect(states()).toEqual(["working", "done"]);
+
+			// The CLI quits; the login shell prints its prompt and goes quiet.
+			output("a", mirror, SHELL_PROMPT);
+			clock.advance(100);
+			expect(states()).toEqual(["working", "done"]);
+			// One timer waits for the deadline; nothing polls in between.
+			expect(clock.pending).toBe(1);
+			const reads = mirror.reads;
+			clock.advance(9_999);
+			expect(mirror.reads).toBe(reads);
+			expect(states()).toEqual(["working", "done"]);
+			clock.advance(1);
+			expect(mirror.reads).toBe(reads + 1);
+			expect(states()).toEqual(["working", "done", "unknown"]);
+			expect(changes[2]).toMatchObject({
+				key: "a",
+				terminalSessionId: "a",
+				previousState: "done",
+				verdict: { state: "unknown", source: "none" },
+			});
+			// Still tracked (the renderer still lists it), but idle again.
+			expect(clock.pending).toBe(0);
+		});
+
+		it("withdraws a stale waiting while shell output keeps reading unknown", () => {
+			const { clock, addAgent, output, states } = setup();
+			const mirror = addAgent("a", PERMISSION);
+			clock.advance(300);
+			expect(states()).toEqual(["waiting"]);
+			for (let t = 0; t < 11_000; t += 500) {
+				output("a", mirror, `${SHELL_PROMPT}ls\nfile-${t}`);
+				clock.advance(500);
+			}
+			expect(states()).toEqual(["waiting", "unknown"]);
+		});
+
+		it("keeps the verdict when a recognized screen returns in time", () => {
+			const { clock, addAgent, output, states } = setup();
+			const mirror = addAgent("a", SPINNER);
+			clock.advance(0);
+			output("a", mirror, "some output the adapter does not know");
+			clock.advance(9_000);
+			output("a", mirror, SPINNER);
+			clock.advance(100);
+			expect(clock.pending).toBe(0);
+			clock.advance(60_000);
+			expect(states()).toEqual(["working"]);
+		});
+
+		it("starts clean when the next agent appears in the same terminal", () => {
+			const { clock, changes, addAgent, output, states } = setup();
+			const mirror = addAgent("a", SPINNER);
+			clock.advance(0);
+			output("a", mirror, SHELL_PROMPT);
+			clock.advance(10_100);
+			expect(states()).toEqual(["working", "unknown"]);
+			// A fresh agent at its first prompt: not a finished turn.
+			output("a", mirror, IDLE);
+			clock.advance(1_000);
+			expect(states()).toEqual(["working", "unknown", "done"]);
+			expect(changes[2].hadTurn).toBe(false);
+			expect(changes[2].previousState).toBe("unknown");
+		});
+
+		it("never withdraws an agent whose screen the adapter has not read yet", () => {
+			const { clock, service, addAgent, output, states } = setup();
+			const mirror = addAgent("a", SHELL_PROMPT);
+			clock.advance(100);
+			// Hooks are the only evidence for this one.
+			service.pushSignal(
+				{ terminalSessionId: "a" },
+				{ source: "hook", kind: "needs-input", at: clock.time, detail: "ok?" },
+			);
+			for (let t = 0; t < 30_000; t += 1_000) {
+				output("a", mirror, `unrecognized ${t}`);
+				clock.advance(1_000);
+			}
+			expect(states()).toEqual(["waiting"]);
+			expect(clock.pending).toBe(0);
+		});
+
+		it("a hook signal restarts the clock", () => {
+			const { clock, service, addAgent, output, states } = setup();
+			const mirror = addAgent("a", SPINNER);
+			clock.advance(0);
+			output("a", mirror, "unrecognized");
+			clock.advance(8_000);
+			service.pushSignal(
+				{ terminalSessionId: "a" },
+				{ source: "hook", kind: "tool-start", at: clock.time, detail: null },
+			);
+			clock.advance(9_000);
+			expect(states()).toEqual(["working"]);
+			clock.advance(1_000);
+			expect(states()).toEqual(["working", "unknown"]);
+		});
+
+		it("withdraws at once on the agent's own session-end hook", () => {
+			const { clock, service, addAgent, states } = setup();
+			addAgent("a", PERMISSION);
+			clock.advance(300);
+			const result = service.pushSignal(
+				{ terminalSessionId: "a" },
+				{ source: "hook", kind: "session-end", at: clock.time, detail: null },
+			);
+			expect(result).toMatchObject({ delivered: true, to: "session" });
+			expect(states()).toEqual(["waiting", "unknown"]);
+			expect(service.isTracked("a")).toBe(true);
+			expect(clock.pending).toBe(0);
+		});
+
+		it("can be switched off", () => {
+			const clock = new FakeClock();
+			const mirror = new FakeMirror(SPINNER);
+			const service = new AttentionDetectorService({
+				getMirror: () => mirror,
+				now: clock.now,
+				setTimer: clock.setTimer,
+				clearTimer: clock.clearTimer,
+				unknownWithdrawMs: 0,
+			});
+			const seen: string[] = [];
+			service.onVerdict((c) => seen.push(c.verdict.state));
+			service.track({
+				terminalSessionId: "a",
+				command: "claude",
+				label: "claude",
+				provider: "claude",
+				worktreeId: null,
+				cwd: null,
+			});
+			clock.advance(0);
+			mirror.setScreen(SHELL_PROMPT);
+			service.noteOutput("a");
+			clock.advance(60_000);
+			expect(seen).toEqual(["working"]);
+			expect(clock.pending).toBe(0);
+		});
+	});
+
+	describe("external sessions owned elsewhere", () => {
+		it("does not create cwd sessions when externalSessions is off", () => {
+			const clock = new FakeClock();
+			const service = new AttentionDetectorService({
+				getMirror: () => undefined,
+				now: clock.now,
+				setTimer: clock.setTimer,
+				clearTimer: clock.clearTimer,
+				externalSessions: false,
+			});
+			expect(
+				service.pushSignal(
+					{ cwd: "/elsewhere" },
+					{ source: "hook", kind: "needs-input", at: 1, detail: null },
+				),
+			).toEqual({ delivered: false, reason: "unknown-session" });
+			expect(service.size).toBe(0);
+		});
+
+		it("does not route another CLI's cwd signal to this CLI's terminal", () => {
+			const { service, addAgent, states } = setup();
+			addAgent("a", "", "/repo/wt-a");
+			const needsInput = {
+				source: "hook" as const,
+				kind: "needs-input" as const,
+				at: 1,
+				detail: null,
+			};
+			// Codex reporting from the directory of a Claude Code terminal is
+			// some other agent: an external session, not this terminal.
+			expect(
+				service.pushSignal({ cwd: "/repo/wt-a" }, needsInput, {
+					adapterId: "codex",
+				}),
+			).toMatchObject({ delivered: true, to: "external" });
+			expect(
+				service.pushSignal({ cwd: "/repo/wt-a" }, needsInput, {
+					adapterId: "claude",
+				}),
+			).toMatchObject({ delivered: true, to: "session", key: "a" });
+			expect(states()).toEqual(["waiting", "waiting"]);
+		});
+
+		it("knows which working directories its own agent terminals cover", () => {
+			const { service, addAgent } = setup();
+			addAgent("a", "", "/repo/wt-a");
+			expect(service.ownsAgentAt("/repo/wt-a")).toBe(true);
+			expect(service.ownsAgentAt("/repo/wt-a/packages/x/", "claude")).toBe(
+				true,
+			);
+			expect(service.ownsAgentAt("/repo/wt-a", "codex")).toBe(false);
+			expect(service.ownsAgentAt("/repo/wt-ab")).toBe(false);
+			expect(service.ownsAgentAt("/repo")).toBe(false);
+		});
+	});
+
 	it("drops every timer on dispose", () => {
 		const { clock, service, addAgent, output } = setup();
 		const mirror = addAgent("a", SPINNER);

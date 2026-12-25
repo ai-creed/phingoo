@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-g8d2",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "crisp-zipper-docs-g8d2",
+	"scenario": "default/fresh:idle,idle,ask,long-run,edit@no-color",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798218947124,
+	"durationSec": 257.248,
+	"exitCode": 0
+}

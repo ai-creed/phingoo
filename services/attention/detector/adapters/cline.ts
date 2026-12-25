@@ -12,11 +12,11 @@ import { DEFAULT_SETTLE, UNKNOWN, reading } from "./shared.js";
 const APPROVE_KEYS = /\[y\]\s*Approve\b.*\[n\]\s*Deny\b/i;
 const PERMISSION_TITLE =
 	/^\s*(?:Cline needs permission|Approve tool call\?)\s*$/i;
-const SPINNER = /\(esc to (?:cancel|interrupt)\)\s*$/i;
+const ENTRY = /^ ?([*❯\u2800-\u28ff]) +(\S.*)$/u;
+const SPINNER_FRAME = /^[\u2800-\u28ff]$/u;
 const RULE = /^\s*─{10,}/;
 const INPUT = /^\s*❯(?:\s|$)/;
-const FAILED_ENTRY =
-	/^\s?(?:x|✗|!)\s+(?:Error\b|API (?:request|error)\b|Request failed\b)/i;
+const FAILED_ENTRY = /^Error\b/;
 
 export function readClineScreen(frame: ScreenFrame): ScreenReading {
 	const end = lastContentRow(frame);
@@ -47,13 +47,18 @@ export function readClineScreen(frame: ScreenFrame): ScreenReading {
 	}
 	if (topRule < 0 || !INPUT.test(lines[topRule + 1] ?? "")) return UNKNOWN;
 
-	let last = topRule - 1;
-	while (last >= 0 && lines[last].trim() === "") last--;
-	if (last >= 0 && SPINNER.test(lines[last])) {
-		return reading("working", "cline.spinner");
-	}
-	if (last >= 0 && FAILED_ENTRY.test(lines[last])) {
-		return reading("failed", "cline.turn-error", lines[last].trim());
+	// The last transcript entry. Entries start in column 1 with a marker: "❯"
+	// (the user's prompt), "*" (a finished message or tool call) or a braille
+	// spinner frame while the entry is still being produced ("⠼ Thinking...
+	// (esc to cancel)", or the answer text as it streams in).
+	for (let i = topRule - 1; i >= 0; i--) {
+		const m = ENTRY.exec(lines[i]);
+		if (!m) continue;
+		if (SPINNER_FRAME.test(m[1])) return reading("working", "cline.spinner");
+		if (m[1] === "*" && FAILED_ENTRY.test(m[2])) {
+			return reading("failed", "cline.turn-error", m[2].trim());
+		}
+		break;
 	}
 	return reading("done", "cline.idle-prompt");
 }

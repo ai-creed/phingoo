@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-d617",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "umber-yarn-py-d617",
+	"scenario": "default/trusted:idle,ask,question,long-run",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218777398,
+	"durationSec": 135.416,
+	"exitCode": 129
+}

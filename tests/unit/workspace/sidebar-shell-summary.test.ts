@@ -923,3 +923,67 @@ describe("attention detector reasons drive the row state", () => {
 		});
 	});
 });
+
+describe("buildWorktreeAttentionDisplay — external agent (session-level detector reason)", () => {
+	const external = (
+		state: "waiting" | "active" | "ready" | "failed" | "idle",
+		reportedAt: number,
+	) => ({
+		detector: {
+			state,
+			source: "detector" as const,
+			summary: `external Claude Code: ${state}`,
+			nextAction: null,
+			reportedAt,
+		},
+	});
+	const display = (
+		reasons: ReturnType<typeof external>,
+		extra: {
+			agentAttentionClearedAt?: number;
+			suppressNonWorkflow?: boolean;
+		} = {},
+	) =>
+		buildWorktreeAttentionDisplay({
+			sessionAgentAttentionReasons: reasons,
+			processSummary: { rows: [], overflowCount: 0, topRow: null },
+			now: 10_000_000,
+			...extra,
+		});
+
+	it("raises needs-you for a waiting external agent and says it is external", () => {
+		expect(display(external("waiting", 10_000_000))).toEqual({
+			state: "actionRequired",
+			context: "waiting: external Claude Code: waiting",
+			source: "session",
+		});
+	});
+
+	it("keeps a waiting external agent however old and however often viewed", () => {
+		const old = 10_000_000 - 60 * 60 * 1000;
+		expect(
+			display(external("waiting", old), { agentAttentionClearedAt: 10_000_000 })
+				.state,
+		).toBe("actionRequired");
+	});
+
+	it("shows working and finished external agents, and nothing for one at its prompt", () => {
+		expect(display(external("active", 1)).state).toBe("active");
+		expect(display(external("ready", 1)).state).toBe("ready");
+		expect(display(external("idle", 1)).state).toBe("idle");
+	});
+
+	it("retires an acknowledged failure", () => {
+		expect(display(external("failed", 5)).state).toBe("actionRequired");
+		expect(
+			display(external("failed", 5), { agentAttentionClearedAt: 6 }).state,
+		).toBe("idle");
+	});
+
+	it("lets only the workflow raise needs-you / ready while one runs", () => {
+		const suppressed = { suppressNonWorkflow: true };
+		expect(display(external("waiting", 1), suppressed).state).toBe("idle");
+		expect(display(external("ready", 1), suppressed).state).toBe("idle");
+		expect(display(external("active", 1), suppressed).state).toBe("active");
+	});
+});

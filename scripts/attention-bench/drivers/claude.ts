@@ -35,7 +35,12 @@ import {
 	recordSession,
 } from "../lib/recorder.js";
 import { loadSplit, splitOf } from "../lib/split.js";
-import { type Rng, type ThrowawayRepo, makeRepo, makeRng } from "./claude-repos.js";
+import {
+	type Rng,
+	type ThrowawayRepo,
+	makeRepo,
+	makeRng,
+} from "./claude-repos.js";
 import {
 	type Act,
 	ClaudeSession,
@@ -136,8 +141,12 @@ const IDLE_VARIANTS: readonly (readonly [IdleVariant, number])[] = [
 ];
 
 function mainAct(rng: Rng, mode: PermissionMode): Act {
-	const yesNo = (pNo: number) => (rng.chance(pNo) ? "no" : "yes") as "yes" | "no";
-	const question = (): Act => ({ kind: "question", typeahead: rng.chance(0.3) });
+	const yesNo = (pNo: number) =>
+		(rng.chance(pNo) ? "no" : "yes") as "yes" | "no";
+	const question = (): Act => ({
+		kind: "question",
+		typeahead: rng.chance(0.3),
+	});
 	const interrupt = (): Act => ({
 		kind: "interrupt",
 		during: rng.chance(0.55) ? "text" : "command",
@@ -211,7 +220,8 @@ export function planSession(
 		acts.push(forced);
 		return {
 			repo,
-			mode: forced.kind === "plan" ? "plan" : mode === "plan" ? "default" : mode,
+			mode:
+				forced.kind === "plan" ? "plan" : mode === "plan" ? "default" : mode,
 			acts,
 			exitCleanly: rng.chance(0.5),
 			brokenModel: false,
@@ -220,24 +230,35 @@ export function planSession(
 	if (mode === "plan") {
 		acts.push({ kind: "plan", answer: rng.chance(0.3) ? "no" : "yes" });
 	}
-	const count = rng.int(2, 4) - (mode === "plan" ? 1 : 0);
+	const count = rng.int(2, 3) - (mode === "plan" ? 1 : 0);
 	for (let i = 0; i < count; i++) {
 		acts.push(mainAct(rng, mode === "plan" ? "auto" : mode));
 	}
 	if (rng.chance(0.18)) acts.push({ kind: "clear" });
 	if (rng.chance(0.15)) acts.push({ kind: "compact" });
 	// One or two idle stretches anywhere, including before the first prompt.
-	const idles = rng.int(1, 2);
+	const idles = rng.chance(0.3) ? 2 : 1;
 	for (let i = 0; i < idles; i++) {
 		acts.splice(rng.int(0, acts.length), 0, idle());
 	}
-	return { repo, mode, acts, exitCleanly: rng.chance(0.45), brokenModel: false };
+	return {
+		repo,
+		mode,
+		acts,
+		exitCleanly: rng.chance(0.45),
+		brokenModel: false,
+	};
 }
 
 // ---------------------------------------------------------------------------
 // Usage (to keep an eye on spend): tokens from the session's own transcripts.
 
-type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+type Usage = {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+};
 
 function collectUsage(configDir: string): Usage {
 	const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -303,7 +324,14 @@ const SIZES: readonly (readonly [readonly [number, number], number])[] = [
 ];
 
 function claudeBinary(cliRoot: string, version: string): string {
-	const local = path.join(cliRoot, "cc", version, "node_modules", ".bin", "claude");
+	const local = path.join(
+		cliRoot,
+		"cc",
+		version,
+		"node_modules",
+		".bin",
+		"claude",
+	);
 	if (existsSync(local)) return local;
 	throw new Error(
 		`Claude Code ${version} is not installed at ${local}; run: npm i --prefix ${path.join(cliRoot, "cc", version)} @anthropic-ai/claude-code@${version}`,
@@ -367,7 +395,9 @@ async function recordOne(
 		repo: repo.name,
 		scenario: `${plan.brokenModel ? "broken-model" : plan.mode}/${configKind}:${plan.acts
 			.map((a) => a.kind)
-			.join(",")}${term === "xterm-256color" ? "" : `@${term}`}${noColor ? "@no-color" : ""}`,
+			.join(
+				",",
+			)}${term === "xterm-256color" ? "" : `@${term}`}${noColor ? "@no-color" : ""}`,
 		origin: "phingoo",
 	};
 	plan.onLoginScreen = () => {
@@ -431,12 +461,25 @@ async function recordOne(
 	// The recorder gives a killed CLI 3 s; on a loaded machine it can take
 	// longer, and it still writes (config, the exit event) until it is gone.
 	const exitDeadline = Date.now() + 30_000;
-	while (!(control as RecorderControl | null)?.exited && Date.now() < exitDeadline) {
+	while (
+		!(control as RecorderControl | null)?.exited &&
+		Date.now() < exitDeadline
+	) {
 		await new Promise((r) => setTimeout(r, 200));
 	}
 	const usage = collectUsage(configDir);
-	rmSync(configDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
-	rmSync(repo.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+	rmSync(configDir, {
+		recursive: true,
+		force: true,
+		maxRetries: 5,
+		retryDelay: 300,
+	});
+	rmSync(repo.dir, {
+		recursive: true,
+		force: true,
+		maxRetries: 5,
+		retryDelay: 300,
+	});
 	if (failure !== null) {
 		// The driver lost track of the truth: the labels of this session are
 		// not ground truth, so it does not enter the benchmark. Corpus-bound
@@ -518,11 +561,19 @@ async function main(): Promise<void> {
 			try {
 				result = await recordOne(opts, index);
 			} catch (err) {
-				result = { index, version, ok: false, failure: `runner: ${String(err)}` };
+				result = {
+					index,
+					version,
+					ok: false,
+					failure: `runner: ${String(err)}`,
+				};
 			}
 			if (result.ok) ok++;
 			else failed++;
-			appendFileSync(logFile, `${JSON.stringify({ at: Date.now(), ...result })}\n`);
+			appendFileSync(
+				logFile,
+				`${JSON.stringify({ at: Date.now(), ...result })}\n`,
+			);
 			console.log(
 				`[${ok + failed}/${opts.count}] ${result.id} ${result.split} ${result.ok ? "ok" : `REJECTED: ${result.failure}`} (${result.seconds}s) ${result.scenario}`,
 			);
@@ -532,7 +583,10 @@ async function main(): Promise<void> {
 	console.log(`done: ${ok} recorded, ${failed} rejected (run ${opts.runId})`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+	process.argv[1] &&
+	path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
 	main().then(
 		() => process.exit(0),
 		(err) => {

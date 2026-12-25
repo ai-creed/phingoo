@@ -1,0 +1,40 @@
+╭─── Claude Code v2.1.118 ─────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                                        │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with instructions for Cla… │
+│                                                    │ ─────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ Recent activity                                                 │
+│                      ▝▜█████▛▘                     │ No recent activity                                              │
+│                        ▘▘ ▝▝                       │                                                                 │
+│                                                    │                                                                 │
+│           claude-haiku-5-5 · Claude API            │                                                                 │
+│  /…/claude-bench-work/repos/eager-orchard-go-b3a0  │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+               
+❯ Before doing anything else, use the AskUserQuestion tool to ask me which license this project should use (offer 2     
+  options). After I answer, reply with one short sentence.                                                              
+                                                                                                                        
+● I'll load the AskUserQuestion tool so I can ask about the license.                                                    
+                                                                                                                        
+● User answered Claude's questions:                                                                                     
+  ⎿  · Which license should this project use? → MIT (Recommended)                                                       
+                                                                                                                        
+● Got it, MIT it is.                                                                                                    
+                                                                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                                                       
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)                                                             ● high · /effort  
+                                                                                                                        
+                                                                                                                        
+
+                                                                                                                        
+                                                                                                                        
+
+
+
+
+
+
+
+
+

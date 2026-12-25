@@ -1,0 +1,7 @@
+{"ts":1798218591962,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798218593493,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","offered":[]}}
+{"ts":1798218595528,"kind":"model","name":"error","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","status":401}}
+{"ts":1798218595528,"kind":"driver","name":"label","data":{"state":"failed","basis":"model.sent-error"}}
+{"ts":1798218625528,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798218625551,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798218625553,"kind":"driver","name":"machine-load","data":{"atStart":1.39,"atEnd":2.24}}

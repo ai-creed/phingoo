@@ -195,7 +195,8 @@ export class ClaudeSession {
 			// Look again right before the key: a permission dialog can replace
 			// the pop-up at any moment and must not receive this key.
 			if (!(await this.popupUp())) continue;
-			const key = this.rng.chance(0.5) ? KEY.esc : KEY.enter;
+			// Esc only: in some versions Enter is "Yes, install".
+			const key = KEY.esc;
 			this.step("dismiss-popup", { popup: "plugin-recommendation", key });
 			this.ctl.send(key);
 			await this.ctl.sleep(700);
@@ -390,7 +391,10 @@ export class ClaudeSession {
 				continue;
 			}
 			const elapsed = Date.now() - startedAt;
-			if (opts.interruptAfterMs !== undefined && elapsed >= opts.interruptAfterMs) {
+			if (
+				opts.interruptAfterMs !== undefined &&
+				elapsed >= opts.interruptAfterMs
+			) {
 				await this.dismissPopups();
 				if (this.truth.state !== "working") continue;
 				this.step("interrupt");
@@ -479,8 +483,9 @@ export class ClaudeSession {
 				return;
 			}
 			const stillUp =
-				/Do you want to|Would you like to proceed/i.test(await this.bottom(12)) &&
-				(await this.dialogUp());
+				/Do you want to|Would you like to proceed/i.test(
+					await this.bottom(12),
+				) && (await this.dialogUp());
 			if (!stillUp) return;
 			if (Date.now() > deadline) {
 				throw new IntegrityError(
@@ -638,7 +643,9 @@ export class ClaudeSession {
 				return this.followTurn({ answer: "yes" });
 			}
 			case "prompt-fails": {
-				await this.submit(rng.pick(["hello there", "what files are here?", "run the tests"]));
+				await this.submit(
+					rng.pick(["hello there", "what files are here?", "run the tests"]),
+				);
 				return this.followTurn({ answer: "yes", timeoutMs: 120_000 });
 			}
 			case "clear": {
@@ -756,7 +763,9 @@ export class ClaudeSession {
 		}
 		await rest();
 		if (variant !== "plain" && (await this.dialogUp())) {
-			throw new IntegrityError(`menu left open after idle:\n${await this.text()}`);
+			throw new IntegrityError(
+				`menu left open after idle:\n${await this.text()}`,
+			);
 		}
 	}
 

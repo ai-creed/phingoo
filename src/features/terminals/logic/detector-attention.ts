@@ -1,4 +1,7 @@
-import type { AttentionVerdictEvent } from "../../../../shared/contracts/events";
+import type {
+	AttentionExternalVerdictEvent,
+	AttentionVerdictEvent,
+} from "../../../../shared/contracts/events";
 import type {
 	AgentAttentionReason,
 	AgentAttentionState,
@@ -58,6 +61,27 @@ export function detectorVerdictToReason(
 		nextAction: null,
 		reportedAt: now,
 	};
+}
+
+/**
+ * The reason for an agent that runs OUTSIDE the app's terminals, in this
+ * worktree's directory. Same source and same state mapping as an in-app
+ * agent; the summary says that it is external (and which CLI), because no
+ * terminal row in the app belongs to it. `null` when no such agent is left.
+ */
+export function externalVerdictToReason(
+	event: Pick<
+		AttentionExternalVerdictEvent,
+		"verdict" | "hadTurn" | "agentLabel" | "sessionCount"
+	>,
+	now: number,
+): AgentAttentionReason | null {
+	const reason = detectorVerdictToReason(event, now);
+	if (!reason) return null;
+	const who = `external ${event.agentLabel || "agent"}`;
+	const others =
+		event.sessionCount > 1 ? ` (+${event.sessionCount - 1} more)` : "";
+	return { ...reason, summary: `${who}${others}: ${reason.summary}` };
 }
 
 /**

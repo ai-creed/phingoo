@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-c8d4",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "sly-beacon-js-c8d4",
+	"scenario": "default/trusted:idle,idle,fix-tests,bash,ask,interrupt,clear",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798218084558,
+	"durationSec": 275.024,
+	"exitCode": 129
+}

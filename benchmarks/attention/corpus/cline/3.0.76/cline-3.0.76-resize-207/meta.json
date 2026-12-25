@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.76-resize-207",
+	"cli": "cline",
+	"cliVersion": "3.0.76",
+	"tier": "scripted-model",
+	"repo": "rustic-yonder-cline-207",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.76/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/1e2xh52/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/1e2xh52/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218840167,
+	"durationSec": 54.275,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "write-approve-6yq",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-jolly-willow-api",
+	"scenario": "write-approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798217859294,
+	"durationSec": 35.05,
+	"exitCode": 129
+}

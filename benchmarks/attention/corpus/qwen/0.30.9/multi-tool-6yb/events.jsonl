@@ -1,0 +1,51 @@
+{"ts":1798218202787,"kind":"model","name":"error","data":{"n":0,"step":null,"aux":true,"url":"/props","status":404}}
+{"ts":1798218203100,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-witty-nectar-api"}}
+{"ts":1798218203265,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=idle:app=qwen-code"}}
+{"ts":1798218206896,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798218206943,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798218206943,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-witty-nectar-api"}}
+{"ts":1798218207265,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"auto","tools":["read_file"],"offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798218207265,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798218208520,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"auto","tools":["read_file"]}}
+{"ts":1798218208520,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"auto","tools":["read_file"],"aborted":false}}
+{"ts":1798218208692,"kind":"model","name":"request","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"auto","tools":["list_directory"],"offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798218208692,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798218209529,"kind":"model","name":"response-start","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"auto","tools":["list_directory"]}}
+{"ts":1798218209529,"kind":"model","name":"response-end","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"auto","tools":["list_directory"],"aborted":false}}
+{"ts":1798218209600,"kind":"model","name":"request","data":{"n":3,"step":2,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["run_shell_command"],"offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798218209600,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798218212639,"kind":"model","name":"response-start","data":{"n":3,"step":2,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["run_shell_command"]}}
+{"ts":1798218213030,"kind":"model","name":"response-end","data":{"n":3,"step":2,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["run_shell_command"],"aborted":false}}
+{"ts":1798218213030,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798218213241,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=blocked:kind=permission:app=qwen-code:msg=UGVybWlzc2lvbiBuZWVkZWQ6IFNoZWxs"}}
+{"ts":1798218213241,"kind":"driver","name":"terminal-title","data":{"title":"✳︎ Qwen - q-witty-nectar-api"}}
+{"ts":1798218224056,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798218224129,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798218224129,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-witty-nectar-api"}}
+{"ts":1798218224225,"kind":"model","name":"request","data":{"n":4,"step":3,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"],"offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798218224225,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798218226090,"kind":"model","name":"response-start","data":{"n":4,"step":3,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"]}}
+{"ts":1798218226385,"kind":"model","name":"response-end","data":{"n":4,"step":3,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"],"aborted":false}}
+{"ts":1798218226385,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798218226475,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=blocked:kind=permission:app=qwen-code:msg=UGVybWlzc2lvbiBuZWVkZWQ6IFdyaXRlRmlsZQ=="}}
+{"ts":1798218226475,"kind":"driver","name":"terminal-title","data":{"title":"✳︎ Qwen - q-witty-nectar-api"}}
+{"ts":1798218234385,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798218234428,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798218234428,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-witty-nectar-api"}}
+{"ts":1798218234550,"kind":"model","name":"request","data":{"n":5,"step":4,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798218234551,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798218237201,"kind":"model","name":"response-start","data":{"n":5,"step":4,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798218239052,"kind":"model","name":"response-end","data":{"n":5,"step":4,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798218239053,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798218239106,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=done:app=qwen-code"}}
+{"ts":1798218239106,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-witty-nectar-api"}}
+{"ts":1798218239271,"kind":"model","name":"request","data":{"n":6,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798218239271,"kind":"model","name":"response-start","data":{"n":6,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798218239271,"kind":"model","name":"response-end","data":{"n":6,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798218239385,"kind":"model","name":"request","data":{"n":7,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":["read_file","grep_search","glob","write_file","edit"]}}
+{"ts":1798218239385,"kind":"model","name":"response-start","data":{"n":7,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798218239385,"kind":"model","name":"response-end","data":{"n":7,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798218244058,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798218244100,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798218244132,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798218244164,"kind":"driver","name":"machine-load","data":{"atStart":1,"atEnd":1.96}}

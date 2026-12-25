@@ -1,0 +1,15 @@
+{
+	"id": "always-allow-66v",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-young-garnet-lib",
+	"scenario": "always-allow",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798218691420,
+	"durationSec": 38.649,
+	"exitCode": null
+}

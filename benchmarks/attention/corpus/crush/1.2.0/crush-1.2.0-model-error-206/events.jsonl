@@ -1,0 +1,10 @@
+{"ts":1798218324750,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798218324764,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798218324765,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798218324766,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798218324766,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","offered":["agent_dispatch","agent_send","agent_status","agent_stop","agentic_fetch","bash","crush_info","edit","fetch","glob","grep","job_kill","job_output","ls","lsp_diagnostics","question","sourcegraph","terminal","todos","view","write"]}}
+{"ts":1798218326826,"kind":"model","name":"error","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","status":403}}
+{"ts":1798218326826,"kind":"driver","name":"label","data":{"state":"failed","basis":"model.sent-error"}}
+{"ts":1798218362657,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798218362860,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798218362861,"kind":"driver","name":"machine-load","data":{"atStart":0.99,"atEnd":0.79}}

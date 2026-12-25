@@ -4500,3 +4500,105 @@ describe("session/reportDetectorVerdict", () => {
 		).toBeUndefined();
 	});
 });
+
+describe("session/reportExternalDetectorVerdict", () => {
+	const reason = (
+		state: "waiting" | "active" | "ready" | "failed" | "idle",
+		summary = `external Claude Code: ${state}`,
+	) => ({
+		state,
+		source: "detector" as const,
+		summary,
+		nextAction: null,
+		reportedAt: 1_000,
+	});
+	const report = (
+		state: ReturnType<typeof createWorkspaceState>,
+		next: ReturnType<typeof reason> | null,
+	) =>
+		workspaceReducer(state, {
+			type: "session/reportExternalDetectorVerdict",
+			worktreeId: "main",
+			reason: next,
+		});
+	const sessionReasons = (state: ReturnType<typeof createWorkspaceState>) =>
+		state.sessionsByWorktreeId["main"].agentAttentionReasons;
+
+	it("attaches the external agent's state to the worktree session", () => {
+		const state = report(createWorkspaceState(worktrees), reason("waiting"));
+		expect(sessionReasons(state).detector).toMatchObject({
+			state: "waiting",
+			source: "detector",
+			summary: "external Claude Code: waiting",
+		});
+	});
+
+	it("replaces with no rank gate and withdraws on null", () => {
+		let state = report(createWorkspaceState(worktrees), reason("waiting"));
+		state = report(state, reason("active"));
+		expect(sessionReasons(state).detector?.state).toBe("active");
+		state = report(state, null);
+		expect(sessionReasons(state).detector).toBeUndefined();
+		expect(report(state, null)).toBe(state);
+	});
+
+	it("is a no-op for a repeat, an unknown worktree and a non-detector reason", () => {
+		const state = report(createWorkspaceState(worktrees), reason("waiting"));
+		expect(report(state, reason("waiting"))).toBe(state);
+		expect(
+			workspaceReducer(state, {
+				type: "session/reportExternalDetectorVerdict",
+				worktreeId: "nope",
+				reason: reason("failed"),
+			}),
+		).toBe(state);
+		expect(
+			workspaceReducer(state, {
+				type: "session/reportExternalDetectorVerdict",
+				worktreeId: "main",
+				reason: { ...reason("failed"), source: "mcp" },
+			}),
+		).toBe(state);
+	});
+
+	it("leaves the agent's own MCP report alone, and vice versa", () => {
+		let state = workspaceReducer(createWorkspaceState(worktrees), {
+			type: "session/reportAgentAttention",
+			worktreeId: "main",
+			reason: {
+				source: "mcp",
+				state: "active",
+				summary: "implementing",
+				nextAction: null,
+				reportedAt: 500,
+			},
+		});
+		state = report(state, reason("waiting"));
+		expect(Object.keys(sessionReasons(state)).sort()).toEqual([
+			"detector",
+			"mcp",
+		]);
+		state = workspaceReducer(state, {
+			type: "session/clearSessionAgentAttention",
+			worktreeId: "main",
+			source: "mcp",
+		});
+		expect(Object.keys(sessionReasons(state))).toEqual(["detector"]);
+	});
+
+	it("survives a clear-all while live; an acknowledged result is cleared", () => {
+		const clearAll = (state: ReturnType<typeof createWorkspaceState>) =>
+			workspaceReducer(state, {
+				type: "session/clearSessionAgentAttention",
+				worktreeId: "main",
+			});
+		for (const live of ["waiting", "active", "idle"] as const) {
+			const state = report(createWorkspaceState(worktrees), reason(live));
+			expect(clearAll(state)).toBe(state);
+		}
+		for (const result of ["ready", "failed"] as const) {
+			const state = report(createWorkspaceState(worktrees), reason(result));
+			expect(sessionReasons(clearAll(state))).toEqual({});
+		}
+	});
+});

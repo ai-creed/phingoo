@@ -29,7 +29,16 @@ import {
 	type ElectronApplication,
 	type Page,
 } from "@playwright/test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import {
+	appendFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -46,11 +55,24 @@ let page: Page;
 let testRepo: TestRepo;
 let stateDir: string;
 let userDataDir: string;
+// Hook side: the spool the app tails and the home the hook installer edits
+// are both throwaway directories, never the developer's own.
+let attentionDir: string;
+let fakeHome: string;
+const CLAUDE_SETTINGS_BEFORE = `${JSON.stringify({ model: "opus" }, null, 2)}\n`;
 
 test.beforeAll(async () => {
 	testRepo = createTestRepo();
 	stateDir = realpathSync(mkdtempSync(join(tmpdir(), "ofa-detector-")));
 	userDataDir = realpathSync(mkdtempSync(join(tmpdir(), "ofa-detector-ud-")));
+	attentionDir = realpathSync(mkdtempSync(join(tmpdir(), "ofa-detector-at-")));
+	fakeHome = realpathSync(mkdtempSync(join(tmpdir(), "ofa-detector-home-")));
+	mkdirSync(join(attentionDir, "spool"), { recursive: true });
+	mkdirSync(join(fakeHome, ".claude"));
+	writeFileSync(
+		join(fakeHome, ".claude", "settings.json"),
+		CLAUDE_SETTINGS_BEFORE,
+	);
 
 	app = await electron.launch({
 		args: ["out/main/index.js"],
@@ -60,6 +82,8 @@ test.beforeAll(async () => {
 			PHINGOO_E2E_PICK_PATH: testRepo.repoPath,
 			PHINGOO_WORKSPACE_STATE_PATH: join(stateDir, "workspace-state.json"),
 			PHINGOO_USER_DATA_PATH: userDataDir,
+			PHINGOO_ATTENTION_DIR: attentionDir,
+			PHINGOO_E2E_ATTENTION_HOME: fakeHome,
 		},
 	});
 
@@ -88,6 +112,8 @@ test.afterAll(async () => {
 	} finally {
 		rmSync(stateDir, { recursive: true, force: true });
 		rmSync(userDataDir, { recursive: true, force: true });
+		rmSync(attentionDir, { recursive: true, force: true });
+		rmSync(fakeHome, { recursive: true, force: true });
 		testRepo?.cleanup();
 	}
 });
@@ -114,6 +140,25 @@ function worktreeCard(name: RegExp) {
 	return page
 		.locator(".shell-sidebar__row")
 		.filter({ has: page.getByRole("button", { name }) });
+}
+
+/** Append one event the way an installed agent hook does (hook-command.ts). */
+function spoolHook(
+	cli: string,
+	event: string,
+	payload: Record<string, unknown>,
+	terminalSessionId = "",
+): void {
+	appendFileSync(
+		join(attentionDir, "spool", `${cli}.jsonl`),
+		`${JSON.stringify({
+			ts: Math.floor(Date.now() / 1000),
+			cli,
+			event,
+			tsid: terminalSessionId,
+			payload: { hook_event_name: event, ...payload },
+		})}\n`,
+	);
 }
 
 type ShownNotification = {
@@ -244,6 +289,115 @@ test.describe.serial("attention detector", () => {
 		await expect(indicator).toHaveAttribute("data-state", "idle");
 	});
 
+	test("an agent outside the app shows on the worktree it runs in", async () => {
+		test.skip(!terminalSessionId, "first test did not start the agent");
+		const nav = page.getByRole("navigation", { name: "Worktree sessions" });
+		const mainButton = nav.getByRole("button", { name: /main/i });
+		const card = worktreeCard(/main/i);
+		const sessionContext = card.getByTestId("sidebar-session-context");
+		await expect(mainButton).not.toHaveAttribute(
+			"data-attention",
+			"actionRequired",
+		);
+		const before = (await shownNotifications()).length;
+
+		// Codex in some other terminal, in a subdirectory of this worktree,
+		// asks for permission. Its hook carries no Phingoo terminal id, and the
+		// only agent terminal here runs Claude Code, so it is an external agent.
+		const external = {
+			session_id: "e2e-external-codex",
+			cwd: join(testRepo.repoPath, "src"),
+		};
+		spoolHook("codex", "PermissionRequest", {
+			...external,
+			tool_name: "shell",
+		});
+		await expect(mainButton).toHaveAttribute(
+			"data-attention",
+			"actionRequired",
+			{ timeout: 10_000 },
+		);
+		await expect(sessionContext).toHaveText(
+			"waiting: external Codex: Permission needed: shell",
+		);
+		// The Claude Code terminal's own row is not touched by it.
+		await expect(
+			card.locator('[data-testid="process-state-indicator"]').first(),
+		).not.toHaveAttribute("data-state", "actionRequired");
+		// Notified like any agent; no terminal in the app belongs to it.
+		const shown = (await shownNotifications()).slice(before);
+		expect(shown).toHaveLength(1);
+		expect(shown[0]).toMatchObject({
+			terminalSessionId: null,
+			state: "waiting",
+			body: "Permission needed: shell",
+		});
+		expect(shown[0].title).toMatch(/^Codex needs you — /);
+
+		// Looking at the worktree does not answer that agent's prompt.
+		await mainButton.click();
+		await expect(mainButton).toHaveAttribute(
+			"data-attention",
+			"actionRequired",
+		);
+
+		// Answered there: it works on, then its session ends.
+		spoolHook("codex", "PostToolUse", { ...external, tool_name: "shell" });
+		await expect(mainButton).not.toHaveAttribute(
+			"data-attention",
+			"actionRequired",
+			{ timeout: 10_000 },
+		);
+		await expect(sessionContext).toHaveText("active: external Codex: shell");
+		spoolHook("codex", "SessionEnd", external);
+		await expect(sessionContext).toHaveCount(0, { timeout: 10_000 });
+	});
+
+	test("a hook from inside an app terminal lands on that terminal's row", async () => {
+		test.skip(!terminalSessionId, "first test did not start the agent");
+		const card = worktreeCard(/main/i);
+		const indicator = card
+			.locator('[data-testid="process-state-indicator"]')
+			.first();
+		const context = card.locator(".shell-sidebar__process-context").first();
+		// The stand-in still shows the idle prompt; its "hook" says it now
+		// waits on a permission (newest evidence wins).
+		spoolHook(
+			"claude",
+			"PermissionRequest",
+			{ session_id: "e2e-in-app", cwd: testRepo.repoPath, tool_name: "Bash" },
+			terminalSessionId,
+		);
+		await expect(indicator).toHaveAttribute("data-state", "actionRequired", {
+			timeout: 10_000,
+		});
+		await expect(context).toHaveText("waiting: Permission needed: Bash");
+		await expect(card.getByTestId("sidebar-session-context")).toHaveCount(0);
+	});
+
+	test("when the agent quits to the shell prompt, its last verdict is withdrawn", async () => {
+		test.skip(!terminalSessionId, "first test did not start the agent");
+		const card = worktreeCard(/main/i);
+		const indicator = card
+			.locator('[data-testid="process-state-indicator"]')
+			.first();
+		await expect(indicator).toHaveAttribute("data-state", "actionRequired");
+		// Ctrl-C: the stand-in exits and the login shell's prompt returns; the
+		// user clears the terminal. The process is still listed as an agent and
+		// the pty is alive — before the "agent left" rule, "needs you" stood
+		// here for ever, because a screen the adapter does not recognize never
+		// displaced the last verdict.
+		await sendInput(terminalSessionId, "\x03");
+		await page.waitForTimeout(300);
+		await sendInput(terminalSessionId, "clear\r");
+		// Withdrawn after 10 s of nothing recognized: the row falls back to
+		// output recency and, the shell being silent, ends up idle. (A verdict
+		// that merely changed to "done" would show "ready" and stay there.)
+		await expect(indicator).toHaveAttribute("data-state", "idle", {
+			timeout: 30_000,
+		});
+	});
+
 	test("the Settings dialog exposes the Attention group", async () => {
 		await page.getByRole("button", { name: "Settings", exact: true }).click();
 		const section = page.getByTestId("settings-attention");
@@ -254,5 +408,43 @@ test.describe.serial("attention detector", () => {
 		await expect(
 			section.getByRole("checkbox", { name: "notify when an agent needs you" }),
 		).toBeChecked();
+	});
+
+	test("agent hooks are installed only on request, with a preview, and removed exactly", async () => {
+		const settingsFile = join(fakeHome, ".claude", "settings.json");
+		const section = page.getByTestId("settings-attention");
+		const row = section.getByTestId("settings-attention-hooks-claude");
+		const result = section.getByTestId("settings-attention-hooks-result");
+		// Only the CLI that is set up in this (throwaway) home is listed, and
+		// opening Settings installed nothing.
+		await expect(row).toContainText("Claude Code");
+		await expect(row).toContainText("not installed");
+		await expect(
+			section.getByTestId("settings-attention-hooks-codex"),
+		).toHaveCount(0);
+		expect(readFileSync(settingsFile, "utf8")).toBe(CLAUDE_SETTINGS_BEFORE);
+
+		// Preview: the dry-run diff, nothing written.
+		await row.getByRole("button", { name: /Preview changes/ }).click();
+		await expect(result).toContainText(
+			"Installing hooks for Claude Code would change:",
+		);
+		await expect(result).toContainText("phingoo-attention-hook");
+		expect(readFileSync(settingsFile, "utf8")).toBe(CLAUDE_SETTINGS_BEFORE);
+		expect(existsSync(join(attentionDir, "hook-installer"))).toBe(false);
+
+		// Install.
+		await row.getByRole("button", { name: /^Install hooks/ }).click();
+		await expect(row).toContainText("installed");
+		await expect(row).not.toContainText("not installed");
+		await expect(result).toContainText("Claude Code: hooks installed.");
+		const installed = readFileSync(settingsFile, "utf8");
+		expect(installed).toContain("phingoo-attention-hook");
+		expect(JSON.parse(installed).model).toBe("opus");
+
+		// Remove: byte-for-byte what was there before.
+		await row.getByRole("button", { name: /^Remove hooks/ }).click();
+		await expect(row).toContainText("not installed");
+		expect(readFileSync(settingsFile, "utf8")).toBe(CLAUDE_SETTINGS_BEFORE);
 	});
 });

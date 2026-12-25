@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.180.0-simple-turn-s41-004",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "scripted-model",
+	"repo": "codex-atlas-geo",
+	"scenario": "simple-turn",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 60,
+	"startedAtMs": 1798219252142,
+	"durationSec": 110.092,
+	"exitCode": 0
+}

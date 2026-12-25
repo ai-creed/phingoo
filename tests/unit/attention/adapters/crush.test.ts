@@ -20,6 +20,11 @@ describe("Crush adapter", () => {
 		const r = read("permission-shell");
 		expect(r).toMatchObject({ state: "waiting", rule: "crush.permission" });
 		expect(r.detail).toMatch(/Tool bash/);
+		// Same dialog after the window was resized mid-wait.
+		expect(read("permission-resized")).toMatchObject({
+			state: "waiting",
+			rule: "crush.permission",
+		});
 	});
 
 	it("crush.cancel-hint: 'esc cancel' in the status line is working", () => {
@@ -30,7 +35,11 @@ describe("Crush adapter", () => {
 	});
 
 	it("crush.idle-status: the idle status line is done", () => {
-		for (const name of ["done-after-turn", "done-after-deny"]) {
+		for (const name of [
+			"done-after-turn",
+			"done-after-deny",
+			"done-after-cancel",
+		]) {
 			expect(read(name), name).toMatchObject({
 				state: "done",
 				rule: "crush.idle-status",

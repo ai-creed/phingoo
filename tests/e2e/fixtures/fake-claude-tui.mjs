@@ -4,62 +4,36 @@
 //
 //   permission dialog  --Enter-->  spinner  --Enter-->  idle input prompt
 //
+// The screens are REAL: `claude-real-screens.json` holds the rendered
+// viewport of a recorded Claude Code session (real CLI, real model; see its
+// `source` block) at three instants, cut by
+// `scripts/attention-bench/cut-e2e-screens.ts` — a Bash permission dialog,
+// the spinner right after it was answered, and the idle prompt after the
+// turn. Text only: colours are not reproduced, and this script — not Claude
+// Code — decides when each screen appears.
+//
 // It sets the terminal title to "claude" (which is how the app detects the
 // process as an agent), repaints the whole screen for each stage the way the
 // real TUI does (cursor home + clear, no alt screen), and stays alive so the
-// shell prompt never draws underneath. Ctrl-C or a fourth Enter exits.
-//
-// The screens are transcribed from Claude Code 2.x's layout; they deliberately
-// contain no y/n, "error:" or "done" wording, so the legacy regex classifier
-// cannot produce the states the spec asserts.
+// shell prompt never draws underneath. Ctrl-C or a third Enter exits.
 
-const RULE = "─".repeat(60);
+import { readFileSync } from "node:fs";
 
-const PERMISSION = [
-	"⏺ Bash(rm -rf build)",
-	"  ⎿  Running…",
-	"",
-	RULE,
-	" Bash command",
-	"",
-	"   rm -rf build",
-	"   Remove the build directory",
-	"",
-	" Do you want to proceed?",
-	" ❯ 1. Yes",
-	"   2. Yes, and don't ask again for rm commands in this folder",
-	"   3. No, and tell Claude what to do differently (esc)",
-];
-
-const SPINNER = [
-	"⏺ Bash(rm -rf build)",
-	"  ⎿  Running…",
-	"",
-	"✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)",
-	"",
-	RULE,
-	"❯ ",
-	RULE,
-	"  ? for shortcuts",
-];
-
-const IDLE = [
-	"⏺ Bash(rm -rf build)",
-	"  ⎿  (No content)",
-	"",
-	"⏺ Removed the build directory.",
-	"",
-	RULE,
-	"❯ ",
-	RULE,
-	"  ? for shortcuts",
-];
-
-const STAGES = [PERMISSION, SPINNER, IDLE];
+const { screens } = JSON.parse(
+	readFileSync(new URL("./claude-real-screens.json", import.meta.url), "utf8"),
+);
+const STAGES = [screens.permission, screens.working, screens.idle].map(
+	(screen) => screen.lines,
+);
 let stage = 0;
 
 function draw() {
-	process.stdout.write(`\x1b[H\x1b[2J${STAGES[stage].join("\r\n")}\r\n`);
+	// The recording is 120 columns wide; a narrower terminal would wrap its
+	// full-width rules, which the real TUI never does (it lays out to the
+	// width it has), so clip instead.
+	const width = process.stdout.columns || 120;
+	const lines = STAGES[stage].map((line) => [...line].slice(0, width).join(""));
+	process.stdout.write(`\x1b[H\x1b[2J${lines.join("\r\n")}`);
 }
 
 process.stdout.write("\x1b]0;claude\x07");

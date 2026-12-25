@@ -64,6 +64,7 @@ import { PhingooMcpServer } from "../../services/mcp/phingoo-mcp-server.js";
 import { SessionNoteBridge } from "../../services/mcp/session-note-bridge.js";
 import { AgentAttentionBridge } from "../../services/mcp/agent-attention-bridge.js";
 import { createAttentionRuntime } from "./attention-ipc.js";
+import { resolveWorktreeForCwd } from "../../services/attention/external-attention-router.js";
 import type { TerminalService } from "../../services/terminals/terminal-service.js";
 import { AgentResumeBridge } from "../../services/mcp/agent-resume-bridge.js";
 import { createWorktreePathResolver } from "../../services/review/worktree-path-resolver.js";
@@ -233,9 +234,17 @@ app.whenReady().then(async () => {
 			nativeAutoUpdater.on("before-quit-for-update", listener),
 	});
 
-	const { autoUpdater } = electronUpdater;
 	const updateService = startUpdateService({
-		updater: autoUpdater,
+		// Read lazily, i.e. only once the service has decided to run (packaged,
+		// stable build). `electronUpdater.autoUpdater` is a getter that builds
+		// the platform updater, and that constructor throws when
+		// app.getVersion() is not semver — which it is not for an unpackaged
+		// Linux launch (`electron out/main/index.js` after app.setName() reports
+		// "0.0"). Read eagerly, the throw aborted startup before the window was
+		// created: no window in dev and in every e2e spec on Linux.
+		get updater() {
+			return electronUpdater.autoUpdater;
+		},
 		currentVersion: app.getVersion(),
 		isPackaged: app.isPackaged,
 		platform: process.platform,
@@ -1013,6 +1022,12 @@ app.whenReady().then(async () => {
 		getMirror: (id) => attentionTerminals?.getMirror(id),
 		getSessionCwd: (id) =>
 			attentionTerminals?.listSessions().find((s) => s.id === id)?.cwd ?? null,
+		resolveWorktree: (cwd) =>
+			resolveWorktreeForCwd(cwd, {
+				listWorkspaces: () => workspaceRegistry.listEntries(),
+				listWorktrees: (repository) =>
+					worktreeService.listWorktrees(repository),
+			}),
 	});
 	app.on("before-quit", () => attentionRuntime.dispose());
 	const { dispose, terminalService } = registerIpcHandlers(mainWindow, {

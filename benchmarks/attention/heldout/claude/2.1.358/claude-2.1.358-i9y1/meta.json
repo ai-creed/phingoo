@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-i9y1",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "keen-orchard-ts-i9y1",
+	"scenario": "auto/seeded:fix-tests,idle,fix-tests,fix-tests",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode auto",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219366182,
+	"durationSec": 67.88,
+	"exitCode": 129
+}

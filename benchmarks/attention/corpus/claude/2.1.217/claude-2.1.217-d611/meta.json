@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-d611",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "brisk-tunnel-py-d611",
+	"scenario": "acceptEdits/seeded:idle,fix-tests,bash,clear,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode acceptEdits",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798217611617,
+	"durationSec": 247.6,
+	"exitCode": 0
+}

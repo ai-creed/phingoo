@@ -19,7 +19,10 @@ import { consumeOutputPreview } from "../../features/terminals/logic/output-prev
 import { terminalRegistry } from "../../features/terminals/logic/terminal-registry";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import { classifyOutput } from "../../features/terminals/logic/agent-attention";
-import { detectorVerdictToReason } from "../../features/terminals/logic/detector-attention";
+import {
+	detectorVerdictToReason,
+	externalVerdictToReason,
+} from "../../features/terminals/logic/detector-attention";
 import { diagnostics } from "../../lib/desktop-client";
 import { attention } from "../../lib/attention-client";
 import type { AttentionVerdictEvent } from "../../../shared/contracts/events";
@@ -391,6 +394,20 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 	useEffect(
 		() => attention.onVerdict(handleDetectorVerdict),
 		[handleDetectorVerdict],
+	);
+
+	// Agents running outside the app's terminals, per worktree (main matched
+	// the directory to the worktree). Session-level `detector` reason.
+	useEffect(
+		() =>
+			attention.onExternalVerdict((event) => {
+				applyActionForOwner(event.workspaceId, {
+					type: "session/reportExternalDetectorVerdict",
+					worktreeId: event.worktreeId,
+					reason: externalVerdictToReason(event, Date.now()),
+				});
+			}),
+		[applyActionForOwner],
 	);
 
 	const session = useTerminalSession(handlers);

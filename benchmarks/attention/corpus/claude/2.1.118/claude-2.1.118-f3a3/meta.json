@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-f3a3",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "keen-cactus-py-f3a3",
+	"scenario": "default/seeded:bash,bash,idle,bash",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798219287567,
+	"durationSec": 106.909,
+	"exitCode": 129
+}

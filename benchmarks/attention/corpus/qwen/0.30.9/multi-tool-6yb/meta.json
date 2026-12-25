@@ -1,0 +1,15 @@
+{
+	"id": "multi-tool-6yb",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-witty-nectar-api",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218202196,
+	"durationSec": 41.937,
+	"exitCode": 129
+}
