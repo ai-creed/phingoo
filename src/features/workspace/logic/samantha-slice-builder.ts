@@ -55,7 +55,8 @@ export function createSamanthaSliceBuilder(opts?: {
 							from: prior.last,
 							to: resolved.attention,
 							summary: resolved.summary,
-							source: resolved.source,
+							source:
+								resolved.source === "detector" ? "terminal" : resolved.source,
 						},
 					].slice(-ringSize);
 				}

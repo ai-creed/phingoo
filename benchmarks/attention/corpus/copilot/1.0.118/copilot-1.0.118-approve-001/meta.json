@@ -1,0 +1,15 @@
+{
+	"id": "copilot-1.0.118-approve-001",
+	"cli": "copilot",
+	"cliVersion": "1.0.118",
+	"tier": "scripted-model",
+	"repo": "gentle-saddle-copilot-1",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GH_TOKEN -u GITHUB_TOKEN -u COPILOT_GITHUB_TOKEN /tmp/claude-0/s/559388172298/scratchpad/copilot/1.0.118/node_modules/.bin/copilot",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215111800,
+	"durationSec": 160.579,
+	"exitCode": 0
+}

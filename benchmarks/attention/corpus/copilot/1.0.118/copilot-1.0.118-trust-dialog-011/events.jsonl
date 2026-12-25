@@ -1,0 +1,13 @@
+{"ts":1798215342981,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-trust-dialog"}}
+{"ts":1798215358668,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.answered-trust-dialog"}}
+{"ts":1798215386635,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215386785,"kind":"hook","name":"sessionStart","data":{"sessionId":"9bd36b19-427e-4df2-bfe0-f7d620027041","timestamp":1798215386721,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/1j0rqyo/vivid-saddle-copilot-11","source":"new","initialPrompt":"Say hello"}}
+{"ts":1798215386910,"kind":"hook","name":"userPromptSubmitted","data":{"sessionId":"9bd36b19-427e-4df2-bfe0-f7d620027041","timestamp":1798215386841,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/1j0rqyo/vivid-saddle-copilot-11","prompt":"Say hello"}}
+{"ts":1798215386981,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215388664,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215389468,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215389468,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798215389737,"kind":"hook","name":"agentStop","data":{"sessionId":"9bd36b19-427e-4df2-bfe0-f7d620027041","timestamp":1798215389528,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/1j0rqyo/vivid-saddle-copilot-11","transcriptPath":"/tmp/claude-0/s/559388172298/scratchpad/_r/1j0rqyo/home/.copilot/session-state/9bd36b19-427e-4df2-bfe0-f7d620027041/events.jsonl","stopReason":"end_turn","stop_hook_active":false}}
+{"ts":1798215435574,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215435694,"kind":"hook","name":"sessionEnd","data":{"sessionId":"9bd36b19-427e-4df2-bfe0-f7d620027041","timestamp":1798215435630,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/1j0rqyo/vivid-saddle-copilot-11","reason":"user_exit"}}
+{"ts":1798215435967,"kind":"exit","name":"exit","data":{"exitCode":0}}

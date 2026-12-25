@@ -1,0 +1,41 @@
+Error: waitFor /Do you want to run this command\?/ timed out:
+ [Current]  Sessions   Issues   Pull requests   Gists
+
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                    │
+│  ╭─╮╭─╮                             │  Getting started                                                             │
+│  ╰─╯╰─╯  Copilot v1.0.128 uses AI.  │  Use the tabs above to explore your sessions and pull requests               │
+│  █ ▘▝ █  Check for mistakes.        │  /init — Initialize Copilot instructions for this repository                 │
+│   ▔▔▔▔                              │  /model — Switch models across providers, or use Auto                        │
+│                                                                                                                    │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ ● No Copilot instructions found for this repository. Run /init to generate them.
+
+ ● MCP Servers reloaded: 0 servers connected
+
+ ❯ Summarize this repository in two sentences                                                                    16:17
+
+ I'll run the script to check.
+
+ ● Run a shell command
+
+ This is a small throwaway JavaScript repository with one script and one helper module. There are no dependencies and
+ no tests.
+
+
+
+
+
+
+
+
+
+
+
+
+ /tmp/claude-0/s/559388172298/scratchpad/_r/gfuhor/brisk-upland-copilot-15 [⎇ master]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ← open sidebar · Interactive · Manual Approval · / commands · ? help · tab next tab                             gpt-4o

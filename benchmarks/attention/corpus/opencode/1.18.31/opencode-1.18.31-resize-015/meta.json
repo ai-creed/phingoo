@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.18.31-resize-015",
+	"cli": "opencode",
+	"cliVersion": "1.18.31",
+	"tier": "scripted-model",
+	"repo": "ivory-nectar-opencode-15",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.18.31/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215305529,
+	"durationSec": 97.505,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "copilot-1.0.118-rate-limit-010",
+	"cli": "copilot",
+	"cliVersion": "1.0.118",
+	"tier": "scripted-model",
+	"repo": "keen-anchor-copilot-10",
+	"scenario": "rate-limit",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GH_TOKEN -u GITHUB_TOKEN -u COPILOT_GITHUB_TOKEN /tmp/claude-0/s/559388172298/scratchpad/copilot/1.0.118/node_modules/.bin/copilot",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215306162,
+	"durationSec": 90.737,
+	"exitCode": 0
+}

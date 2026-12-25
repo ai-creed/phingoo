@@ -176,6 +176,7 @@ export function registerIpcHandlers(
 		getCortexEnabled,
 		resolveCortexBinary,
 		ptyInspect,
+		attention,
 	}: {
 		workspacePersistence: WorkspacePersistenceService;
 		settingsService: SettingsService;
@@ -224,6 +225,12 @@ export function registerIpcHandlers(
 			import("../../services/plugins/binary-resolver.js").ResolvedBinary | null
 		>;
 		ptyInspect?: PtyInspectService;
+		// Attention detector runtime (electron/main/attention-ipc.ts). Fed from
+		// the terminal fan-out below; absent in contexts that do not build it.
+		attention?: Pick<
+			import("./attention-ipc.js").AttentionRuntime,
+			"noteOutput" | "noteResize" | "noteExit" | "applySettings"
+		>;
 	},
 ): {
 	dispose: () => void;
@@ -263,10 +270,13 @@ export function registerIpcHandlers(
 		onOutput(sessionId, data) {
 			const payload: TerminalOutputEvent = { sessionId, data };
 			safeSend("terminal/output", payload);
+			// O(1) for sessions that are not agents (one Map lookup).
+			attention?.noteOutput(sessionId);
 		},
 		onExit(sessionId, exitCode) {
 			const payload: TerminalExitEvent = { sessionId, exitCode };
 			safeSend("terminal/exit", payload);
+			attention?.noteExit(sessionId, exitCode);
 		},
 		onState(sessionId, status) {
 			const payload: TerminalStateEvent = { sessionId, status };
@@ -460,6 +470,7 @@ export function registerIpcHandlers(
 	ipcMain.handle("terminals:resize", (_event, raw: unknown) => {
 		const { sessionId, cols, rows } = ResizeTerminalSessionSchema.parse(raw);
 		terminalService.resize(sessionId, cols, rows);
+		attention?.noteResize(sessionId);
 	});
 
 	ipcMain.handle("terminals:notifyBlur", (_event, raw: unknown) => {
@@ -715,6 +726,11 @@ export function registerIpcHandlers(
 			if (applier && patch.phoneBridge.enabled !== undefined) {
 				await applier.reconcile();
 			}
+		}
+		// Attention detector engine switch (screen | legacy): live-applied from
+		// the saved value; never writes settings, so it cannot loop.
+		if (patch.attention) {
+			attention?.applySettings(settingsService.lastSaved().attention);
 		}
 		return broadcastSavedSettings(
 			settingsService,

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phingoo attention detector</title>
+<meta name="claude:search" content="Try Phingoo's new attention detector, which reads whether a coding agent is working, waiting on you, done or failed from its terminal screen, hooks and transcript. Replay real recorded agent sessions or paste a terminal screen and watch the verdict beside the old regex classifier. A dark terminal-style page with a scoreboard of measured accuracy per agent CLI and a list of what the builder needs from the owner. Also called an agent status benchmark or needs-you scoreboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<style>
+/* layout idea: one agent session on a bench — the recorded terminal on the left, three verdict lamps beside it (truth, new detector, old regexes), the scoreboard underneath. Single dark theme by choice: it is the app's own terminal world. */
+:root {
+	color-scheme: dark;
+	--bg: #0a0c10;
+	--panel: #10141a;
+	--raise: #171c24;
+	--line: #262d38;
+	--ink: #eceef1;
+	--dim: #8d97a6;
+	--amber: #f2b632;   /* waiting on you */
+	--amber-ink: #1a1203;
+	--work: #5b9bf5;    /* working */
+	--ok: #4cc38a;      /* done */
+	--fail: #f0736a;    /* failed */
+	--mono: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, Menlo, monospace;
+	--sans: "Hanken Grotesk", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+main { max-width: 1240px; margin: 0 auto; padding: 0 20px 64px; display: flex; flex-direction: column; gap: 40px; }
+h1, h2, h3, p, ul, ol, figure { margin: 0; }
+a { color: var(--amber); }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+header.top { padding: 28px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.brand { font: 800 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+h1 { font: 800 clamp(24px, 3vw, 38px)/1.12 var(--mono); letter-spacing: -.03em; text-wrap: balance; max-width: 30ch; }
+.lede { color: var(--dim); max-width: 68ch; }
+.stamp { font: 500 12.5px/1.4 var(--mono); color: var(--dim); }
+h2 { font: 700 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+h3 { font: 700 15px/1.3 var(--mono); }
+section { display: flex; flex-direction: column; }
+.note { color: var(--dim); font-size: 14.5px; max-width: 75ch; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.tile { border: 1px solid var(--line); background: var(--panel); padding: 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tile .k { font: 500 11px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.tile .v { font: 800 28px/1 var(--mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.tile .t { font: 500 12.5px/1.35 var(--mono); color: var(--dim); }
+.tile.hit { border-color: var(--ok); } .tile.hit .v { color: var(--ok); }
+.tile.miss .v { color: var(--amber); }
+.tile.none .v { color: var(--dim); }
+
+.bench { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(250px, 1fr); gap: 14px; align-items: start; }
+.win { border: 1px solid var(--line); background: var(--panel); min-width: 0; }
+.win-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font: 500 12px/1 var(--mono); color: var(--dim); }
+.win-bar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#term-wrap { overflow-x: auto; padding: 8px; background: #000; }
+select, button, textarea { font: 500 13px/1.2 var(--mono); color: var(--ink); background: var(--raise); border: 1px solid var(--line); padding: 8px 10px; }
+select { max-width: 100%; }
+button { cursor: pointer; }
+button:hover, select:hover { border-color: var(--dim); }
+button.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); font-weight: 700; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.lamps { display: flex; flex-direction: column; gap: 10px; }
+.lamp { border: 1px solid var(--line); background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.lamp .who { font: 500 11px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.state { display: inline-flex; align-items: center; gap: 8px; font: 800 20px/1 var(--mono); letter-spacing: -.02em; }
+.state i { width: 10px; height: 10px; border-radius: 50%; background: currentColor; flex: none; }
+.s-working { color: var(--work); } .s-waiting { color: var(--amber); } .s-done { color: var(--ok); } .s-failed { color: var(--fail); } .s-unknown { color: var(--dim); }
+.lamp .why { font: 400 12.5px/1.4 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+.lamp.main { border-color: var(--amber); }
+canvas#strip { width: 100%; height: 66px; display: block; background: var(--panel); border: 1px solid var(--line); border-top: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 500 12px/1.4 var(--mono); color: var(--dim); margin-top: 8px; }
+.legend b { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+
+.paste { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(250px, 1fr); gap: 14px; align-items: start; }
+textarea { width: 100%; min-height: 240px; resize: vertical; white-space: pre; overflow: auto; line-height: 1.35; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font: 400 13.5px/1.35 var(--mono); font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+th { font-weight: 500; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+td.r, th.r { text-align: right; }
+td.wrap { white-space: normal; min-width: 22ch; }
+.chip { display: inline-block; font: 500 11px/1 var(--mono); padding: 4px 6px; border: 1px solid currentColor; white-space: nowrap; }
+.good { color: var(--ok); } .warn { color: var(--amber); } .bad { color: var(--fail); } .dim { color: var(--dim); }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+
+.needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+.need { border: 1px solid var(--line); border-left: 3px solid var(--amber); background: var(--panel); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.need p { color: var(--dim); font-size: 14.5px; }
+.need code, .note code, li code { font: 500 12.5px/1.3 var(--mono); color: var(--ink); background: var(--raise); padding: 1px 5px; overflow-wrap: anywhere; }
+ul.plain { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+ul.plain li { position: relative; padding-left: 20px; max-width: 80ch; }
+ul.plain li::before { content: "▸"; position: absolute; left: 0; top: 2px; color: var(--amber); font: 12px var(--mono); }
+ul.plain li.done::before { content: "✓"; color: var(--ok); }
+ul.plain li.open::before { content: "○"; color: var(--dim); }
+
+@media (max-width: 860px) {
+	.bench, .paste { grid-template-columns: minmax(0, 1fr); }
+	.lamps { flex-direction: row; flex-wrap: wrap; }
+	.lamp { flex: 1 1 200px; }
+}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+	<span class="brand">Phingoo · attention detector</span>
+	<h1>Which agent needs you, read from its screen, hooks and transcript. Zero tokens.</h1>
+	<p class="lede" id="lede">The detector below is the same code the app runs on the branch. Replay a real recorded agent session, or paste any terminal screen, and compare its verdict with the old regex classifier.</p>
+	<p class="stamp" id="stamp">Loading results…</p>
+</header>
+
+<section aria-labelledby="h-now">
+	<h2 id="h-now">Where it stands against the targets</h2>
+	<div class="tiles" id="tiles"></div>
+	<p class="note" id="tiles-note" style="margin-top:12px"></p>
+</section>
+
+<section aria-labelledby="h-try">
+	<h2 id="h-try">Try it on a recorded session</h2>
+	<div class="controls">
+		<label for="pick" class="stamp">Session</label>
+		<select id="pick"></select>
+		<button type="button" id="play">Play</button>
+		<button type="button" id="restart">Restart</button>
+		<span class="stamp">Speed</span>
+		<button type="button" class="spd" data-s="1">1×</button>
+		<button type="button" class="spd on" data-s="4">4×</button>
+		<button type="button" class="spd" data-s="16">16×</button>
+	</div>
+	<div class="bench">
+		<div>
+			<figure class="win">
+				<div class="win-bar"><span class="grow" id="sess-title">No session loaded</span><span id="clock">0.0 s</span></div>
+				<div id="term-wrap"><div id="term"></div></div>
+			</figure>
+			<canvas id="strip" width="1200" height="66" aria-label="Timeline of true state, new detector and old classifier"></canvas>
+			<div class="legend"><span>Rows: truth · new detector · old regexes</span><span><b style="background:var(--work)"></b>working</span><span><b style="background:var(--amber)"></b>waiting on you</span><span><b style="background:var(--ok)"></b>done</span><span><b style="background:var(--fail)"></b>failed</span><span><b style="background:#3a4350"></b>unknown</span></div>
+		</div>
+		<div class="lamps">
+			<div class="lamp"><span class="who">Truth, from hooks and the recording script</span><span class="state s-unknown" id="l-truth"><i></i>unknown</span><span class="why" id="w-truth">&nbsp;</span></div>
+			<div class="lamp main"><span class="who">New detector, screen only</span><span class="state s-unknown" id="l-new"><i></i>unknown</span><span class="why" id="w-new">&nbsp;</span></div>
+			<div class="lamp"><span class="who">Old regex classifier</span><span class="state s-unknown" id="l-old"><i></i>unknown</span><span class="why" id="w-old">&nbsp;</span></div>
+		</div>
+	</div>
+</section>
+
+<section aria-labelledby="h-paste">
+	<h2 id="h-paste">Or paste a terminal screen</h2>
+	<div class="paste">
+		<div>
+			<div class="controls">
+				<label for="cli" class="stamp">Agent</label>
+				<select id="cli"></select>
+			</div>
+			<textarea id="screen" spellcheck="false" aria-label="Terminal screen text"></textarea>
+		</div>
+		<div class="lamps">
+			<div class="lamp main"><span class="who">New detector reads</span><span class="state s-unknown" id="p-new"><i></i>unknown</span><span class="why" id="pw-new">&nbsp;</span></div>
+			<div class="lamp"><span class="who">Old regex classifier</span><span class="state s-unknown" id="p-old"><i></i>unknown</span><span class="why" id="pw-old">&nbsp;</span></div>
+			<p class="note">Copy the visible screen of any agent terminal and paste it. A single screen has no timing, so this shows the screen reading before settle times are applied.</p>
+		</div>
+	</div>
+</section>
+
+<section aria-labelledby="h-score">
+	<h2 id="h-score">Scoreboard</h2>
+	<div class="tabs" id="score-tabs"></div>
+	<div class="scroll"><table id="score"></table></div>
+	<p class="note" id="score-note" style="margin-top:12px"></p>
+</section>
+
+<section aria-labelledby="h-needs">
+	<h2 id="h-needs">What I need from you</h2>
+	<div class="needs" id="needs"></div>
+</section>
+
+<section aria-labelledby="h-built">
+	<h2 id="h-built">What is on the branch</h2>
+	<ul class="plain" id="built"></ul>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

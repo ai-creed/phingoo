@@ -1,0 +1,34 @@
+{"ts":1798215052408,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-young-reef-app)"}}
+{"ts":1798215054812,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215054880,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-young-reef-app)"}}
+{"ts":1798215054906,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798215054906,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798215054934,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215054934,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798215058774,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215059770,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215059770,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798215059822,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-young-reef-app)"}}
+{"ts":1798215070099,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215070152,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-young-reef-app)"}}
+{"ts":1798215070157,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798215070157,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798215070172,"kind":"model","name":"request","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215070172,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798215074034,"kind":"model","name":"response-start","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215075533,"kind":"model","name":"response-end","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215075533,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798215075540,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-young-reef-app)"}}
+{"ts":1798215087381,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215087421,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-young-reef-app)"}}
+{"ts":1798215087429,"kind":"model","name":"request","data":{"n":5,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798215087430,"kind":"model","name":"response-end","data":{"n":5,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798215087447,"kind":"model","name":"request","data":{"n":6,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215087447,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798215089617,"kind":"model","name":"response-start","data":{"n":6,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215091679,"kind":"model","name":"response-end","data":{"n":6,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215091679,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798215091692,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-young-reef-app)"}}
+{"ts":1798215106191,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215106260,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798215106324,"kind":"exit","name":"exit","data":{"exitCode":129}}

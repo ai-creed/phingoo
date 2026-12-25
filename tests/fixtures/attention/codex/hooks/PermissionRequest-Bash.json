@@ -1,0 +1,18 @@
+{
+	"cliVersion": "0.150.0",
+	"session": "codex-0.150.0-approve-command-yes-s11-002",
+	"payload": {
+		"session_id": "01a2adfb-df86-7bb2-a50c-9a13e733f142",
+		"turn_id": "01a2adfb-e6dc-7712-9ae7-db12c8d40ecc",
+		"transcript_path": "/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s11-002/home/sessions/2026/12/25/rollout-2026-12-25T16-14-54-01a2adfb-df86-7bb2-a50c-9a13e733f142.jsonl",
+		"cwd": "/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s11-002/codex-harbor-auth",
+		"hook_event_name": "PermissionRequest",
+		"model": "gpt-5.5",
+		"permission_mode": "default",
+		"tool_name": "Bash",
+		"tool_input": {
+			"command": "python3 scripts/migrate.py --database postgres://localhost:5432/app --apply --verbose --batch-size 500 --include-archived --skip-backfill",
+			"description": "Apply the pending migrations to the local database?"
+		}
+	}
+}

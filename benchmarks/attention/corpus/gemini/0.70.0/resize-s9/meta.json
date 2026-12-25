@@ -1,0 +1,15 @@
+{
+	"id": "resize-s9",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-tidy-prairie-api",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215017491,
+	"durationSec": 43.497,
+	"exitCode": 129
+}

@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.18.31-two-turns-009",
+	"cli": "opencode",
+	"cliVersion": "1.18.31",
+	"tier": "scripted-model",
+	"repo": "fuzzy-cactus-opencode-9",
+	"scenario": "two-turns",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.18.31/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215110092,
+	"durationSec": 188.226,
+	"exitCode": 0
+}

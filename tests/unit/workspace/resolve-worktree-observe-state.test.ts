@@ -296,3 +296,48 @@ describe("resolveWorktreeObserveState — red-reason retirement (report/sidebar 
 		expect(out.attention).toBe("waiting");
 	});
 });
+
+describe("resolveWorktreeObserveState — attention detector reasons", () => {
+	const detectorWaiting = (reportedAt: number) =>
+		({
+			state: "waiting",
+			source: "detector",
+			summary: "Do you want to proceed?",
+			nextAction: null,
+			reportedAt,
+		}) as const;
+
+	it("keeps a detector waiting past the staleness threshold and past a view", () => {
+		const out = resolveWorktreeObserveState(
+			session({ activeProcessSessionId: "p1", processSessionIds: ["p1"] }),
+			{
+				p1: proc({
+					id: "p1",
+					agentAttentionReasons: { detector: detectorWaiting(0) },
+					agentAttentionClearedAt: 10,
+				}),
+			},
+			10 * STALE_THRESHOLD_MS,
+		);
+		expect(out.attention).toBe("waiting");
+		expect(out.source).toBe("detector");
+		expect(out.summary).toBe("Do you want to proceed?");
+	});
+
+	it("still retires a cleared detector failed", () => {
+		const out = resolveWorktreeObserveState(
+			session({ activeProcessSessionId: "p1", processSessionIds: ["p1"] }),
+			{
+				p1: proc({
+					id: "p1",
+					agentAttentionReasons: {
+						detector: { ...detectorWaiting(100), state: "failed" },
+					},
+					agentAttentionClearedAt: 200,
+				}),
+			},
+			300,
+		);
+		expect(out.attention).toBe("idle");
+	});
+});

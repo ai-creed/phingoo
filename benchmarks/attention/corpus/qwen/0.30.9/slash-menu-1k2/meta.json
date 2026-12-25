@@ -1,0 +1,15 @@
+{
+	"id": "slash-menu-1k2",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-rustic-beacon-app",
+	"scenario": "slash-menu",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798215429109,
+	"durationSec": 41.912,
+	"exitCode": 129
+}

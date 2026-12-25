@@ -3,6 +3,7 @@ import type React from "react";
 import { useSettings } from "../../../app/hooks/use-settings";
 import type {
 	AgentResumeMode,
+	AttentionDetectorMode,
 	RestoreDepth,
 	ThemeMode,
 } from "../../../../shared/models/persisted-settings";
@@ -38,6 +39,20 @@ const AGENT_RESUME_OPTIONS: { value: AgentResumeMode; label: string }[] = [
 	{ value: "manual", label: "manual" },
 	{ value: "off", label: "off" },
 ];
+
+const ATTENTION_DETECTOR_OPTIONS: {
+	value: AttentionDetectorMode;
+	label: string;
+}[] = [
+	{ value: "screen", label: "screen + hooks (no tokens)" },
+	{ value: "legacy", label: "legacy output patterns" },
+];
+
+const ATTENTION_NOTIFY_STATES = [
+	{ key: "notifyWaiting", label: "an agent needs you" },
+	{ key: "notifyFailed", label: "an agent failed" },
+	{ key: "notifyDone", label: "an agent finished its turn" },
+] as const;
 
 const CHIP_RANGE_OPTIONS: { value: "week" | "month"; label: string }[] = [
 	{ value: "week", label: "week" },
@@ -167,6 +182,79 @@ export function SettingsDialog({
 								))}
 							</select>
 						</div>
+					</section>
+
+					<section
+						className="settings-dialog__section"
+						data-testid="settings-attention"
+					>
+						<h3 className="settings-dialog__section-title">Attention</h3>
+						<div className="settings-dialog__row">
+							<label htmlFor="settings-attention-detector">
+								Agent state detector
+							</label>
+							<select
+								id="settings-attention-detector"
+								value={settings.attention.detector}
+								onChange={(e) =>
+									void update({
+										attention: {
+											detector: e.target.value as AttentionDetectorMode,
+										},
+									})
+								}
+							>
+								{ATTENTION_DETECTOR_OPTIONS.map((o) => (
+									<option key={o.value} value={o.value}>
+										{o.label}
+									</option>
+								))}
+							</select>
+						</div>
+						<div className="settings-dialog__row">
+							<label className="settings-dialog__checkbox-label">
+								<input
+									type="checkbox"
+									checked={settings.attention.notifications}
+									onChange={(e) =>
+										void update({
+											attention: { notifications: e.target.checked },
+										})
+									}
+								/>
+								desktop notifications
+							</label>
+						</div>
+						<div className="settings-dialog__row">
+							<label className="settings-dialog__checkbox-label">
+								<input
+									type="checkbox"
+									checked={settings.attention.sound}
+									disabled={!settings.attention.notifications}
+									onChange={(e) =>
+										void update({ attention: { sound: e.target.checked } })
+									}
+								/>
+								play a sound with notifications
+							</label>
+						</div>
+						{ATTENTION_NOTIFY_STATES.map((s) => (
+							<div className="settings-dialog__row" key={s.key}>
+								<label className="settings-dialog__checkbox-label">
+									<input
+										type="checkbox"
+										checked={settings.attention[s.key]}
+										disabled={!settings.attention.notifications}
+										onChange={(e) =>
+											void update({
+												attention: { [s.key]: e.target.checked },
+											})
+										}
+									/>
+									notify when {s.label}
+								</label>
+							</div>
+						))}
 					</section>
 
 					<section className="settings-dialog__section">

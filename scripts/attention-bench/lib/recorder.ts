@@ -1,12 +1,15 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { Terminal } from "@xterm/headless";
 import * as pty from "node-pty";
-import type {
-	CastEvent,
-	SessionEvent,
-	SessionMeta,
-} from "./format.js";
+import type { CastEvent, SessionEvent, SessionMeta } from "./format.js";
 import { loadSplit, sessionDir } from "./split.js";
 
 export type RecorderControl = {
@@ -56,6 +59,50 @@ export function appendEvent(eventsFile: string, event: SessionEvent): void {
 	appendFileSync(eventsFile, `${JSON.stringify(event)}\n`);
 }
 
+
+// Machine-wide cap on concurrent recordings. Several drivers record at once;
+// past a handful of agent CLIs the box is so loaded that TUIs take seconds
+// to paint and hooks arrive late, which silently corrupts the timing every
+// metric depends on. A slot is a lock directory holding the owner's pid.
+const SLOT_DIR =
+	process.env.ATTENTION_BENCH_SLOT_DIR ??
+	path.join(os.tmpdir(), "phingoo-attention-bench-slots");
+const SLOTS = Number(process.env.ATTENTION_BENCH_SLOTS ?? 4);
+const MAX_LOAD = Number(process.env.ATTENTION_BENCH_MAX_LOAD ?? os.cpus().length * 1.5);
+
+function pidAlive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+async function acquireSlot(): Promise<() => void> {
+	mkdirSync(SLOT_DIR, { recursive: true });
+	for (;;) {
+		if (os.loadavg()[0] <= MAX_LOAD) {
+			for (let i = 0; i < SLOTS; i++) {
+				const slot = path.join(SLOT_DIR, `slot-${i}`);
+				try {
+					mkdirSync(slot);
+					writeFileSync(path.join(slot, "pid"), String(process.pid));
+					return () => rmSync(slot, { recursive: true, force: true });
+				} catch {
+					try {
+						const pid = Number(readFileSync(path.join(slot, "pid"), "utf8"));
+						if (!pidAlive(pid)) rmSync(slot, { recursive: true, force: true });
+					} catch {
+						// Owner is between mkdir and writing its pid; leave it.
+					}
+				}
+			}
+		}
+		await new Promise((r) => setTimeout(r, 2000 + Math.random() * 3000));
+	}
+}
+
 /** Record one agent session into the corpus. Returns the session directory. */
 export async function recordSession(opts: RecordOptions): Promise<string> {
 	const cols = opts.cols ?? 120;
@@ -66,6 +113,8 @@ export async function recordSession(opts: RecordOptions): Promise<string> {
 	writeFileSync(eventsFile, "");
 	const extraEnv = (await opts.prepare?.({ dir, eventsFile })) ?? {};
 
+	const releaseSlot = await acquireSlot();
+	const loadAtStart = os.loadavg()[0];
 	const term = new Terminal({ cols, rows, allowProposedApi: true });
 	const cast: CastEvent[] = [];
 	const startedAtMs = Date.now();
@@ -175,12 +224,22 @@ export async function recordSession(opts: RecordOptions): Promise<string> {
 		durationSec: rel(),
 		exitCode,
 	};
-	writeFileSync(path.join(dir, "meta.json"), `${JSON.stringify(meta, null, "\t")}\n`);
+	writeFileSync(
+		path.join(dir, "meta.json"),
+		`${JSON.stringify(meta, null, "\t")}\n`,
+	);
 	writeFileSync(
 		path.join(dir, "session.cast"),
 		`${JSON.stringify({ version: 2, width: cols, height: rows, timestamp: Math.floor(startedAtMs / 1000) })}\n${cast.map((e) => JSON.stringify(e)).join("\n")}\n`,
 	);
 	term.dispose();
+	releaseSlot();
+	appendEvent(eventsFile, {
+		ts: Date.now(),
+		kind: "driver",
+		name: "machine-load",
+		data: { atStart: loadAtStart, atEnd: os.loadavg()[0] },
+	});
 	if (driveError) {
 		writeFileSync(path.join(dir, "DRIVER_ERROR.txt"), String(driveError));
 	}

@@ -1,0 +1,49 @@
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.29.10)                                  │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | scripted-model (/model to change)              │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ ~/bench/q-tidy-inlet-lib    │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > describe the project structure
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ⠧ (23s · esc to cancel)
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  >   Type your message or @path/to/file
+  ─────────────────────────────────────────────────────────────────────────────────────────────────────────────── ⏸ Ask permissions (shift + tab to cycle) ──
+  ➜ q-tidy-inlet-lib · git:(master) · scripted-model
+  Enter to steer · Ctrl+Q to queue

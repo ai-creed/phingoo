@@ -34,10 +34,12 @@
 		"release:beta": "node scripts/release-beta.mjs",
 		"release:stable": "node scripts/release-stable.mjs",
 		"diag:attention": "node scripts/dump-attention-log.mjs",
+		"build:notify": "node tools/phingoo-notify/build.mjs",
 		"fixture:pty": "tsx --tsconfig scripts/tsconfig.tsx.json scripts/generate-pty-fixture.ts",
 		"hero:record": "electron-vite build && tsx --tsconfig scripts/tsconfig.tsx.json scripts/hero/record.ts",
 		"hero:render": "tsx --tsconfig scripts/tsconfig.tsx.json scripts/hero/render.ts",
 		"hero:validate": "tsx --tsconfig scripts/tsconfig.tsx.json scripts/hero/validate.ts",
+		"attention:bench": "tsx --tsconfig scripts/tsconfig.tsx.json scripts/attention-bench/bench.ts",
 		"hero": "pnpm hero:record && pnpm hero:render && pnpm hero:validate"
 	},
 	"dependencies": {

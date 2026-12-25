@@ -10,7 +10,11 @@ export type AgentAttentionSource =
 	| "mcp"
 	| "terminal"
 	| "lifecycle"
-	| "workflow";
+	| "workflow"
+	// The zero-token attention detector (screen + hooks + transcript, fused in
+	// main by `services/attention/`). Authoritative per process: the latest
+	// verdict replaces the previous one with no rank gate.
+	| "detector";
 
 export type AgentAttentionReason = {
 	state: AgentAttentionState;

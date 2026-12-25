@@ -32,6 +32,14 @@ describe("PersistedSettingsV1Schema", () => {
 			},
 			terminalConfirm: { restart: true, close: true },
 			companionViewer: { splitRatio: 0.5, railPinned: false, railWidth: 320 },
+			attention: {
+				detector: "screen",
+				notifications: true,
+				sound: true,
+				notifyWaiting: true,
+				notifyFailed: false,
+				notifyDone: false,
+			},
 		});
 	});
 

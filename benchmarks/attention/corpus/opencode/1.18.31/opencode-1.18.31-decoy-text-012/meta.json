@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.18.31-decoy-text-012",
+	"cli": "opencode",
+	"cliVersion": "1.18.31",
+	"tier": "scripted-model",
+	"repo": "nimble-quarry-opencode-12",
+	"scenario": "decoy-text",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.18.31/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215180085,
+	"durationSec": 173.324,
+	"exitCode": 0
+}

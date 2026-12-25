@@ -1,0 +1,15 @@
+{
+	"id": "always-allow-s2",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-rustic-inlet-lib",
+	"scenario": "always-allow",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215086617,
+	"durationSec": 25.346,
+	"exitCode": 129
+}

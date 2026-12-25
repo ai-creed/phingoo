@@ -153,4 +153,55 @@ describe("SettingsDialog", () => {
 			terminalConfirm: { close: false },
 		});
 	});
+	it("has an Attention group that writes the detector and notification settings", async () => {
+		render(
+			<SettingsProvider>
+				<SettingsDialog open onOpenChange={() => {}} />
+			</SettingsProvider>,
+		);
+		const write = (
+			window as never as {
+				phingoo: { settings: { write: ReturnType<typeof vi.fn> } };
+			}
+		).phingoo.settings.write;
+		// The shared mock merges shallowly; a nested group needs a deep merge
+		// (as SettingsService.writeState does) or its other keys vanish.
+		write.mockImplementation(async (patch: { attention?: object }) => ({
+			...DEFAULT_PERSISTED_SETTINGS,
+			attention: {
+				...DEFAULT_PERSISTED_SETTINGS.attention,
+				...patch.attention,
+			},
+		}));
+		expect(
+			screen.getByRole("heading", { name: "Attention" }),
+		).toBeInTheDocument();
+
+		const detector = screen.getByLabelText("Agent state detector");
+		expect(detector).toHaveValue("screen");
+		await userEvent.selectOptions(detector, "legacy");
+		expect(write).toHaveBeenCalledWith({ attention: { detector: "legacy" } });
+
+		expect(
+			screen.getByRole("checkbox", { name: "notify when an agent needs you" }),
+		).toBeChecked();
+		const done = screen.getByRole("checkbox", {
+			name: "notify when an agent finished its turn",
+		});
+		expect(done).not.toBeChecked();
+		await userEvent.click(done);
+		expect(write).toHaveBeenCalledWith({ attention: { notifyDone: true } });
+
+		await userEvent.click(
+			screen.getByRole("checkbox", { name: "play a sound with notifications" }),
+		);
+		expect(write).toHaveBeenCalledWith({ attention: { sound: false } });
+
+		await userEvent.click(
+			screen.getByRole("checkbox", { name: "desktop notifications" }),
+		);
+		expect(write).toHaveBeenCalledWith({
+			attention: { notifications: false },
+		});
+	});
 });

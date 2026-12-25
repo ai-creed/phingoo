@@ -109,6 +109,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 				...prev.companionViewer,
 				...(patch.companionViewer ?? {}),
 			},
+			attention: { ...prev.attention, ...(patch.attention ?? {}) },
 			version: 1,
 		}),
 		[],

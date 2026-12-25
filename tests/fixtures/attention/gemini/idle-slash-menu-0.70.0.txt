@@ -1,0 +1,23 @@
+  safe. The check script prints a single summary line and exits with status
+  zero. Nothing else in the repository depends on the old value, so the change
+  is safe.
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ Shift+Tab to accept edits
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+ > /
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ clear            Clear the screen and start a new session
+ compress         Compresses the context by replacing it with a summary
+ directory        Manage workspace directories
+ footer           Configure which items appear in the footer (statusline)
+ quit             Exit the cli
+ stats            Check session stats. Usage: /stats [session|model|tools|he…
+ tasks            Toggle background tasks view
+ about            Show version info
+ ▼
+ (1/40)
+ workspace (/directory)                        branch     sandbox        /model
+ ~/bench/g-vivid-quarry-web     master     no sandbox       Auto

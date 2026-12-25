@@ -1,0 +1,5 @@
+{
+	"name": "phingoo-attention",
+	"version": "0.1.0",
+	"description": "Tells Phingoo (or phingoo-notify) when Gemini CLI needs you, finished or failed. Hooks only: no tokens, no network."
+}

@@ -1,0 +1,29 @@
+{"ts":1798215071677,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215072438,"kind":"hook","name":"session.created","data":{"id":"evt_2adf87a7d0011MYgEq0YZlj3zv","type":"session.created","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","info":{"id":"ses_d5207858cffeGwPdhpj4zAorLf","slug":"happy-circuit","version":"1.18.31","projectID":"b271a2b8fb3f44434176c9a23b14871af1324896","directory":"/tmp/claude-0/s/559388172298/scratchpad/_r/1xz285x/quiet-upland-opencode-6","path":"","title":"New session - 2026-12-25T16:11:12.371Z","agent":"build","model":{"id":"scripted-model","providerID":"mock"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1798215072371,"updated":1798215072371}}}}}
+{"ts":1798215072968,"kind":"hook","name":"session.status","data":{"id":"evt_2adf87cc8001XaHdHDdgg0GnGv","type":"session.status","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","status":{"type":"busy"}}}}
+{"ts":1798215073489,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215073489,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215073489,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798215080533,"kind":"hook","name":"session.status","data":{"id":"evt_2adf89a55001Nmiitl69nYgLND","type":"session.status","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","status":{"type":"busy"}}}}
+{"ts":1798215080559,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error"}}
+{"ts":1798215082073,"kind":"model","name":"error","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","status":400}}
+{"ts":1798215082074,"kind":"driver","name":"label","data":{"state":"failed","basis":"model.sent-error"}}
+{"ts":1798215082092,"kind":"hook","name":"session.error","data":{"id":"evt_2adf8a064001e0qJFEss3DGg5g","type":"session.error","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","error":{"name":"ContextOverflowError","data":{"message":"This model's maximum context length is 8192 tokens. Please reduce the length of the messages.","responseBody":"{\"error\":{\"message\":\"This model's maximum context length is 8192 tokens. Please reduce the length of the messages.\",\"type\":\"invalid_request_error\",\"code\":null}}"}}}}}
+{"ts":1798215082354,"kind":"hook","name":"session.status","data":{"id":"evt_2adf8a172001RPCuyYz8Le9kVj","type":"session.status","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","status":{"type":"busy"}}}}
+{"ts":1798215082597,"kind":"hook","name":"session.status","data":{"id":"evt_2adf8a265001Jq8PwxHw6hVWmM","type":"session.status","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","status":{"type":"busy"}}}}
+{"ts":1798215082620,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215082620,"kind":"model","name":"response-start","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215082620,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798215083150,"kind":"hook","name":"session.compacted","data":{"id":"evt_2adf8a48e001FE4n7q7nhymaPx","type":"session.compacted","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf"}}}
+{"ts":1798215083150,"kind":"hook","name":"session.status","data":{"id":"evt_2adf8a48e002uN7xBYEPOiOthA","type":"session.status","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","status":{"type":"busy"}}}}
+{"ts":1798215083713,"kind":"hook","name":"session.status","data":{"id":"evt_2adf8a6c10011M77mwo8IToyHL","type":"session.status","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","status":{"type":"busy"}}}}
+{"ts":1798215083739,"kind":"model","name":"request","data":{"n":4,"step":null,"aux":false,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215083740,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798215083740,"kind":"model","name":"response-start","data":{"n":4,"step":null,"aux":false,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215083740,"kind":"model","name":"response-end","data":{"n":4,"step":null,"aux":false,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798215083740,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798215084152,"kind":"hook","name":"session.status","data":{"id":"evt_2adf8a877001xFMeIGtk1LnCr9","type":"session.status","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","status":{"type":"busy"}}}}
+{"ts":1798215084157,"kind":"hook","name":"session.status","data":{"id":"evt_2adf8a87d001KvwB0NSvD8S9T2","type":"session.status","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf","status":{"type":"idle"}}}}
+{"ts":1798215084157,"kind":"hook","name":"session.idle","data":{"id":"evt_2adf8a87d002XQRNHQ1kKGMF3f","type":"session.idle","properties":{"sessionID":"ses_d5207858cffeGwPdhpj4zAorLf"}}}
+{"ts":1798215157243,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215158096,"kind":"exit","name":"exit","data":{"exitCode":0}}

@@ -788,3 +788,138 @@ describe("workflow suppression (spec §4, D1+D5)", () => {
 		expect(display.state).toBe("ready");
 	});
 });
+
+// ---------------------------------------------------------------------------
+// Attention detector reasons (spec 2026-12-25 §5)
+// ---------------------------------------------------------------------------
+
+describe("attention detector reasons drive the row state", () => {
+	const NOW = 1_000_000;
+	const detector = (
+		state: "waiting" | "active" | "ready" | "failed" | "idle",
+		reportedAt = NOW - 1_000,
+		summary: string = state,
+	): AgentAttentionReason => ({
+		state,
+		source: "detector",
+		summary,
+		nextAction: null,
+		reportedAt,
+	});
+	const row = (over: Record<string, unknown>, options?: object) =>
+		buildWorktreeProcessSummary(
+			[proc({ attentionState: "idle", lastActivityAt: NOW - 500, ...over })],
+			NOW,
+			3,
+			options,
+		).rows[0];
+
+	it("shows waiting as actionRequired with the question as context", () => {
+		const r = row({
+			agentAttentionReasons: {
+				detector: detector("waiting", NOW - 1_000, "Do you want to proceed?"),
+			},
+		});
+		expect(r.state).toBe("actionRequired");
+		expect(r.context).toBe("waiting: Do you want to proceed?");
+	});
+
+	it("keeps a waiting prompt red however old it is and after it was viewed", () => {
+		const r = row({
+			lastActivityAt: NOW - 10 * STALE_THRESHOLD_MS,
+			agentAttentionClearedAt: NOW - 10,
+			agentAttentionReasons: {
+				detector: detector("waiting", NOW - 10 * STALE_THRESHOLD_MS),
+			},
+		});
+		expect(r.state).toBe("actionRequired");
+	});
+
+	it("shows working as active (with the output preview) and done as ready", () => {
+		const working = row({
+			lastActivityAt: NOW - 60_000, // quiet on the wire, still working
+			lastOutputPreview: "Running tests…",
+			agentAttentionReasons: { detector: detector("active") },
+		});
+		expect(working.state).toBe("active");
+		expect(working.context).toBe("Running tests…");
+		const done = row({
+			agentAttentionReasons: {
+				detector: detector("ready", NOW - 1, "turn finished"),
+			},
+		});
+		expect(done.state).toBe("ready");
+		expect(done.context).toBe("ready: turn finished");
+	});
+
+	it("shows an agent at its first prompt as idle even while its footer repaints", () => {
+		const r = row({
+			lastActivityAt: NOW - 100,
+			agentAttentionReasons: { detector: detector("idle") },
+		});
+		expect(r.state).toBe("idle");
+	});
+
+	it("overrides a stale legacy actionRequired once the detector says working", () => {
+		const r = row({
+			attentionState: "actionRequired",
+			agentAttentionReasons: { detector: detector("active") },
+		});
+		expect(r.state).toBe("active");
+	});
+
+	it("lets viewing acknowledge a detector failure", () => {
+		const reasons = { detector: detector("failed", NOW - 5_000, "API Error") };
+		expect(row({ agentAttentionReasons: reasons }).state).toBe(
+			"actionRequired",
+		);
+		expect(
+			row({
+				agentAttentionReasons: reasons,
+				agentAttentionClearedAt: NOW - 1_000,
+			}).state,
+		).not.toBe("actionRequired");
+	});
+
+	it("while a workflow runs, only the workflow may say needs-you or ready", () => {
+		const suppressed = { suppressActionRequired: true };
+		for (const state of ["waiting", "failed", "ready"] as const) {
+			const r = row(
+				{ agentAttentionReasons: { detector: detector(state) } },
+				suppressed,
+			);
+			expect(r.state).toBe("active"); // by recency; never red/ready
+		}
+		expect(
+			row(
+				{ agentAttentionReasons: { detector: detector("active") } },
+				suppressed,
+			).state,
+		).toBe("active");
+	});
+
+	it("rolls a detector waiting up to the worktree display", () => {
+		const processSummary = buildWorktreeProcessSummary(
+			[
+				proc({
+					attentionState: "actionRequired",
+					lastActivityAt: NOW - 500,
+					agentAttentionReasons: {
+						detector: detector("waiting", NOW - 400, "Trust this folder?"),
+					},
+				}),
+			],
+			NOW,
+		);
+		const display = buildWorktreeAttentionDisplay({
+			sessionAgentAttentionReasons: {},
+			processSummary,
+			now: NOW,
+		});
+		expect(display).toEqual({
+			state: "actionRequired",
+			context: "waiting: Trust this folder?",
+			source: "process",
+		});
+	});
+});

@@ -1,0 +1,128 @@
+# Attention benchmark
+
+Replays recorded agent sessions through the attention detector and scores the
+detector's state timeline against ground truth.
+
+```
+npx tsx --tsconfig scripts/tsconfig.tsx.json scripts/attention-bench/bench.ts --split corpus
+pnpm attention:bench --split corpus --cli claude --misses 10
+```
+
+## Ground-truth label vocabulary (recording drivers: read this)
+
+Ground truth comes from `events.jsonl` only. The scorer never looks at the
+screen, the adapters or the detector to decide what the true state was.
+
+Every line of `events.jsonl` is `{ "ts": <epoch ms>, "kind": ..., "name": ..., "data": ... }`.
+Use `Date.now()` on the recording machine for `ts` (the cast clock is
+`(ts - meta.startedAtMs) / 1000`).
+
+### 1. `label` — the only event that sets the true state
+
+```json
+{
+	"ts": 1766670000123,
+	"kind": "driver",
+	"name": "label",
+	"data": { "state": "working", "basis": "driver.submit-prompt" }
+}
+```
+
+- `name` must be `"label"`. `kind` is normally `"driver"` (`ctl.event("label", {...})`),
+  but a hook script or the scripted model server may write a `label` line
+  itself with `kind: "hook"` / `"model"`; the scorer accepts any kind.
+- `data.state`: `"working" | "waiting" | "done" | "failed" | "unknown"`,
+  with the definitions in `shared/models/agent-run-state.ts`:
+  - `working` — the agent's turn is in progress.
+  - `waiting` — blocked on a decision only the user can make (permission,
+    choice, trust, login prompt).
+  - `done` — the turn ended, control is back at the agent's input prompt.
+  - `failed` — the turn or the process ended on an unrecovered error.
+  - `unknown` — "I do not know the truth from here on": stops scoring until
+    the next label. Use it rather than guessing.
+- `data.basis`: a short stable string saying HOW the driver knows, e.g.
+  `hook.PreToolUse`, `hook.Stop`, `hook.Notification.permission_prompt`,
+  `model.request-received`, `model.sent-gated-tool-call`,
+  `driver.pressed-enter-on-permission`, `driver.submit-prompt`.
+  A label whose basis is "I saw it on the screen" is NOT ground truth for the
+  screen detector: do not emit labels from `waitFor` matches alone. If the
+  screen is the only way to know, emit the label with a basis starting
+  `screen.` — the scorer keeps those sessions but reports them separately as
+  screen-derived labels (weaker evidence).
+- A label holds from its `ts` until the next label (or the exit event).
+  Repeating the same state is harmless.
+- Emit the label at the moment the truth CHANGES and you know it:
+  - `working`: right when the driver sends the Enter that submits a prompt or
+    answers a dialog; or when a `UserPromptSubmit`-style hook fires.
+  - `waiting`: when the permission/notification hook fires, or when the
+    scripted model server has finished sending a tool call you know is
+    permission-gated (basis `model.sent-gated-tool-call`). If the truth is
+    only known a little later than it became true, still emit at the moment
+    you know — but never earlier.
+  - `done`: when the `Stop`-style hook fires, or the model server finished
+    streaming a final (tool-free) response.
+  - `failed`: when the model server returned an error the CLI will not
+    retry, or an error hook fired.
+- Time before the first label is `unknown` and is not scored. So label the
+  first known state as early as you honestly can (typically `done` when the
+  CLI's `SessionStart` hook fired and no prompt was submitted yet, or
+  `waiting` for a trust/login dialog you forced).
+- Before the driver returns while the CLI is still running (the recorder then
+  kills it), emit `label` `{"state": "unknown", "basis": "driver.end"}` so
+  the kill is not scored.
+
+### 2. `exit` — written by the recorder
+
+`{"kind": "exit", "name": "exit", "data": {"exitCode": 0}}`: from here to the
+end of the recording the true state is `done` (exit code 0) or `failed`
+(non-zero). Exception: if the current label is `unknown` (see `driver.end`
+above) it stays `unknown`. `exitCode: null` leaves the state unchanged.
+
+### 3. Raw evidence events (kept, not labels by themselves)
+
+These do not set the true state; they are the audit trail behind the labels
+and the input of the `hooks` / `screen+hooks` replay modes.
+
+- `kind: "hook"`: `name` = the CLI's hook event name (`PreToolUse`, `Stop`,
+  ...), `data` = the RAW hook payload exactly as the CLI delivered it (the
+  stdin JSON / argv), unmodified. The replay hands `data` to
+  `normalize<Cli>Hook(payload, at)` from
+  `services/attention/detector/hooks/<cli>.ts`.
+- `kind: "transcript"`: `name` = transcript record type, `data` = the raw
+  transcript line. Handed to `normalize<Cli>Transcript(payload, at)` if that
+  export exists.
+- `kind: "model"`: scripted model server events (`request`, `response-start`,
+  `response-end`, `error`), `data` free-form.
+- `kind: "driver"` with any other `name` (`step`, `driver-error`, ...): free-form notes.
+
+If a hook is your basis for a label, write BOTH lines: the raw `hook` event
+and the `label` (basis `hook.<Name>`).
+
+## Metrics (see `lib/score.ts`)
+
+All numbers are per tier (`real-model`, `scripted-model`, `no-login`); tiers
+are never summed. Only `real-model` counts toward the product targets.
+
+- **Agreement (strict)**: seconds where detected state == true state, over
+  all labelled seconds (true state not `unknown`).
+- **Agreement (2 s grace)**: same, but the first 2 s after each true
+  transition are counted as agreeing whatever the detector says.
+- **False "needs you"**: detector transitions INTO `waiting` (inside labelled
+  time) with no true `waiting` anywhere within ±2 s of the transition; count
+  and per 1,000 agent-hours.
+- **Missed waiting**: share of true `waiting` intervals at least 1 s long
+  during which the detector never said `waiting`.
+- **Delay**: for each true transition, time until the detector is in the new
+  state (0 if it already is); transitions the detector never matches before
+  the next true transition are counted as unmatched and excluded from the
+  percentiles. Median and p95, per target state.
+- **Confusion**: seconds of (true state, detected state).
+
+## Baseline
+
+`--detector legacy-last | legacy-shipped` scores the old regex classifier
+(`classifyOutput`) on the same recordings; see `lib/legacy.ts`.
+
+## Held-out
+
+`--split heldout` prints scores only; `--misses` is refused there.

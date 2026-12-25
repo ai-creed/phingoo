@@ -117,7 +117,10 @@ export type SamanthaSessionTransition = {
 	from: AgentAttentionState;
 	to: AgentAttentionState;
 	summary: string;
-	source: AgentAttentionSource;
+	// The wire contract predates the attention detector; its reasons travel
+	// as "terminal" (both are "read off the terminal") until the Samantha side
+	// adopts a "detector" value.
+	source: Exclude<AgentAttentionSource, "detector">;
 };
 
 export type SamanthaWorktreeSlice = {

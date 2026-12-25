@@ -1,0 +1,8 @@
+{"ts":1798215422816,"cli":"opencode","event":"session.created","tsid":"","cwd":"/home/user/phingoo","payload":{"type":"session.created","properties":{"sessionID":"ses_d52022cccffeAKCeU6GGPyuBwK"}}}
+{"ts":1798215423318,"cli":"opencode","event":"session.status","tsid":"","cwd":"/home/user/phingoo","payload":{"type":"session.status","properties":{"sessionID":"ses_d52022cccffeAKCeU6GGPyuBwK","status":{"type":"busy"}}}}
+{"ts":1798215429531,"cli":"opencode","event":"session.status","tsid":"","cwd":"/home/user/phingoo","payload":{"type":"session.status","properties":{"sessionID":"ses_d52022cccffeAKCeU6GGPyuBwK","status":{"type":"busy"}}}}
+{"ts":1798215430190,"cli":"opencode","event":"session.status","tsid":"","cwd":"/home/user/phingoo","payload":{"type":"session.status","properties":{"sessionID":"ses_d52022cccffeAKCeU6GGPyuBwK","status":{"type":"busy"}}}}
+{"ts":1798215430533,"cli":"opencode","event":"session.status","tsid":"","cwd":"/home/user/phingoo","payload":{"type":"session.status","properties":{"sessionID":"ses_d52022cccffeAKCeU6GGPyuBwK","status":{"type":"busy"}}}}
+{"ts":1798215431105,"cli":"opencode","event":"session.status","tsid":"","cwd":"/home/user/phingoo","payload":{"type":"session.status","properties":{"sessionID":"ses_d52022cccffeAKCeU6GGPyuBwK","status":{"type":"busy"}}}}
+{"ts":1798215431117,"cli":"opencode","event":"session.status","tsid":"","cwd":"/home/user/phingoo","payload":{"type":"session.status","properties":{"sessionID":"ses_d52022cccffeAKCeU6GGPyuBwK","status":{"type":"idle"}}}}
+{"ts":1798215431117,"cli":"opencode","event":"session.idle","tsid":"","cwd":"/home/user/phingoo","payload":{"type":"session.idle","properties":{"sessionID":"ses_d52022cccffeAKCeU6GGPyuBwK"}}}

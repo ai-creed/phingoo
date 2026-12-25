@@ -249,4 +249,44 @@ describe("createSamanthaSliceBuilder", () => {
 		);
 		expect(slice.worktrees[0].sessionId).toBeNull();
 	});
+	it("sends a detector-sourced transition on the wire as `terminal`", () => {
+		const builder = createSamanthaSliceBuilder({ now: () => 1000 });
+		const session = makeWorktreeSession({ activeProcessSessionId: "p1" });
+		const withReason = (state: "active" | "waiting") => ({
+			p1: {
+				id: "p1",
+				provider: "claude",
+				agentAttentionClearedAt: null,
+				agentAttentionReasons: {
+					detector: {
+						state,
+						source: "detector",
+						summary: "Do you want to proceed?",
+						nextAction: null,
+						reportedAt: 900,
+					},
+				},
+			},
+		});
+		const build = (state: "active" | "waiting") =>
+			builder.build(
+				[
+					{
+						worktreeId: "wt1",
+						session,
+						processSessionsById: withReason(state) as never,
+					},
+				],
+				null,
+				"ready",
+			);
+		build("active");
+		const slice = build("waiting");
+		expect(slice.worktrees[0].attention).toBe("waiting");
+		expect(slice.worktrees[0].recent.at(-1)).toMatchObject({
+			from: "active",
+			to: "waiting",
+			source: "terminal",
+		});
+	});
 });

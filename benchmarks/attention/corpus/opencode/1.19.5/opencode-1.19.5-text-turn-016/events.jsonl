@@ -1,0 +1,16 @@
+{"ts":1798215349853,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215350147,"kind":"hook","name":"session.created","data":{"id":"evt_2adfcb77b001qxiEN63MEcl4Qx","type":"session.created","properties":{"sessionID":"ses_d52034885ffeIN6sUFHTob1ni2","info":{"id":"ses_d52034885ffeIN6sUFHTob1ni2","slug":"curious-knight","version":"1.19.5","projectID":"332ee51ce639c00c886c8188bdc9a7d218ab136e","directory":"/tmp/claude-0/s/559388172298/scratchpad/_r/onycd5/rustic-ribbon-opencode-16","path":"","title":"New session - 2026-12-25T16:15:50.138Z","agent":"build","model":{"id":"scripted-model","providerID":"mock"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1798215350138,"updated":1798215350138}}}}}
+{"ts":1798215350193,"kind":"hook","name":"session.status","data":{"id":"evt_2adfcb7b1001hVF4xw7i7ypp6O","type":"session.status","properties":{"sessionID":"ses_d52034885ffeIN6sUFHTob1ni2","status":{"type":"busy"}}}}
+{"ts":1798215350452,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215350452,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215350452,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798215354412,"kind":"hook","name":"session.status","data":{"id":"evt_2adfcc82c001f5q6PCCDPukHZu","type":"session.status","properties":{"sessionID":"ses_d52034885ffeIN6sUFHTob1ni2","status":{"type":"busy"}}}}
+{"ts":1798215356127,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215360134,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215363582,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215363582,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798215363689,"kind":"hook","name":"session.status","data":{"id":"evt_2adfcec69001Y83npVEeP3gYPX","type":"session.status","properties":{"sessionID":"ses_d52034885ffeIN6sUFHTob1ni2","status":{"type":"busy"}}}}
+{"ts":1798215363692,"kind":"hook","name":"session.status","data":{"id":"evt_2adfcec6c001Li36z73a4H5s8P","type":"session.status","properties":{"sessionID":"ses_d52034885ffeIN6sUFHTob1ni2","status":{"type":"idle"}}}}
+{"ts":1798215363692,"kind":"hook","name":"session.idle","data":{"id":"evt_2adfcec6c002XjVUlTm19nAj5z","type":"session.idle","properties":{"sessionID":"ses_d52034885ffeIN6sUFHTob1ni2"}}}
+{"ts":1798215427411,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215427751,"kind":"exit","name":"exit","data":{"exitCode":0}}

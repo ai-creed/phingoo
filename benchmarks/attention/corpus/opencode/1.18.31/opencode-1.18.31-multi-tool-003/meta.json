@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.18.31-multi-tool-003",
+	"cli": "opencode",
+	"cliVersion": "1.18.31",
+	"tier": "scripted-model",
+	"repo": "zesty-lantern-opencode-3",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.18.31/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798214952827,
+	"durationSec": 139.677,
+	"exitCode": 0
+}

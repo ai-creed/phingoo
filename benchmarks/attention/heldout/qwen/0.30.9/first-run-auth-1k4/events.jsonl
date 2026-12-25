@@ -1,0 +1,7 @@
+{"ts":1798215259096,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-quiet-prairie-lib"}}
+{"ts":1798215259401,"kind":"driver","name":"label","data":{"state":"waiting","basis":"screen.auth-dialog"}}
+{"ts":1798215259442,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=blocked:kind=auth:app=qwen-code:msg=QXV0aGVudGljYXRpb24gcmVxdWlyZWQ="}}
+{"ts":1798215272094,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215272116,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=clear"}}
+{"ts":1798215272120,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798215272137,"kind":"exit","name":"exit","data":{"exitCode":129}}

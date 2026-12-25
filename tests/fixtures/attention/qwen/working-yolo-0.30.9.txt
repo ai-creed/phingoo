@@ -1,0 +1,39 @@
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.30.9)                                   │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | scripted-model (/model to change)              │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ ~/bench/q-dusty-ember-svc          │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > run the checks and write a report
+
+  › Read 1 file, ran 1 command · click to expand
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ⠹ (9s · ↑ 73 tokens · esc to cancel)
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  *   Type your message or @path/to/file
+  ──────────────────────────────────────────────────────────────────────────────── YOLO mode (shift + tab to cycle) ──
+  ➜ q-dusty-ember-svc · git:(master) · scripted-model
+  Enter to steer · Ctrl+Q to queue

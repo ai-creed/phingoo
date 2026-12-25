@@ -1,0 +1,15 @@
+{
+	"id": "chat-idle-1jk",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-lucid-anchor-app",
+	"scenario": "chat-idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798215273363,
+	"durationSec": 93.688,
+	"exitCode": 129
+}

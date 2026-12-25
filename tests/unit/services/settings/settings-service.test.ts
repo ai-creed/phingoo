@@ -398,3 +398,20 @@ describe("SettingsService.readState racing a save", () => {
 		expect(savedFile()).toMatchObject({ theme: "dark", terminalFontSize: 15 });
 	});
 });
+
+describe("SettingsService — attention group", () => {
+	it("deep-merges an attention sub-patch and persists it", async () => {
+		const svc = new SettingsService(settingsPath, legacyPath);
+		await svc.readState();
+		await svc.writeState({ attention: { detector: "legacy" } });
+		const merged = await svc.writeState({ attention: { notifyDone: true } });
+		expect(merged.attention).toEqual({
+			...DEFAULT_PERSISTED_SETTINGS.attention,
+			detector: "legacy",
+			notifyDone: true,
+		});
+		expect(JSON.parse(readFileSync(settingsPath, "utf8")).attention).toEqual(
+			merged.attention,
+		);
+	});
+});

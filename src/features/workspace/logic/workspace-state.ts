@@ -9,6 +9,7 @@ import {
 	mapToProcessAttentionState,
 	shouldReplaceAgentAttentionReason,
 } from "../../terminals/logic/agent-attention";
+import { isLiveDetectorState } from "../../terminals/logic/detector-attention";
 import { detectAgentProvider } from "./agent-provider-detection";
 import type {
 	AgentAttentionReason,
@@ -315,6 +316,20 @@ export type WorkspaceAction =
 			 * rebound away from — pinning it lets the reducer discard a report that
 			 * would otherwise mark a live, rebound agent failed/action-required.
 			 */
+			onlyIfTerminalSessionId?: string;
+	  }
+	| {
+			// One verdict of the main-process attention detector for a process
+			// (spec 2026-12-25). `reason: null` withdraws the detector's reason
+			// (unknown verdict / pty exit / detector switched off). Authoritative:
+			// replaces the previous detector reason with no rank gate, MAY lower
+			// the process's attention, and drops the legacy `terminal` heuristic
+			// reason it supersedes.
+			type: "session/reportDetectorVerdict";
+			worktreeId: string;
+			processId: string;
+			reason: AgentAttentionReason | null;
+			/** Stale-session guard, as on session/reportProcessAgentAttention. */
 			onlyIfTerminalSessionId?: string;
 	  }
 	| {
@@ -919,6 +934,13 @@ export function workspaceReducer(
 				? detectAgentProvider(process.command, undefined, null)
 				: null;
 
+		// The detector describes a RUNNING agent; once the process leaves
+		// "running" its reason is void (the exit path reports lifecycle reasons).
+		let nextAgentAttentionReasons = process.agentAttentionReasons;
+		if (action.status !== "running" && nextAgentAttentionReasons.detector) {
+			const { detector: _ended, ...remaining } = nextAgentAttentionReasons;
+			nextAgentAttentionReasons = remaining;
+		}
 		const nextProcessSessionsById = {
 			...state.processSessionsById,
 			[action.processId]: {
@@ -927,6 +949,7 @@ export function workspaceReducer(
 				exitCode: action.exitCode ?? process.exitCode,
 				agentDetected: nextAgentDetected,
 				provider: nextProvider,
+				agentAttentionReasons: nextAgentAttentionReasons,
 			},
 		};
 
@@ -1377,6 +1400,65 @@ export function workspaceReducer(
 		};
 	}
 
+	if (action.type === "session/reportDetectorVerdict") {
+		const process = state.processSessionsById[action.processId];
+		const session = state.sessionsByWorktreeId[action.worktreeId];
+		if (!process || !session) return state;
+		if (
+			action.onlyIfTerminalSessionId !== undefined &&
+			process.terminalSessionId !== action.onlyIfTerminalSessionId
+		) {
+			return state;
+		}
+		if (action.reason !== null && action.reason.source !== "detector") {
+			return state;
+		}
+		const current = process.agentAttentionReasons.detector;
+		let nextReasons: AgentAttentionReasonsBySource;
+		if (action.reason === null) {
+			if (!current) return state;
+			const { detector: _withdrawn, ...remaining } =
+				process.agentAttentionReasons;
+			nextReasons = remaining;
+		} else {
+			if (!shouldReplaceAgentAttentionReason(current, action.reason)) {
+				return state;
+			}
+			// The detector supersedes the regex classifier for this process: a
+			// lingering heuristic reason (stale `waiting`, benign `failed`) must
+			// not outrank what the detector now sees.
+			const { terminal: _superseded, ...remaining } =
+				process.agentAttentionReasons;
+			nextReasons = { ...remaining, detector: action.reason };
+		}
+		const nextProcessSessionsById = {
+			...state.processSessionsById,
+			[action.processId]: {
+				...process,
+				agentAttentionReasons: nextReasons,
+				// Deliberately not monotonic: an answered prompt goes from
+				// waiting back to working, and the row must follow.
+				attentionState: mapToProcessAttentionState(
+					rankAgentAttention(nextReasons, false),
+				),
+			},
+		};
+		return {
+			...state,
+			processSessionsById: nextProcessSessionsById,
+			sessionsByWorktreeId: {
+				...state.sessionsByWorktreeId,
+				[action.worktreeId]: {
+					...session,
+					attentionState: recalculateWorktreeAttention(
+						session,
+						nextProcessSessionsById,
+					),
+				},
+			},
+		};
+	}
+
 	if (action.type === "session/reportAgentAttention") {
 		const session = state.sessionsByWorktreeId[action.worktreeId];
 		if (!session) return state;
@@ -1466,11 +1548,15 @@ export function workspaceReducer(
 		const session = state.sessionsByWorktreeId[action.worktreeId];
 		if (!process || !session) return state;
 		const nextReasons: AgentAttentionReasonsBySource = {};
-		if (!action.sticky) {
-			// keep only failed reasons; sticky=true also clears failed
-			for (const [src, r] of Object.entries(process.agentAttentionReasons)) {
-				if (r && r.state === "failed")
-					nextReasons[src as AgentAttentionSource] = r;
+		// keep only failed reasons; sticky=true also clears failed. A LIVE
+		// detector reason (waiting / working / at the prompt) always survives:
+		// looking at an unanswered prompt does not answer it — only the
+		// detector's next verdict changes it.
+		for (const [src, r] of Object.entries(process.agentAttentionReasons)) {
+			if (!r) continue;
+			const liveDetector = src === "detector" && isLiveDetectorState(r.state);
+			if (liveDetector || (!action.sticky && r.state === "failed")) {
+				nextReasons[src as AgentAttentionSource] = r;
 			}
 		}
 		const mappedAgent = rankAgentAttention(nextReasons, false);

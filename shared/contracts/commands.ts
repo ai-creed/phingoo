@@ -13,6 +13,9 @@ import type {
 	TerminalStateEvent,
 	TerminalErrorEvent,
 	TerminalWatchStateEvent,
+	AttentionVerdictEvent,
+	AttentionFocusSessionEvent,
+	AttentionSyncContext,
 } from "./events.js";
 import { ShellReasonKindSchema } from "../models/shell-event-record.js";
 import type { GitChange } from "../models/git-change.js";
@@ -400,6 +403,21 @@ export type DiagnosticsAttentionLogEvent =
 			provider: AttentionLogProvider;
 			before: { state: string; source: string; summary?: string } | null;
 			after: { state: string; source: string; summary?: string } | null;
+	  }
+	| {
+			// A verdict change of the attention detector (written by main, not
+			// the renderer). Mirrors `DetectorLogEvent` in
+			// services/diagnostics/agent-attention-logger.ts.
+			type: "detector";
+			ts: number;
+			worktreeId: string | null;
+			terminalSessionId: string | null;
+			provider: string | null;
+			adapter: string;
+			state: "working" | "waiting" | "done" | "failed" | "unknown";
+			source: "hook" | "screen" | "transcript" | "lifecycle" | "none";
+			rule: string;
+			detail: string | null;
 	  };
 
 export const ReadWorkspaceRestoreStateSchema = z.object({});
@@ -771,6 +789,16 @@ export type PhingooDesktopApi = {
 			mode: "off" | "sampled" | "full";
 			logsDir: string;
 		}>;
+	};
+	// Attention detector bridge (spec 2026-12-25). Optional: implemented by the
+	// real preload bridge; consumers optional-chain it so non-Electron contexts
+	// (unit tests, future non-desktop shells) need no stub.
+	attention?: {
+		onVerdict(listener: (event: AttentionVerdictEvent) => void): () => void;
+		onFocusSession(
+			listener: (event: AttentionFocusSessionEvent) => void,
+		): () => void;
+		syncContext(context: AttentionSyncContext): void;
 	};
 	system: {
 		onUpdateAvailable(listener: (info: UpdateInfo) => void): () => void;

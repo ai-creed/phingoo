@@ -233,6 +233,9 @@ export class SettingsService {
 						},
 					}
 				: {}),
+			...(patch.attention
+				? { attention: { ...current.attention, ...patch.attention } }
+				: {}),
 			version: 1,
 		});
 	}

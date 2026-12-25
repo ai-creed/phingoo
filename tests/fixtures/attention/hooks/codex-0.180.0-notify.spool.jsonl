@@ -1,0 +1,1 @@
+{"ts":1798215189,"cli":"codex","event":"notify","tsid":"","payload":{"type":"agent-turn-complete","thread-id":"01a2adfa-42ac-7090-a22f-c00df6d84533","turn-id":"01a2adfa-42ea-7992-916f-68e37448f6ba","cwd":"/tmp/claude-0/s/559388172298/scratchpad/t3/repo","client":"codex_exec","input-messages":["say hi"],"last-assistant-message":"All done here."}}

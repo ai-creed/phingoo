@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Dispatch, MutableRefObject } from "react";
 import {
 	workspaceReducer,
@@ -19,7 +19,10 @@ import { consumeOutputPreview } from "../../features/terminals/logic/output-prev
 import { terminalRegistry } from "../../features/terminals/logic/terminal-registry";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import { classifyOutput } from "../../features/terminals/logic/agent-attention";
+import { detectorVerdictToReason } from "../../features/terminals/logic/detector-attention";
 import { diagnostics } from "../../lib/desktop-client";
+import { attention } from "../../lib/attention-client";
+import type { AttentionVerdictEvent } from "../../../shared/contracts/events";
 import type { AgentAttentionReason } from "../../../shared/models/agent-attention";
 
 type Options = {
@@ -62,6 +65,13 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 	const lastAgentReasonBySessionRef = useRef<Map<string, AgentAttentionReason>>(
 		new Map(),
 	);
+
+	// Terminal sessions the main-process attention detector currently vouches
+	// for (it produced a non-unknown verdict). For these the legacy regex
+	// classifier does not run at all; it stays the fallback for sessions the
+	// detector reads as unknown, and comes back when the detector withdraws
+	// (unknown verdict: switched to "legacy" in settings, or untracked).
+	const detectorSessionsRef = useRef<Set<string>>(new Set());
 
 	const findProcessByTerminalSessionId = useCallback(
 		(
@@ -138,9 +148,12 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 				const selfReporting =
 					process.agentDetected === true &&
 					ownerSession?.mcpReportingActive === true;
+				const detectorDriven =
+					process.agentDetected === true &&
+					detectorSessionsRef.current.has(event.sessionId);
 				const now = Date.now();
 				let agentReason: AgentAttentionReason | null = null;
-				if (process.agentDetected && !selfReporting) {
+				if (process.agentDetected && !selfReporting && !detectorDriven) {
 					const classified = classifyOutput(event.data, {
 						// Fires only on a non-active actionable verdict (the
 						// classifier throttles); one-way fire-and-forget IPC.
@@ -184,9 +197,10 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 					type: "session/recordProcessOutput",
 					worktreeId: process.worktreeId,
 					processId: process.id,
-					attentionState: selfReporting
-						? "activity"
-						: deriveAttentionState(event.data),
+					attentionState:
+						selfReporting || detectorDriven
+							? "activity"
+							: deriveAttentionState(event.data),
 					at: now,
 					isViewed:
 						getVisibleProcessIds().includes(process.id) &&
@@ -209,6 +223,7 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 				const found = findProcessByTerminalSessionId(event.sessionId);
 				if (!found) return;
 				outputPreviewBuffersRef.current.delete(event.sessionId);
+				detectorSessionsRef.current.delete(event.sessionId);
 				const lastAgentReason =
 					lastAgentReasonBySessionRef.current.get(event.sessionId) ?? null;
 				lastAgentReasonBySessionRef.current.delete(event.sessionId);
@@ -342,6 +357,40 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 			getVisibleProcessIds,
 			getActiveWorktreeId,
 		],
+	);
+
+	// Attention detector verdicts (main -> renderer). Mapped onto the existing
+	// reason model as source "detector" and routed to the owning workspace the
+	// same way pty output is.
+	const handleDetectorVerdict = useCallback(
+		(event: AttentionVerdictEvent) => {
+			const reason = detectorVerdictToReason(event, Date.now());
+			if (reason) {
+				detectorSessionsRef.current.add(event.terminalSessionId);
+				// Lets a clean exit promote a detector `ready` to a lifecycle
+				// reason, exactly as it does for the classifier's `ready`.
+				lastAgentReasonBySessionRef.current.set(
+					event.terminalSessionId,
+					reason,
+				);
+			} else {
+				detectorSessionsRef.current.delete(event.terminalSessionId);
+			}
+			const found = findProcessByTerminalSessionId(event.terminalSessionId);
+			if (!found) return;
+			applyActionForOwner(found.workspaceId, {
+				type: "session/reportDetectorVerdict",
+				worktreeId: found.process.worktreeId,
+				processId: found.process.id,
+				reason,
+				onlyIfTerminalSessionId: event.terminalSessionId,
+			});
+		},
+		[findProcessByTerminalSessionId, applyActionForOwner],
+	);
+	useEffect(
+		() => attention.onVerdict(handleDetectorVerdict),
+		[handleDetectorVerdict],
 	);
 
 	const session = useTerminalSession(handlers);

@@ -1,0 +1,15 @@
+{
+	"id": "fake-dialog-text-sb",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-amber-willow-lib",
+	"scenario": "fake-dialog-text",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215009291,
+	"durationSec": 38.667,
+	"exitCode": 129
+}

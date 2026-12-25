@@ -1,0 +1,15 @@
+{
+	"id": "yolo-s4",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-glossy-kiln-svc",
+	"scenario": "yolo",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini --yolo",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798215139022,
+	"durationSec": 43.587,
+	"exitCode": 129
+}

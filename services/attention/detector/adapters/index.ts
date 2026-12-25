@@ -1,10 +1,18 @@
 import type { AgentAdapter } from "../types.js";
 import { claudeAdapter } from "./claude.js";
+import { codexAdapter } from "./codex.js";
+import { geminiAdapter } from "./gemini.js";
 import { genericAdapter } from "./generic.js";
+import { MORE_AGENT_ADAPTERS } from "./more.js";
+import { qwenAdapter } from "./qwen.js";
 
 // One entry per supported agent CLI. Adding a CLI = one adapter file, one
 // line here, and recordings under the benchmark corpus that prove it.
-export const AGENT_ADAPTERS: readonly AgentAdapter[] = [claudeAdapter];
+export const AGENT_ADAPTERS: readonly AgentAdapter[] = [
+	claudeAdapter, codexAdapter, ...MORE_AGENT_ADAPTERS,
+	geminiAdapter,
+	qwenAdapter,
+];
 
 export { genericAdapter };
 
