@@ -91,6 +91,7 @@ describe("AgentStateDetector", () => {
 		expect(d.poll(5000).state).toBe("done");
 		d.pushFrame(frameFromText(TRUST), 6000);
 		expect(d.poll(9000).state).toBe("done");
+		expect(d.nextDeadline()).toBeNull();
 		// After real work, the same dialog is the agent's.
 		d.pushFrame(frameFromText(SPINNER), 10000);
 		d.pushFrame(frameFromText(TRUST), 11000);

@@ -161,6 +161,14 @@ export class AgentStateDetector {
 		if (!c || c.state === "unknown" || c.state === this.screen?.state) {
 			return null;
 		}
+		// An ignored user-opened menu never settles: no deadline is pending.
+		if (
+			c.state === "waiting" &&
+			this.adapter.waitingOnlyAfterWork === true &&
+			this.screen?.state === "done"
+		) {
+			return null;
+		}
 		return c.firstSeenAt + this.adapter.settle[c.state];
 	}
 }
