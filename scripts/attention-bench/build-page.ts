@@ -114,7 +114,9 @@ function pickSamples() {
 	const outDir = path.join(pageDir, "samples");
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
-	for (const cli of readdirSync(corpus).sort()) {
+	const order = ["claude", "codex", "antigravity", "gemini"];
+	const rank = (c: string) => (order.indexOf(c) + 1 || 99);
+	for (const cli of readdirSync(corpus).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))) {
 		const seen = new Set<string>();
 		let taken = 0;
 		const versions = readdirSync(path.join(corpus, cli)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));

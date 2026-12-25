@@ -1,0 +1,13 @@
+{"ts":1798217740437,"kind":"hook","name":"SessionStart","data":{"session_id":"27e01c86-3309-404c-a31d-168fc8cc14e8","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/keen-violin-js-a9s2/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-keen-violin-js-a9s2/27e01c86-3309-404c-a31d-168fc8cc14e8.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/keen-violin-js-a9s2","scratchpad_dir":"/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-keen-violin-js-a9s2/27e01c86-3309-404c-a31d-168fc8cc14e8/scratchpad","hook_event_name":"SessionStart","source":"startup","model":"claude-haiku-5-5"}}
+{"ts":1798217740453,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart","source":"startup"}}
+{"ts":1798217743256,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"plain","seconds":32}}}
+{"ts":1798217750130,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.79}}}
+{"ts":1798217760130,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.52}}}
+{"ts":1798217770131,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.36}}}
+{"ts":1798217777628,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"draft","seconds":75}}}
+{"ts":1798217780132,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.15}}}
+{"ts":1798217790132,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.97}}}
+{"ts":1798217800132,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.05}}}
+{"ts":1798217810132,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.96}}}
+{"ts":1798217820133,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.89}}}
+{"ts":1798217830133,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.75}}}

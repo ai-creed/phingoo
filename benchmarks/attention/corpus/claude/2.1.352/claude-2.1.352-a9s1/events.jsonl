@@ -68,3 +68,8 @@
 {"ts":1798217709094,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.93}}}
 {"ts":1798217719095,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.48}}}
 {"ts":1798217729095,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.28}}}
+{"ts":1798217739095,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.01}}}
+{"ts":1798217739538,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798217739801,"kind":"hook","name":"SessionEnd","data":{"session_id":"bb851493-433b-4f1c-b71f-affe54e83bd3","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/quiet-beacon-go-a9s1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-quiet-beacon-go-a9s1/bb851493-433b-4f1c-b71f-affe54e83bd3.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/quiet-beacon-go-a9s1","scratchpad_dir":"/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-quiet-beacon-go-a9s1/bb851493-433b-4f1c-b71f-affe54e83bd3/scratchpad","prompt_id":"94e4ae32-fc22-4d8a-9842-65870ec56b57","hook_event_name":"SessionEnd","reason":"other"}}
+{"ts":1798217739879,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798217739882,"kind":"driver","name":"machine-load","data":{"atStart":2.07,"atEnd":1.93}}

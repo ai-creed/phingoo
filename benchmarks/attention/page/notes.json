@@ -25,5 +25,34 @@
 			"html": "Everything is on branch <code>claude/beautiful-newton-364nz0</code>, separate from master. Nothing is merged."
 		}
 	],
-	"built": []
+	"built": [
+		{
+			"state": "done",
+			"html": "<b>Detector core.</b> Reads working / waiting on you / done / failed from the rendered screen, the agent's hooks and its transcript. The newest change of evidence wins; screen readings must hold for a short settle time so a half-painted frame never flips the state."
+		},
+		{
+			"state": "done",
+			"html": "<b>In the app.</b> The main process reads each agent terminal's screen at most every 100 ms after output and drives the sidebar state. A new Attention section in Settings switches between the new detector and the old regexes."
+		},
+		{
+			"state": "done",
+			"html": "<b>Desktop notification, badge and sound</b> when an agent starts waiting on you; none when you are already looking at that session or a workflow owns the worktree."
+		},
+		{
+			"state": "done",
+			"html": "<b>Benchmark.</b> A recorder, labels taken only from hooks and the recording script, a scorer, and the old regex classifier scored on the same recordings. The held-out split is fixed before a session is recorded."
+		},
+		{
+			"state": "done",
+			"html": "<b>Hooks, plugins and a standalone notifier.</b> A reversible hook installer with backup and dry run, plugin bundles for four marketplaces, and <code>phingoo-notify</code> for any terminal."
+		},
+		{
+			"state": "",
+			"html": "<b>In progress.</b> Real Claude Code recordings on several versions, Codex, more agent CLIs, connecting hooks and outside-Phingoo sessions to the app."
+		},
+		{
+			"state": "open",
+			"html": "<b>Not done.</b> Antigravity and Cursor readers (blocked downloads), real-model recordings for anything but Claude Code, the 5,000-session and 3,000-hour corpus, nightly re-runs against new releases, marketplace publishing."
+		}
+	]
 }
