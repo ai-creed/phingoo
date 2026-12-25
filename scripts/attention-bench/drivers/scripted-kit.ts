@@ -202,7 +202,7 @@ export function makeRepo(dir: string, rng: Rng): void {
 	writeFileSync(path.join(dir, "a.js"), `console.log(${n} * 2);\n`);
 	writeFileSync(
 		path.join(dir, "src", "util.js"),
-		`export function add(a, b) {\n\treturn a + b;\n}\n`,
+		"export function add(a, b) {\n\treturn a + b;\n}\n",
 	);
 	writeFileSync(path.join(dir, "notes.txt"), DECOY_NOTES);
 	writeFileSync(

@@ -1,0 +1,15 @@
+{
+	"id": "resize-66p",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-ivory-tundra-app",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798217404708,
+	"durationSec": 46.928,
+	"exitCode": null
+}

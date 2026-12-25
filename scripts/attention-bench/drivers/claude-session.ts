@@ -297,7 +297,7 @@ export class ClaudeSession {
 			if (dialog === "trust") {
 				// Newer versions put the cursor on "No, exit".
 				const lines = await this.ctl.screen();
-				const cursorLine = lines.find((l) => /^\s*❯/.test(l)) ?? "";
+				const cursorLine = lines.find((l) => /^\s*[❯>]\s/.test(l)) ?? "";
 				if (!/Yes/.test(cursorLine)) this.ctl.send(KEY.down);
 				await this.ctl.sleep(200);
 			}

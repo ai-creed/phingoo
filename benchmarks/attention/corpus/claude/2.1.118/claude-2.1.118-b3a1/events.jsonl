@@ -1,0 +1,8 @@
+{"ts":1798217678178,"kind":"hook","name":"SessionStart","data":{"session_id":"8dadbe08-94af-4d1c-b645-8e33cfcb9a66","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/damp-tunnel-ts-b3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-damp-tunnel-ts-b3a1/8dadbe08-94af-4d1c-b645-8e33cfcb9a66.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/damp-tunnel-ts-b3a1","hook_event_name":"SessionStart","source":"startup","model":"claude-haiku-5-5"}}
+{"ts":1798217678202,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart","source":"startup"}}
+{"ts":1798217682059,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"plain","seconds":112}}}
+{"ts":1798217687147,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":4.35}}}
+{"ts":1798217697147,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.76}}}
+{"ts":1798217707147,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.18}}}
+{"ts":1798217717148,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.69}}}
+{"ts":1798217727149,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.28}}}

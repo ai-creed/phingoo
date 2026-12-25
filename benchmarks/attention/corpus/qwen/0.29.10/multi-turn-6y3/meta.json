@@ -1,0 +1,15 @@
+{
+	"id": "multi-turn-6y3",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-rustic-jetty-api",
+	"scenario": "multi-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798217404542,
+	"durationSec": 45.582,
+	"exitCode": 129
+}

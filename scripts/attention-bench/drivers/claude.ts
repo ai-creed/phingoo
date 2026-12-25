@@ -285,6 +285,8 @@ type RunOptions = {
 	cliRoot: string;
 	workRoot: string;
 	only: string | null;
+	/** Force one TERM value instead of the weighted mix. */
+	term: string | null;
 	/** Do not START a session while the 1-minute load is above this. */
 	startLoad: number;
 	/** Discard a session during which the 1-minute load went above this. */
@@ -346,6 +348,16 @@ async function recordOne(
 	writeConfig(configDir, configKind, opts.version, repo.dir);
 	writeHookSettings(repo.dir);
 	const [cols, rows] = rng.weighted(SIZES);
+	// Terminal types change the glyphs Claude Code draws (TERM=linux falls
+	// back to ASCII: `>` for the menu cursor), NO_COLOR the styling.
+	const term = rng.weighted<string>([
+		["xterm-256color", opts.term ? 0 : 0.7],
+		["linux", opts.term ? 0 : 0.12],
+		["xterm", opts.term ? 0 : 0.09],
+		["screen-256color", opts.term ? 0 : 0.09],
+		[opts.term ?? "xterm-256color", opts.term ? 1 : 0],
+	]);
+	const noColor = rng.chance(0.08);
 	const id = `claude-${opts.version}-${serial}`;
 	const meta: RecordOptions["meta"] = {
 		id,
@@ -355,7 +367,7 @@ async function recordOne(
 		repo: repo.name,
 		scenario: `${plan.brokenModel ? "broken-model" : plan.mode}/${configKind}:${plan.acts
 			.map((a) => a.kind)
-			.join(",")}`,
+			.join(",")}${term === "xterm-256color" ? "" : `@${term}`}${noColor ? "@no-color" : ""}`,
 		origin: "phingoo",
 	};
 	plan.onLoginScreen = () => {
@@ -366,7 +378,7 @@ async function recordOne(
 	const split = splitOf(meta, loadSplit(REPO_ROOT));
 	let failure: string | null = null;
 	let control: RecorderControl | null = null;
-	let peakLoad = loadavg()[0];
+	let peakLoad = 0;
 	const startedAt = Date.now();
 	const dir = await recordSession({
 		repoRoot: REPO_ROOT,
@@ -385,6 +397,8 @@ async function recordOne(
 		env: {
 			CLAUDE_CONFIG_DIR: configDir,
 			DISABLE_AUTOUPDATER: "1",
+			TERM: term,
+			...(noColor ? { NO_COLOR: "1" } : {}),
 		},
 		prepare: async ({ eventsFile }) => ({ PHINGOO_BENCH_EVENTS: eventsFile }),
 		drive: async (ctl: RecorderControl) => {
@@ -471,6 +485,7 @@ async function main(): Promise<void> {
 		cliRoot,
 		workRoot: arg("work-root") ?? path.join(cliRoot, "claude-bench-work"),
 		only: arg("only"),
+		term: arg("term"),
 		startLoad: Number(arg("start-load", "5")),
 		maxLoad: Number(arg("max-load", "10")),
 	};
