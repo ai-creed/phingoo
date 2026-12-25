@@ -1,18 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
 	AttentionDetectorService,
+	type AttentionAdapterSource,
 	type AttentionVerdictChange,
 } from "../../../services/attention/attention-detector-service";
 import {
 	FakeClock,
 	FakeMirror,
+	fakeAdapter,
+	fakeAdapters,
 	IDLE,
 	PERMISSION,
 	SHELL_PROMPT,
 	SPINNER,
 } from "./helpers/fakes";
 
-function setup(options?: { enabled?: boolean }) {
+function setup(options?: {
+	enabled?: boolean;
+	adapters?: AttentionAdapterSource;
+}) {
 	const clock = new FakeClock();
 	const mirrors = new Map<string, FakeMirror>();
 	const service = new AttentionDetectorService({
@@ -20,6 +26,7 @@ function setup(options?: { enabled?: boolean }) {
 		now: clock.now,
 		setTimer: clock.setTimer,
 		clearTimer: clock.clearTimer,
+		adapters: options?.adapters ?? fakeAdapters(),
 		sampleIntervalMs: 100,
 		enabled: options?.enabled,
 	});
@@ -72,7 +79,7 @@ describe("AttentionDetectorService", () => {
 			adapterId: "claude",
 			previousState: "unknown",
 			hadTurn: true,
-			verdict: { state: "working", source: "screen", rule: "claude.spinner" },
+			verdict: { state: "working", source: "screen", rule: "fake.spin" },
 		});
 	});
 
@@ -104,7 +111,7 @@ describe("AttentionDetectorService", () => {
 		clock.advance(250);
 		expect(states()).toEqual(["working", "waiting"]);
 		expect(changes[1].verdict.detail).toBe("Do you want to proceed?");
-		expect(changes[1].verdict.rule).toBe("claude.dialog");
+		expect(changes[1].verdict.rule).toBe("fake.ask");
 
 		// The same dialog repainting is not a change.
 		output("a", mirror, PERMISSION);
@@ -257,7 +264,7 @@ describe("AttentionDetectorService", () => {
 		expect(changes).toHaveLength(1);
 		expect(service.snapshot("a")).toMatchObject({
 			adapterId: "claude",
-			verdict: { state: "working", rule: "claude.spinner" },
+			verdict: { state: "working", rule: "fake.spin" },
 		});
 		// A later title change does not swap the adapter under a live state.
 		service.track({
@@ -549,6 +556,7 @@ describe("AttentionDetectorService", () => {
 				now: clock.now,
 				setTimer: clock.setTimer,
 				clearTimer: clock.clearTimer,
+				adapters: fakeAdapters(),
 				unknownWithdrawMs: 0,
 			});
 			const seen: string[] = [];
@@ -578,6 +586,7 @@ describe("AttentionDetectorService", () => {
 				now: clock.now,
 				setTimer: clock.setTimer,
 				clearTimer: clock.clearTimer,
+				adapters: fakeAdapters(),
 				externalSessions: false,
 			});
 			expect(
@@ -623,6 +632,108 @@ describe("AttentionDetectorService", () => {
 			expect(service.ownsAgentAt("/repo/wt-a", "codex")).toBe(false);
 			expect(service.ownsAgentAt("/repo/wt-ab")).toBe(false);
 			expect(service.ownsAgentAt("/repo")).toBe(false);
+		});
+	});
+
+	it("hands every adapter flag to the core: a menu on an idle agent is not waiting when the adapter says so", () => {
+		// Regression: the service runs the core on a wrapper of the adapter,
+		// and the wrapper used to copy fields one by one, dropping
+		// `waitingOnlyAfterWork` — the guard never ran in the app.
+		const { clock, addAgent, output, states } = setup({
+			adapters: fakeAdapters([
+				fakeAdapter("claude", { waitingOnlyAfterWork: true }),
+			]),
+		});
+		const mirror = addAgent("a", SPINNER);
+		clock.advance(0);
+		output("a", mirror, IDLE);
+		clock.advance(1000);
+		expect(states()).toEqual(["working", "done"]);
+		// The user opens a picker at the idle prompt.
+		output("a", mirror, PERMISSION);
+		clock.advance(100);
+		// An ignored menu has no deadline: the session holds no timer for it.
+		expect(clock.pending).toBe(0);
+		clock.advance(60_000);
+		expect(states()).toEqual(["working", "done"]);
+		// After real work the same screen is a real question.
+		output("a", mirror, SPINNER);
+		clock.advance(100);
+		output("a", mirror, PERMISSION);
+		clock.advance(350);
+		expect(states()).toEqual(["working", "done", "working", "waiting"]);
+	});
+
+	describe("terminal state reports (OSC 7501)", () => {
+		it("follows the agent's own reports, after the core's hold time, with one timer", () => {
+			const { clock, service, changes, addAgent, states } = setup();
+			addAgent("a", SHELL_PROMPT);
+			clock.advance(0);
+			expect(clock.pending).toBe(0);
+
+			service.noteTerminalState("a", "state=working:app=codex");
+			expect(states()).toEqual([]);
+			expect(clock.pending).toBe(1);
+			clock.advance(149);
+			expect(states()).toEqual([]);
+			clock.advance(1);
+			expect(states()).toEqual(["working"]);
+			expect(changes[0]).toMatchObject({
+				hadTurn: true,
+				verdict: { source: "terminal", rule: "terminal.turn-start" },
+			});
+			expect(clock.pending).toBe(0);
+
+			// Blocked is believed at once and carries the CLI's own question.
+			service.noteTerminalState(
+				"a",
+				"state=blocked:kind=permission:app=qwen-code:msg=UGVybWlzc2lvbiBuZWVkZWQ6IFdyaXRlRmlsZQ==",
+			);
+			expect(states()).toEqual(["working", "waiting"]);
+			expect(changes[1].verdict.detail).toBe("Permission needed: WriteFile");
+
+			service.noteTerminalState("a", "state=working:app=qwen-code");
+			clock.advance(150);
+			// `done` for an instant before a tool call is never reported.
+			service.noteTerminalState("a", "state=done:app=qwen-code");
+			clock.advance(300);
+			service.noteTerminalState("a", "state=working:app=qwen-code");
+			clock.advance(5000);
+			expect(states()).toEqual(["working", "waiting", "working"]);
+			expect(clock.pending).toBe(0);
+
+			service.noteTerminalState("a", "state=done:app=qwen-code");
+			clock.advance(400);
+			expect(states()).toEqual(["working", "waiting", "working", "done"]);
+		});
+
+		it("ignores reports of untracked sessions, the query, and everything while disabled", () => {
+			const { clock, service, addAgent, states } = setup();
+			service.noteTerminalState("nobody", "state=blocked:app=codex");
+			addAgent("a", SHELL_PROMPT);
+			clock.advance(0);
+			service.noteTerminalState("a", "?");
+			expect(clock.pending).toBe(0);
+			service.setEnabled(false);
+			service.noteTerminalState("a", "state=blocked:app=codex");
+			clock.advance(1000);
+			expect(states()).toEqual([]);
+			expect(service.size).toBe(1);
+		});
+
+		it("keeps a failure when the CLI goes idle after an error, until the next turn", () => {
+			const { clock, service, addAgent, states } = setup();
+			addAgent("a", SHELL_PROMPT);
+			clock.advance(0);
+			service.noteTerminalState("a", "state=working:app=codex");
+			clock.advance(150);
+			service.noteTerminalState("a", "state=error:app=codex");
+			service.noteTerminalState("a", "state=idle:app=codex");
+			clock.advance(10_000);
+			expect(states()).toEqual(["working", "failed"]);
+			service.noteTerminalState("a", "state=working:app=codex");
+			clock.advance(150);
+			expect(states()).toEqual(["working", "failed", "working"]);
 		});
 	});
 

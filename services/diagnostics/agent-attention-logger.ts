@@ -132,7 +132,7 @@ export type DetectorLogEvent = {
 	provider: string | null;
 	adapter: string;
 	state: "working" | "waiting" | "done" | "failed" | "unknown";
-	source: "hook" | "screen" | "transcript" | "lifecycle" | "none";
+	source: "hook" | "screen" | "transcript" | "terminal" | "lifecycle" | "none";
 	rule: string;
 	detail: string | null;
 };
@@ -222,7 +222,14 @@ const DetectorLogEventSchema = z.object({
 	provider: z.string().nullable(),
 	adapter: z.string(),
 	state: z.enum(["working", "waiting", "done", "failed", "unknown"]),
-	source: z.enum(["hook", "screen", "transcript", "lifecycle", "none"]),
+	source: z.enum([
+		"hook",
+		"screen",
+		"transcript",
+		"terminal",
+		"lifecycle",
+		"none",
+	]),
 	rule: z.string(),
 	detail: z.string().nullable(),
 });

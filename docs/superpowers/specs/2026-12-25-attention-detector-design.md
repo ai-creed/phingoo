@@ -57,7 +57,8 @@ settings write funnel (`applySettings`).
   `claude.dialog` and, for `waiting`, the question text.
 - **signal** — normalized hook/transcript events (`AgentSignal`:
   `turn-start`, `tool-start`, `tool-end`, `needs-input`, `turn-end`, `error`,
-  `session-start`, `session-end`).
+  `session-start`, `session-end`), and the agent's own **terminal state
+  reports** (source `terminal`, see "Terminal state protocol" below).
 - **lifecycle** — the process exit code.
 
 **Fusion rule: the evidence whose state changed most recently wins.** A hook
@@ -73,6 +74,30 @@ tool calls, when the spinner briefly disappears. Signals are believed at once.
 
 `unknown` never displaces a known state: a screen the adapter does not
 recognize leaves the verdict where it was.
+
+**Terminal state protocol (OSC 7501).** Some CLIs write their state to the
+terminal: `ESC ] 7501 ; state=working|blocked|done|idle|error[:app=…]
+[:kind=…][:id=…][:msg=<base64>]`, BEL- or ST-terminated (recorded from Codex
+>= 0.172, Qwen Code, Crush, Copilot CLI; Claude Code, Auggie and Droid send
+only the query `7501;?`, which the app does not answer). It costs no tokens
+and needs no plugin or hook trust. `detector/terminal-state.ts` (pure) turns a
+report into an `AgentSignal` with source `terminal`: `working` → `turn-start`,
+`blocked` → `needs-input` (detail: the CLI's own message, else the kind),
+`done`/`idle` → `turn-end`, `error` → `error`. `TerminalStateReader` adds the
+rules that need the previous report: `idle` after `error` does not clear the
+failure; `clear` after `blocked` ends the question; a session's first `idle`
+is `tentative` (believed only while the verdict is still `unknown`). The core
+fuses these signals like any other, except that a reported state must stand
+for `TERMINAL_STATE_HOLD_MS` first (working 150 ms, done 400 ms, blocked and
+error 0): the CLIs report `done` for 68–374 ms before a tool call and
+`working` for up to 128 ms at start-up (measured on the corpus; without the
+hold Qwen Code produced a false `done` in about every second session with a
+tool call). Verdict changes are back-dated to the report, like a settled
+screen reading. The pty mirror hands the payloads over
+(`PtyMirror.onOsc`, observational: the stream is parsed exactly as before) →
+`TerminalEventHandlers.onTerminalState` → `AttentionDetectorService
+.noteTerminalState`. Reports of sessions that are not tracked agents are
+dropped.
 
 ## 4. Detector service (main)
 

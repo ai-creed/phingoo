@@ -14,6 +14,7 @@ import { AttentionLogEventSchema } from "../../../services/diagnostics/agent-att
 import {
 	FakeClock,
 	FakeMirror,
+	fakeAdapters,
 	IDLE,
 	PERMISSION,
 	SPINNER,
@@ -27,6 +28,7 @@ function setup() {
 		now: clock.now,
 		setTimer: clock.setTimer,
 		clearTimer: clock.clearTimer,
+		adapters: fakeAdapters(),
 	});
 	const shown: AttentionNotification[] = [];
 	const badges: number[] = [];
@@ -118,7 +120,7 @@ describe("AttentionCoordinator", () => {
 			adapter: "claude",
 			state: "waiting",
 			source: "screen",
-			rule: "claude.dialog",
+			rule: "fake.ask",
 			detail: "Do you want to proceed?",
 		});
 		for (const event of logged) {

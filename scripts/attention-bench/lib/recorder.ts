@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
 	appendFileSync,
 	mkdirSync,
@@ -10,6 +11,7 @@ import path from "node:path";
 import { Terminal } from "@xterm/headless";
 import * as pty from "node-pty";
 import type { CastEvent, SessionEvent, SessionMeta } from "./format.js";
+import { killProcessTree } from "./kill-tree.js";
 import { loadSplit, sessionDir } from "./split.js";
 
 export type RecorderControl = {
@@ -157,6 +159,10 @@ export async function recordSession(opts: RecordOptions): Promise<string> {
 	const rel = () => (Date.now() - startedAtMs) / 1000;
 	let exited = false;
 	let exitCode: number | null = null;
+	// Inherited by everything the CLI starts: how its helpers are found again
+	// when the session ends, even ones that detached (see kill-tree.ts).
+	const marker = `PHINGOO_ATTENTION_RECORDING=${randomUUID()}`;
+	const [markerName, markerValue] = marker.split("=");
 
 	const child = pty.spawn(opts.command, opts.args, {
 		cols,
@@ -168,6 +174,7 @@ export async function recordSession(opts: RecordOptions): Promise<string> {
 			COLORTERM: "truecolor",
 			...opts.env,
 			...extraEnv,
+			[markerName]: markerValue,
 		},
 	});
 	child.onData((data) => {
@@ -235,8 +242,10 @@ export async function recordSession(opts: RecordOptions): Promise<string> {
 		dir,
 	};
 
+	// The CLI's whole process tree, not just the pty child.
+	const killAll = () => killProcessTree(child.pid, { envMarker: marker });
 	const timeout = setTimeout(
-		() => child.kill(),
+		() => void killAll(),
 		(opts.maxSeconds ?? 300) * 1000,
 	);
 	let driveError: unknown = null;
@@ -247,7 +256,8 @@ export async function recordSession(opts: RecordOptions): Promise<string> {
 		ctl.event("driver-error", { message: String(err) });
 	} finally {
 		clearTimeout(timeout);
-		if (!exited) child.kill();
+		// Also when the CLI has exited by itself: its helpers may not have.
+		await killAll();
 		await Promise.race([exitPromise, sleep(3000)]);
 	}
 
@@ -274,7 +284,13 @@ export async function recordSession(opts: RecordOptions): Promise<string> {
 		ts: Date.now(),
 		kind: "driver",
 		name: "machine-load",
-		data: { atStart: loadAtStart, atEnd: os.loadavg()[0] },
+		// 1-minute load averages and the CPU count they are relative to: the
+		// bench skips sessions recorded on an overloaded host (`--max-load`).
+		data: {
+			atStart: loadAtStart,
+			atEnd: os.loadavg()[0],
+			cpus: os.cpus().length,
+		},
 	});
 	if (driveError) {
 		writeFileSync(path.join(dir, "DRIVER_ERROR.txt"), String(driveError));

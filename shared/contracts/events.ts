@@ -45,7 +45,14 @@ export const ATTENTION_SYNC_CONTEXT_CHANNEL = "attention:syncContext";
 export const AgentRunVerdictSchema = z.object({
 	state: z.enum(["working", "waiting", "done", "failed", "unknown"]),
 	since: z.number(),
-	source: z.enum(["hook", "screen", "transcript", "lifecycle", "none"]),
+	source: z.enum([
+		"hook",
+		"screen",
+		"transcript",
+		"terminal",
+		"lifecycle",
+		"none",
+	]),
 	rule: z.string(),
 	detail: z.string().nullable(),
 });

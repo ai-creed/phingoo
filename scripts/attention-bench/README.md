@@ -118,6 +118,49 @@ are never summed. Only `real-model` counts toward the product targets.
   percentiles. Median and p95, per target state.
 - **Confusion**: seconds of (true state, detected state).
 
+## What "screen" mode sees: the terminal state protocol (OSC 7501)
+
+Some CLIs report their own state to the terminal they draw in:
+`ESC ] 7501 ; state=working|blocked|done|idle|error[:app=…][:kind=…][:msg=<base64>]`
+terminated by BEL or ST (in the corpus: Codex >= 0.172, Qwen Code, Crush,
+Copilot CLI). The report is part of the pty stream, so it belongs to what a
+terminal can see without any plugin: `--mode screen` and `screen+hooks` feed
+it to the detector, through the same xterm OSC handler the app's pty mirror
+uses, at the time of the chunk that carried it (`lib/replay.ts`). The parser
+and its hold times live in `services/attention/detector/terminal-state.ts`.
+
+`--terminal-state off` replays the rendered screen alone (results are saved
+with a `-no-osc` suffix and carry a note), to show what the reports add and
+to keep the screen adapters honest for versions that do not send them.
+`--mode hooks` has no pty and never sees them.
+
+## Host-load rule (`--max-load`)
+
+A session recorded on an overloaded host has untrustworthy timing: the TUI
+paints seconds late and hooks arrive late, so labels and screen disagree for
+reasons that are not the detector's. The recorder writes a driver event
+`machine-load` with `{ atStart, atEnd, cpus }` (1-minute load averages and
+the CPU count). The bench skips a session when either value is above
+`--max-load` times the CPU count (default `2`; `--max-load off` keeps
+everything) and counts it in the header as
+`host load > 2x CPUs (timing untrusted)`, like every other skip reason.
+
+- The rule reads the recorder's host measurements only — never the screen,
+  the labels or any detector output — so it cannot be used to drop sessions
+  the detector gets wrong.
+- Recordings made before `cpus` was recorded are judged against the CPU
+  count of the machine running the bench (they were made on the same host).
+- Sessions with no `machine-load` event are kept and counted in the header
+  as `scored with host load unknown`.
+
+## Ending a recording
+
+`lib/recorder.ts` ends every session by killing the CLI's whole process
+tree (`lib/kill-tree.ts`): descendants of the pty child, its process group
+and session, and — on Linux — every process that inherited the recording's
+marker environment variable, which also finds helpers that detached into a
+session of their own. The same sweep runs when the CLI exits by itself.
+
 ## Baseline
 
 `--detector legacy-last | legacy-shipped` scores the old regex classifier

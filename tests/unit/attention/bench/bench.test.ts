@@ -4,9 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+	hostLoad,
 	runBench,
 	type BenchOptions,
 } from "../../../../scripts/attention-bench/bench";
+import type { SessionEvent } from "../../../../scripts/attention-bench/lib/format";
+import { fakeAdapter } from "../helpers/fakes";
 import {
 	formatMisses,
 	formatReport,
@@ -14,12 +17,13 @@ import {
 
 const CLEAR = "\x1b[2J\x1b[H";
 const screen = (text: string) => CLEAR + text.replace(/\n/g, "\r\n");
-const SPINNER = screen(
-	"✻ Cooking… (12s · esc to interrupt)\n\n────────────────────\n❯ \n────────────────────\n  ? for shortcuts",
-);
-const IDLE = screen(
-	"⏺ Done.\n\n────────────────────\n❯ \n────────────────────\n  ? for shortcuts",
-);
+// The bench mechanics under test must not depend on any one CLI's screen
+// rules: sessions are replayed with a stand-in adapter that reads the first
+// word of the screen (helpers/fakes.ts). The rest of each screen is what the
+// legacy raw-output baseline matches on.
+const SPINNER = screen("SPIN ✻ Cooking… (12s · esc to interrupt)");
+const IDLE = screen("IDLE\n⏺ Done.");
+const stubAdapter = fakeAdapter("claude");
 const START = 1_700_000_000_000;
 
 let root: string;
@@ -30,6 +34,11 @@ function writeSession(
 	tier: string,
 	labels: [number, string][],
 	extra: Record<string, string> = {},
+	driverEvents: { name: string; data: unknown }[] = [],
+	castEvents: unknown[] = [
+		[1.0, "o", SPINNER],
+		[11.0, "o", IDLE],
+	],
 ) {
 	const dir = path.join(
 		root,
@@ -40,11 +49,7 @@ function writeSession(
 		id,
 	);
 	mkdirSync(dir, { recursive: true });
-	const cast = [
-		{ version: 2, width: 80, height: 24 },
-		[1.0, "o", SPINNER],
-		[11.0, "o", IDLE],
-	];
+	const cast = [{ version: 2, width: 80, height: 24 }, ...castEvents];
 	writeFileSync(
 		path.join(dir, "session.cast"),
 		`${cast.map((l) => JSON.stringify(l)).join("\n")}\n`,
@@ -59,6 +64,11 @@ function writeSession(
 					name: "label",
 					data: { state, basis: "driver.test" },
 				}),
+			)
+			.concat(
+				driverEvents.map((e) =>
+					JSON.stringify({ ts: START + 30_000, kind: "driver", ...e }),
+				),
 			)
 			.join("\n") + "\n",
 	);
@@ -93,6 +103,7 @@ const options = (over: Partial<BenchOptions> = {}): BenchOptions => ({
 	mode: "screen",
 	detector: "new",
 	misses: 0,
+	adapterFor: (cli) => (cli === "claude" ? stubAdapter : null),
 	...over,
 });
 
@@ -168,7 +179,7 @@ describe("runBench", () => {
 			sessionId: "scripted-1",
 			truth: "waiting",
 			detected: "done",
-			rule: "claude.idle-prompt",
+			rule: "fake.idle",
 		});
 		expect(misses[0].screen?.join("\n")).toContain("⏺ Done.");
 		expect(formatMisses(misses)).toContain(
@@ -187,5 +198,139 @@ describe("runBench", () => {
 		expect(misses).toEqual([]);
 		expect(result.perSession).toBeUndefined();
 		expect(result.tiers[0].overall.sessions).toBe(1);
+	});
+	describe("host-load rule", () => {
+		let loadRoot: string;
+		beforeAll(() => {
+			const saved = root;
+			loadRoot = mkdtempSync(path.join(os.tmpdir(), "attention-bench-load-"));
+			root = loadRoot;
+			const labels: [number, string][] = [
+				[1, "working"],
+				[11, "done"],
+			];
+			const load = (atStart: number, atEnd: number, cpus?: number) => [
+				{ name: "machine-load", data: { atStart, atEnd, cpus } },
+			];
+			writeSession("corpus", "calm", "real-model", labels, {}, load(1, 3, 4));
+			// 9 > 2 x 4 at the end only: skipped.
+			writeSession("corpus", "busy", "real-model", labels, {}, load(1, 9, 4));
+			// The same load on a 16-CPU recorder is fine.
+			writeSession("corpus", "big", "real-model", labels, {}, load(1, 9, 16));
+			writeSession("corpus", "no-event", "real-model", labels);
+			root = saved;
+		});
+		afterAll(() => rmSync(loadRoot, { recursive: true, force: true }));
+		const ids = (r: { perSession?: { id: string }[] }) =>
+			r.perSession?.map((s) => s.id).sort();
+
+		it("skips sessions recorded above 2x the CPU count, counts them, and counts the unknown ones", async () => {
+			const { result } = await runBench(options({ repoRoot: loadRoot }));
+			expect(ids(result)).toEqual(["big", "calm", "no-event"]);
+			expect(result.sessions).toMatchObject({
+				found: 4,
+				scored: 3,
+				skipped: { "host load > 2x CPUs (timing untrusted)": 1 },
+				loadUnknown: 1,
+				maxLoadPerCpu: 2,
+			});
+			const text = formatReport(result);
+			expect(text).toContain(
+				"skipped: 1 host load > 2x CPUs (timing untrusted)",
+			);
+			expect(text).toContain("1 scored with host load unknown");
+		});
+
+		it("takes the threshold as an option and can be switched off", async () => {
+			const strict = await runBench(
+				options({ repoRoot: loadRoot, maxLoadPerCpu: 0.5 }),
+			);
+			// calm: 3 > 0.5 x 4; busy: 9 > 2; big: 9 > 8.
+			expect(ids(strict.result)).toEqual(["no-event"]);
+			expect(strict.result.sessions.skipped).toEqual({
+				"host load > 0.5x CPUs (timing untrusted)": 3,
+			});
+			const off = await runBench(
+				options({ repoRoot: loadRoot, maxLoadPerCpu: null }),
+			);
+			expect(ids(off.result)).toEqual(["big", "busy", "calm", "no-event"]);
+			expect(off.result.sessions).toMatchObject({
+				skipped: {},
+				loadUnknown: 0,
+				maxLoadPerCpu: null,
+			});
+		});
+
+		it("reads only the recorder's load event", () => {
+			const event = (name: string, data: unknown): SessionEvent => ({
+				ts: 1,
+				kind: "driver",
+				name,
+				data,
+			});
+			expect(hostLoad([], 4)).toBeNull();
+			expect(hostLoad([event("label", { atStart: 99, atEnd: 99 })], 4)).toBe(
+				null,
+			);
+			expect(
+				hostLoad([event("machine-load", { atStart: 1, atEnd: 2 })], 4),
+			).toEqual({ atStart: 1, atEnd: 2, cpus: 4 });
+			expect(
+				hostLoad([event("machine-load", { atStart: 1, atEnd: 2, cpus: 8 })], 4),
+			).toEqual({ atStart: 1, atEnd: 2, cpus: 8 });
+			expect(hostLoad([event("machine-load", { atStart: "x" })], 4)).toBeNull();
+			// A hook payload that happens to carry the same name is not it.
+			expect(
+				hostLoad(
+					[
+						{
+							ts: 1,
+							kind: "hook",
+							name: "machine-load",
+							data: { atStart: 99, atEnd: 99 },
+						},
+					],
+					4,
+				),
+			).toBeNull();
+		});
+	});
+
+	it("feeds the agents' own terminal state reports unless switched off, and says so", async () => {
+		const oscRoot = mkdtempSync(path.join(os.tmpdir(), "attention-bench-osc-"));
+		const saved = root;
+		root = oscRoot;
+		try {
+			const osc = (body: string) => `\x1b]7501;${body}\x1b\\`;
+			// The screen never changes; only the reports tell the story.
+			writeSession(
+				"corpus",
+				"osc-1",
+				"scripted-model",
+				[
+					[1, "working"],
+					[11, "done"],
+				],
+				{},
+				[],
+				[
+					[1.0, "o", `plain text${osc("state=working:app=codex")}`],
+					[11.0, "o", osc("state=done:app=codex")],
+				],
+			);
+			const on = await runBench(options());
+			// Wrong for the two hold times only: 0.15 s + 0.4 s of 20 s.
+			expect(on.result.tiers[0].overall.agreementStrict).toBeCloseTo(
+				(20 - 0.55) / 20,
+				9,
+			);
+			expect(on.result.notes.join(" ")).not.toContain("terminal-state off");
+			const off = await runBench(options({ terminalState: false }));
+			expect(off.result.tiers[0].overall.agreementStrict).toBe(0);
+			expect(off.result.notes.join(" ")).toContain("--terminal-state off");
+		} finally {
+			root = saved;
+			rmSync(oscRoot, { recursive: true, force: true });
+		}
 	});
 });

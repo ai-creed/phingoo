@@ -1,28 +1,71 @@
 import type {
+	AttentionAdapterSource,
 	AttentionMirror,
 	AttentionTimerHandle,
 } from "../../../../services/attention/attention-detector-service";
+import {
+	genericAdapter,
+	type AgentAdapter,
+} from "../../../../services/attention/detector";
 
-// Screens as Claude Code 2.x draws them (same shapes as detector.test.ts).
-export const SPINNER =
-	"⏺ Bash(node a.js)\n\n✻ Cooking… (12s · ↓ 1.2k tokens · esc to interrupt)\n\n────────────────────\n❯ \n────────────────────\n  ? for shortcuts";
-export const IDLE =
-	"⏺ The output is 1.\n\n────────────────────\n❯ \n────────────────────\n  ? for shortcuts";
-export const PERMISSION = [
-	"⏺ Bash(rm -rf build)",
-	"  ⎿  Running…",
-	"",
-	"────────────────────────────────────────",
-	" Bash command",
-	"",
-	"   rm -rf build",
-	"   Remove the build directory",
-	"",
-	" Do you want to proceed?",
-	" ❯ 1. Yes",
-	"   2. Yes, and don't ask again for rm commands in /tmp/repo",
-	"   3. No, and tell Claude what to do differently (esc)",
-].join("\n");
+// Stand-in adapters. Tests of the service, coordinator, hook host and bench
+// mechanics must not depend on any one CLI's screen rules (those have their
+// own tests on real recorded screens under tests/unit/attention/adapters/),
+// so these read the first word of the screen: SPIN -> working, IDLE -> done,
+// ASK <question> -> waiting, anything else -> unknown. They carry real CLI
+// ids because hooks, cwd routing and labels key on the id.
+export function fakeAdapter(
+	id: string,
+	over: Partial<AgentAdapter> = {},
+): AgentAdapter {
+	return {
+		id,
+		label: `Fake ${id}`,
+		binaries: [id],
+		titlePattern: new RegExp(`\\b${id}\\b`, "i"),
+		settle: { working: 0, waiting: 250, done: 900, failed: 500 },
+		readScreen(frame) {
+			const line = frame.lines.find((l) => l !== "") ?? "";
+			const [word, ...rest] = line.split(" ");
+			if (word === "SPIN")
+				return { state: "working", rule: "fake.spin", detail: null };
+			if (word === "IDLE")
+				return { state: "done", rule: "fake.idle", detail: null };
+			if (word === "ASK")
+				return {
+					state: "waiting",
+					rule: "fake.ask",
+					detail: rest.join(" ") || null,
+				};
+			return { state: "unknown", rule: "none", detail: null };
+		},
+		...over,
+	};
+}
+
+/** An adapter source over stand-ins, resolving like the real registry. */
+export function fakeAdapters(
+	adapters: readonly AgentAdapter[] = [
+		fakeAdapter("claude"),
+		fakeAdapter("codex"),
+	],
+): AttentionAdapterSource {
+	return {
+		resolve(command, title) {
+			const bin = command?.trim().split(/\s+/)[0]?.split(/[/\\]/).pop();
+			return (
+				adapters.find((a) => bin && a.binaries.includes(bin)) ??
+				adapters.find((a) => title && a.titlePattern?.test(title)) ??
+				genericAdapter
+			);
+		},
+		byId: (id) => adapters.find((a) => a.id === id) ?? null,
+	};
+}
+
+export const SPINNER = "SPIN";
+export const IDLE = "IDLE";
+export const PERMISSION = "ASK Do you want to proceed?";
 export const SHELL_PROMPT = "user@host repo % ";
 
 /** A mirror whose screen is whatever text was last set. */

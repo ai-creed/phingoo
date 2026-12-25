@@ -13,6 +13,7 @@ import type { TerminalSession } from "../../shared/models/terminal-session.js";
 import type { AgentAttentionLogger } from "../diagnostics/agent-attention-logger.js";
 import type { ShellEventLogInput } from "../diagnostics/shell-event-log-service.js";
 import { resolveDefaultShell } from "../platform/default-shell.js";
+import { TERMINAL_STATE_OSC } from "../attention/detector/terminal-state.js";
 import { PtyMirror } from "../pty-inspect/pty-mirror.js";
 import { OutputBatcher } from "./output-batcher.js";
 import { PtyCaptureTee } from "./pty-capture-tee.js";
@@ -49,6 +50,12 @@ export type TerminalEventHandlers = {
 	onExit: (sessionId: string, exitCode: number, signal?: number) => void;
 	onState: (sessionId: string, status: TerminalSession["status"]) => void;
 	onError: (sessionId: string, message: string) => void;
+	/**
+	 * The program in the terminal reported its own run state (OSC 7501, see
+	 * services/attention/detector/terminal-state.ts). `payload` is the OSC
+	 * body. Optional: without it no OSC listener is registered at all.
+	 */
+	onTerminalState?: (sessionId: string, payload: string) => void;
 };
 
 type ActiveTerminalSession = {
@@ -217,6 +224,11 @@ export class TerminalService {
 			rows: TERMINAL_SPAWN_ROWS,
 		});
 		this.mirrorsBySession.set(id, mirror);
+		if (this.handlers.onTerminalState) {
+			mirror.onOsc(TERMINAL_STATE_OSC, (payload) => {
+				if (!this.disposed) this.handlers.onTerminalState?.(id, payload);
+			});
+		}
 		this.mirrorsOpt?.onCreate(id, mirror);
 
 		// Dev-only raw-byte capture (reflow spec §2). Enqueue is synchronous

@@ -1,5 +1,6 @@
 import {
 	AgentStateDetector,
+	TerminalStateReader,
 	adapterById,
 	frameFromBuffer,
 	genericAdapter,
@@ -87,6 +88,22 @@ export type AttentionVerdictChange = {
 
 export type AttentionTimerHandle = unknown;
 
+/**
+ * Where adapters come from. The default is the app's registry
+ * (`detector/adapters/index.ts`); tests of the service's own mechanics pass
+ * stand-ins so they do not depend on any one CLI's screen rules. `resolve`
+ * returns `genericAdapter` when nothing matches.
+ */
+export type AttentionAdapterSource = {
+	resolve(command: string | null, title: string | null): AgentAdapter;
+	byId(id: string): AgentAdapter | null;
+};
+
+const REGISTRY_ADAPTERS: AttentionAdapterSource = {
+	resolve: resolveAdapter,
+	byId: adapterById,
+};
+
 export type AttentionDetectorServiceDeps = {
 	getMirror(terminalSessionId: string): AttentionMirror | undefined;
 	now?: () => number;
@@ -94,6 +111,7 @@ export type AttentionDetectorServiceDeps = {
 	clearTimer?: (handle: AttentionTimerHandle) => void;
 	sampleIntervalMs?: number;
 	enabled?: boolean;
+	adapters?: AttentionAdapterSource;
 	/**
 	 * How long a tracked session's screen may read `unknown` without a break,
 	 * while a verdict stands, before the service withdraws that verdict ("the
@@ -120,6 +138,8 @@ type Session = {
 	/** The real adapter; `detector` runs on a recording wrapper of it. */
 	adapter: AgentAdapter;
 	detector: AgentStateDetector;
+	/** Reads this terminal's own state reports (OSC 7501) in order. */
+	terminalState: TerminalStateReader;
 	/** What the adapter made of the most recent frame; null before any. */
 	lastReading: ScreenReading | null;
 	/**
@@ -153,14 +173,6 @@ function isInside(child: string, parent: string): boolean {
 	return child.startsWith(`${parent}/`) || child.startsWith(`${parent}\\`);
 }
 
-function pickAdapter(meta: AttentionTrackedSession): AgentAdapter {
-	const byCommand = resolveAdapter(meta.command, meta.label);
-	if (byCommand !== genericAdapter) return byCommand;
-	// e.g. `whisper collab mount claude`: the binary is not the agent, but the
-	// app's provider detection already identified it.
-	return (meta.provider && adapterById(meta.provider)) || genericAdapter;
-}
-
 export class AttentionDetectorService implements AttentionSignalSink {
 	private readonly sessions = new Map<string, Session>();
 	private readonly listeners = new Set<(c: AttentionVerdictChange) => void>();
@@ -175,6 +187,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 	private readonly sampleIntervalMs: number;
 	private readonly unknownWithdrawMs: number;
 	private readonly externalSessions: boolean;
+	private readonly adapters: AttentionAdapterSource;
 	private enabled: boolean;
 	private disposed = false;
 
@@ -189,6 +202,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 		this.unknownWithdrawMs =
 			deps.unknownWithdrawMs ?? DEFAULT_UNKNOWN_WITHDRAW_MS;
 		this.externalSessions = deps.externalSessions ?? true;
+		this.adapters = deps.adapters ?? REGISTRY_ADAPTERS;
 		this.enabled = deps.enabled ?? true;
 	}
 
@@ -274,7 +288,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 				worktreeId: meta.worktreeId ?? existing.meta.worktreeId,
 			};
 			if (existing.adapter === genericAdapter) {
-				const next = pickAdapter(existing.meta);
+				const next = this.pickAdapter(existing.meta);
 				if (next !== genericAdapter) {
 					existing.adapter = next;
 					this.resetDetector(existing);
@@ -287,7 +301,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			meta.terminalSessionId,
 			meta,
 			false,
-			pickAdapter(meta),
+			this.pickAdapter(meta),
 		);
 		// The screen may already show the agent (detection lags the launch):
 		// read it once now rather than waiting for the next byte.
@@ -342,6 +356,23 @@ export class AttentionDetectorService implements AttentionSignalSink {
 		this.emitIfChanged(session);
 	}
 
+	/**
+	 * The program in the terminal reported its own run state (OSC 7501 body,
+	 * as the pty mirror's parser read it). Zero-token and needs no plugin;
+	 * fused like any other signal, after the core's hold time. Ignored for
+	 * sessions that are not tracked agents.
+	 */
+	noteTerminalState(terminalSessionId: string, payload: string): void {
+		const session = this.sessions.get(terminalSessionId);
+		if (!session || session.external || !this.enabled || this.disposed) {
+			return;
+		}
+		const signal = session.terminalState.push(payload, this.now());
+		if (!signal) return;
+		this.applySignal(session, signal);
+		this.arm(session);
+	}
+
 	// -----------------------------------------------------------------------
 	// Signals (hooks, transcripts)
 	// -----------------------------------------------------------------------
@@ -386,7 +417,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 							cwd,
 						},
 						true,
-						(options?.adapterId && adapterById(options.adapterId)) ||
+						(options?.adapterId && this.adapters.byId(options.adapterId)) ||
 							genericAdapter,
 					);
 				}
@@ -402,10 +433,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 				// new agent in the same terminal starts from a clean detector.
 				this.withdraw(session);
 			} else {
-				session.detector.pushSignal(signal);
-				// A signal proves the agent is alive whatever the screen reads.
-				if (session.unknownSince !== null) session.unknownSince = this.now();
-				this.emitIfChanged(session);
+				this.applySignal(session, signal);
 			}
 			this.arm(session);
 		}
@@ -447,6 +475,23 @@ export class AttentionDetectorService implements AttentionSignalSink {
 	// Internals
 	// -----------------------------------------------------------------------
 
+	private pickAdapter(meta: AttentionTrackedSession): AgentAdapter {
+		const byCommand = this.adapters.resolve(meta.command, meta.label);
+		if (byCommand !== genericAdapter) return byCommand;
+		// e.g. `whisper collab mount claude`: the binary is not the agent, but
+		// the app's provider detection already identified it.
+		return (
+			(meta.provider && this.adapters.byId(meta.provider)) || genericAdapter
+		);
+	}
+
+	private applySignal(session: Session, signal: AgentSignal): void {
+		session.detector.pushSignal(signal);
+		// A signal proves the agent is alive whatever the screen reads.
+		if (session.unknownSince !== null) session.unknownSince = this.now();
+		this.emitIfChanged(session);
+	}
+
 	private createSession(
 		key: string,
 		meta: AttentionTrackedSession,
@@ -460,6 +505,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			adapter,
 			// Replaced just below; the wrapper needs the session object.
 			detector: new AgentStateDetector(adapter, this.now()),
+			terminalState: new TerminalStateReader(),
 			lastReading: null,
 			unknownSince: null,
 			screenRecognized: false,
@@ -484,12 +530,10 @@ export class AttentionDetectorService implements AttentionSignalSink {
 	 */
 	private resetDetector(session: Session): void {
 		const adapter = session.adapter;
+		// Spread, not field by field: every flag of the adapter that the core
+		// reads (`waitingOnlyAfterWork`, and whatever comes later) must reach it.
 		const recording: AgentAdapter = {
-			id: adapter.id,
-			label: adapter.label,
-			binaries: adapter.binaries,
-			titlePattern: adapter.titlePattern,
-			settle: adapter.settle,
+			...adapter,
 			readScreen: (frame) => {
 				const reading = adapter.readScreen(frame);
 				session.lastReading = reading;
@@ -498,6 +542,7 @@ export class AttentionDetectorService implements AttentionSignalSink {
 			},
 		};
 		session.detector = new AgentStateDetector(recording, this.now());
+		session.terminalState.reset();
 		session.lastReading = null;
 		session.unknownSince = null;
 		session.screenRecognized = false;

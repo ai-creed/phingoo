@@ -1,3 +1,4 @@
+import { normalizeCodexHook } from "./detector/hooks/codex.js";
 import type { AgentSignal, AgentSignalKind } from "./detector/types.js";
 
 // Raw hook payload -> AgentSignal, per CLI.
@@ -89,16 +90,6 @@ export const normalizeClaudeStyleHook: HookNormalizer = (payload, at) => {
 	}
 };
 
-/** Codex: the legacy `notify` JSON, or a lifecycle hook (Claude-style). */
-export const normalizeCodexHookBuiltin: HookNormalizer = (payload, at) => {
-	const p = obj(payload);
-	if (!p) return null;
-	if (p.type === "agent-turn-complete") {
-		return signal("turn-end", at, text(p["last-assistant-message"]));
-	}
-	return normalizeClaudeStyleHook(payload, at);
-};
-
 export const normalizeGeminiHookBuiltin: HookNormalizer = (payload, at) => {
 	const p = obj(payload);
 	if (!p) return null;
@@ -176,7 +167,10 @@ export const BUILTIN_HOOK_NORMALIZERS: Readonly<
 > = {
 	claude: normalizeClaudeStyleHook,
 	qwen: normalizeClaudeStyleHook,
-	codex: normalizeCodexHookBuiltin,
+	// One Codex normalizer for every path (app, standalone notifier, bench):
+	// the recording-proven one, which drops the `notify` of Codex's internal
+	// thread-title request instead of reading it as the end of the turn.
+	codex: normalizeCodexHook,
 	gemini: normalizeGeminiHookBuiltin,
 	opencode: normalizeOpencodeHookBuiltin,
 };

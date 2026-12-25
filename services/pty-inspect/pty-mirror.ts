@@ -93,6 +93,25 @@ export class PtyMirror {
 		};
 	}
 
+	/**
+	 * Listen for one OSC sequence (`ESC ] <ident> ; <payload> BEL|ST`) in the
+	 * mirrored stream; `cb` gets the payload as the parser reads it. Purely
+	 * observational: the handler reports "not handled", so xterm's own
+	 * handling of that sequence (if any) and the buffer are untouched, and a
+	 * throwing listener cannot break the write. Returns the unsubscriber.
+	 */
+	onOsc(ident: number, cb: (payload: string) => void): () => void {
+		const registration = this.term.parser.registerOscHandler(ident, (data) => {
+			try {
+				cb(data);
+			} catch {
+				// An observer must never affect the mirror.
+			}
+			return false;
+		});
+		return () => registration.dispose();
+	}
+
 	setEpochFloor(epoch: number): void {
 		// Rebind continuity (spec §1.3/§6.12): the replacement mirror must
 		// already present a strictly greater epoch when the rebind hint fires,

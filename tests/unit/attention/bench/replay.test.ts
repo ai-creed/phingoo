@@ -9,17 +9,17 @@ import {
 	replaySession,
 	type LoadedSession,
 } from "../../../../scripts/attention-bench/lib/replay";
-import { claudeAdapter } from "../../../../services/attention/detector/adapters/claude";
 import type { AgentSignal } from "../../../../services/attention/detector/types";
+import { fakeAdapter } from "../helpers/fakes";
 
 const CLEAR = "\x1b[2J\x1b[H";
 const screen = (text: string) => CLEAR + text.replace(/\n/g, "\r\n");
-const SPINNER = screen(
-	"⏺ Bash(node a.js)\n\n✻ Cooking… (12s · esc to interrupt)\n\n────────────────────\n❯ \n────────────────────\n  ? for shortcuts",
-);
-const IDLE = screen(
-	"⏺ The output is 1.\n\n────────────────────\n❯ \n────────────────────\n  ? for shortcuts",
-);
+// The replay mechanics under test (virtual clock, frame coalescing, fusion)
+// must not depend on any one CLI's screen rules: a stand-in adapter reads
+// the first word of the screen (see helpers/fakes.ts).
+const adapter = fakeAdapter("claude");
+const SPINNER = screen("SPIN 12s");
+const IDLE = screen("IDLE");
 const START = 5_000_000;
 
 function session(
@@ -61,7 +61,7 @@ describe("replaySession", () => {
 				[1.0, "o", SPINNER],
 				[3.01, "o", IDLE],
 			]),
-			{ mode: "screen" },
+			{ mode: "screen", adapter },
 		);
 		expect(adapterId).toBe("claude");
 		expect(framesFed).toBe(2);
@@ -69,10 +69,10 @@ describe("replaySession", () => {
 		// 3.01 is read at 3.05 and believed once it has held for settle.done.
 		expect(states(timeline)).toEqual([
 			[0, 1.05, "unknown"],
-			[1.05, (3050 + claudeAdapter.settle.done) / 1000, "working"],
-			[(3050 + claudeAdapter.settle.done) / 1000, 10, "done"],
+			[1.05, (3050 + adapter.settle.done) / 1000, "working"],
+			[(3050 + adapter.settle.done) / 1000, 10, "done"],
 		]);
-		expect(timeline[1].rule).toBe("claude.spinner");
+		expect(timeline[1].rule).toBe("fake.spin");
 	});
 
 	it("coalesces chunks that land in the same 50 ms window into one frame", async () => {
@@ -83,7 +83,7 @@ describe("replaySession", () => {
 				[1.04, "o", IDLE],
 				[1.06, "o", SPINNER],
 			]),
-			{ mode: "screen" },
+			{ mode: "screen", adapter },
 		);
 		expect(framesFed).toBe(2);
 		// The idle screen at the 1.05 read never settles: the spinner is back at 1.10.
@@ -100,7 +100,7 @@ describe("replaySession", () => {
 				[2.0, "o", IDLE],
 				[2.5, "o", SPINNER],
 			]),
-			{ mode: "screen" },
+			{ mode: "screen", adapter },
 		);
 		expect(states(timeline)).toEqual([
 			[0, 1.05, "unknown"],
@@ -140,7 +140,7 @@ describe("replaySession", () => {
 					},
 				],
 			),
-			{ mode: "screen" },
+			{ mode: "screen", adapter },
 		);
 		expect(states(timeline)).toEqual([
 			[0, 1.05, "unknown"],
@@ -212,7 +212,7 @@ describe("replaySession", () => {
 				],
 				[hook(3, "Notification")],
 			),
-			{ mode: "screen+hooks", normalizers },
+			{ mode: "screen+hooks", normalizers, adapter },
 		);
 		// The screen never changes state after the hook, so the hook holds.
 		expect(states(timeline)).toEqual([
@@ -245,5 +245,52 @@ describe("replaySession", () => {
 		expect(hookNormalizer).toBe(false);
 		expect(signalsFed).toBe(0);
 		expect(states(timeline)).toEqual([[0, 10, "unknown"]]);
+	});
+	describe("terminal state reports (OSC 7501) in the pty stream", () => {
+		const osc = (body: string) => `\x1b]7501;${body}\x1b\\`;
+		const cast: CastEvent[] = [
+			[1.0, "o", `starting${osc("state=working:app=codex")}`],
+			// A `done` for 200 ms before a tool call: never reported.
+			[3.0, "o", osc("state=done:app=codex")],
+			[3.2, "o", osc("state=working:app=codex")],
+			[5.0, "o", osc("state=blocked:app=codex:kind=permission")],
+			[6.0, "o", osc("state=working:app=codex")],
+			[8.0, "o", osc("state=done:app=codex")],
+		];
+
+		it("screen mode feeds them at the time of their chunk, held by the core", async () => {
+			const { timeline, terminalStatesFed, signalsFed } = await replaySession(
+				session(cast),
+				{ mode: "screen", adapter },
+			);
+			expect(terminalStatesFed).toBe(6);
+			expect(signalsFed).toBe(0);
+			expect(states(timeline)).toEqual([
+				[0, 1.15, "unknown"],
+				[1.15, 5, "working"],
+				[5, 6.15, "waiting"],
+				[6.15, 8.4, "working"],
+				[8.4, 10, "done"],
+			]);
+			expect(timeline[2].rule).toBe("terminal.needs-input");
+		});
+
+		it("terminalState: false replays the rendered screen alone", async () => {
+			const { timeline, terminalStatesFed } = await replaySession(
+				session(cast),
+				{ mode: "screen", adapter, terminalState: false },
+			);
+			expect(terminalStatesFed).toBe(0);
+			expect(states(timeline)).toEqual([[0, 10, "unknown"]]);
+		});
+
+		it("hooks mode has no pty and never sees them", async () => {
+			const { timeline, terminalStatesFed } = await replaySession(
+				session(cast),
+				{ mode: "hooks", normalizers },
+			);
+			expect(terminalStatesFed).toBe(0);
+			expect(states(timeline)).toEqual([[0, 10, "unknown"]]);
+		});
 	});
 });

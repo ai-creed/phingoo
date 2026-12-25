@@ -20,6 +20,13 @@ export type BenchResult = {
 		scored: number;
 		/** Sessions left out, by reason. Never silently dropped. */
 		skipped: Record<string, number>;
+		/**
+		 * Scored sessions that carry no `machine-load` event, so the host-load
+		 * rule could not vet their timing. 0 when the rule is off.
+		 */
+		loadUnknown: number;
+		/** The host-load rule's threshold (x CPU count), or null when off. */
+		maxLoadPerCpu: number | null;
 		labelProblems: number;
 		/** CLIs replayed with the generic adapter (no dedicated one). */
 		genericAdapterClis: string[];
@@ -113,6 +120,9 @@ export function formatReport(result: BenchResult): string {
 	out.push(
 		`sessions: ${result.sessions.found} found, ${result.sessions.scored} scored` +
 			(skipped ? `, skipped: ${skipped}` : "") +
+			(result.sessions.loadUnknown
+				? `, ${result.sessions.loadUnknown} scored with host load unknown`
+				: "") +
 			(result.sessions.labelProblems
 				? `, ${result.sessions.labelProblems} malformed label events`
 				: ""),

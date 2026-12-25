@@ -1,3 +1,4 @@
+import { TERMINAL_STATE_HOLD_MS } from "./terminal-state.js";
 import type {
 	AgentAdapter,
 	AgentRunState,
@@ -18,6 +19,10 @@ const SIGNAL_STATE: Record<AgentSignal["kind"], AgentRunState | null> = {
 	"session-end": null,
 };
 
+function holdMs(state: AgentRunState): number {
+	return state === "unknown" ? 0 : TERMINAL_STATE_HOLD_MS[state];
+}
+
 type Evidence = {
 	state: AgentRunState;
 	/** When this evidence's state last CHANGED (not when it was last seen). */
@@ -36,13 +41,18 @@ type Evidence = {
  * spinner (the user answered); a screen that has shown the idle prompt for a
  * minute does not override a newer transcript event. Screen readings must
  * additionally hold for the adapter's settle time, so a half-painted frame
- * or the gap between two tool calls never flips the state.
+ * or the gap between two tool calls never flips the state. The agent's own
+ * terminal state reports (OSC 7501, source "terminal") are signals that must
+ * likewise hold for `TERMINAL_STATE_HOLD_MS`: the CLIs report `done` for an
+ * instant before a tool call and `working` for an instant at start-up.
  */
 export class AgentStateDetector {
 	private screenCandidate: (ScreenReading & { firstSeenAt: number }) | null =
 		null;
 	private screen: Evidence | null = null;
 	private signal: Evidence | null = null;
+	/** A terminal state report still inside its hold time. */
+	private heldSignal: Evidence | null = null;
 	private lifecycle: Evidence | null = null;
 	private verdict: AgentRunVerdict;
 
@@ -73,6 +83,29 @@ export class AgentStateDetector {
 
 	pushSignal(signal: AgentSignal): AgentRunVerdict {
 		const state = SIGNAL_STATE[signal.kind];
+		if (signal.tentative && this.verdict.state !== "unknown") {
+			return this.poll(signal.at);
+		}
+		if (signal.source === "terminal" && state !== null) {
+			if (state === this.signal?.state) {
+				// Back to what is already believed: the report in between
+				// was a transient and is dropped.
+				this.heldSignal = null;
+			} else if (holdMs(state) > 0) {
+				if (this.heldSignal?.state !== state) {
+					this.heldSignal = {
+						state,
+						at: signal.at,
+						source: signal.source,
+						rule: `${signal.source}.${signal.kind}`,
+						detail: signal.detail,
+					};
+				}
+				return this.poll(signal.at);
+			} else {
+				this.heldSignal = null;
+			}
+		}
 		if (state !== null) {
 			// A repeat of the same state keeps its original start time, so a
 			// stream of tool events does not keep out-dating the screen.
@@ -104,6 +137,12 @@ export class AgentStateDetector {
 
 	/** Advance time (settle timers) and return the current verdict. */
 	poll(at: number): AgentRunVerdict {
+		const held = this.heldSignal;
+		if (held && at - held.at >= holdMs(held.state)) {
+			// Believed from the moment it was reported, like a settled screen.
+			if (this.signal?.state !== held.state) this.signal = held;
+			this.heldSignal = null;
+		}
 		const c = this.screenCandidate;
 		if (c && c.state !== "unknown" && c.state !== this.screen?.state) {
 			const userMenu =
@@ -154,9 +193,18 @@ export class AgentStateDetector {
 
 	/**
 	 * Earliest future time at which `poll` could change the verdict with no
-	 * new input (a screen reading finishing its settle time), or null.
+	 * new input (a screen reading finishing its settle time, a terminal state
+	 * report finishing its hold time), or null.
 	 */
 	nextDeadline(): number | null {
+		const held = this.heldSignal;
+		const heldAt = held ? held.at + holdMs(held.state) : null;
+		const screenAt = this.screenDeadline();
+		if (heldAt === null) return screenAt;
+		return screenAt === null ? heldAt : Math.min(heldAt, screenAt);
+	}
+
+	private screenDeadline(): number | null {
 		const c = this.screenCandidate;
 		if (!c || c.state === "unknown" || c.state === this.screen?.state) {
 			return null;

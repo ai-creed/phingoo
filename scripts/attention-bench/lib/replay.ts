@@ -9,7 +9,14 @@ import {
 } from "../../../services/attention/detector/adapters/index.js";
 import { AgentStateDetector } from "../../../services/attention/detector/detector.js";
 import { frameFromBuffer } from "../../../services/attention/detector/screen-frame.js";
-import type { AgentSignal } from "../../../services/attention/detector/types.js";
+import {
+	TERMINAL_STATE_OSC,
+	TerminalStateReader,
+} from "../../../services/attention/detector/terminal-state.js";
+import type {
+	AgentAdapter,
+	AgentSignal,
+} from "../../../services/attention/detector/types.js";
 import type { CastEvent, SessionEvent, SessionMeta } from "./format.js";
 
 /** One stretch of the detector's verdict. Seconds since the session start. */
@@ -23,6 +30,14 @@ export type TimelineSpan = {
 // screen: what Phingoo sees with no plugin installed.
 // screen+hooks: a Phingoo terminal whose agent also has the hook plugin.
 // hooks: a session started outside Phingoo (no pty to read, no exit event).
+//
+// The agent's own terminal state reports (OSC 7501, see
+// services/attention/detector/terminal-state.ts) are bytes of the pty stream,
+// so they belong to what "screen" can see: both screen modes feed them to the
+// detector, through the same xterm OSC handler the app's pty mirror uses, at
+// the time of the chunk that carried them. `terminalState: false` (bench:
+// `--terminal-state off`) replays the rendered screen alone, to show what the
+// reports add. The "hooks" mode has no pty and never sees them.
 export type ReplayMode = "screen" | "screen+hooks" | "hooks";
 export const REPLAY_MODES: readonly ReplayMode[] = [
 	"screen",
@@ -159,6 +174,10 @@ export type ReplayOptions = {
 	normalizers?: Normalizers;
 	/** Capture the rendered screen at these times (seconds). */
 	snapshotsAt?: readonly number[];
+	/** Feed OSC 7501 state reports found in the pty stream. Default true. */
+	terminalState?: boolean;
+	/** Use this adapter instead of the registry's for `meta.cli` (tests). */
+	adapter?: AgentAdapter;
 };
 
 export type ReplayResult = {
@@ -167,6 +186,8 @@ export type ReplayResult = {
 	/** Whether a hook normalizer for this CLI was found (hook modes). */
 	hookNormalizer: boolean;
 	signalsFed: number;
+	/** OSC 7501 reports that became a signal (screen modes). */
+	terminalStatesFed: number;
 	framesFed: number;
 	/** Screen lines per requested snapshot time. */
 	snapshots: Map<number, string[]>;
@@ -197,7 +218,7 @@ export async function replaySession(
 	const { meta } = session;
 	const useScreen = options.mode !== "hooks";
 	const useHooks = options.mode !== "screen";
-	const adapter = adapterById(meta.cli) ?? genericAdapter;
+	const adapter = options.adapter ?? adapterById(meta.cli) ?? genericAdapter;
 	const normalizers =
 		options.normalizers ??
 		(useHooks
@@ -305,6 +326,23 @@ export async function replaySession(
 		open = { t0: t, t1: t, state: v.state, rule: v.rule };
 	};
 
+	// The agent's own state reports, read by the terminal's parser as the
+	// bytes are written: the signal lands at the time of its chunk.
+	let writingAt = 0;
+	let terminalStatesFed = 0;
+	const terminalState = new TerminalStateReader();
+	if (term && options.terminalState !== false) {
+		term.parser.registerOscHandler(TERMINAL_STATE_OSC, (payload) => {
+			const signal = terminalState.push(payload, writingAt);
+			if (signal) {
+				detector.pushSignal(signal);
+				terminalStatesFed++;
+				observe(writingAt);
+			}
+			return false;
+		});
+	}
+
 	let frameDueAt: number | null = null;
 	let framesFed = 0;
 	const snapshots = new Map<number, string[]>();
@@ -360,6 +398,7 @@ export async function replaySession(
 			advance(step.at);
 			switch (step.kind) {
 				case "o":
+					writingAt = step.at;
 					await write(step.data);
 					scheduleFrame(step.at);
 					break;
@@ -400,6 +439,7 @@ export async function replaySession(
 		adapterId: adapter.id,
 		hookNormalizer: normalizers.hook !== null,
 		signalsFed,
+		terminalStatesFed,
 		framesFed,
 		snapshots,
 	};

@@ -21,7 +21,7 @@ import {
 	type HookReceiverOptions,
 	type ReceivedHookEvent,
 } from "../../../services/attention/hook-receiver";
-import { FakeClock, FakeMirror, SPINNER } from "./helpers/fakes";
+import { FakeClock, FakeMirror, SPINNER, fakeAdapters } from "./helpers/fakes";
 
 describe("AttentionHookHost", () => {
 	describe("lifecycle (fakes)", () => {
@@ -153,6 +153,7 @@ describe("AttentionHookHost", () => {
 				now: clock.now,
 				setTimer: clock.setTimer,
 				clearTimer: clock.clearTimer,
+				adapters: fakeAdapters(),
 				externalSessions: false,
 			});
 			const verdicts: AttentionVerdictChange[] = [];

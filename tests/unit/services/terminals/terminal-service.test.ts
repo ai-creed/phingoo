@@ -415,6 +415,47 @@ describe("TerminalService", () => {
 		expect(created[0].mirror.snapshotLineText(0)).toBe("early output");
 	});
 
+	it("reports the program's own OSC 7501 state through onTerminalState, and registers nothing without the handler", async () => {
+		const pty = createPtyDouble();
+		spawnMock.mockReturnValue(pty);
+		const reports: [string, string][] = [];
+		const handlers = {
+			onOutput: vi.fn(),
+			onExit: vi.fn(),
+			onState: vi.fn(),
+			onError: vi.fn(),
+			onTerminalState: (id: string, payload: string) =>
+				reports.push([id, payload]),
+		};
+		const service = new TerminalService(handlers);
+		const meta = service.create("ws-1", "wt-1", "/tmp");
+		const onData = (pty.onData as unknown as ReturnType<typeof vi.fn>).mock
+			.calls[0]?.[0] as (data: string) => void;
+		onData("\x1b]7501;state=blocked:app=codex:kind=permission\x1b\\Allow?");
+		await service.getMirror(meta.id)?.drained();
+		expect(reports).toEqual([
+			[meta.id, "state=blocked:app=codex:kind=permission"],
+		]);
+		expect(service.getMirror(meta.id)?.snapshotLineText(0)).toBe("Allow?");
+
+		// Without the handler the stream is mirrored exactly the same way.
+		const pty2 = createPtyDouble();
+		spawnMock.mockReturnValue(pty2);
+		const bare = new TerminalService({
+			onOutput: vi.fn(),
+			onExit: vi.fn(),
+			onState: vi.fn(),
+			onError: vi.fn(),
+		});
+		const meta2 = bare.create("ws-1", "wt-1", "/tmp");
+		const onData2 = (pty2.onData as unknown as ReturnType<typeof vi.fn>).mock
+			.calls[0]?.[0] as (data: string) => void;
+		onData2("\x1b]7501;state=blocked:app=codex:kind=permission\x1b\\Allow?");
+		await bare.getMirror(meta2.id)?.drained();
+		expect(bare.getMirror(meta2.id)?.snapshotLineText(0)).toBe("Allow?");
+		expect(reports).toHaveLength(1);
+	});
+
 	describe("agent-attention lifecycle emits", () => {
 		function makeService(appendMock: ReturnType<typeof vi.fn>) {
 			return new TerminalService(

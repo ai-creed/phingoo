@@ -66,6 +66,8 @@ export type AttentionRuntime = {
 	detector: AttentionDetectorService;
 	noteOutput(terminalSessionId: string): void;
 	noteResize(terminalSessionId: string): void;
+	/** OSC 7501 body the program in that terminal wrote. */
+	noteTerminalState(terminalSessionId: string, payload: string): void;
 	noteExit(terminalSessionId: string, exitCode: number | null): void;
 	/** Call after every settings save. */
 	applySettings(settings: AttentionSettings): void;
@@ -238,6 +240,7 @@ export function createAttentionRuntime(deps: {
 		detector,
 		noteOutput: (id) => detector.noteOutput(id),
 		noteResize: (id) => detector.noteResize(id),
+		noteTerminalState: (id, payload) => detector.noteTerminalState(id, payload),
 		noteExit: (id, exitCode) => coordinator.noteExit(id, exitCode),
 		applySettings: (settings) => {
 			coordinator.applySettings(settings);

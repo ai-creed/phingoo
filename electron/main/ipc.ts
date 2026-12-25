@@ -229,7 +229,11 @@ export function registerIpcHandlers(
 		// the terminal fan-out below; absent in contexts that do not build it.
 		attention?: Pick<
 			import("./attention-ipc.js").AttentionRuntime,
-			"noteOutput" | "noteResize" | "noteExit" | "applySettings"
+			| "noteOutput"
+			| "noteResize"
+			| "noteExit"
+			| "noteTerminalState"
+			| "applySettings"
 		>;
 	},
 ): {
@@ -277,6 +281,10 @@ export function registerIpcHandlers(
 			const payload: TerminalExitEvent = { sessionId, exitCode };
 			safeSend("terminal/exit", payload);
 			attention?.noteExit(sessionId, exitCode);
+		},
+		// The agent's own state report (OSC 7501), read off the pty mirror.
+		onTerminalState(sessionId, payload) {
+			attention?.noteTerminalState(sessionId, payload);
 		},
 		onState(sessionId, status) {
 			const payload: TerminalStateEvent = { sessionId, status };

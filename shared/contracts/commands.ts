@@ -421,7 +421,13 @@ export type DiagnosticsAttentionLogEvent =
 			provider: string | null;
 			adapter: string;
 			state: "working" | "waiting" | "done" | "failed" | "unknown";
-			source: "hook" | "screen" | "transcript" | "lifecycle" | "none";
+			source:
+				| "hook"
+				| "screen"
+				| "transcript"
+				| "terminal"
+				| "lifecycle"
+				| "none";
 			rule: string;
 			detail: string | null;
 	  };

@@ -2,9 +2,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { HOOK_NORMALIZERS } from "../../../services/attention/hook-normalizer-registry";
 import {
+	BUILTIN_HOOK_NORMALIZERS,
 	normalizeClaudeStyleHook,
-	normalizeCodexHookBuiltin,
 	normalizeGeminiHookBuiltin,
 	normalizeHook,
 	normalizeOpencodeHookBuiltin,
@@ -130,18 +131,38 @@ describe("built-in hook normalizers", () => {
 			"last-assistant-message":
 				"Rename complete and verified `cargo build` succeeds.",
 		};
-		expect(normalizeCodexHookBuiltin(notify, 9)).toEqual({
+		const codex = HOOK_NORMALIZERS.codex;
+		expect(BUILTIN_HOOK_NORMALIZERS.codex).toBe(codex);
+		expect(codex(notify, 9)).toEqual({
 			source: "hook",
 			kind: "turn-end",
 			at: 9,
 			detail: "Rename complete and verified `cargo build` succeeds.",
 		});
 		expect(
-			normalizeCodexHookBuiltin(
-				{ hook_event_name: "PermissionRequest", tool_name: "shell" },
-				9,
-			)?.kind,
+			codex({ hook_event_name: "PermissionRequest", tool_name: "shell" }, 9)
+				?.kind,
 		).toBe("needs-input");
+		// Codex also fires `notify` for its internal thread-title request, a
+		// few milliseconds after the first prompt: not the end of the turn.
+		// (Payload cut from a real codex-cli run.)
+		const titleRequest = (
+			JSON.parse(
+				readFileSync(
+					join(
+						__dirname,
+						"../../fixtures/attention/codex/hooks/notify-title-request.json",
+					),
+					"utf8",
+				),
+			) as { payload: Record<string, unknown> }
+		).payload;
+		expect(titleRequest.type).toBe("agent-turn-complete");
+		expect(codex(titleRequest, 9)).toBeNull();
+		expect(normalizeHook("codex", titleRequest, 9)).toBeNull();
+		expect(
+			normalizeHook("codex", titleRequest, 9, HOOK_NORMALIZERS),
+		).toBeNull();
 	});
 
 	it("Gemini CLI events (names from the CLI's bundled hooks reference)", () => {

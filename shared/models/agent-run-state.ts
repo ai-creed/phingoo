@@ -30,6 +30,8 @@ export type AgentRunStateSource =
 	| "hook"
 	| "screen"
 	| "transcript"
+	// The agent's own state report written to the terminal (OSC 7501).
+	| "terminal"
 	| "lifecycle"
 	| "none";
 

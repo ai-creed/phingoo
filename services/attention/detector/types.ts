@@ -55,10 +55,16 @@ export type AgentSignalKind =
 	| "session-end";
 
 export type AgentSignal = {
-	source: Extract<AgentRunStateSource, "hook" | "transcript">;
+	source: Extract<AgentRunStateSource, "hook" | "transcript" | "terminal">;
 	kind: AgentSignalKind;
 	at: number;
 	detail: string | null;
+	/**
+	 * A report that only introduces the agent: believed while the detector
+	 * knows nothing yet (verdict `unknown`), ignored once anything has been
+	 * seen. Set for a terminal's first `idle` report (see terminal-state.ts).
+	 */
+	tentative?: boolean;
 };
 
 /** Per-state time a screen reading must hold before it is believed (ms). */

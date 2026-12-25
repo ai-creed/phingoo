@@ -1,3 +1,7 @@
+import {
+	parseTerminalState,
+	parseTerminalStateReport,
+} from "../terminal-state.js";
 import type { AgentSignal, AgentSignalKind } from "../types.js";
 
 // Codex's own zero-token signals, as observed from codex-cli 0.150.0,
@@ -128,37 +132,15 @@ export function normalizeCodexHook(
  * no configuration and no hook trust, so it also covers what hooks miss:
  * interrupted turns (`idle`), API errors (`error`) and start-up dialogs.
  *
- * `payload` is the OSC body after `7501;`, e.g. what xterm's
- * `parser.registerOscHandler(7501, …)` receives.
+ * The protocol is not Codex's alone: the shared reader lives in
+ * `../terminal-state.ts` and is what the app and the benchmark use. This
+ * wrapper only refuses reports of another app.
  */
 export function parseCodexTerminalState(
 	payload: string,
 	at: number,
 ): AgentSignal | null {
-	const fields = new Map<string, string>();
-	for (const part of payload.split(":")) {
-		const eq = part.indexOf("=");
-		if (eq > 0) fields.set(part.slice(0, eq), part.slice(eq + 1));
-	}
-	if (fields.has("app") && fields.get("app") !== "codex") return null;
-	switch (fields.get("state")) {
-		case "working":
-			return signal("turn-start", at);
-		case "blocked":
-			return signal(
-				"needs-input",
-				at,
-				fields.get("id") ?? fields.get("kind") ?? null,
-			);
-		case "done":
-			return signal("turn-end", at);
-		case "idle":
-			// At the composer with no finished turn: start-up, or after Esc.
-			return signal("turn-end", at, "idle");
-		case "error":
-			return signal("error", at);
-		default:
-			// `clear` only closes a blocked item; the next state follows.
-			return null;
-	}
+	const report = parseTerminalStateReport(payload);
+	if (!report || (report.app !== null && report.app !== "codex")) return null;
+	return parseTerminalState(payload, at);
 }

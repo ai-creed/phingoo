@@ -1,0 +1,9 @@
+{
+	"source": "benchmarks/attention/corpus/codex/0.172.0/codex-0.172.0-retry-then-ok-s41-012/session.cast",
+	"note": "OSC 7501 bodies in order, [ms since session start, body]",
+	"reports": [
+		[5705, "state=idle:app=codex"],
+		[6307, "state=working:app=codex"],
+		[12808, "state=done:app=codex"]
+	]
+}
