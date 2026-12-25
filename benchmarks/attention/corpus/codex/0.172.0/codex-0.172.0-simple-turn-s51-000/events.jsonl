@@ -8,3 +8,7 @@
 {"ts":1798222960514,"kind":"model","name":"response-complete","data":{"index":0,"toolCalls":[],"final":true}}
 {"ts":1798222960554,"kind":"hook","name":"Stop","data":{"session_id":"01a2ae70-c045-73f3-a80a-5467ecb6628b","turn_id":"01a2ae70-ca9a-75a1-a7c8-bf1320d83674","transcript_path":"/var/tmp/phingoo-attention/codex/codex-0.172.0-simple-turn-s51-000/home/sessions/2026/12/25/rollout-2026-12-25T18-22-34-01a2ae70-c045-73f3-a80a-5467ecb6628b.jsonl","cwd":"/var/tmp/phingoo-attention/codex/codex-0.172.0-simple-turn-s51-000/codex-ember-cache","hook_event_name":"Stop","model":"gpt-5.5","permission_mode":"default","stop_hook_active":false,"last_assistant_message":"All set."}}
 {"ts":1798222960604,"kind":"hook","name":"notify","data":{"type":"agent-turn-complete","thread-id":"01a2ae70-c045-73f3-a80a-5467ecb6628b","turn-id":"01a2ae70-ca9a-75a1-a7c8-bf1320d83674","cwd":"/var/tmp/phingoo-attention/codex/codex-0.172.0-simple-turn-s51-000/codex-ember-cache","client":"codex-tui","input-messages":["find where we parse dates and make it timezone safe"],"last-assistant-message":"All set."}}
+{"ts":1798223058214,"kind":"driver","name":"host-lag-max","data":{"lagMs":4}}
+{"ts":1798223058214,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798223058221,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798223058223,"kind":"driver","name":"machine-load","data":{"atStart":2.98,"atEnd":1.33}}

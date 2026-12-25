@@ -92,6 +92,13 @@ export function normalizeClaudeHook(
 		case "UserPromptSubmit":
 			return signal("turn-start", at);
 		case "PreToolUse":
+			// A tool call made by a subagent (`agent_id` set) says nothing
+			// about the main turn: Claude Code's own prompt-suggestion agent
+			// calls tools AFTER the Stop hook, which would otherwise leave
+			// the session "working" forever. (A subagent's permission request
+			// and tool result are still reported, below.)
+			if (typeof p.agent_id === "string" && p.agent_id !== "") return null;
+			return signal("tool-start", at, toolDetail(p));
 		case "SubagentStart":
 			return signal("tool-start", at, toolDetail(p));
 		case "PostToolUse":

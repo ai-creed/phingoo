@@ -1,0 +1,15 @@
+{
+	"id": "crush-0.98.2-multi-tool-423",
+	"cli": "crush",
+	"cliVersion": "0.98.2",
+	"tier": "scripted-model",
+	"repo": "rustic-lantern-crush-423",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/0.98.2/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225880838,
+	"durationSec": 99.086,
+	"exitCode": 0
+}

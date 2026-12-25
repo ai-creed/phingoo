@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-y2a9y0",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "even-utensil-ts-y2a9y0",
+	"scenario": "auto/trusted:interrupt,long-run,clear,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode auto",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798226081220,
+	"durationSec": 143.532,
+	"exitCode": 129
+}

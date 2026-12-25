@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.11.3-approve-321",
+	"cli": "kilo",
+	"cliVersion": "7.11.3",
+	"tier": "scripted-model",
+	"repo": "keen-lantern-kilo-321",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.11.3/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798223987726,
+	"durationSec": 65.504,
+	"exitCode": 129
+}

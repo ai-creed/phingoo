@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-y13611",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "even-drum-go-y13611",
+	"scenario": "default/seeded:long-run,bash,decoy,compact,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798224453623,
+	"durationSec": 141.336,
+	"exitCode": 0
+}

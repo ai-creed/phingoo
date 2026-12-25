@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-y059s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "rusty-inkwell-sh-y059s0",
+	"scenario": "plan/seeded:idle,plan,fix-tests,bash,clear",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode plan",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798224699118,
+	"durationSec": 146.293,
+	"exitCode": 0
+}

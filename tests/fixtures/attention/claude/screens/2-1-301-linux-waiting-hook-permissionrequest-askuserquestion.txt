@@ -1,0 +1,40 @@
+
+> Read docs/menu-sample.txt and print its contents verbatim, exactly as they are, with no code fence and no other text. 
+
+  Read 1 file (ctrl+o to expand)
+
+● Sample of an installer menu (kept for the UI tests)
+
+   Do you want to proceed?
+   ❯ 1. Yes
+     2. Yes, and don't ask again for this folder
+     3. No, and tell the installer what to do differently (esc)
+
+   Esc to cancel · Tab to amend · Enter to confirm
+
+  ▎ 1. Retry
+  ▎ 2. Skip
+  ▎ 3. Abort
+
+  ✻ Thinking… (12s · esc to interrupt)
+  Press Enter to continue…
+
+✻ Cooked for 1s · done 6:34 PM
+
+> Before doing anything else, use the AskUserQuestion tool to ask me which color scheme I like (offer 2 options). After 
+  I answer, reply with one short sentence.                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ [ ] Color scheme 
+
+Which color scheme do you like?
+
+> 1. Light (Recommended)
+     Bright backgrounds with dark text.
+  2. Dark
+     Dark backgrounds with light text.
+  3. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+

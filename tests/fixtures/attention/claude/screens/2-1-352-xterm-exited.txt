@@ -1,0 +1,45 @@
+root@vm:lucid-yarn-docs-x329s0# /tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode 
+default
+
+Resume this session with:
+claude --model haiku --permission-mode default --resume 1be24f95-181b-4653-a64f-44daa162d8ed
+root@vm:lucid-yarn-docs-x329s0# 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

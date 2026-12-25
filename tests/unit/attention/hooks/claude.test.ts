@@ -125,6 +125,21 @@ describe("normalizeClaudeHook details", () => {
 		expect(normalizeClaudeHook(idle, 1)?.kind).toBe("turn-end");
 	});
 
+	it("ignores a subagent's tool call (it can fire after the main turn stopped)", () => {
+		const main = payload("PreToolUse-bash");
+		expect(normalizeClaudeHook(main, 1)?.kind).toBe("tool-start");
+		expect(
+			normalizeClaudeHook({ ...main, agent_id: "a941a4757174a6a90" }, 1),
+		).toBeNull();
+		// A subagent's permission request still needs the user.
+		expect(
+			normalizeClaudeHook(
+				{ ...payload("PermissionRequest-bash"), agent_id: "a941a4757174a6a90" },
+				1,
+			)?.kind,
+		).toBe("needs-input");
+	});
+
 	it("ignores things that are not hook payloads", () => {
 		expect(normalizeClaudeHook(null, 1)).toBeNull();
 		expect(normalizeClaudeHook("Stop", 1)).toBeNull();

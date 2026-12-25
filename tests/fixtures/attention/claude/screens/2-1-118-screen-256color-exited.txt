@@ -1,0 +1,30 @@
+╭─── Claude Code v2.1.118 ─────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                    │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with … │
+│                                                    │ ─────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ Recent activity                             │
+│                      ▝▜█████▛▘                     │ No recent activity                          │
+│                        ▘▘ ▝▝                       │                                             │
+│                                                    │                                             │
+│            claude-haiku-5-5 · Claude API           │                                             │
+│   /…/claude-bench-work/repos/wary-ferry-py-x333a0  │                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ /clear                                                                                            
+  ⎿  (no content)                                                                                  
+                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                                   
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Press Ctrl-C again to exit                                                                        
+                                                                                                    
+Resume this session with:
+claude --resume aeefc015-9704-4f54-b3a0-e4b18139e75f
+root@vm:wary-ferry-py-x333a0# 
+
+
+
+
+
+
+

@@ -1,0 +1,45 @@
+root@vm:plain-yarn-ts-w289s1# /tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode de
+fault
+ ▐▛███▛█   Claude Code v2.1.352
+▝▜██████▀  Haiku 5.5 · Claude subscription
+ ▝▝   ▝▝   /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/plain-yarn-ts-w289s1
+
+  ✉ You've got mail · a letter from the Claude Code team · /letter to open
+
+❯ Read docs/faq.md and print its contents verbatim, exactly as they are, with no code fence and no other text.                              
+
+  Read 1 file (ctrl+o to expand)
+
+● FAQ
+
+  1. Do you want to make this edit to config.yaml?
+  2. Would you like to proceed?
+  3. Which option should I pick?
+
+  ❯ Ask a question here
+  ────────────────────────────────────────
+  ❯ 1. Yes, allow all edits during this session (shift+tab)
+    2. No
+
+  Enter to select · ↑/↓ to navigate · Esc to cancel
+
+✻ Baked for 2s · done 6:20 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents                                                                     ◐ medium · /effort
+
+
+
+
+
+
+
+
+
+
+
+
+
+

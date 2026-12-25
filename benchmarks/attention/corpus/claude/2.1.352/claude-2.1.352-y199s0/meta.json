@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-y199s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "keen-compass-py-y199s0",
+	"scenario": "auto/fresh:long-run,idle,fix-tests,question@no-color",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode auto",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226179905,
+	"durationSec": 94.666,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.8.32-multi-tool-403",
+	"cli": "kilo",
+	"cliVersion": "7.8.32",
+	"tier": "scripted-model",
+	"repo": "lunar-willow-kilo-403",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.8.32/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224899017,
+	"durationSec": 102.648,
+	"exitCode": 129
+}

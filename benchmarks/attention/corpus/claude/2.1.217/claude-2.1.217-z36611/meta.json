@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-z36611",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "keen-jigsaw-go-z36611",
+	"scenario": "plan/seeded:idle,plan,question,clear,idle@no-color@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798225699684,
+	"durationSec": 235.282,
+	"exitCode": 0
+}

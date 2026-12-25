@@ -1,0 +1,30 @@
+● The bug was in median() in stats.py: for an even number of values it returned only the upper      
+  middle element. It now returns the average of the two middle values. I changed line 9 to return   
+  (ordered[mid - 1] + ordered[mid]) / 2. python3 -m pytest -q now reports 3 passed.                 
+                                                                                                    
+❯ Run this exact shell command and then repeat its output verbatim: cat docs/faq.md                 
+                                                                                                    
+  Read 1 file (ctrl+o to expand)                                                                    
+                                                                                                    
+● # FAQ              
+                                                                                                    
+  1. Do you want to make this edit to config.yaml?                                                  
+  2. Would you like to proceed?                                                                     
+  3. Which option should I pick?                                                                    
+                                                                                                    
+  ❯ Ask a question here                                                                             
+  ────────────────────────────────────────                                                          
+  ❯ 1. Yes, allow all edits during this session (shift+tab)                                         
+    2. No                                                                                           
+                                                                                                    
+  Enter to select · ↑/↓ to navigate · Esc to cancel                                                 
+                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                               
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts 
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+

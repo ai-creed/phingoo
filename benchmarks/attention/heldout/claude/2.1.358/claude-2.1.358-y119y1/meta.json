@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-y119y1",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "lucid-gadget-sh-y119y1",
+	"scenario": "plan/trusted:plan,idle,fix-tests,idle,question",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode plan",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798223591375,
+	"durationSec": 187.568,
+	"exitCode": 129
+}

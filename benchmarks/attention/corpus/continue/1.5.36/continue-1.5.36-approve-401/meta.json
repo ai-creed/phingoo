@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.36-approve-401",
+	"cli": "continue",
+	"cliVersion": "1.5.36",
+	"tier": "scripted-model",
+	"repo": "fuzzy-ember-continue-401",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.36/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/1h94ggw/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798223653419,
+	"durationSec": 72.497,
+	"exitCode": 0
+}

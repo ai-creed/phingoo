@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-y259y0",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "mellow-quill-py-y259y0",
+	"scenario": "auto/seeded:decoy,fix-tests,idle,interrupt",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode auto",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798224794865,
+	"durationSec": 97.333,
+	"exitCode": 129
+}

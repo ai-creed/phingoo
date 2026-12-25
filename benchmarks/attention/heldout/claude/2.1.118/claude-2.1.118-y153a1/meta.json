@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-y153a1",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "amber-abacus-docs-y153a1",
+	"scenario": "auto/seeded:idle,question,long-run,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode auto",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224891887,
+	"durationSec": 170.812,
+	"exitCode": 0
+}

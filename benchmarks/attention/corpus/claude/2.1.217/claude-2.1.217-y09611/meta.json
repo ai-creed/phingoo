@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-y09611",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "mellow-inkwell-py-y09611",
+	"scenario": "default/trusted:idle,bash,decoy",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226061426,
+	"durationSec": 87.162,
+	"exitCode": 0
+}

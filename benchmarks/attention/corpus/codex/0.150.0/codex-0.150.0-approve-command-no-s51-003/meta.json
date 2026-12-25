@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.150.0-approve-command-no-s51-003",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "scripted-model",
+	"repo": "codex-delta-flags",
+	"scenario": "approve-command-no",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225355985,
+	"durationSec": 85.165,
+	"exitCode": 0
+}

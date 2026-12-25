@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-y009s1",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "eager-saddle-go-y009s1",
+	"scenario": "auto/seeded:decoy,long-run,fix-tests,idle,clear@xterm",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode auto",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798223220480,
+	"durationSec": 156.288,
+	"exitCode": 129
+}

@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.8.32-deny-402",
+	"cli": "kilo",
+	"cliVersion": "7.8.32",
+	"tier": "scripted-model",
+	"repo": "amber-falcon-kilo-402",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.8.32/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224844458,
+	"durationSec": 54.457,
+	"exitCode": 129
+}

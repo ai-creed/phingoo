@@ -187,6 +187,19 @@ describe("readClaudeScreen rules", () => {
 		expect(r.detail).toBe("Do you want to proceed?");
 	});
 
+	it("ignores dialog and spinner look-alikes printed in the transcript", () => {
+		const decoys = INDEX.filter((x) => /decoy-/.test(x.name));
+		expect(decoys.length).toBeGreaterThan(0);
+		for (const f of decoys) {
+			const text = readFileSync(path.join(DIR, `${f.name}.txt`), "utf8");
+			expect(readClaudeScreen(frame(f)).state, f.name).toBe(f.truth);
+			// The look-alike really is on that screen.
+			expect(text, f.name).toMatch(
+				/Do you want|Would you like|Retry|Maybe later/,
+			);
+		}
+	});
+
 	it("keeps a user-opened /model picker as done", () => {
 		const r = readClaudeScreen(frame(fixture(/user-menu-model$/)));
 		expect(r).toMatchObject({ state: "done", rule: "claude.user-menu" });

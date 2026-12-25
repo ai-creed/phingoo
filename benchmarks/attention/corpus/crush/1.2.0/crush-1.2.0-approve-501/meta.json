@@ -1,0 +1,15 @@
+{
+	"id": "crush-1.2.0-approve-501",
+	"cli": "crush",
+	"cliVersion": "1.2.0",
+	"tier": "scripted-model",
+	"repo": "keen-harbor-crush-501",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/1.2.0/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226227801,
+	"durationSec": 59.162,
+	"exitCode": 0
+}

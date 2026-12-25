@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-y153a0",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "no-login",
+	"repo": "lucid-pebble-sh-y153a0",
+	"scenario": "fresh:login-screen",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224850734,
+	"durationSec": 41.052,
+	"exitCode": 129
+}

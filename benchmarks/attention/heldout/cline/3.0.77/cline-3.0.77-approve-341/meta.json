@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.77-approve-341",
+	"cli": "cline",
+	"cliVersion": "3.0.77",
+	"tier": "scripted-model",
+	"repo": "amber-inkwell-cline-341",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.77/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/r9ae95/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/r9ae95/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224050249,
+	"durationSec": 68.178,
+	"exitCode": 0
+}

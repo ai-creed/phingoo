@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-y2a9y1",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "damp-ember-sh-y2a9y1",
+	"scenario": "default/fresh:idle,decoy,idle,bash",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode default",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798226224997,
+	"durationSec": 135.551,
+	"exitCode": 0
+}

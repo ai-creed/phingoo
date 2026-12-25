@@ -21,13 +21,17 @@ import { DEFAULT_SETTLE, UNKNOWN, reading, unbox } from "./shared.js";
 // cursor on an option instead, usually with a key hint on the last line.
 // Terminals without Unicode (TERM=linux) get `>` for `❯`.
 
-const RULE = /^\s*[─━▔╭╰][─━▔╮╯ ]{7,}/;
-const PROMPT = /^\s*[│┃]?\s*[❯>](?:\s|$)/;
+// The input box is drawn from column 0. Transcript text is indented, so a
+// "rule / ❯ line / rule" block quoted in an answer is not the box.
+const RULE = /^[─━▔╭╰][─━▔╮╯ ]{7,}/;
+const PROMPT = /^[│┃]?\s?[❯>](?:\s|$)/;
 const INTERRUPT_HINT = /\besc to interrupt\b/i;
 // "✽ Crafting… (6s · ↓ 777 tokens · thinking)", "* Forming… (1s)",
 // "· Compacting conversation… (12s · esc to interrupt)". A finished turn
 // prints "✻ Baked for 2s" instead: no ellipsis, no parenthesis.
 const SPINNER = /^[·✢✳✶✻✽*∗+]\s\S[^…]{0,60}…(?:\s*\(.*)?$/u;
+const BACKGROUND_WAIT = /^\S\sWaiting for \d+ background agents? to finish/u;
+const SPINNER_HINTED = /^[·✢✳✶✻✽*∗+]\s\S.*\besc to interrupt\b/iu;
 const DIALOG_HINT =
 	/\b(?:esc to (?:cancel|exit|go back)|enter to (?:confirm|select|continue|submit)|press enter to (?:continue|retry)|tab to amend)\b/i;
 const CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
@@ -43,7 +47,9 @@ const THEME_PICKER =
 // agent is not waiting on them: a turn keeps running underneath.
 const POPUP = /\bplugin recommendation\b/i;
 // Printed by Claude Code as it quits, under its last frame.
-const RESUME_HINT = /^\s*claude --resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
+// ("claude --resume <id>", newer: "claude --model … --resume <id>").
+const RESUME_HINT =
+	/^\s*claude\b[^\n]{0,160}--resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
 const RUNNING_TOOL = /^\s*⎿\s+Running…\s*$/u;
 // Pickers the USER opened with a slash command (/model, ...). They look like
 // dialogs, but the agent is idle and nobody is being asked anything.
@@ -51,6 +57,8 @@ const USER_MENU: readonly RegExp[] = [
 	/^\s*Select model\s*$/i,
 	/^\s*Switch between Claude models\b/i,
 	/^\s*Settings\s+Status\s+Config\b/i,
+	/^\s*Help\s+General\s+Commands\b/i,
+	/^\s*Memory\s*$/i,
 ];
 const RULE_LINE = /^\s*[─━▔]{12,}\s*$/u;
 const PENDING_TOOL = /^\s*⎿\s+Waiting…\s*$/u;
@@ -66,6 +74,8 @@ type Chrome = {
 	/** Row of the rule closing the input box, or -1. */
 	bottom: number;
 };
+
+const NO_BOX: Chrome = { prompt: -1, top: -1, bottom: -1 };
 
 function findInputBox(lines: readonly string[], end: number): Chrome {
 	// The box sits near the bottom; a slash-command menu or the shortcuts
@@ -92,8 +102,13 @@ function above(lines: readonly string[], row: number, count: number): string[] {
 	return out;
 }
 
+/**
+ * The live spinner line starts in column 0. Transcript text is indented, so
+ * a quoted "✻ Thinking… (esc to interrupt)" in the agent's answer or in
+ * tool output is not a spinner.
+ */
 function hasSpinner(nearest: readonly string[]): boolean {
-	return nearest.some((l) => SPINNER.test(l) || INTERRUPT_HINT.test(l));
+	return nearest.some((l) => SPINNER.test(l) || SPINNER_HINTED.test(l));
 }
 
 /**
@@ -181,13 +196,21 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	) {
 		return reading("unknown", "claude.exited");
 	}
-	const box = findInputBox(lines, end);
+	const found = findInputBox(lines, end);
+	// A live Claude Code keeps the terminal cursor inside its input box (on
+	// every recorded frame). A box without the cursor is not the live one:
+	// either a dialog is up below it, or the frame is dead.
+	const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
+	const cursorInBox =
+		!hasCursor ||
+		(frame.cursorRow >= found.top &&
+			(found.bottom < 0 || frame.cursorRow <= found.bottom));
+	const box = found.prompt >= 0 && cursorInBox ? found : NO_BOX;
 
 	if (box.prompt < 0) {
 		// No input box: a dialog owns the bottom of the screen, or the CLI is
 		// still starting / has exited.
 		const tail = lines.slice(Math.max(0, end - 29), end + 1);
-		const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
 		const dialog = readDialog(
 			tail,
 			hasCursor ? (lines[frame.cursorRow] ?? "") : null,
@@ -228,25 +251,22 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 		}
 		// A turn can run with the box hidden for an instant (compaction,
 		// redraw): trust an explicit interrupt hint on the last lines.
+		// A shell prompt, or another program, under a dead frame.
 		if (
-			lines
-				.slice(Math.max(0, end - 2), end + 1)
-				.some((l) => INTERRUPT_HINT.test(l))
+			found.prompt >= 0 &&
+			frame.cursorRow > Math.max(found.bottom, found.prompt) &&
+			(lines[frame.cursorRow] ?? "").trim() !== ""
 		) {
+			return reading("unknown", "claude.exited");
+		}
+		// A panel the user opened that has no options to choose (/help).
+		if (isUserMenu(lines, 0, end)) {
+			return reading("done", "claude.user-menu");
+		}
+		if (hasSpinner(lines.slice(Math.max(0, end - 2), end + 1))) {
 			return reading("working", "claude.spinner");
 		}
 		return UNKNOWN;
-	}
-
-	// A live Claude Code keeps the terminal cursor inside its input box (on
-	// every recorded frame). A cursor on a non-empty line under the box is a
-	// shell prompt, or another program, below a dead frame.
-	if (
-		box.bottom >= 0 &&
-		frame.cursorRow > box.bottom &&
-		(lines[frame.cursorRow] ?? "").trim() !== ""
-	) {
-		return reading("unknown", "claude.exited");
 	}
 
 	// Input box on screen. A turn is running when the footer under the box
@@ -255,8 +275,14 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	if (footer.some((l) => INTERRUPT_HINT.test(l))) {
 		return reading("working", "claude.spinner");
 	}
-	if (hasSpinner(above(lines, box.top, 3))) {
+	const nearest = above(lines, box.top, 3);
+	if (hasSpinner(nearest)) {
 		return reading("working", "claude.spinner");
+	}
+	// The main turn has stopped but a background agent is still running;
+	// Claude resumes by itself when it finishes.
+	if (nearest.some((l) => BACKGROUND_WAIT.test(l))) {
+		return reading("working", "claude.background-agent");
 	}
 	const head = lastBlockHead(lines, box.top);
 	if (head && API_ERROR.test(head)) {

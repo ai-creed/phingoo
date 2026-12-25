@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-z349y1",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "quiet-gadget-go-z349y1",
+	"scenario": "auto/seeded:question,fix-tests,clear,idle,idle@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224736702,
+	"durationSec": 196.044,
+	"exitCode": 0
+}

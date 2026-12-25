@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-y2b8d0",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "vivid-saddle-ts-y2b8d0",
+	"scenario": "default/seeded:edit,idle,edit@no-color",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226361284,
+	"durationSec": 112.41,
+	"exitCode": 0
+}

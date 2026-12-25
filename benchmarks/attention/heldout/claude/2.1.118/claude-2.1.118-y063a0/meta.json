@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-y063a0",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "young-easel-py-y063a0",
+	"scenario": "auto/trusted:fix-tests,idle,interrupt,idle,clear,compact",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode auto",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798225020622,
+	"durationSec": 233.336,
+	"exitCode": 129
+}

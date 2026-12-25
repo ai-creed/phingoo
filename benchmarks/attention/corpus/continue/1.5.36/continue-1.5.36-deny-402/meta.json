@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.36-deny-402",
+	"cli": "continue",
+	"cliVersion": "1.5.36",
+	"tier": "scripted-model",
+	"repo": "umber-yonder-continue-402",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.36/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/1is26mo/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798223726031,
+	"durationSec": 53.055,
+	"exitCode": 0
+}

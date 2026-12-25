@@ -1,0 +1,9 @@
+{"ts":1798223728061,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798223728117,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["Bash"],"offered":["Read","Write","List","Bash","Fetch","Checklist","Search","Edit","Skills"]}}
+{"ts":1798223732919,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["Bash"]}}
+{"ts":1798223732919,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["Bash"],"aborted":false}}
+{"ts":1798223732919,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798223748991,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-deny-on-permission"}}
+{"ts":1798223779065,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798223779085,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798223779090,"kind":"driver","name":"machine-load","data":{"atStart":0.12,"atEnd":0.08}}

@@ -1,0 +1,55 @@
+
+ ▐▛███▛█   Claude Code v2.1.301
+▝▜██████▀  Haiku 5.5 · Claude API
+ ▝▝   ▝▝   /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-drum-sh-w128d1
+
+
+> Without using any tools, explain in about 250 words what backpressure is.                                                                                                                             
+
+● Backpressure is a flow-control mechanism in which a slow consumer signals an upstream producer to slow down, so that work is paced to what the system can actually handle. Without it, a fast producer
+  can overwhelm a slow consumer, causing queues to grow without bound, memory to be exhausted, latency to spike, or data to be dropped silently.
+
+  The idea appears throughout computing. In a pipeline of components connected by queues, a bounded queue is the simplest form: when it fills, the producer blocks or its send fails, which pushes the
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                          
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt · ← for agents

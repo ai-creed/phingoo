@@ -137,6 +137,21 @@ for (const version of existsSync(CORPUS) ? readdirSync(CORPUS).sort() : []) {
 					variant?: string;
 					seconds?: number;
 				};
+				if (act.kind === "decoy") {
+					// The idle prompt right after the agent printed text that
+					// looks like a dialog and a spinner.
+					const done = labels.find(
+						(l) =>
+							l.ts > e.ts && (l.data as { state?: string }).state === "done",
+					);
+					if (done) {
+						wanted.push({
+							t: (done.ts - meta.startedAtMs) / 1000 + 1.5,
+							bucket: `decoy-${(act as { how?: string }).how}`,
+							note: "dialog and spinner look-alikes sit in the transcript",
+						});
+					}
+				}
 				if (act.kind === "idle" && act.variant && act.variant !== "plain") {
 					wanted.push({
 						t: t + Math.min((act.seconds ?? 30) / 3, 15) + 4,

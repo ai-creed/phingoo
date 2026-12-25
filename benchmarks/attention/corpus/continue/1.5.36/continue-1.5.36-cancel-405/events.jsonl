@@ -1,0 +1,15 @@
+{"ts":1798223945020,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798223945088,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["Read","Write","List","Bash","Fetch","Checklist","Search","Edit","Skills"]}}
+{"ts":1798223948408,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-cancel"}}
+{"ts":1798223979163,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798223979200,"kind":"model","name":"request","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["Read","Write","List","Bash","Fetch","Checklist","Search","Edit","Skills"]}}
+{"ts":1798223983024,"kind":"model","name":"response-start","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798223985846,"kind":"model","name":"response-end","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798223985846,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798223985883,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798223985883,"kind":"model","name":"response-start","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798223985883,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798224005090,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":true}}
+{"ts":1798224012638,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798224012657,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798224012659,"kind":"driver","name":"machine-load","data":{"atStart":0.88,"atEnd":1.46}}

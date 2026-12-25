@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-y209y0",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "eager-compass-docs-y209y0",
+	"scenario": "default/seeded:idle,decoy,bash,decoy",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode default",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798223048906,
+	"durationSec": 150.73,
+	"exitCode": 129
+}

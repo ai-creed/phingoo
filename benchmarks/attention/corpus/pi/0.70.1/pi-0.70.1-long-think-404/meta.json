@@ -1,0 +1,15 @@
+{
+	"id": "pi-0.70.1-long-think-404",
+	"cli": "pi",
+	"cliVersion": "0.70.1",
+	"tier": "scripted-model",
+	"repo": "amber-inkwell-pi-404",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/pi/0.70.1/node_modules/.bin/pi --provider mock --model scripted-model",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225326142,
+	"durationSec": 69.371,
+	"exitCode": 0
+}

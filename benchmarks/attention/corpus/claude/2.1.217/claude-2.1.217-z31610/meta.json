@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-z31610",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "damp-jigsaw-docs-z31610",
+	"scenario": "default/trusted:idle,bash,bash@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798223533272,
+	"durationSec": 160.8,
+	"exitCode": 0
+}

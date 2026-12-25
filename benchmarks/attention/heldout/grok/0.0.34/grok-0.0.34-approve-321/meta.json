@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.34-approve-321",
+	"cli": "grok",
+	"cliVersion": "0.0.34",
+	"tier": "scripted-model",
+	"repo": "mellow-falcon-grok-321",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.34/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224276930,
+	"durationSec": 57.997,
+	"exitCode": 0
+}

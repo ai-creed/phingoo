@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.77-long-think-344",
+	"cli": "cline",
+	"cliVersion": "3.0.77",
+	"tier": "scripted-model",
+	"repo": "hollow-anchor-cline-344",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.77/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/wgshyu/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/wgshyu/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224247364,
+	"durationSec": 96.738,
+	"exitCode": 0
+}

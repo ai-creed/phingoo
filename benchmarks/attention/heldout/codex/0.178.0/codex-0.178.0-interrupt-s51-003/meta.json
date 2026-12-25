@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-interrupt-s51-003",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "scripted-model",
+	"repo": "codex-moss-importer",
+	"scenario": "interrupt",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 60,
+	"startedAtMs": 1798225652633,
+	"durationSec": 83.235,
+	"exitCode": 0
+}

@@ -1,0 +1,30 @@
+       9 -    return lo                                                                      
+       9 +    return hi                                                                      
+      10    }
+      11    return v
+      12  }
+     
+  Ran 1 shell command
+     
+● go test ./... now passes, and go vet ./... is clean.
+ 
+  The bug was in clamp.go: when v > hi, the function returned lo instead of hi. So Clamp(15, 0, 10)
+  returned 0 instead of 10. I changed that one line (line 9) to return hi. The test file is
+  unchanged.
+ 
+  The plan file is at /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/nimble-orchar
+  d-go-z308d0/plans/the-test-for-this-adaptive-oasis.md.
+ 
+  Two optional follow-ups, which I did not do:
+  - The existing test covers only the upper-bound and lower-bound cases. Adding an in-range case
+    (e.g. Clamp(5, 0, 10) → 5) and boundary cases would guard against this regressing.
+  - The code doesn't define what happens when lo > hi. I left that alone.
+ 
+  I haven't committed anything.
+
+✻ Worked for 13s · done 6:26 PM 
+                                                                                ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────── fix-clamp-upper-bound ─
+❯ commit this
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

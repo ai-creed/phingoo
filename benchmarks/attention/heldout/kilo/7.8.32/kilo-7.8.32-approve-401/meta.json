@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.8.32-approve-401",
+	"cli": "kilo",
+	"cliVersion": "7.8.32",
+	"tier": "scripted-model",
+	"repo": "jolly-kettle-kilo-401",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.8.32/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224778052,
+	"durationSec": 66.28,
+	"exitCode": 129
+}

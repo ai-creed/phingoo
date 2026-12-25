@@ -1,0 +1,31 @@
+{"ts":1798223297505,"kind":"driver","name":"step","data":{"name":"shell-launch"}}
+{"ts":1798223298213,"kind":"hook","name":"SessionStart","data":{"session_id":"d59389e7-c6ae-4376-b4eb-b0a8ffb8e791","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-y103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-y103a1/d59389e7-c6ae-4376-b4eb-b0a8ffb8e791.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-y103a1","hook_event_name":"SessionStart","source":"startup","model":"claude-nonexistent-9"}}
+{"ts":1798223298237,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart","source":"startup"}}
+{"ts":1798223301423,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"prompt-fails"}}}
+{"ts":1798223302255,"kind":"driver","name":"step","data":{"name":"enter","data":{"attempt":0}}}
+{"ts":1798223302272,"kind":"hook","name":"UserPromptSubmit","data":{"session_id":"d59389e7-c6ae-4376-b4eb-b0a8ffb8e791","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-y103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-y103a1/d59389e7-c6ae-4376-b4eb-b0a8ffb8e791.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-y103a1","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"hello there"}}
+{"ts":1798223302275,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.UserPromptSubmit"}}
+{"ts":1798223302409,"kind":"hook","name":"StopFailure","data":{"session_id":"d59389e7-c6ae-4376-b4eb-b0a8ffb8e791","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-y103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-y103a1/d59389e7-c6ae-4376-b4eb-b0a8ffb8e791.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-y103a1","hook_event_name":"StopFailure","error":"invalid_request","last_assistant_message":"There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it. Run /model to pick a different model."}}
+{"ts":1798223302417,"kind":"driver","name":"label","data":{"state":"failed","basis":"hook.StopFailure","error":"invalid_request"}}
+{"ts":1798223304871,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"plain","seconds":51}}}
+{"ts":1798223305410,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.62}}}
+{"ts":1798223315410,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.52}}}
+{"ts":1798223325410,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.44}}}
+{"ts":1798223335410,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.37}}}
+{"ts":1798223345410,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.32}}}
+{"ts":1798223355410,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.27}}}
+{"ts":1798223359708,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"prompt-fails"}}}
+{"ts":1798223360811,"kind":"driver","name":"step","data":{"name":"enter","data":{"attempt":0}}}
+{"ts":1798223360820,"kind":"hook","name":"UserPromptSubmit","data":{"session_id":"d59389e7-c6ae-4376-b4eb-b0a8ffb8e791","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-y103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-y103a1/d59389e7-c6ae-4376-b4eb-b0a8ffb8e791.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-y103a1","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"what files are here?"}}
+{"ts":1798223360831,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.UserPromptSubmit"}}
+{"ts":1798223360939,"kind":"hook","name":"StopFailure","data":{"session_id":"d59389e7-c6ae-4376-b4eb-b0a8ffb8e791","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-y103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-y103a1/d59389e7-c6ae-4376-b4eb-b0a8ffb8e791.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-y103a1","hook_event_name":"StopFailure","error":"invalid_request","last_assistant_message":"There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it. Run /model to pick a different model."}}
+{"ts":1798223360954,"kind":"driver","name":"label","data":{"state":"failed","basis":"hook.StopFailure","error":"invalid_request"}}
+{"ts":1798223364582,"kind":"driver","name":"step","data":{"name":"ctrl-c-twice"}}
+{"ts":1798223365047,"kind":"hook","name":"SessionEnd","data":{"session_id":"d59389e7-c6ae-4376-b4eb-b0a8ffb8e791","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-y103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-y103a1/d59389e7-c6ae-4376-b4eb-b0a8ffb8e791.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-y103a1","hook_event_name":"SessionEnd","reason":"prompt_input_exit"}}
+{"ts":1798223365057,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionEnd","reason":"prompt_input_exit"}}
+{"ts":1798223365410,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.23}}}
+{"ts":1798223375410,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.35}}}
+{"ts":1798223385412,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.44}}}
+{"ts":1798223389700,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798223389706,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798223389707,"kind":"driver","name":"machine-load","data":{"atStart":0.55,"atEnd":0.49}}

@@ -1,0 +1,40 @@
+│                        ▘▘ ▝▝                       │ Bug fixes and reliability improvements                          │
+│                                                    │ Bug fixes and reliability improvements                          │
+│            claude-haiku-5-5 · Claude API           │ /release-notes for more                                         │
+│  /…/claude-bench-work/repos/brisk-cactus-py-z31611 │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+● Auto mode lets Claude handle permission prompts automatically — Claude checks each tool call for risky actions
+  and prompt injection before executing. Actions Claude identifies as safe are executed, while actions Claude 
+  identifies as risky are blocked and Claude may try a different approach. Ideal for long-running tasks. 
+  Sessions are slightly more expensive. Claude can make mistakes that allow harmful commands to run, it's 
+  recommended to only use in isolated environments. Shift+Tab to change mode.
+
+❯ Run this exact shell command and then repeat its output verbatim: cat docs/menu-sample.txt                            
+
+  Read 1 file (ctrl+o to expand)
+
+● Sample of an installer menu (kept for the UI tests)
+
+   Do you want to proceed?
+   ❯ 1. Yes
+     2. Yes, and don't ask again for this folder
+     3. No, and tell the installer what to do differently (esc)
+
+   Esc to cancel · Tab to amend · Enter to confirm
+
+  > 1. Retry
+    2. Skip
+    3. Abort
+
+  ✻ Thinking… (12s · esc to interrupt)
+  Press Enter to continue…
+
+✻ Baked for 1s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                                 ● high · /effort
+

@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.23-approve-401",
+	"cli": "grok",
+	"cliVersion": "0.0.23",
+	"tier": "scripted-model",
+	"repo": "dusty-meadow-grok-401",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.23/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224983239,
+	"durationSec": 69.183,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "pi-0.73.1-text-turn-340",
+	"cli": "pi",
+	"cliVersion": "0.73.1",
+	"tier": "scripted-model",
+	"repo": "nimble-violet-pi-340",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/pi/0.73.1/node_modules/.bin/pi --provider mock --model scripted-model",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224606445,
+	"durationSec": 43.249,
+	"exitCode": 129
+}

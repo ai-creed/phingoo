@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-y0a9s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "lucid-ember-js-y0a9s0",
+	"scenario": "default/trusted:edit,edit,idle,bash,idle,clear@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226149319,
+	"durationSec": 219.204,
+	"exitCode": 0
+}

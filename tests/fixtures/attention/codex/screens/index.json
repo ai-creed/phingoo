@@ -421,14 +421,14 @@
 	},
 	{
 		"name": "peek",
-		"cliVersion": "0.160.0",
-		"session": "codex-0.160.0-approve-command-no-s41-013",
-		"atSec": 48,
-		"cols": 100,
-		"rows": 30,
-		"title": "Scripted bench task | codex-coral-uploader",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-long-command-s41-011",
+		"atSec": 22.7,
+		"cols": 140,
+		"rows": 45,
+		"title": "Scripted bench task | codex-parcel-router",
 		"truth": "done",
-		"truthBasis": "driver.denied-approval",
+		"truthBasis": "model.final-response",
 		"expect": {
 			"state": "done",
 			"rule": "codex.idle-composer"
