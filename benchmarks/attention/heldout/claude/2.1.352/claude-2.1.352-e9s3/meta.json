@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-e9s3",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "glad-pebble-docs-e9s3",
+	"scenario": "plan/trusted:plan,subagent,bash,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode plan",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219631983,
+	"durationSec": 100.371,
+	"exitCode": 0
+}

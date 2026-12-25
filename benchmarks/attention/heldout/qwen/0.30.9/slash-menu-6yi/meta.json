@@ -1,0 +1,15 @@
+{
+	"id": "slash-menu-6yi",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-faint-reef-svc",
+	"scenario": "slash-menu",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220229843,
+	"durationSec": 41.955,
+	"exitCode": 129
+}

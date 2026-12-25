@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-w013a0",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "glad-rocket-ts-w013a0",
+	"scenario": "default/trusted:edit,idle,bash,bash@screen-256color",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798220447251,
+	"durationSec": 108.038,
+	"exitCode": 0
+}

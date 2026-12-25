@@ -1,0 +1,30 @@
+
+❯ Run this exact shell command and then tell me in one sentence what happened: mkdir -p build &&    
+  date > build/stamp.txt && ls build                                                                
+ 
+  Ran 1 shell command 
+
+● The command created a build directory, wrote the current date into build/stamp.txt, and listed the
+  directory, which contains that one file.
+
+✻ Cogitated for 1s · done 5:21 PM
+
+❯ /model 
+  ⎿  Kept model as Haiku 5.5
+
+❯ Before doing anything else, use the AskUserQuestion tool to ask me which color scheme I like      
+  (offer 3 options). After I answer, reply with one short sentence.                                 
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Color scheme
+
+  Which color scheme do you like?
+  ❯ 1. Ocean blues
+       Cool blues and teals
+    2. Forest greens
+       Earthy greens and browns
+    3. Sunset warm
+       Oranges, reds and yellows
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

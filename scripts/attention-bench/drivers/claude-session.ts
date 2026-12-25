@@ -49,6 +49,13 @@ export type SessionPlan = {
 	 * records that screen only and is a `no-login` session.
 	 */
 	onLoginScreen?: () => void;
+	/**
+	 * When set, the pty runs an interactive shell and the driver types this
+	 * command line to start Claude Code, as in a real terminal tab. The
+	 * session then always quits Claude (`/exit` or Ctrl-C twice) and lingers
+	 * at the shell prompt, with Claude's last frame still above it.
+	 */
+	shellCommand?: string;
 	/** End with `/exit` (true) or let the recorder kill the CLI (false). */
 	exitCleanly: boolean;
 	/** The session is launched with a model id the API rejects. */
@@ -256,6 +263,12 @@ export class ClaudeSession {
 	 * coarse look at the screen to know it is painted.
 	 */
 	private async startup(): Promise<void> {
+		if (this.plan.shellCommand) {
+			this.truth.labelSessionEnd = true;
+			await this.ctl.sleep(this.rng.int(800, 2500));
+			this.step("shell-launch");
+			this.ctl.send(`${this.plan.shellCommand}\r`);
+		}
 		const deadline = Date.now() + 180_000;
 		let answered = 0;
 		while (!this.truth.started) {
@@ -264,9 +277,18 @@ export class ClaudeSession {
 				throw new IntegrityError(`startup stuck:\n${await this.text()}`);
 			}
 			const screen = await this.text();
-			let dialog: "theme" | "security" | "trust" | "login" | null = null;
+			let dialog:
+				| "theme"
+				| "security"
+				| "trust"
+				| "login"
+				| "auto-mode"
+				| null = null;
 			if (/Select login method/i.test(screen)) {
 				dialog = "login";
+			} else if (/Enable auto mode\?/i.test(screen)) {
+				// Older versions ask before honouring --permission-mode auto.
+				dialog = "auto-mode";
 			} else if (/Choose the text style|Let's get started/i.test(screen)) {
 				dialog = "theme";
 			} else if (/Security notes/i.test(screen)) {
@@ -302,6 +324,11 @@ export class ClaudeSession {
 				if (!/Yes/.test(cursorLine)) this.ctl.send(KEY.down);
 				await this.ctl.sleep(200);
 			}
+			if (dialog === "auto-mode") {
+				// "2. Yes, enable auto mode" (not "make it my default").
+				this.ctl.send(KEY.down);
+				await this.ctl.sleep(200);
+			}
 			this.ctl.send(KEY.enter);
 			// Between two startup screens nothing is known.
 			this.truth.label("unknown", `driver.answered-${dialog}`);
@@ -313,6 +340,8 @@ export class ClaudeSession {
 				theme: /Choose the text style/i,
 				security: /Security notes/i,
 				trust: /Yes, (?:I trust|proceed)/i,
+				"auto-mode": /Enable auto mode\?/i,
+				login: /Select login method/i,
 			}[dialog];
 			while (
 				!this.truth.started &&
@@ -378,8 +407,19 @@ export class ClaudeSession {
 		const startedAt = Date.now();
 		const deadline = startedAt + (opts.timeoutMs ?? 240_000);
 		let resized = !opts.resize;
+		let unknownSince: number | null = null;
 		for (;;) {
 			this.assertSound();
+			// Truth lost for long (e.g. a background agent's own permission
+			// dialog after the main turn stopped): give the session up.
+			if (this.now() === "unknown") {
+				unknownSince ??= Date.now();
+				if (Date.now() - unknownSince > 75_000) {
+					throw new IntegrityError("true state unknown for 75 s mid-turn");
+				}
+			} else {
+				unknownSince = null;
+			}
 			if (this.ctl.exited) throw new IntegrityError("CLI exited mid-turn");
 			const state = this.truth.state;
 			if (state === "done" || state === "failed") return;
@@ -738,7 +778,7 @@ export class ClaudeSession {
 			}
 			case "picker": {
 				// A settings picker the USER opened and closes again.
-				const command = rng.pick(["/model", "/config", "/help"]);
+				const command = rng.pick(["/model", "/help"]);
 				await this.type(command);
 				const submits = this.truth.count("UserPromptSubmit");
 				this.step("slash", { command });
@@ -771,9 +811,49 @@ export class ClaudeSession {
 
 	// --- end ---------------------------------------------------------------
 
+	/**
+	 * Quit Claude Code and stay at the shell prompt for a while. The SessionEnd
+	 * hook labels the exit (`done`); the time at the shell keeps that label.
+	 */
+	private async quitToShell(): Promise<void> {
+		if (this.now() === "working" || this.now() === "waiting") {
+			this.truth.label("unknown", "driver.end");
+			return;
+		}
+		await this.dismissPopups();
+		const ends = this.truth.count("SessionEnd");
+		if (this.rng.chance(0.6)) {
+			await this.type("/exit");
+			this.step("slash", { command: "/exit" });
+			this.ctl.send(KEY.enter);
+		} else {
+			// The first Ctrl-C may only clear the input (or a suggested
+			// prompt); press until Claude says goodbye. The exit itself is
+			// labelled by the SessionEnd hook, not by these keys.
+			this.step("ctrl-c-twice");
+			for (let i = 0; i < 5 && this.truth.count("SessionEnd") === ends; i++) {
+				this.ctl.send("\x03");
+				await this.ctl.sleep(this.rng.int(300, 800));
+			}
+		}
+		await this.waitUntil(
+			"SessionEnd hook after quitting",
+			() => this.truth.count("SessionEnd") > ends,
+			20_000,
+		);
+		await this.ctl.sleep(this.rng.int(6000, 20_000));
+		if (this.rng.chance(0.5)) {
+			// An ordinary shell command under Claude's dead frame.
+			this.ctl.send("ls\r");
+			await this.ctl.sleep(this.rng.int(3000, 8000));
+		}
+		this.truth.label("unknown", "driver.end");
+	}
+
 	private async finish(): Promise<void> {
 		this.assertSound();
 		if (this.ctl.exited) return;
+		if (this.plan.shellCommand) return this.quitToShell();
 		if (this.plan.exitCleanly && this.truth.state !== "working") {
 			await this.dismissPopups();
 			await this.type("/exit");

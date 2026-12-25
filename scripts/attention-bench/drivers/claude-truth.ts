@@ -45,6 +45,11 @@ export class ClaudeTruth {
 	private turnActive = false;
 	private endedByKeyAt: number | null = null;
 	private sessionStarted = false;
+	/**
+	 * Set for sessions launched from a shell: the CLI's own exit is then not
+	 * the recorder's exit event, so SessionEnd labels it.
+	 */
+	labelSessionEnd = false;
 	/** Prompts submitted (hook) whose turn has not reported Stop yet. */
 	private openPrompts = 0;
 	private lastHookAt = 0;
@@ -253,6 +258,15 @@ export class ClaudeTruth {
 				if (d.trigger === "manual") {
 					this.turnActive = false;
 					this.label("done", basis);
+				}
+				return;
+			case "SessionEnd":
+				// The CLI quit (not /clear): a clean exit is `done`, exactly
+				// as the recorder's exit event with code 0 would say.
+				if (this.labelSessionEnd && d.reason !== "clear") {
+					this.turnActive = false;
+					this.pending = [];
+					this.label("done", basis, { reason: d.reason ?? null });
 				}
 				return;
 			default:

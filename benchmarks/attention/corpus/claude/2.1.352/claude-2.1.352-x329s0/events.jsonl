@@ -1,0 +1,11 @@
+{"ts":1798220785220,"kind":"driver","name":"step","data":{"name":"shell-launch"}}
+{"ts":1798220785638,"kind":"hook","name":"SessionStart","data":{"session_id":"1be24f95-181b-4653-a64f-44daa162d8ed","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/lucid-yarn-docs-x329s0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-lucid-yarn-docs-x329s0/1be24f95-181b-4653-a64f-44daa162d8ed.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/lucid-yarn-docs-x329s0","scratchpad_dir":"/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-lucid-yarn-docs-x329s0/1be24f95-181b-4653-a64f-44daa162d8ed/scratchpad","hook_event_name":"SessionStart","source":"startup","model":"claude-haiku-5-5"}}
+{"ts":1798220785653,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart","source":"startup"}}
+{"ts":1798220788248,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"plain","seconds":120}}}
+{"ts":1798220792739,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.65}}}
+{"ts":1798220802739,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.53}}}
+{"ts":1798220812741,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.44}}}
+{"ts":1798220822742,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.98}}}
+{"ts":1798220832741,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.07}}}
+{"ts":1798220842741,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.6}}}
+{"ts":1798220852743,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.36}}}

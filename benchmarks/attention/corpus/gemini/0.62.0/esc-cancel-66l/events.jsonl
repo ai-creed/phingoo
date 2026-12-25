@@ -1,0 +1,31 @@
+{"ts":1798220819419,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-witty-delta-web)"}}
+{"ts":1798220819709,"kind":"hook","name":"SessionStart","data":{"session_id":"55a25456-226f-4f28-9d32-4d1aa17cb190","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/home/.gemini/tmp/g-witty-delta-web/chats/session-2026-12-25T17-46-55a25456.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/g-witty-delta-web","hook_event_name":"SessionStart","timestamp":"2026-12-25T17:46:59.676Z","source":"startup"}}
+{"ts":1798220819726,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart"}}
+{"ts":1798220822299,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220822333,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-witty-delta-web)"}}
+{"ts":1798220822347,"kind":"hook","name":"BeforeAgent","data":{"session_id":"55a25456-226f-4f28-9d32-4d1aa17cb190","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/home/.gemini/tmp/g-witty-delta-web/chats/session-2026-12-25T17-46-55a25456.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/g-witty-delta-web","hook_event_name":"BeforeAgent","timestamp":"2026-12-25T17:47:02.316Z","prompt":"review the package.json scripts"}}
+{"ts":1798220822368,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798220822369,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798220822373,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.BeforeAgent"}}
+{"ts":1798220822388,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"cancelled"}}
+{"ts":1798220822388,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220832302,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-esc"}}
+{"ts":1798220832324,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"cancelled","aborted":true}}
+{"ts":1798220832333,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-witty-delta-web)"}}
+{"ts":1798220832349,"kind":"hook","name":"AfterAgent","data":{"session_id":"55a25456-226f-4f28-9d32-4d1aa17cb190","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/home/.gemini/tmp/g-witty-delta-web/chats/session-2026-12-25T17-46-55a25456.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/g-witty-delta-web","hook_event_name":"AfterAgent","timestamp":"2026-12-25T17:47:12.308Z","prompt":"review the package.json scripts","prompt_response":"[no response text]","stop_hook_active":false}}
+{"ts":1798220832381,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.AfterAgent"}}
+{"ts":1798220838211,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220838237,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-witty-delta-web)"}}
+{"ts":1798220838256,"kind":"hook","name":"BeforeAgent","data":{"session_id":"55a25456-226f-4f28-9d32-4d1aa17cb190","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/home/.gemini/tmp/g-witty-delta-web/chats/session-2026-12-25T17-46-55a25456.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/g-witty-delta-web","hook_event_name":"BeforeAgent","timestamp":"2026-12-25T17:47:18.223Z","prompt":"describe the project structure"}}
+{"ts":1798220838266,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798220838267,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798220838272,"kind":"model","name":"request","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798220838272,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220838289,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.BeforeAgent"}}
+{"ts":1798220839092,"kind":"model","name":"response-start","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798220840073,"kind":"model","name":"response-end","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220840102,"kind":"hook","name":"AfterAgent","data":{"session_id":"55a25456-226f-4f28-9d32-4d1aa17cb190","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/home/.gemini/tmp/g-witty-delta-web/chats/session-2026-12-25T17-46-55a25456.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/esc-cancel-66l/g-witty-delta-web","hook_event_name":"AfterAgent","timestamp":"2026-12-25T17:47:20.075Z","prompt":"describe the project structure","prompt_response":"Let me know if you want this split into smaller commits. me  know  if  you  want  this  split  into  smaller  commits. ","stop_hook_active":false}}
+{"ts":1798220840112,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-witty-delta-web)"}}
+{"ts":1798220840134,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.AfterAgent"}}
+{"ts":1798220845521,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220848530,"kind":"driver","name":"machine-load","data":{"atStart":3.24,"atEnd":2.39}}

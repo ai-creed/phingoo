@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.46-cancel-205",
+	"cli": "continue",
+	"cliVersion": "1.5.46",
+	"tier": "scripted-model",
+	"repo": "zesty-dynamo-continue-205",
+	"scenario": "cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.46/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/1e6ex1u/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219580413,
+	"durationSec": 76.925,
+	"exitCode": 0
+}

@@ -192,45 +192,135 @@ function unbox(line) {
 }
 
 // services/attention/detector/adapters/claude.ts
-var SPINNER = /\besc to interrupt\b/i;
-var DIALOG_HINT = /\b(?:enter to (?:confirm|select|continue|submit)|esc to cancel|press enter to continue|tab to (?:amend|add))\b/i;
-var NUMBERED_CHOICE = /^\s*[│┃]?\s*(?:[❯›>]\s*)?\d+\.\s+\S/;
-var MENU_CURSOR = /^\s*[│┃]?\s*[❯›]\s+\S/;
-var QUESTION = /(?:Do you want to [^?]*\?|Would you like to [^?]*\?|Trust this folder\?|Do you trust[^?]*\?|[^.!]{3,}\?)\s*$/;
-var INPUT_PROMPT = /^\s*[│┃]?\s*[>❯]\s*(?:\S.*)?$/;
-var RULE_LINE = /^\s*[─━╭╰╮╯]{8,}/;
-var API_ERROR = /^\s*[⎿●⏺]?\s*(?:API Error\b|Credit balance is too low|Invalid API key|.*\busage limit reached\b)/i;
+var RULE = /^\s*[─━▔╭╰][─━▔╮╯ ]{7,}/;
+var PROMPT = /^\s*[│┃]?\s*[❯>](?:\s|$)/;
+var INTERRUPT_HINT = /\besc to interrupt\b/i;
+var SPINNER = /^[·✢✳✶✻✽*∗+]\s\S[^…]{0,60}…(?:\s*\(.*)?$/u;
+var DIALOG_HINT = /\b(?:esc to (?:cancel|exit|go back)|enter to (?:confirm|select|continue|submit)|press enter to (?:continue|retry)|tab to amend)\b/i;
+var CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
+var NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
+var CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
+var QUESTION = /\?\s*$/;
+var THEME_PICKER = /Choose the text style that looks best with your terminal/i;
+var POPUP = /\bplugin recommendation\b/i;
+var RESUME_HINT = /^\s*claude --resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
+var RUNNING_TOOL = /^\s*⎿\s+Running…\s*$/u;
+var USER_MENU = /^\s*(?:Select model|Switch between Claude models)\b/i;
+var PENDING_TOOL = /^\s*⎿\s+Waiting…\s*$/u;
+var API_ERROR = /^(?:API Error\b|There's an issue with the selected model|Credit balance is too low|Invalid API key|Not logged in\b|Please run \/login|OAuth token (?:has expired|revoked)|Claude (?:AI )?usage limit reached|You've (?:hit|reached) your (?:usage |session |weekly )?limit|Request timed out|Connection error|Unable to connect to (?:the )?(?:Anthropic|API)|Repeated (?:529|server) (?:Overloaded )?errors|Prompt is too long)/i;
+var TURN_MARKER = /^\s*\S\s\S+ for \d[\dhms ]*(?:\s·.*)?$/u;
+function findInputBox(lines, end) {
+  const from = Math.max(1, end - 30);
+  for (let i = end; i >= from; i--) {
+    if (!PROMPT.test(lines[i]) || !RULE.test(lines[i - 1])) continue;
+    for (let j = i + 1; j <= Math.min(end, i + 12); j++) {
+      if (RULE.test(lines[j])) return { prompt: i, top: i - 1, bottom: j };
+    }
+    if (i >= end - 1) return { prompt: i, top: i - 1, bottom: -1 };
+  }
+  return { prompt: -1, top: -1, bottom: -1 };
+}
+function above(lines, row, count) {
+  const out = [];
+  for (let i = row - 1; i >= 0 && out.length < count; i--) {
+    if (lines[i].trim() !== "") out.push(lines[i]);
+  }
+  return out;
+}
+function hasSpinner(nearest) {
+  return nearest.some((l) => SPINNER.test(l) || INTERRUPT_HINT.test(l));
+}
+function lastBlockHead(lines, top) {
+  let i = top - 1;
+  const skip = (l) => l.trim() === "" || /^\s{20,}\S/.test(l) || TURN_MARKER.test(l);
+  while (i >= 0 && skip(lines[i])) i--;
+  if (i < 0) return null;
+  let head = i;
+  while (head > 0 && lines[head - 1].trim() !== "") head--;
+  return lines[head].replace(/^\s*[●⏺∷⎿*·]\s*/u, "").trim();
+}
+function readDialog(tail) {
+  const hint = tail.slice(-3).find((l) => DIALOG_HINT.test(l)) ?? null;
+  const cursor = tail.some((l) => CURSOR_OPTION.test(l));
+  const numbered = tail.filter((l) => NUMBERED_OPTION.test(l)).length;
+  const cursorNumbered = tail.some((l) => CURSOR_NUMBERED.test(l));
+  if (hint && /press enter to (?:continue|retry)/i.test(hint) && !cursor) {
+    return reading("waiting", "claude.press-enter", unbox(hint));
+  }
+  if (cursor && tail.some((l) => THEME_PICKER.test(l))) {
+    return reading("waiting", "claude.dialog", "Choose the text style");
+  }
+  if (!(hint && cursor || cursorNumbered && numbered >= 2)) return null;
+  const question = [...tail].reverse().map(unbox).find((l) => QUESTION.test(l) && !NUMBERED_OPTION.test(l)) ?? null;
+  return reading("waiting", "claude.dialog", question);
+}
 function readClaudeScreen(frame) {
-  const tail = bottomLines(frame, 24);
-  if (tail.length === 0) return UNKNOWN;
-  const hasCursor = tail.some((l) => MENU_CURSOR.test(l));
-  const hint = findLine(tail.slice(-4), DIALOG_HINT);
-  const choices = tail.filter((l) => NUMBERED_CHOICE.test(l)).length;
-  const spinner = findLine(tail.slice(-8), SPINNER);
-  if (!spinner && (hasCursor && hint || hasCursor && choices >= 2)) {
-    const question = [...tail].reverse().map(unbox).find((l) => QUESTION.test(l));
-    return reading("waiting", "claude.dialog", question ?? null);
+  const end = lastContentRow(frame);
+  if (end < 0) return UNKNOWN;
+  const lines = frame.lines;
+  if (lines.slice(Math.max(0, end - 12), end + 1).some((l) => RESUME_HINT.test(l))) {
+    return reading("unknown", "claude.exited");
   }
-  if (!spinner && hint && /press enter to continue/i.test(hint)) {
-    return reading("waiting", "claude.press-enter", hint);
+  const box = findInputBox(lines, end);
+  if (box.prompt < 0) {
+    const tail = lines.slice(Math.max(0, end - 29), end + 1);
+    const dialog = readDialog(tail);
+    if (dialog) {
+      if (tail.some((l) => POPUP.test(l))) {
+        const start = Math.max(0, end - 29);
+        let popupRow = start;
+        for (let i = end; i >= start; i--) {
+          if (POPUP.test(lines[i])) {
+            popupRow = i;
+            break;
+          }
+        }
+        const behind = above(lines, popupRow, 3);
+        const under = lines.slice(Math.max(popupRow, end - 2), end + 1);
+        if (hasSpinner(behind) || hasSpinner(under) || behind.slice(0, 2).some((l) => RUNNING_TOOL.test(l))) {
+          return reading("working", "claude.spinner-behind-popup");
+        }
+        if (behind.slice(0, 2).some((l) => PENDING_TOOL.test(l))) {
+          return reading("waiting", "claude.permission-behind-popup");
+        }
+        return reading("done", "claude.popup", dialog.detail);
+      }
+      if (tail.some((l) => USER_MENU.test(l))) {
+        return reading("done", "claude.user-menu");
+      }
+      return dialog;
+    }
+    if (lines.slice(Math.max(0, end - 2), end + 1).some((l) => INTERRUPT_HINT.test(l))) {
+      return reading("working", "claude.spinner");
+    }
+    return UNKNOWN;
   }
-  if (spinner) return reading("working", "claude.spinner");
-  const boxed = tail.slice(-8);
-  const hasPrompt = boxed.some((l) => INPUT_PROMPT.test(l));
-  const hasRule = boxed.some((l) => RULE_LINE.test(l));
-  if (hasPrompt && hasRule) {
-    const err = findLine(tail, API_ERROR);
-    if (err) return reading("failed", "claude.api-error", unbox(err));
-    return reading("done", "claude.idle-prompt");
+  if (box.bottom >= 0 && frame.cursorRow > box.bottom && (lines[frame.cursorRow] ?? "").trim() !== "") {
+    return reading("unknown", "claude.exited");
   }
-  return UNKNOWN;
+  const footer = box.bottom >= 0 ? lines.slice(box.bottom + 1, end + 1) : [];
+  if (footer.some((l) => INTERRUPT_HINT.test(l))) {
+    return reading("working", "claude.spinner");
+  }
+  if (hasSpinner(above(lines, box.top, 3))) {
+    return reading("working", "claude.spinner");
+  }
+  const head = lastBlockHead(lines, box.top);
+  if (head && API_ERROR.test(head)) {
+    return reading("failed", "claude.api-error", head.slice(0, 200));
+  }
+  return reading("done", "claude.idle-prompt");
 }
 var claudeAdapter = {
   id: "claude",
   label: "Claude Code",
   binaries: ["claude", "claude-code"],
   titlePattern: /\bclaude\b(?!-\d)/i,
-  settle: DEFAULT_SETTLE,
+  // Measured on the recorded corpus: while a turn runs, Claude Code's screen
+  // never reads as the idle prompt except for <= 0.3 s right after a prompt
+  // is submitted (before the spinner is drawn), so `done` needs far less
+  // than the default 900 ms to be safe.
+  settle: { ...DEFAULT_SETTLE, done: 400 },
   readScreen: readClaudeScreen
 };
 
@@ -261,7 +351,7 @@ function readQuestion(lines, end) {
   }
   return null;
 }
-function readDialog(lines, end) {
+function readDialog2(lines, end) {
   if (!DIALOG_HINT2.test(lines[end])) return null;
   let firstOption = -1;
   let hasCursor = false;
@@ -309,7 +399,7 @@ function readCodexScreen(frame) {
   const { lines } = frame;
   const end = lastContentRow(frame);
   if (end < 0) return UNKNOWN;
-  const dialog = readQuestion(lines, end) ?? readDialog(lines, end);
+  const dialog = readQuestion(lines, end) ?? readDialog2(lines, end);
   if (dialog) return dialog;
   let composer = -1;
   for (let i = end; i >= Math.max(0, end - 14); i--) {
@@ -327,17 +417,17 @@ function readCodexScreen(frame) {
       return reading("working", "codex.footer-interrupt");
     }
   }
-  let above = composer - 1;
-  while (above >= 0 && (isBlank(lines[above]) || /^─+$/.test(lines[above]))) {
-    above--;
+  let above2 = composer - 1;
+  while (above2 >= 0 && (isBlank(lines[above2]) || /^─+$/.test(lines[above2]))) {
+    above2--;
   }
-  if (above >= 0 && STATUS_LINE.test(lines[above])) {
+  if (above2 >= 0 && STATUS_LINE.test(lines[above2])) {
     return reading("working", "codex.status-line");
   }
   if (frame.title && BRAILLE_TITLE.test(frame.title)) {
     return reading("working", "codex.title-spinner");
   }
-  for (let i = above; i >= Math.max(0, above - 6); i--) {
+  for (let i = above2; i >= Math.max(0, above2 - 6); i--) {
     const line = lines[i];
     if (ERROR_CELL.test(line)) {
       return reading("failed", "codex.error-cell", line.slice(2).trim());
@@ -351,7 +441,11 @@ var codexAdapter = {
   label: "Codex",
   binaries: ["codex"],
   titlePattern: /\bcodex\b/i,
-  settle: DEFAULT_SETTLE,
+  // Codex keeps its status line (or the footer hint / title spinner) up for
+  // the whole turn, tool calls included: across the corpus no stretch of a
+  // running turn longer than 0.12 s reads as idle, so "done" needs far
+  // less than the default 900 ms to be believed.
+  settle: { ...DEFAULT_SETTLE, done: 400 },
   readScreen: readCodexScreen
 };
 
@@ -463,15 +557,22 @@ var geminiAdapter = {
 };
 
 // services/attention/detector/adapters/generic.ts
-var INTERRUPT_HINT = /\b(?:esc|escape|ctrl\s*\+\s*c|ctrl-c)\b(?:\s+(?:press\s+)?again)?\s+(?:to\s+)?(?:interrupt|cancel|stop)\b/i;
+var INTERRUPT_HINT2 = /\b(?:esc|escape|ctrl\s*\+\s*c|ctrl-c)\b(?:\s+(?:press\s+)?again)?\s+(?:to\s+)?(?:interrupt|cancel|stop)\b/i;
 var ENTER_HINT = /\b(?:enter|return|↵|⏎)\b[^\n]{0,10}?\b(?:to\s+)?(?:confirm|select|continue|submit|approve)\b/i;
-var KEY_BUTTONS = /\[y\]\s*(?:Approve|Yes|Allow)\b.*\[n\]\s*(?:Deny|No|Reject)\b/i;
+var KEY_BUTTONS = /^\s*[│┃|]?\s*\[y\]\s*(?:Approve|Yes|Allow)\s+\[n\]\s*(?:Deny|No|Reject)\s*[│┃|]?\s*$/i;
 var YES_NO_OPEN = /(?:\(y\/n\)|\[y\/n\]|\[Y\/n\]|\[y\/N\]|\(Y\)es\/\(N\)o[^\n]*\]|\[\(y\)es,\s*\(n\)o\])\s*[:?]?\s*$/;
-var MENU_CURSOR2 = /^\s*[│┃|]?\s*[❯›>▶●◉→]\s+\S/;
-var NUMBERED_CHOICE2 = /^\s*[│┃|]?\s*(?:[❯›>→]\s*)?\d+\.\s+\S/;
+var MENU_CURSOR = /^\s*[│┃|]?\s*[❯›>▶●◉→]\s+\S/;
+var NUMBERED_CHOICE = /^\s*[│┃|]?\s*(?:[❯›>→]\s*)?\d+\.\s+\S/;
 var BUTTON_ROW = /\b(?:Allow|Yes|Approve)\b.*\b(?:Deny|Reject|No)\b/;
-var RULE = /^\s*[│┃]?\s*[─━╭╰╹▀]{8,}/;
-var PROMPT = /^\s*[│┃]?\s*(?:[a-z][a-z-]*>|[>❯›])(?:\s.*)?$/;
+var RULE2 = /^\s*[│┃]?\s*[─━╭╰╹▀]{8,}/;
+var PROMPT2 = /^\s*[│┃]?\s*(?:[a-z][a-z-]*>|[>❯›])(?:\s.*)?$/;
+function ruleAbove(lines, row) {
+  for (let i = row - 1; i >= Math.max(0, row - 4); i--) {
+    if (RULE2.test(lines[i])) return true;
+    if (lines[i].trim() === "") return false;
+  }
+  return false;
+}
 function readGenericScreen(frame) {
   const tail = bottomLines(frame, 14);
   if (tail.length === 0) return UNKNOWN;
@@ -480,26 +581,26 @@ function readGenericScreen(frame) {
   if (YES_NO_OPEN.test(lastLine)) {
     return reading("waiting", "generic.yes-no", unbox(lastLine));
   }
-  const confirm = findLine(tail.slice(-5), ENTER_HINT);
-  const choices = tail.filter((l) => NUMBERED_CHOICE2.test(l)).length;
-  if (confirm && (tail.some((l) => MENU_CURSOR2.test(l)) || choices >= 2 || tail.some((l) => BUTTON_ROW.test(l)))) {
+  const confirm = findLine(tail, ENTER_HINT);
+  const choices = tail.filter((l) => NUMBERED_CHOICE.test(l)).length;
+  if (confirm && (tail.some((l) => MENU_CURSOR.test(l)) || choices >= 2 || tail.some((l) => BUTTON_ROW.test(l)))) {
     return reading("waiting", "generic.confirm-menu", question());
   }
-  if (findLine(tail.slice(-5), KEY_BUTTONS)) {
+  if (findLine(tail, KEY_BUTTONS)) {
     return reading("waiting", "generic.confirm-keys", question());
   }
-  if (findLine(tail.slice(-6), INTERRUPT_HINT)) {
+  if (findLine(tail.slice(-6), INTERRUPT_HINT2)) {
     return reading("working", "generic.interrupt-hint");
   }
-  const end = lastContentRow(frame);
+  const row = frame.cursorRow;
   const lines = frame.lines;
-  for (let i = end; i >= Math.max(1, end - 8); i--) {
-    if (!PROMPT.test(lines[i])) continue;
-    const ruleAbove = RULE.test(lines[i - 1]);
-    if (!ruleAbove && !RULE.test(lines[i + 1] ?? "")) continue;
-    let above = i - (ruleAbove ? 2 : 1);
-    while (above >= 0 && lines[above].trim() === "") above--;
-    if (above >= 0 && INTERRUPT_HINT.test(lines[above])) {
+  if (row >= lastContentRow(frame) - 6 && PROMPT2.test(lines[row] ?? "") && (ruleAbove(lines, row) || RULE2.test(lines[row + 1] ?? ""))) {
+    let above2 = row - 1;
+    while (above2 >= 0 && !RULE2.test(lines[above2]) && lines[above2].trim() !== "")
+      above2--;
+    if (above2 >= 0 && RULE2.test(lines[above2])) above2--;
+    while (above2 >= 0 && lines[above2].trim() === "") above2--;
+    if (above2 >= 0 && INTERRUPT_HINT2.test(lines[above2])) {
       return reading("working", "generic.interrupt-hint");
     }
     return reading("done", "generic.idle-prompt");
@@ -515,13 +616,127 @@ var genericAdapter = {
   readScreen: readGenericScreen
 };
 
+// services/attention/detector/adapters/aider.ts
+var CONFIRM_OPEN = /\((?:Y\)es\/\(N\)o|N\)o\/\(Y\)es)[^\n]*\[(?:Yes|No|All|Skip all)\]:\s*$/;
+var SPINNER3 = /^\s*[░█▒▓]{2}\s+\S|^\s*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+\S/;
+var PROMPT3 = /^(?:[a-z][a-z-]*(?: multi)?)?>(?: |$)/;
+var RULE3 = /^─{10,}\s*$/;
+var ERROR_LINE = /^(?:litellm\.\w*(?:Error|Exception)\b|[\w.]*(?:APIConnectionError|AuthenticationError|BadRequestError|RateLimitError|APIError|InternalServerError)\b)/;
+function promptRule(lines, promptRow) {
+  for (let i = promptRow - 1; i >= Math.max(0, promptRow - 14); i--) {
+    if (RULE3.test(lines[i])) return i;
+    if (lines[i].trim() === "" || /\s{2,}\S/.test(lines[i].trim())) return -1;
+  }
+  return -1;
+}
+function readAiderScreen(frame) {
+  const end = lastContentRow(frame);
+  if (end < 0) return UNKNOWN;
+  const lines = frame.lines;
+  const last = lines[end];
+  if (CONFIRM_OPEN.test(last)) {
+    const question = last.replace(/\s*\((?:Y\)es|N\)o).*$/, "").trim();
+    const subject = end > 0 ? lines[end - 1].trim() : "";
+    const about = subject && !/^WARNING:/.test(subject) ? `${question} ${subject}` : question;
+    return reading("waiting", "aider.confirm", about);
+  }
+  if (SPINNER3.test(last)) return reading("working", "aider.spinner");
+  if (PROMPT3.test(last)) {
+    const rule = promptRule(lines, end);
+    if (rule >= 0 && frame.cursorRow <= end) {
+      for (let i = rule - 1; i >= Math.max(0, rule - 12); i--) {
+        const line = lines[i].trim();
+        if (line === "") continue;
+        if (PROMPT3.test(lines[i]) || RULE3.test(lines[i])) break;
+        if (ERROR_LINE.test(line)) {
+          return reading("failed", "aider.turn-error", line);
+        }
+        if (/^Tokens: /.test(line)) break;
+      }
+      return reading("done", "aider.idle-prompt");
+    }
+    if (frame.cursorRow > end) return reading("working", "aider.turn-output");
+    return UNKNOWN;
+  }
+  for (let i = end - 1; i >= 0; i--) {
+    if (PROMPT3.test(lines[i]) && promptRule(lines, i) >= 0) {
+      return reading("working", "aider.turn-output");
+    }
+  }
+  return UNKNOWN;
+}
+var aiderAdapter = {
+  id: "aider",
+  label: "aider",
+  binaries: ["aider"],
+  titlePattern: /^aider\b/i,
+  // The input prompt is only printed once a turn is over (no flicker
+  // between tool calls as in a redrawing TUI), so "done" can settle fast.
+  settle: { ...DEFAULT_SETTLE, done: 300 },
+  readScreen: readAiderScreen
+};
+
+// services/attention/detector/adapters/amp.ts
+var LOGIN_OPEN = /^Would you like to log in to Amp\?[^\n]*\]:\s*$/;
+function readAmpScreen(frame) {
+  const end = lastContentRow(frame);
+  if (end >= 0 && LOGIN_OPEN.test(frame.lines[end])) {
+    return reading(
+      "waiting",
+      "amp.login-prompt",
+      "Would you like to log in to Amp?"
+    );
+  }
+  return readGenericScreen(frame);
+}
+var ampAdapter = {
+  id: "amp",
+  label: "Amp",
+  binaries: ["amp"],
+  titlePattern: null,
+  settle: DEFAULT_SETTLE,
+  readScreen: readAmpScreen
+};
+
+// services/attention/detector/adapters/auggie.ts
+var TRUST_HINT = /↑↓ navigate\s+enter select\b/;
+var TRUST_QUESTION = /^\s*Do you trust this folder\?\s*$/;
+var CURSOR = /^\s*→\s+\S/;
+var LOGIN_ITEM = /^\s*→\s+Login to continue\s*$/;
+var LOGIN_HINT = /^\s*Enter to open your browser\b/;
+function readAuggieScreen(frame) {
+  const tail = bottomLines(frame, 14);
+  const hint = tail.findIndex((l) => TRUST_HINT.test(l));
+  if (hint >= 0 && tail.length - hint <= 3 && tail.slice(0, hint).some((l) => CURSOR.test(l)) && tail.some((l) => TRUST_QUESTION.test(l))) {
+    return reading(
+      "waiting",
+      "auggie.trust-dialog",
+      "Do you trust this folder?"
+    );
+  }
+  const last = tail.slice(-4);
+  if (last.some((l) => LOGIN_HINT.test(l)) && last.some((l) => LOGIN_ITEM.test(l))) {
+    return reading("waiting", "auggie.login", "Login to continue");
+  }
+  return readGenericScreen(frame);
+}
+var auggieAdapter = {
+  id: "auggie",
+  label: "Auggie",
+  binaries: ["auggie"],
+  titlePattern: null,
+  settle: DEFAULT_SETTLE,
+  readScreen: readAuggieScreen
+};
+
 // services/attention/detector/adapters/cline.ts
 var APPROVE_KEYS = /\[y\]\s*Approve\b.*\[n\]\s*Deny\b/i;
 var PERMISSION_TITLE = /^\s*(?:Cline needs permission|Approve tool call\?)\s*$/i;
-var SPINNER3 = /\(esc to (?:cancel|interrupt)\)\s*$/i;
-var RULE2 = /^\s*─{10,}/;
+var ENTRY = /^ ?([*❯\u2800-\u28ff]) +(\S.*)$/u;
+var SPINNER_FRAME = /^[\u2800-\u28ff]$/u;
+var RULE4 = /^\s*─{10,}/;
 var INPUT = /^\s*❯(?:\s|$)/;
-var FAILED_ENTRY = /^\s?(?:x|✗|!)\s+(?:Error\b|API (?:request|error)\b|Request failed\b)/i;
+var FAILED_ENTRY = /^Error\b/;
 function readClineScreen(frame) {
   const end = lastContentRow(frame);
   if (end < 0) return UNKNOWN;
@@ -537,7 +752,7 @@ function readClineScreen(frame) {
   let bottomRule = -1;
   let topRule = -1;
   for (let i = end; i >= from; i--) {
-    if (!RULE2.test(lines[i])) continue;
+    if (!RULE4.test(lines[i])) continue;
     if (bottomRule < 0) bottomRule = i;
     else {
       topRule = i;
@@ -545,13 +760,14 @@ function readClineScreen(frame) {
     }
   }
   if (topRule < 0 || !INPUT.test(lines[topRule + 1] ?? "")) return UNKNOWN;
-  let last = topRule - 1;
-  while (last >= 0 && lines[last].trim() === "") last--;
-  if (last >= 0 && SPINNER3.test(lines[last])) {
-    return reading("working", "cline.spinner");
-  }
-  if (last >= 0 && FAILED_ENTRY.test(lines[last])) {
-    return reading("failed", "cline.turn-error", lines[last].trim());
+  for (let i = topRule - 1; i >= 0; i--) {
+    const m = ENTRY.exec(lines[i]);
+    if (!m) continue;
+    if (SPINNER_FRAME.test(m[1])) return reading("working", "cline.spinner");
+    if (m[1] === "*" && FAILED_ENTRY.test(m[2])) {
+      return reading("failed", "cline.turn-error", m[2].trim());
+    }
+    break;
   }
   return reading("done", "cline.idle-prompt");
 }
@@ -560,47 +776,112 @@ var clineAdapter = {
   label: "Cline",
   binaries: ["cline"],
   titlePattern: /^Cline$/,
-  settle: DEFAULT_SETTLE,
+  settle: { ...DEFAULT_SETTLE, done: 300 },
   readScreen: readClineScreen
+};
+
+// services/attention/detector/adapters/continue.ts
+var BOX_TOP = /^\s*╭─{6,}/;
+var BOX_BOTTOM = /^\s*╰─{6,}/;
+var OPTION_CURSOR2 = /^\s*│\s*>\s+\S/;
+var QUESTION4 = /\?\s*$/;
+var SPINNER4 = /\(\s*\d+\s*[smh][^)]*\besc to interrupt\s*\)\s*$/i;
+var ERROR_LINE2 = /^\s?Error: \S/;
+function readContinueScreen(frame) {
+  const end = lastContentRow(frame);
+  if (end < 0) return UNKNOWN;
+  const lines = frame.lines;
+  let bottom = -1;
+  for (let i = end; i >= Math.max(0, end - 2); i--) {
+    if (BOX_BOTTOM.test(lines[i])) {
+      bottom = i;
+      break;
+    }
+  }
+  if (bottom < 0) return UNKNOWN;
+  let top = -1;
+  for (let i = bottom - 1; i >= Math.max(0, bottom - 40); i--) {
+    if (BOX_TOP.test(lines[i])) {
+      top = i;
+      break;
+    }
+    if (!/^\s*│/.test(lines[i])) break;
+  }
+  if (top < 0) return UNKNOWN;
+  const box = lines.slice(top + 1, bottom).map(unbox);
+  const content = box.filter((l) => l !== "");
+  const question = content.find((l) => QUESTION4.test(l));
+  if (question && lines.slice(top + 1, bottom).some((l) => OPTION_CURSOR2.test(l))) {
+    const subject = content[0] !== question ? content[0] : null;
+    return reading(
+      "waiting",
+      "continue.permission",
+      subject ? `${subject}: ${question}` : question
+    );
+  }
+  let last = top - 1;
+  while (last >= 0 && lines[last].trim() === "") last--;
+  if (last < 0) return reading("done", "continue.idle-prompt");
+  if (SPINNER4.test(lines[last])) {
+    return reading("working", "continue.spinner");
+  }
+  let first = last;
+  while (first > 0 && lines[first - 1].trim() !== "") first--;
+  if (ERROR_LINE2.test(lines[first])) {
+    return reading(
+      "failed",
+      "continue.turn-error",
+      lines.slice(first, last + 1).map((l) => l.trim()).join(" ")
+    );
+  }
+  return reading("done", "continue.idle-prompt");
+}
+var continueAdapter = {
+  id: "continue",
+  label: "Continue CLI",
+  binaries: ["cn"],
+  titlePattern: null,
+  settle: { ...DEFAULT_SETTLE, done: 300 },
+  readScreen: readContinueScreen
 };
 
 // services/attention/detector/adapters/copilot.ts
 var INTERRUPT = /\bctrl\+c interrupt\b/i;
 var DIALOG_HINT3 = /\benter to (?:select|confirm|submit)\b|\besc to cancel\b/i;
 var DIALOG_CURSOR = /^\s*│\s*❯\s*(?:\d+\.\s+)?\S/;
-var BOX_BOTTOM = /^\s*╰─{6,}/;
-var RULE3 = /^\s*─{10,}/;
+var BOX_BOTTOM2 = /^\s*╰─{6,}/;
+var RULE5 = /^\s*─{10,}/;
 var INPUT2 = /^\s*❯(?:\s|$)/;
-var QUESTION4 = /\?\s*$/;
-var ENTRY = /^\s?([❯●✗◎○◉!])\s+\S/;
+var QUESTION5 = /\?\s*$/;
+var ENTRY2 = /^\s?([❯●✗◎○◉!])\s+\S/;
 function readCopilotScreen(frame) {
   const end = lastContentRow(frame);
   if (end < 0) return UNKNOWN;
   const lines = frame.lines;
-  if (BOX_BOTTOM.test(lines[end])) {
+  if (BOX_BOTTOM2.test(lines[end])) {
     const from = Math.max(0, end - 30);
     const box = lines.slice(from, end);
     const hasHint = box.slice(-4).some((l) => DIALOG_HINT3.test(l));
     const hasCursor = box.some((l) => DIALOG_CURSOR.test(l));
     if (hasHint && hasCursor) {
-      const question = [...box].reverse().map(unbox).find((l) => QUESTION4.test(l));
+      const question = [...box].reverse().map(unbox).find((l) => QUESTION5.test(l));
       return reading("waiting", "copilot.dialog", question ?? null);
     }
   }
   if (INTERRUPT.test(lines[end])) {
     return reading("working", "copilot.interrupt-hint");
   }
-  if (end < 3 || !RULE3.test(lines[end - 1])) return UNKNOWN;
+  if (end < 3 || !RULE5.test(lines[end - 1])) return UNKNOWN;
   let top = -1;
   for (let i = end - 2; i >= Math.max(0, end - 12); i--) {
-    if (RULE3.test(lines[i])) {
+    if (RULE5.test(lines[i])) {
       top = i;
       break;
     }
   }
   if (top < 0 || !INPUT2.test(lines[top + 1] ?? "")) return UNKNOWN;
   for (let i = top - 2; i >= 0; i--) {
-    const m = ENTRY.exec(lines[i]);
+    const m = ENTRY2.exec(lines[i]);
     if (!m) continue;
     if (m[1] === "\u2717") {
       return reading(
@@ -618,7 +899,7 @@ var copilotAdapter = {
   label: "GitHub Copilot CLI",
   binaries: ["copilot"],
   titlePattern: /\bGitHub Copilot$/,
-  settle: DEFAULT_SETTLE,
+  settle: { ...DEFAULT_SETTLE, done: 300 },
   readScreen: readCopilotScreen
 };
 
@@ -629,7 +910,7 @@ var PERMISSION_TITLE2 = /│\s*Permission Required\b/;
 var PERMISSION_BUTTONS = /│.*\bAllow\b\s+Allow for Session\s+Deny\b/;
 var INIT_BUTTONS = /^\s*Yep!\s+Nope\s*$/;
 var INIT_QUESTION = /^\s*Would you like to initialize[^?]*\?/;
-var ERROR_LINE = /^\s{0,4}ERROR\s{1,3}(\S.*)$/;
+var ERROR_LINE3 = /^\s{0,4}ERROR\s{1,3}(\S.*)$/;
 var USER_LINE = /^\s?│\s\S/;
 var TURN_FOOTER = /^\s*◇\s.+\bin\s+\d+(?:\.\d+)?\s*(?:ms|s|m|h)\b/;
 function boxText(line) {
@@ -655,12 +936,12 @@ function readCrushScreen(frame) {
   }
   const status = lines[end];
   if (BUSY.test(status)) return reading("working", "crush.cancel-hint");
-  const statusError = ERROR_LINE.exec(status);
+  const statusError = ERROR_LINE3.exec(status);
   if (!STATUS.test(status) && !statusError) return UNKNOWN;
   for (let i = end - 1; i >= 0; i--) {
     const chat = lines[i];
     if (USER_LINE.test(chat) || TURN_FOOTER.test(chat)) break;
-    const m = ERROR_LINE.exec(chat);
+    const m = ERROR_LINE3.exec(chat);
     if (m) {
       const next = unbox(
         lines.slice(i + 1, i + 4).find((l) => l.trim() !== "") ?? ""
@@ -681,8 +962,110 @@ var crushAdapter = {
   label: "Crush",
   binaries: ["crush"],
   titlePattern: /^crush\b/i,
-  settle: DEFAULT_SETTLE,
+  settle: { ...DEFAULT_SETTLE, done: 300 },
   readScreen: readCrushScreen
+};
+
+// services/attention/detector/adapters/droid.ts
+var LOGIN_NOTICE = /^\s*Please login with your Factory account\b/;
+var MENU_ITEM = /^\s*(?:>\s+|\s{2})(?:Login|Sign in to a Factory Custom Deployment|Exit)\s*$/;
+var CURSOR2 = /^\s*>\s+\S/;
+function readDroidScreen(frame) {
+  const tail = bottomLines(frame, 8);
+  const notice = tail.findIndex((l) => LOGIN_NOTICE.test(l));
+  if (notice >= 0) {
+    const menu = tail.slice(notice + 1).filter((l) => l.trim() !== "");
+    if (menu.length >= 2 && menu.every((l) => MENU_ITEM.test(l)) && menu.some((l) => CURSOR2.test(l))) {
+      return reading(
+        "waiting",
+        "droid.login-menu",
+        "Please login with your Factory account to continue."
+      );
+    }
+  }
+  return readGenericScreen(frame);
+}
+var droidAdapter = {
+  id: "droid",
+  label: "Factory Droid",
+  binaries: ["droid"],
+  titlePattern: null,
+  settle: DEFAULT_SETTLE,
+  readScreen: readDroidScreen
+};
+
+// services/attention/detector/adapters/grok.ts
+var DIALOG_HINT4 = /^\s*↑↓ navigate\b.*\bEnter select\b/;
+var CHOICE = /^\s*(?:[❯>]\s*)?\d\.\s+\S/;
+var QUESTION6 = /\?\s*$/;
+var BOX_TOP2 = /^\s*╭─{6,}/;
+var BOX_BOTTOM3 = /^\s*╰─{6,}/;
+var SPINNER5 = /\(\d+s\b[^)]*\besc to interrupt\)\s*$/;
+var ERROR_ENTRY = /^\s*⏺\s+(Sorry, I encountered an error\b.*)$/;
+var ENTRY3 = /^\s{0,3}(?:⏺|>)\s+\S/;
+var TOOL_RESULT = /^\s*⎿\s+\S/;
+function readGrokScreen(frame) {
+  const end = lastContentRow(frame);
+  if (end < 0) return UNKNOWN;
+  const lines = frame.lines;
+  if (DIALOG_HINT4.test(lines[end])) {
+    let choices = 0;
+    let question = null;
+    for (let i = end - 1; i >= Math.max(0, end - 12); i--) {
+      const line = lines[i].trim();
+      if (line === "") continue;
+      if (CHOICE.test(lines[i])) choices++;
+      else if (QUESTION6.test(line)) {
+        question = line;
+        break;
+      } else break;
+    }
+    if (choices >= 2) return reading("waiting", "grok.dialog", question);
+  }
+  let bottom = -1;
+  for (let i = end; i >= Math.max(0, end - 3); i--) {
+    if (BOX_BOTTOM3.test(lines[i])) {
+      bottom = i;
+      break;
+    }
+  }
+  if (bottom < 0) return UNKNOWN;
+  let top = -1;
+  for (let i = bottom - 1; i >= Math.max(0, bottom - 12); i--) {
+    if (BOX_TOP2.test(lines[i])) {
+      top = i;
+      break;
+    }
+  }
+  if (top < 0) return UNKNOWN;
+  let last = top - 1;
+  while (last >= 0 && lines[last].trim() === "") last--;
+  if (last < 0) return reading("done", "grok.idle-prompt");
+  if (SPINNER5.test(lines[last])) return reading("working", "grok.spinner");
+  if (TOOL_RESULT.test(lines[last])) {
+    return reading("working", "grok.tool-result");
+  }
+  for (let i = last; i >= Math.max(0, last - 8); i--) {
+    if (!ENTRY3.test(lines[i])) continue;
+    const error = ERROR_ENTRY.exec(lines[i]);
+    if (error) {
+      return reading(
+        "failed",
+        "grok.turn-error",
+        [error[1], ...lines.slice(i + 1, last + 1)].map((l) => l.trim()).join(" ")
+      );
+    }
+    break;
+  }
+  return reading("done", "grok.idle-prompt");
+}
+var grokAdapter = {
+  id: "grok",
+  label: "Grok CLI",
+  binaries: ["grok"],
+  titlePattern: null,
+  settle: DEFAULT_SETTLE,
+  readScreen: readGrokScreen
 };
 
 // services/attention/detector/adapters/opencode.ts
@@ -722,6 +1105,11 @@ function readFamilyScreen(id, frame) {
   }
   if (box < 0 || !lines.slice(box + 1, end + 1).some((l) => FOOTER.test(l))) {
     return UNKNOWN;
+  }
+  let inputTop = box;
+  while (inputTop > 0 && BAR.test(lines[inputTop - 1])) inputTop--;
+  if (inputTop > 0 && lines.slice(0, inputTop).every((l) => l.trim() === "")) {
+    return reading("working", `${id}.session-starting`);
   }
   const error = turnError(lines, box);
   if (error) return reading("failed", `${id}.turn-error`, error);
@@ -777,7 +1165,7 @@ var opencodeAdapter = {
   label: "opencode",
   binaries: ["opencode"],
   titlePattern: /^(?:OpenCode\b|OC \| )/,
-  settle: DEFAULT_SETTLE,
+  settle: { ...DEFAULT_SETTLE, done: 300 },
   readScreen: readOpencodeScreen
 };
 
@@ -790,17 +1178,62 @@ var kiloAdapter = {
   label: "Kilo Code",
   binaries: ["kilo", "kilocode"],
   titlePattern: /^Kilo CLI\b|\bKilo Code\b/,
-  settle: DEFAULT_SETTLE,
+  settle: { ...DEFAULT_SETTLE, done: 300 },
   readScreen: readKiloScreen
+};
+
+// services/attention/detector/adapters/pi.ts
+var RULE6 = /^─{10,}\s*$/;
+var SPINNER6 = /^\s?[\u2800-\u28ff]\s+\S/u;
+var ERROR_LINE4 = /^\s?Error: \S/;
+function readPiScreen(frame) {
+  const end = lastContentRow(frame);
+  if (end < 0) return UNKNOWN;
+  const lines = frame.lines;
+  const rules = [];
+  for (let i = end; i >= Math.max(0, end - 14) && rules.length < 2; i--) {
+    if (RULE6.test(lines[i])) rules.push(i);
+  }
+  if (rules.length < 2 || end - rules[0] > 3) return UNKNOWN;
+  const top = rules[1];
+  let last = top - 1;
+  while (last >= 0 && lines[last].trim() === "") last--;
+  if (last < 0) return reading("done", "pi.idle-prompt");
+  if (SPINNER6.test(lines[last])) return reading("working", "pi.spinner");
+  let first = last;
+  while (first > 0 && lines[first - 1].trim() !== "") first--;
+  if (ERROR_LINE4.test(lines[first])) {
+    return reading(
+      "failed",
+      "pi.turn-error",
+      lines.slice(first, last + 1).map((l) => l.trim()).join(" ")
+    );
+  }
+  return reading("done", "pi.idle-prompt");
+}
+var piAdapter = {
+  id: "pi",
+  label: "pi",
+  binaries: ["pi"],
+  titlePattern: null,
+  settle: { ...DEFAULT_SETTLE, done: 300 },
+  readScreen: readPiScreen
 };
 
 // services/attention/detector/adapters/more.ts
 var MORE_AGENT_ADAPTERS = [
   opencodeAdapter,
   copilotAdapter,
+  aiderAdapter,
   crushAdapter,
   clineAdapter,
-  kiloAdapter
+  kiloAdapter,
+  continueAdapter,
+  piAdapter,
+  grokAdapter,
+  ampAdapter,
+  auggieAdapter,
+  droidAdapter
 ];
 
 // services/attention/detector/adapters/qwen.ts

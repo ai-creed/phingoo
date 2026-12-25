@@ -1,0 +1,15 @@
+{
+	"id": "resize-6yh",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-opal-delta-lib",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798220506433,
+	"durationSec": 43.318,
+	"exitCode": 129
+}

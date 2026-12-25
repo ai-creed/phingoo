@@ -1,0 +1,8 @@
+{"ts":1798220109359,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220109400,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["view_file","create_file","str_replace_editor","bash","search","create_todo_list","update_todo_list"]}}
+{"ts":1798220148356,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798220150409,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220150412,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798220180412,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220180426,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220180432,"kind":"driver","name":"machine-load","data":{"atStart":2.28,"atEnd":1.09}}

@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-ask-user-s41-006",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "scripted-model",
+	"repo": "codex-pebble-store",
+	"scenario": "ask-user",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220005960,
+	"durationSec": 55.877,
+	"exitCode": 0
+}

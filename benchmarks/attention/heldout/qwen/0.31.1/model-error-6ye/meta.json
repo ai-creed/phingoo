@@ -1,0 +1,15 @@
+{
+	"id": "model-error-6ye",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-amber-fjord-app",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220020766,
+	"durationSec": 33.506,
+	"exitCode": 129
+}

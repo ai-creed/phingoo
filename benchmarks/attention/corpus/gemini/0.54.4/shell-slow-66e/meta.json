@@ -1,0 +1,15 @@
+{
+	"id": "shell-slow-66e",
+	"cli": "gemini",
+	"cliVersion": "0.54.4",
+	"tier": "scripted-model",
+	"repo": "g-jolly-zephyr-app",
+	"scenario": "shell-slow",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.54.4/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220024895,
+	"durationSec": 40.856,
+	"exitCode": null
+}

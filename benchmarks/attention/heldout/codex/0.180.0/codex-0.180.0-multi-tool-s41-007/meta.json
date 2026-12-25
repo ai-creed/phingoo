@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.180.0-multi-tool-s41-007",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "scripted-model",
+	"repo": "codex-cobalt-queue",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 60,
+	"startedAtMs": 1798220468159,
+	"durationSec": 97.81,
+	"exitCode": 0
+}

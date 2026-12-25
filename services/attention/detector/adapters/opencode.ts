@@ -58,6 +58,16 @@ function readFamilyScreen(id: string, frame: ScreenFrame): ScreenReading {
 	if (box < 0 || !lines.slice(box + 1, end + 1).some((l) => FOOTER.test(l))) {
 		return UNKNOWN;
 	}
+	// A session view with nothing at all above the input: the first prompt
+	// was just submitted and the session is still being set up (snapshot,
+	// first request). The home screen has its logo there, a session at
+	// least the user's message. Recorded on Kilo CLI (several seconds on
+	// its first turn); opencode itself goes from home straight to the message.
+	let inputTop = box;
+	while (inputTop > 0 && BAR.test(lines[inputTop - 1])) inputTop--;
+	if (inputTop > 0 && lines.slice(0, inputTop).every((l) => l.trim() === "")) {
+		return reading("working", `${id}.session-starting`);
+	}
 	const error = turnError(lines, box);
 	if (error) return reading("failed", `${id}.turn-error`, error);
 	return reading("done", `${id}.idle-prompt`);
@@ -141,6 +151,6 @@ export const opencodeAdapter: AgentAdapter = {
 	label: "opencode",
 	binaries: ["opencode"],
 	titlePattern: /^(?:OpenCode\b|OC \| )/,
-	settle: DEFAULT_SETTLE,
+	settle: { ...DEFAULT_SETTLE, done: 300 },
 	readScreen: readOpencodeScreen,
 };

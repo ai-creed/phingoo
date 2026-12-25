@@ -1,0 +1,17 @@
+{"ts":1798220248055,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220249331,"kind":"hook","name":"session.created","data":{"id":"evt_2ae4778ed001xlBV8OU9uErp7R","type":"session.created","properties":{"sessionID":"ses_d51b88713ffeRHJRq0W5NFVmTV","info":{"id":"ses_d51b88713ffeRHJRq0W5NFVmTV","slug":"kind-otter","version":"1.19.5","projectID":"18e87d26e2dc3326b86a3ab213c6a9ca4fa0a4a3","directory":"/tmp/claude-0/s/559388172298/scratchpad/_r/497p02/amber-lantern-opencode-204","path":"","title":"New session - 2026-12-25T17:37:29.324Z","agent":"build","model":{"id":"scripted-model","providerID":"mock"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1798220249324,"updated":1798220249324}}}}}
+{"ts":1798220249460,"kind":"hook","name":"session.status","data":{"id":"evt_2ae477974001SVV7hoeEXRjhhj","type":"session.status","properties":{"sessionID":"ses_d51b88713ffeRHJRq0W5NFVmTV","status":{"type":"busy"}}}}
+{"ts":1798220249585,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798220249586,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798220249586,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798220252072,"kind":"hook","name":"session.status","data":{"id":"evt_2ae4783a60019295c3GTx7qQ8e","type":"session.status","properties":{"sessionID":"ses_d51b88713ffeRHJRq0W5NFVmTV","status":{"type":"busy"}}}}
+{"ts":1798220252091,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["bash","edit","glob","grep","question","read","skill","task","todowrite","webfetch","write"]}}
+{"ts":1798220310029,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798220317668,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220317668,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798220317720,"kind":"hook","name":"session.status","data":{"id":"evt_2ae488418001c8VgM1XKR6AJrg","type":"session.status","properties":{"sessionID":"ses_d51b88713ffeRHJRq0W5NFVmTV","status":{"type":"busy"}}}}
+{"ts":1798220317724,"kind":"hook","name":"session.status","data":{"id":"evt_2ae48841b001dNgNniLFb64siE","type":"session.status","properties":{"sessionID":"ses_d51b88713ffeRHJRq0W5NFVmTV","status":{"type":"idle"}}}}
+{"ts":1798220317724,"kind":"hook","name":"session.idle","data":{"id":"evt_2ae48841c001JfZMwOVA5sSsu0","type":"session.idle","properties":{"sessionID":"ses_d51b88713ffeRHJRq0W5NFVmTV"}}}
+{"ts":1798220347669,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220347812,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220347818,"kind":"driver","name":"machine-load","data":{"atStart":3.28,"atEnd":4.94}}

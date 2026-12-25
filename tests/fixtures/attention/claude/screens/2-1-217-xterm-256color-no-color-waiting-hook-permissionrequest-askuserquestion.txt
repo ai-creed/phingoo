@@ -1,0 +1,35 @@
+       9 +        return (ordered[mid - 1] + ordered[mid]) / 2                                         
+      10      return ordered[mid] 
+
+● Bash(python3 -m pytest -q 2>&1 | tail -n 5)
+  ⎿  ...                                                                      [100%]
+     3 passed in 0.01s
+  ⎿  Allowed by auto mode classifier
+
+● Fixed the bug in stats.py. For even-length input, median returned only the upper middle element. It now
+  averages the two middle elements: return (ordered[mid - 1] + ordered[mid]) / 2. python3 -m pytest -q now
+  passes all 3 tests.
+
+✻ Sautéed for 5s
+
+❯ Before doing anything else, use the AskUserQuestion tool to ask me what the next feature should be (offer 3
+  options). After I answer, reply with one short sentence.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Next feature
+
+What should the next feature be?
+
+❯ 1. Add stats functions
+     Add more statistical helpers to stats.py, such as variance, stdev, or mode.
+  2. Input validation
+     Make mean and median handle empty lists and non-numeric input with clear errors.
+  3. Expand test coverage
+     Add tests for edge cases like negative numbers, floats, duplicates, and single values.
+  4. Type something.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+
+
+

@@ -14,6 +14,6 @@ export const kiloAdapter: AgentAdapter = {
 	label: "Kilo Code",
 	binaries: ["kilo", "kilocode"],
 	titlePattern: /^Kilo CLI\b|\bKilo Code\b/,
-	settle: DEFAULT_SETTLE,
+	settle: { ...DEFAULT_SETTLE, done: 300 },
 	readScreen: readKiloScreen,
 };

@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-w119y0",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "glad-utensil-sh-w119y0",
+	"scenario": "default/trusted:long-run,bash,idle@screen-256color",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220230405,
+	"durationSec": 150.552,
+	"exitCode": 129
+}

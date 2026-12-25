@@ -1,0 +1,15 @@
+{
+	"id": "shell-approve-6y4",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-ivory-fjord-cli",
+	"scenario": "shell-approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220524836,
+	"durationSec": 36.599,
+	"exitCode": 129
+}

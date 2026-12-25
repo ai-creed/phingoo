@@ -1,0 +1,15 @@
+{
+	"id": "fake-dialog-text-66r",
+	"cli": "gemini",
+	"cliVersion": "0.74.1",
+	"tier": "scripted-model",
+	"repo": "g-plucky-yarrow-api",
+	"scenario": "fake-dialog-text",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.74.1/node_modules/.bin/gemini",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798220700509,
+	"durationSec": 39.502,
+	"exitCode": 129
+}

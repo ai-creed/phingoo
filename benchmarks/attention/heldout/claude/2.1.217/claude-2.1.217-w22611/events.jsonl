@@ -1,0 +1,6 @@
+{"ts":1798220826876,"kind":"hook","name":"SessionStart","data":{"session_id":"d639b9b7-04b1-428f-8df9-e8c69978bb4b","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/brisk-cactus-ts-w22611/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-brisk-cactus-ts-w22611/d639b9b7-04b1-428f-8df9-e8c69978bb4b.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/brisk-cactus-ts-w22611","hook_event_name":"SessionStart","source":"startup","model":"claude-haiku-5-5"}}
+{"ts":1798220826878,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart","source":"startup"}}
+{"ts":1798220829125,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"slash-menu","seconds":45}}}
+{"ts":1798220836093,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.07}}}
+{"ts":1798220846093,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.6}}}
+{"ts":1798220856093,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.36}}}

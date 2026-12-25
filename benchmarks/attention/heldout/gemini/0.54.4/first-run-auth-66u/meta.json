@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-66u",
+	"cli": "gemini",
+	"cliVersion": "0.54.4",
+	"tier": "no-login",
+	"repo": "g-faint-prairie-svc",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.54.4/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220092501,
+	"durationSec": 34.613,
+	"exitCode": null
+}

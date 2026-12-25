@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.33-text-turn-200",
+	"cli": "grok",
+	"cliVersion": "0.0.33",
+	"tier": "scripted-model",
+	"repo": "silver-nectar-grok-200",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.33/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220066998,
+	"durationSec": 40.837,
+	"exitCode": 0
+}

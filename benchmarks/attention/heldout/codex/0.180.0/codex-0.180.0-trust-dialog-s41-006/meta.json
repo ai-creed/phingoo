@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.180.0-trust-dialog-s41-006",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "scripted-model",
+	"repo": "codex-garnet-reports",
+	"scenario": "trust-dialog",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220121897,
+	"durationSec": 58.609,
+	"exitCode": 0
+}

@@ -1,0 +1,30 @@
+root@vm:rusty-jigsaw-ts-w103a1# /tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin
+/claude --model claude-nonexistent-9 --permission-mode default
+╭─── Claude Code v2.1.118 ─────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                    │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with … │
+│                                                    │ ─────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ Recent activity                             │
+│                      ▝▜█████▛▘                     │ No recent activity                          │
+│                        ▘▘ ▝▝                       │                                             │
+│                                                    │                                             │
+│          claude-nonexistent-9 · Claude API         │                                             │
+│  /…/claude-bench-work/repos/rusty-jigsaw-ts-w103a1 │                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ hello there                                                                                       
+                       
+● There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not  
+  have access to it. Run /model to pick a different model.                                        
+                                                                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                                   
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts             Failed to install Anthropic marketplace · Will retry on next startup
+
+
+
+
+
+
+

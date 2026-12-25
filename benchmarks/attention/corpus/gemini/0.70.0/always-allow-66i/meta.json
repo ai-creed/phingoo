@@ -1,0 +1,15 @@
+{
+	"id": "always-allow-66i",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-ivory-beacon-web",
+	"scenario": "always-allow",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220188961,
+	"durationSec": 39.908,
+	"exitCode": 129
+}

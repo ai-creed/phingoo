@@ -1,0 +1,15 @@
+{
+	"id": "amp-0.0.1798185640-g7ad30a-login-prompt-ctrl-c-201",
+	"cli": "amp",
+	"cliVersion": "0.0.1798185640-g7ad30a",
+	"tier": "no-login",
+	"repo": "wistful-inkwell-amp-201",
+	"scenario": "login-prompt-ctrl-c",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u AMP_API_KEY /tmp/claude-0/s/559388172298/scratchpad/amp/0.0.1798185640-g7ad30a/node_modules/.bin/amp",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220522455,
+	"durationSec": 47.61,
+	"exitCode": 1
+}

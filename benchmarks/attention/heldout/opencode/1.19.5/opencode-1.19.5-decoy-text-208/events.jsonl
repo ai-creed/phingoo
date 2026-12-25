@@ -1,0 +1,22 @@
+{"ts":1798220486229,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220487450,"kind":"hook","name":"session.created","data":{"id":"evt_2ae4b1b130010pIoQcmCW57hVA","type":"session.created","properties":{"sessionID":"ses_d51b4e4edffeBqNbkBuzpLANSv","info":{"id":"ses_d51b4e4edffeBqNbkBuzpLANSv","slug":"proud-falcon","version":"1.19.5","projectID":"db6a62b1c55c1758a5509b02f5e4e15672c581c4","directory":"/tmp/claude-0/s/559388172298/scratchpad/_r/z5012x/eager-nectar-opencode-208","path":"","title":"New session - 2026-12-25T17:41:27.442Z","agent":"build","model":{"id":"scripted-model","providerID":"mock"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1798220487442,"updated":1798220487442}}}}}
+{"ts":1798220487503,"kind":"hook","name":"session.status","data":{"id":"evt_2ae4b1b4e0019G8fvIaOss50k5","type":"session.status","properties":{"sessionID":"ses_d51b4e4edffeBqNbkBuzpLANSv","status":{"type":"busy"}}}}
+{"ts":1798220487545,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798220487546,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798220487546,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798220489637,"kind":"hook","name":"session.status","data":{"id":"evt_2ae4b23a5001QiInExcql4KVEa","type":"session.status","properties":{"sessionID":"ses_d51b4e4edffeBqNbkBuzpLANSv","status":{"type":"busy"}}}}
+{"ts":1798220489648,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"tool","tools":["read"],"offered":["bash","edit","glob","grep","question","read","skill","task","todowrite","webfetch","write"]}}
+{"ts":1798220491009,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"tool","tools":["read"]}}
+{"ts":1798220491009,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"tool","tools":["read"],"aborted":false}}
+{"ts":1798220491207,"kind":"hook","name":"session.status","data":{"id":"evt_2ae4b29c7001S0KdFo5FvjFOXP","type":"session.status","properties":{"sessionID":"ses_d51b4e4edffeBqNbkBuzpLANSv","status":{"type":"busy"}}}}
+{"ts":1798220491278,"kind":"hook","name":"session.status","data":{"id":"evt_2ae4b2a0e001dw3kRwtWJ7W8FY","type":"session.status","properties":{"sessionID":"ses_d51b4e4edffeBqNbkBuzpLANSv","status":{"type":"busy"}}}}
+{"ts":1798220491296,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["bash","edit","glob","grep","question","read","skill","task","todowrite","webfetch","write"]}}
+{"ts":1798220494779,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798220500510,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220500510,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798220500564,"kind":"hook","name":"session.status","data":{"id":"evt_2ae4b4e54001Txuk3ewe6MOXWd","type":"session.status","properties":{"sessionID":"ses_d51b4e4edffeBqNbkBuzpLANSv","status":{"type":"busy"}}}}
+{"ts":1798220500568,"kind":"hook","name":"session.status","data":{"id":"evt_2ae4b4e58001x5hLj5PoFCXFoA","type":"session.status","properties":{"sessionID":"ses_d51b4e4edffeBqNbkBuzpLANSv","status":{"type":"idle"}}}}
+{"ts":1798220500569,"kind":"hook","name":"session.idle","data":{"id":"evt_2ae4b4e580021Y2fAinZh1R4Bj","type":"session.idle","properties":{"sessionID":"ses_d51b4e4edffeBqNbkBuzpLANSv"}}}
+{"ts":1798220530513,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220530719,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220530721,"kind":"driver","name":"machine-load","data":{"atStart":4.31,"atEnd":3.18}}

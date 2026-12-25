@@ -1,0 +1,29 @@
+{"ts":1798220155790,"kind":"driver","name":"step","data":{"name":"shell-launch"}}
+{"ts":1798220156579,"kind":"hook","name":"SessionStart","data":{"session_id":"4c741101-9bc8-48a5-8d25-b295ca694568","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-w103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-w103a1/4c741101-9bc8-48a5-8d25-b295ca694568.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-w103a1","hook_event_name":"SessionStart","source":"startup","model":"claude-nonexistent-9"}}
+{"ts":1798220156589,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart","source":"startup"}}
+{"ts":1798220159833,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"prompt-fails"}}}
+{"ts":1798220160665,"kind":"driver","name":"step","data":{"name":"enter","data":{"attempt":0}}}
+{"ts":1798220160687,"kind":"hook","name":"UserPromptSubmit","data":{"session_id":"4c741101-9bc8-48a5-8d25-b295ca694568","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-w103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-w103a1/4c741101-9bc8-48a5-8d25-b295ca694568.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-w103a1","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"hello there"}}
+{"ts":1798220160709,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.UserPromptSubmit"}}
+{"ts":1798220160843,"kind":"hook","name":"StopFailure","data":{"session_id":"4c741101-9bc8-48a5-8d25-b295ca694568","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-w103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-w103a1/4c741101-9bc8-48a5-8d25-b295ca694568.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-w103a1","hook_event_name":"StopFailure","error":"invalid_request","last_assistant_message":"There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it. Run /model to pick a different model."}}
+{"ts":1798220160854,"kind":"driver","name":"label","data":{"state":"failed","basis":"hook.StopFailure","error":"invalid_request"}}
+{"ts":1798220163310,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"plain","seconds":51}}}
+{"ts":1798220163694,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.4}}}
+{"ts":1798220173694,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.18}}}
+{"ts":1798220183696,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.88}}}
+{"ts":1798220193696,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.15}}}
+{"ts":1798220203696,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.49}}}
+{"ts":1798220213697,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.4}}}
+{"ts":1798220218146,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"prompt-fails"}}}
+{"ts":1798220219249,"kind":"driver","name":"step","data":{"name":"enter","data":{"attempt":0}}}
+{"ts":1798220219259,"kind":"hook","name":"UserPromptSubmit","data":{"session_id":"4c741101-9bc8-48a5-8d25-b295ca694568","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-w103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-w103a1/4c741101-9bc8-48a5-8d25-b295ca694568.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-w103a1","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"what files are here?"}}
+{"ts":1798220219274,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.UserPromptSubmit"}}
+{"ts":1798220219418,"kind":"hook","name":"StopFailure","data":{"session_id":"4c741101-9bc8-48a5-8d25-b295ca694568","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-w103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-w103a1/4c741101-9bc8-48a5-8d25-b295ca694568.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-w103a1","hook_event_name":"StopFailure","error":"invalid_request","last_assistant_message":"There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it. Run /model to pick a different model."}}
+{"ts":1798220219438,"kind":"driver","name":"label","data":{"state":"failed","basis":"hook.StopFailure","error":"invalid_request"}}
+{"ts":1798220223021,"kind":"driver","name":"step","data":{"name":"ctrl-c-twice"}}
+{"ts":1798220223517,"kind":"hook","name":"SessionEnd","data":{"session_id":"4c741101-9bc8-48a5-8d25-b295ca694568","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-w103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-w103a1/4c741101-9bc8-48a5-8d25-b295ca694568.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-w103a1","hook_event_name":"SessionEnd","reason":"prompt_input_exit"}}
+{"ts":1798220223535,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionEnd","reason":"prompt_input_exit"}}
+{"ts":1798220223696,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.11}}}
+{"ts":1798220229564,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220229565,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220229568,"kind":"driver","name":"machine-load","data":{"atStart":1.56,"atEnd":2.82}}

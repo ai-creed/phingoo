@@ -85,6 +85,6 @@ export const crushAdapter: AgentAdapter = {
 	label: "Crush",
 	binaries: ["crush"],
 	titlePattern: /^crush\b/i,
-	settle: DEFAULT_SETTLE,
+	settle: { ...DEFAULT_SETTLE, done: 300 },
 	readScreen: readCrushScreen,
 };

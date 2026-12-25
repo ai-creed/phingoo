@@ -74,6 +74,6 @@ export const copilotAdapter: AgentAdapter = {
 	label: "GitHub Copilot CLI",
 	binaries: ["copilot"],
 	titlePattern: /\bGitHub Copilot$/,
-	settle: DEFAULT_SETTLE,
+	settle: { ...DEFAULT_SETTLE, done: 300 },
 	readScreen: readCopilotScreen,
 };

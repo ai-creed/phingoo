@@ -68,6 +68,6 @@ export const clineAdapter: AgentAdapter = {
 	label: "Cline",
 	binaries: ["cline"],
 	titlePattern: /^Cline$/,
-	settle: DEFAULT_SETTLE,
+	settle: { ...DEFAULT_SETTLE, done: 300 },
 	readScreen: readClineScreen,
 };

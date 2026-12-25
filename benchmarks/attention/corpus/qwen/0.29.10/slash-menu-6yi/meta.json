@@ -1,0 +1,15 @@
+{
+	"id": "slash-menu-6yi",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-quiet-quarry-app",
+	"scenario": "slash-menu",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220611586,
+	"durationSec": 42.196,
+	"exitCode": 129
+}

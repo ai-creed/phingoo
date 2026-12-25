@@ -1,0 +1,12 @@
+{"ts":1798220255185,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220255304,"kind":"hook","name":"sessionStart","data":{"sessionId":"c9f5a659-1a8f-4e73-9120-8e554b1437c2","timestamp":1798220255252,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/elklen/tidal-thimble-copilot-200","source":"new","initialPrompt":"Run node a.js and tell me the output"}}
+{"ts":1798220255382,"kind":"hook","name":"userPromptSubmitted","data":{"sessionId":"c9f5a659-1a8f-4e73-9120-8e554b1437c2","timestamp":1798220255348,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/elklen/tidal-thimble-copilot-200","prompt":"Run node a.js and tell me the output"}}
+{"ts":1798220255416,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["bash","read_bash","stop_bash","list_bash","view","create","edit","fetch_copilot_cli_documentation","skill","ask_user","run_dynamic_workflow","dynamic_workflows_manage","sql","session_store_sql","read_agent","list_agents","write_agent","manage_schedule","grep","glob","task"]}}
+{"ts":1798220256963,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798220262793,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220262794,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798220262830,"kind":"hook","name":"agentStop","data":{"sessionId":"c9f5a659-1a8f-4e73-9120-8e554b1437c2","timestamp":1798220262802,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/elklen/tidal-thimble-copilot-200","transcriptPath":"/tmp/claude-0/s/559388172298/scratchpad/_r/elklen/home/.copilot/session-state/c9f5a659-1a8f-4e73-9120-8e554b1437c2/events.jsonl","stopReason":"end_turn","stop_hook_active":false}}
+{"ts":1798220292797,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220292868,"kind":"hook","name":"sessionEnd","data":{"sessionId":"c9f5a659-1a8f-4e73-9120-8e554b1437c2","timestamp":1798220292824,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/elklen/tidal-thimble-copilot-200","reason":"user_exit"}}
+{"ts":1798220293038,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220293040,"kind":"driver","name":"machine-load","data":{"atStart":4.04,"atEnd":3.15}}

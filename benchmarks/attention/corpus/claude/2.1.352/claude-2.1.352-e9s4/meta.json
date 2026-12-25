@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-e9s4",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "bold-tunnel-js-e9s4",
+	"scenario": "default/seeded:ask,interrupt,fix-tests,idle,compact",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode default",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798219458314,
+	"durationSec": 183.574,
+	"exitCode": 129
+}

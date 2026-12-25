@@ -23,6 +23,8 @@ type Fixture = {
 	atSec: number;
 	cols: number;
 	rows: number;
+	cursorRow: number;
+	cursorCol: number;
 	term: string;
 	truth: string;
 	truthBasis: string;
@@ -47,7 +49,23 @@ function frameOf(file: string, cols: number, rows: number): ScreenFrame {
 }
 
 function frame(f: Fixture): ScreenFrame {
-	return frameOf(path.join(DIR, `${f.name}.txt`), f.cols, f.rows);
+	return {
+		...frameOf(path.join(DIR, `${f.name}.txt`), f.cols, f.rows),
+		cursorRow: f.cursorRow,
+		cursorCol: f.cursorCol,
+	};
+}
+
+// What the adapter should say for a fixture: the true state, except after
+// Claude Code has quit to the shell. The benchmark keeps calling that time
+// `done` (a clean exit), while the screen, a dead frame above a shell
+// prompt, must read as `unknown` so it cannot be mistaken for a live agent.
+function isExited(f: Fixture): boolean {
+	return f.truthBasis === "hook.SessionEnd" || /exited$/.test(f.name);
+}
+
+function expected(f: Fixture): string {
+	return isExited(f) ? "unknown" : f.truth;
 }
 
 function fixture(pattern: RegExp): Fixture {
@@ -77,7 +95,7 @@ describe("readClaudeScreen on real screens", () => {
 			(f) => [f.name, f] as const,
 		),
 	)("%s reads as its true state", (_name, f) => {
-		expect(readClaudeScreen(frame(f)).state).toBe(f.truth);
+		expect(readClaudeScreen(frame(f)).state).toBe(expected(f));
 	});
 
 	it.each(Object.entries(KNOWN_MISSES))("known miss %s (%s)", (name) => {
@@ -167,6 +185,53 @@ describe("readClaudeScreen rules", () => {
 		);
 		expect(r).toMatchObject({ state: "waiting", rule: "claude.dialog" });
 		expect(r.detail).toBe("Do you want to proceed?");
+	});
+
+	it("keeps a user-opened /model picker as done", () => {
+		const r = readClaudeScreen(frame(fixture(/user-menu-model$/)));
+		expect(r).toMatchObject({ state: "done", rule: "claude.user-menu" });
+	});
+
+	it("reads Claude's own plugin pop-up by what is behind it", () => {
+		const popups = INDEX.filter((x) => /popup$/.test(x.name));
+		expect(popups.length).toBeGreaterThan(0);
+		for (const f of popups) {
+			const r = readClaudeScreen(frame(f));
+			// Over a running turn the agent is not blocked: working. Over a
+			// permission dialog the tool call still waits for approval.
+			if (f.truth === "working") {
+				expect(r.rule, f.name).toBe("claude.spinner-behind-popup");
+			} else if (f.truth === "waiting") {
+				expect(r.rule, f.name).toBe("claude.permission-behind-popup");
+			}
+			expect(r.state, f.name).toBe(f.truth);
+		}
+	});
+
+	it("returns unknown once Claude has quit to the shell", () => {
+		const exited = INDEX.filter(isExited);
+		expect(exited.length).toBeGreaterThan(1);
+		for (const f of exited) {
+			expect(readClaudeScreen(frame(f)), f.name).toMatchObject({
+				state: "unknown",
+				rule: "claude.exited",
+			});
+		}
+	});
+
+	it("needs the cursor under the box, or the resume hint, to call a frame dead", () => {
+		const f = fixture(/done-hook-stop$/);
+		const live = frame(f);
+		expect(readClaudeScreen(live).state).toBe("done");
+		// The same frame with a shell prompt typed under it and the cursor there.
+		let last = live.lines.length - 1;
+		while (last > 0 && live.lines[last].trim() === "") last--;
+		const lines = [...live.lines];
+		const row = Math.min(last + 1, lines.length - 1);
+		lines[row] = "user@host:repo$ ";
+		expect(
+			readClaudeScreen({ ...live, lines, cursorRow: row, cursorCol: 16 }).rule,
+		).toBe("claude.exited");
 	});
 
 	it("returns unknown for an empty screen", () => {

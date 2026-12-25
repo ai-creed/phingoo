@@ -37,8 +37,14 @@ export function noLoginScenario(
 					} else {
 						await kit.ctl.sleep(pause);
 					}
-					if (step.then === "unknown")
-						kit.label("unknown", "driver.before-final-key");
+					// Unlabelled from the key on: either the CLI exits, or it
+					// loads the next dialog, which is labelled once it is seen.
+					kit.label(
+						"unknown",
+						step.then === "unknown"
+							? "driver.before-final-key"
+							: "driver.answered-dialog",
+					);
 					for (const key of step.keys) {
 						kit.ctl.send(key);
 						await kit.ctl.sleep(250);

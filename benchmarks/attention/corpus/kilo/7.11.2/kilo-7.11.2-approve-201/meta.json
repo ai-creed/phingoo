@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.11.2-approve-201",
+	"cli": "kilo",
+	"cliVersion": "7.11.2",
+	"tier": "scripted-model",
+	"repo": "zesty-inkwell-kilo-201",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.11.2/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219880567,
+	"durationSec": 77.683,
+	"exitCode": 129
+}

@@ -1,0 +1,4 @@
+{"ts":1798220353435,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-ivory-garnet-app)"}}
+{"ts":1798220353671,"kind":"driver","name":"label","data":{"state":"waiting","basis":"screen.auth-dialog"}}
+{"ts":1798220387722,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220390724,"kind":"driver","name":"machine-load","data":{"atStart":4.94,"atEnd":4.05}}

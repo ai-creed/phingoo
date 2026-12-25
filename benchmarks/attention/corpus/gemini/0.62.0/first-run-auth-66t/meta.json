@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-66t",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "no-login",
+	"repo": "g-ivory-garnet-app",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220350009,
+	"durationSec": 40.714,
+	"exitCode": null
+}

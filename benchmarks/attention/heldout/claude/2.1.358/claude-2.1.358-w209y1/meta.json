@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-w209y1",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "fuzzy-yarn-js-w209y1",
+	"scenario": "default/seeded:question,interrupt,idle,edit",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode default",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798220122020,
+	"durationSec": 166.484,
+	"exitCode": 0
+}

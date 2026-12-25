@@ -1,0 +1,35 @@
+       9 +        return (ordered[mid - 1] + ordered[mid]) / 2                                         
+      10      return ordered[mid] 
+
+● Bash(python3 -m pytest -q 2>&1 | tail -n 5)
+  ⎿  ...                                                                      [100%]
+     3 passed in 0.01s
+  ⎿  Allowed by auto mode classifier
+
+● Fixed the bug in stats.py. For even-length input, median returned only the upper middle element. It now
+  averages the two middle elements: return (ordered[mid - 1] + ordered[mid]) / 2. python3 -m pytest -q now
+  passes all 3 tests.
+
+✻ Sautéed for 5s
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

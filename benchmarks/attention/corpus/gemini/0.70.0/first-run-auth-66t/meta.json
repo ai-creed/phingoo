@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-66t",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "no-login",
+	"repo": "g-brisk-fjord-web",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220658855,
+	"durationSec": 41.569,
+	"exitCode": 129
+}

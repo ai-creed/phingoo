@@ -50,6 +50,7 @@ for (const version of existsSync(CORPUS) ? readdirSync(CORPUS) : []) {
 		if (only && !id.includes(only)) continue;
 		const dir = path.join(CORPUS, version, id);
 		if (!existsSync(path.join(dir, "meta.json"))) continue;
+		if (existsSync(path.join(dir, "DRIVER_ERROR.txt"))) continue;
 		const session = loadSession(dir);
 		const truth = deriveLabels(
 			session.events,

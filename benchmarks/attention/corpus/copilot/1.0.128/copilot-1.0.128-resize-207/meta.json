@@ -1,0 +1,15 @@
+{
+	"id": "copilot-1.0.128-resize-207",
+	"cli": "copilot",
+	"cliVersion": "1.0.128",
+	"tier": "scripted-model",
+	"repo": "cobalt-lantern-copilot-207",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GH_TOKEN -u GITHUB_TOKEN -u COPILOT_GITHUB_TOKEN /tmp/claude-0/s/559388172298/scratchpad/copilot/1.0.128/node_modules/.bin/copilot",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220405377,
+	"durationSec": 62.307,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "model-error-66m",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-glossy-inlet-lib",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220305527,
+	"durationSec": 44.198,
+	"exitCode": null
+}

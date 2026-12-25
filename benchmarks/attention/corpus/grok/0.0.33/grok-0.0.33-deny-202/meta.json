@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.33-deny-202",
+	"cli": "grok",
+	"cliVersion": "0.0.33",
+	"tier": "scripted-model",
+	"repo": "umber-cactus-grok-202",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.33/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220114387,
+	"durationSec": 62.701,
+	"exitCode": 0
+}

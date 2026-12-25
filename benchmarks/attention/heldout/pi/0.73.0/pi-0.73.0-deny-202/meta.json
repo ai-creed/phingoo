@@ -1,0 +1,15 @@
+{
+	"id": "pi-0.73.0-deny-202",
+	"cli": "pi",
+	"cliVersion": "0.73.0",
+	"tier": "scripted-model",
+	"repo": "ivory-violet-pi-202",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/pi/0.73.0/node_modules/.bin/pi --provider mock --model scripted-model",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219895629,
+	"durationSec": 43.388,
+	"exitCode": 129
+}

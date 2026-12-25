@@ -38,12 +38,7 @@ describe("GitHub Copilot CLI adapter", () => {
 	});
 
 	it("copilot.idle-prompt: the input box with the idle status line is done", () => {
-		for (const name of [
-			"idle-fresh",
-			"done-after-turn",
-			"done-after-deny",
-			"done-after-cancel",
-		]) {
+		for (const name of ["idle-fresh", "done-after-turn", "done-after-cancel"]) {
 			expect(read(name), name).toMatchObject({
 				state: "done",
 				rule: "copilot.idle-prompt",

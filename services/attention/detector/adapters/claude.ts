@@ -34,9 +34,19 @@ const CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
 const NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
 const CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
 const QUESTION = /\?\s*$/;
+// First-run theme picker: on a short terminal its key hint is cut off, so
+// it is recognised by its heading and the menu cursor.
+const THEME_PICKER =
+	/Choose the text style that looks best with your terminal/i;
 // Pop-ups Claude Code raises by itself. They take the keyboard but the
 // agent is not waiting on them: a turn keeps running underneath.
 const POPUP = /\bplugin recommendation\b/i;
+// Printed by Claude Code as it quits, under its last frame.
+const RESUME_HINT = /^\s*claude --resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
+const RUNNING_TOOL = /^\s*⎿\s+Running…\s*$/u;
+// Pickers the USER opened with a slash command (/model, ...). They look like
+// dialogs, but the agent is idle and nobody is being asked anything.
+const USER_MENU = /^\s*(?:Select model|Switch between Claude models)\b/i;
 const PENDING_TOOL = /^\s*⎿\s+Waiting…\s*$/u;
 const API_ERROR =
 	/^(?:API Error\b|There's an issue with the selected model|Credit balance is too low|Invalid API key|Not logged in\b|Please run \/login|OAuth token (?:has expired|revoked)|Claude (?:AI )?usage limit reached|You've (?:hit|reached) your (?:usage |session |weekly )?limit|Request timed out|Connection error|Unable to connect to (?:the )?(?:Anthropic|API)|Repeated (?:529|server) (?:Overloaded )?errors|Prompt is too long)/i;
@@ -103,6 +113,9 @@ function readDialog(tail: readonly string[]): ScreenReading | null {
 	if (hint && /press enter to (?:continue|retry)/i.test(hint) && !cursor) {
 		return reading("waiting", "claude.press-enter", unbox(hint));
 	}
+	if (cursor && tail.some((l) => THEME_PICKER.test(l))) {
+		return reading("waiting", "claude.dialog", "Choose the text style");
+	}
 	if (!((hint && cursor) || (cursorNumbered && numbered >= 2))) return null;
 	const question =
 		[...tail]
@@ -116,6 +129,14 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	const end = lastContentRow(frame);
 	if (end < 0) return UNKNOWN;
 	const lines = frame.lines;
+	// Claude Code draws inline, so after it quits its last frame (input box
+	// included) stays on screen above the shell prompt. That frame says
+	// nothing about any agent: Claude prints how to resume as it leaves.
+	if (
+		lines.slice(Math.max(0, end - 12), end + 1).some((l) => RESUME_HINT.test(l))
+	) {
+		return reading("unknown", "claude.exited");
+	}
 	const box = findInputBox(lines, end);
 
 	if (box.prompt < 0) {
@@ -133,8 +154,16 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 						break;
 					}
 				}
+				// The live spinner line is drawn right above the pop-up or,
+				// in some versions, under it; a running tool call above it
+				// says "Running…".
 				const behind = above(lines, popupRow, 3);
-				if (hasSpinner(behind)) {
+				const under = lines.slice(Math.max(popupRow, end - 2), end + 1);
+				if (
+					hasSpinner(behind) ||
+					hasSpinner(under) ||
+					behind.slice(0, 2).some((l) => RUNNING_TOOL.test(l))
+				) {
 					return reading("working", "claude.spinner-behind-popup");
 				}
 				// The pop-up can cover a permission dialog: the tool call
@@ -143,6 +172,9 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 					return reading("waiting", "claude.permission-behind-popup");
 				}
 				return reading("done", "claude.popup", dialog.detail);
+			}
+			if (tail.some((l) => USER_MENU.test(l))) {
+				return reading("done", "claude.user-menu");
 			}
 			return dialog;
 		}
@@ -156,6 +188,17 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 			return reading("working", "claude.spinner");
 		}
 		return UNKNOWN;
+	}
+
+	// A live Claude Code keeps the terminal cursor inside its input box (on
+	// every recorded frame). A cursor on a non-empty line under the box is a
+	// shell prompt, or another program, below a dead frame.
+	if (
+		box.bottom >= 0 &&
+		frame.cursorRow > box.bottom &&
+		(lines[frame.cursorRow] ?? "").trim() !== ""
+	) {
+		return reading("unknown", "claude.exited");
 	}
 
 	// Input box on screen. A turn is running when the footer under the box
@@ -179,6 +222,10 @@ export const claudeAdapter: AgentAdapter = {
 	label: "Claude Code",
 	binaries: ["claude", "claude-code"],
 	titlePattern: /\bclaude\b(?!-\d)/i,
-	settle: DEFAULT_SETTLE,
+	// Measured on the recorded corpus: while a turn runs, Claude Code's screen
+	// never reads as the idle prompt except for <= 0.3 s right after a prompt
+	// is submitted (before the spinner is drawn), so `done` needs far less
+	// than the default 900 ms to be safe.
+	settle: { ...DEFAULT_SETTLE, done: 400 },
 	readScreen: readClaudeScreen,
 };

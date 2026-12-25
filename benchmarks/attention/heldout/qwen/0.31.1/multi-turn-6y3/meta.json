@@ -1,0 +1,15 @@
+{
+	"id": "multi-turn-6y3",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-tidy-garnet-web",
+	"scenario": "multi-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798220308109,
+	"durationSec": 51.366,
+	"exitCode": 129
+}

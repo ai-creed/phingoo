@@ -1,0 +1,15 @@
+{
+	"id": "folder-trust-66s",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-nimble-kiln-web",
+	"scenario": "folder-trust",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220267033,
+	"durationSec": 38.4,
+	"exitCode": null
+}

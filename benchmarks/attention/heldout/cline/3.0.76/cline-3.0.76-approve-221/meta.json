@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.76-approve-221",
+	"cli": "cline",
+	"cliVersion": "3.0.76",
+	"tier": "scripted-model",
+	"repo": "jolly-quarry-cline-221",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.76/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/1x7ndir/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/1x7ndir/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220655943,
+	"durationSec": 65.281,
+	"exitCode": 0
+}

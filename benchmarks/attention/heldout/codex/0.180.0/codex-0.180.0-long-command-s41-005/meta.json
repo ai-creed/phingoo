@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.180.0-long-command-s41-005",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "scripted-model",
+	"repo": "codex-thistle-webhooks",
+	"scenario": "long-command",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798219444598,
+	"durationSec": 77.096,
+	"exitCode": 0
+}

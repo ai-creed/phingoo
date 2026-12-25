@@ -1,0 +1,15 @@
+{
+	"id": "shell-approve-66c",
+	"cli": "gemini",
+	"cliVersion": "0.54.4",
+	"tier": "scripted-model",
+	"repo": "g-umber-willow-app",
+	"scenario": "shell-approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.54.4/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220127195,
+	"durationSec": 22.663,
+	"exitCode": null
+}

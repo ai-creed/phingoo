@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.172.0-approve-command-no-s41-008",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "scripted-model",
+	"repo": "codex-moss-importer",
+	"scenario": "approve-command-no",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220704011,
+	"durationSec": 56.094,
+	"exitCode": 0
+}

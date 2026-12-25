@@ -59,7 +59,6 @@ export function appendEvent(eventsFile: string, event: SessionEvent): void {
 	appendFileSync(eventsFile, `${JSON.stringify(event)}\n`);
 }
 
-
 // Machine-wide cap on concurrent recordings. Several drivers record at once;
 // past a handful of agent CLIs the box is so loaded that TUIs take seconds
 // to paint and hooks arrive late, which silently corrupts the timing every
@@ -67,8 +66,10 @@ export function appendEvent(eventsFile: string, event: SessionEvent): void {
 const SLOT_DIR =
 	process.env.ATTENTION_BENCH_SLOT_DIR ??
 	path.join(os.tmpdir(), "phingoo-attention-bench-slots");
-const SLOTS = Number(process.env.ATTENTION_BENCH_SLOTS ?? 8);
-const MAX_LOAD = Number(process.env.ATTENTION_BENCH_MAX_LOAD ?? os.cpus().length * 1.5);
+const SLOTS = Number(process.env.ATTENTION_BENCH_SLOTS ?? 12);
+const MAX_LOAD = Number(
+	process.env.ATTENTION_BENCH_MAX_LOAD ?? os.cpus().length * 1.5,
+);
 
 function pidAlive(pid: number): boolean {
 	try {
@@ -79,15 +80,35 @@ function pidAlive(pid: number): boolean {
 	}
 }
 
-async function acquireSlot(): Promise<() => void> {
+// No one CLI may hold more than this many slots, so a long queue of one
+// agent's sessions cannot starve the others.
+const LANE_SLOTS = Number(process.env.ATTENTION_BENCH_LANE_SLOTS ?? 4);
+
+function laneCount(lane: string): number {
+	let n = 0;
+	for (let i = 0; i < SLOTS; i++) {
+		try {
+			if (
+				readFileSync(path.join(SLOT_DIR, `slot-${i}`, "lane"), "utf8") === lane
+			)
+				n++;
+		} catch {
+			// Free slot, or held by an older recorder that wrote no lane.
+		}
+	}
+	return n;
+}
+
+async function acquireSlot(lane: string): Promise<() => void> {
 	mkdirSync(SLOT_DIR, { recursive: true });
 	for (;;) {
-		if (os.loadavg()[0] <= MAX_LOAD) {
+		if (os.loadavg()[0] <= MAX_LOAD && laneCount(lane) < LANE_SLOTS) {
 			for (let i = 0; i < SLOTS; i++) {
 				const slot = path.join(SLOT_DIR, `slot-${i}`);
 				try {
 					mkdirSync(slot);
 					writeFileSync(path.join(slot, "pid"), String(process.pid));
+					writeFileSync(path.join(slot, "lane"), lane);
 					return () => rmSync(slot, { recursive: true, force: true });
 				} catch {
 					try {
@@ -113,7 +134,7 @@ export async function recordSession(opts: RecordOptions): Promise<string> {
 	writeFileSync(eventsFile, "");
 	const extraEnv = (await opts.prepare?.({ dir, eventsFile })) ?? {};
 
-	const releaseSlot = await acquireSlot();
+	const releaseSlot = await acquireSlot(opts.meta.cli);
 	const loadAtStart = os.loadavg()[0];
 	const term = new Terminal({ cols, rows, allowProposedApi: true });
 	const cast: CastEvent[] = [];

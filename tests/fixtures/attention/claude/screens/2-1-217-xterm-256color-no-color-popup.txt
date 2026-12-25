@@ -1,0 +1,35 @@
+  ⎿  Added 1 line, removed 1 line
+       6      ordered = sorted(values)
+       7      mid = len(ordered) // 2
+       8      if len(ordered) % 2 == 0:
+       9 -        return ordered[mid]                                                                  
+       9 +        return (ordered[mid - 1] + ordered[mid]) / 2                                         
+      10      return ordered[mid] 
+
+● Bash(python3 -m pytest -q 2>&1 | tail -n 5)
+  ⎿  ...                                                                      [100%]
+     3 passed in 0.01s
+  ⎿  Allowed by auto mode classifier
+
+● Fixed the bug in stats.py. For even-length input, median returned only the upper middle element. It now
+  averages the two middle elements: return (ordered[mid - 1] + ordered[mid]) / 2. python3 -m pytest -q now
+  passes all 3 tests.
+
+✻ Sautéed for 5s
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ LSP plugin recommendation
+
+   LSP provides code intelligence like go-to-definition and error checking
+
+   Plugin: pyright-lsp
+   Python language server (Pyright) for type checking and code intelligence
+   Triggered by: .py files
+
+   Would you like to install this LSP plugin?
+   ❯ 1. Yes, install pyright-lsp
+     2. No, not now
+     3. Never for pyright-lsp
+     4. Disable all LSP recommendations
+
+

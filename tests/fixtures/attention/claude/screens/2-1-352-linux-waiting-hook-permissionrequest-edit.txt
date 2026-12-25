@@ -1,0 +1,40 @@
+     │     return (ordered[mid - 1] + ordered[mid]) / 2                                                                │
+     │ return ordered[mid]                                                                                             │
+     │                                                                                                                 │
+     │ Odd branch is unchanged. mean is untouched.                                                                     │
+     │                                                                                                                 │
+     │ Verification                                                                                                    │
+     │                                                                                                                 │
+     │ - python3 -m pytest -q → expect 3 passed.                                                                       │
+     │ - Optional: empty input still raises (IndexError on ordered[mid]/mid - 1 path); not in scope unless the user    │
+     │   wants explicit handling.                                                                                      │
+     ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+     
+> The test for this repo fails (python3 -m pytest -q). Fix the bug in stats.py and run the test to confirm it passes.   
+
+  Read 1 file 
+
+● Update(stats.py)
+
+  Running 1 shell command…
+  ⎿  $ python3 -m pytest -q 2>&1 | tail -5
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Edit file
+ stats.py
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  6      ordered = sorted(values)
+  7      mid = len(ordered) // 2
+  8      if len(ordered) % 2 == 0:
+  9 -        return ordered[mid]                                                                                        
+  9 +        return (ordered[mid - 1] + ordered[mid]) / 2                                                               
+ 10      return ordered[mid]
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to make this edit to stats.py?
+ > 1. Yes
+   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)
+   3. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

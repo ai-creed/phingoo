@@ -1,0 +1,15 @@
+{
+	"id": "pi-0.73.0-multi-tool-203",
+	"cli": "pi",
+	"cliVersion": "0.73.0",
+	"tier": "scripted-model",
+	"repo": "tidal-pebble-pi-203",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/pi/0.73.0/node_modules/.bin/pi --provider mock --model scripted-model",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219895151,
+	"durationSec": 60.089,
+	"exitCode": 129
+}

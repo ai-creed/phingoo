@@ -1,0 +1,15 @@
+{
+	"id": "auggie-1.3.0-trust-then-login-200",
+	"cli": "auggie",
+	"cliVersion": "1.3.0",
+	"tier": "no-login",
+	"repo": "plucky-meadow-auggie-200",
+	"scenario": "trust-then-login",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u AUGMENT_SESSION_AUTH -u AUGMENT_API_TOKEN /tmp/claude-0/s/559388172298/scratchpad/auggie/1.3.0/node_modules/.bin/auggie",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220572273,
+	"durationSec": 51.048,
+	"exitCode": 0
+}

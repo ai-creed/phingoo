@@ -191,6 +191,10 @@ export const codexAdapter: AgentAdapter = {
 	label: "Codex",
 	binaries: ["codex"],
 	titlePattern: /\bcodex\b/i,
-	settle: DEFAULT_SETTLE,
+	// Codex keeps its status line (or the footer hint / title spinner) up for
+	// the whole turn, tool calls included: across the corpus no stretch of a
+	// running turn longer than 0.12 s reads as idle, so "done" needs far
+	// less than the default 900 ms to be believed.
+	settle: { ...DEFAULT_SETTLE, done: 400 },
 	readScreen: readCodexScreen,
 };

@@ -38,6 +38,8 @@ type ScreenFixture = {
 	atSec: number;
 	cols: number;
 	rows: number;
+	cursorRow: number;
+	cursorCol: number;
 	term: string;
 	truth: string;
 	truthBasis: string;
@@ -67,6 +69,7 @@ for (const version of existsSync(CORPUS) ? readdirSync(CORPUS).sort() : []) {
 	for (const id of readdirSync(path.join(CORPUS, version)).sort()) {
 		const dir = path.join(CORPUS, version, id);
 		if (!existsSync(path.join(dir, "meta.json"))) continue;
+		if (existsSync(path.join(dir, "DRIVER_ERROR.txt"))) continue;
 		const session = loadSession(dir);
 		const { meta } = session;
 		const truth = deriveLabels(session.events, meta, session.endSec).spans;
@@ -96,6 +99,18 @@ for (const version of existsSync(CORPUS) ? readdirSync(CORPUS).sort() : []) {
 			});
 		}
 		for (const e of session.events) {
+			if (
+				e.kind === "hook" &&
+				e.name === "SessionEnd" &&
+				meta.scenario.includes("@shell") &&
+				(e.data as { reason?: string }).reason !== "clear"
+			) {
+				wanted.push({
+					t: (e.ts - meta.startedAtMs) / 1000 + 3,
+					bucket: "exited",
+					note: "Claude Code has quit; a shell prompt sits under its last frame",
+				});
+			}
 			if (e.kind !== "driver" || e.name !== "step") continue;
 			const step = e.data as { name?: string; data?: Record<string, unknown> };
 			const t = (e.ts - meta.startedAtMs) / 1000;
@@ -185,6 +200,10 @@ for (const version of existsSync(CORPUS) ? readdirSync(CORPUS).sort() : []) {
 			}
 			const span = truthAt(w.t);
 			if (!span || span.state === "unknown") continue;
+			// Not within 0.6 s of a label change: the screen and the label
+			// swap within a frame or two of each other, so a cut that close
+			// to the edge is not a fair example of either state.
+			if (w.t - span.t0 < 0.6 || span.t1 - w.t < 0.6) continue;
 			taken.add(key);
 			const frame = frameFromBuffer(term.buffer.active, {
 				cols: term.cols,
@@ -200,6 +219,8 @@ for (const version of existsSync(CORPUS) ? readdirSync(CORPUS).sort() : []) {
 				atSec: Math.round(w.t * 100) / 100,
 				cols: term.cols,
 				rows: term.rows,
+				cursorRow: frame.cursorRow,
+				cursorCol: frame.cursorCol,
 				term: termKey,
 				truth: span.state,
 				truthBasis: span.basis,

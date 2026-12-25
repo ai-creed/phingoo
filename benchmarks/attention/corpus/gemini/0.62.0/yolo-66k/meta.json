@@ -1,0 +1,15 @@
+{
+	"id": "yolo-66k",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-ivory-ember-cli",
+	"scenario": "yolo",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini --yolo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220228968,
+	"durationSec": 37.966,
+	"exitCode": null
+}

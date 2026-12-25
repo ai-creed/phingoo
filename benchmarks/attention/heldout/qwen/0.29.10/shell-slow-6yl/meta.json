@@ -1,0 +1,15 @@
+{
+	"id": "shell-slow-6yl",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-lucid-orchard-app",
+	"scenario": "shell-slow",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798220658854,
+	"durationSec": 44.68,
+	"exitCode": 129
+}

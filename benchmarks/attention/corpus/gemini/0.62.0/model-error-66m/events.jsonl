@@ -1,0 +1,31 @@
+{"ts":1798220308426,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-glossy-inlet-lib)"}}
+{"ts":1798220308711,"kind":"hook","name":"SessionStart","data":{"session_id":"059a5c10-6b9b-4780-b5b8-ebd74a7e2313","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/home/.gemini/tmp/g-glossy-inlet-lib/chats/session-2026-12-25T17-38-059a5c10.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/g-glossy-inlet-lib","hook_event_name":"SessionStart","timestamp":"2026-12-25T17:38:28.662Z","source":"startup"}}
+{"ts":1798220308723,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart"}}
+{"ts":1798220310846,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220310881,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-glossy-inlet-lib)"}}
+{"ts":1798220310901,"kind":"hook","name":"BeforeAgent","data":{"session_id":"059a5c10-6b9b-4780-b5b8-ebd74a7e2313","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/home/.gemini/tmp/g-glossy-inlet-lib/chats/session-2026-12-25T17-38-059a5c10.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/g-glossy-inlet-lib","hook_event_name":"BeforeAgent","timestamp":"2026-12-25T17:38:30.865Z","prompt":"is the timeout value reasonable?"}}
+{"ts":1798220310925,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798220310925,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798220310932,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.BeforeAgent"}}
+{"ts":1798220310944,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"error","tag":"fatal"}}
+{"ts":1798220310944,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220313023,"kind":"model","name":"error","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"error","tag":"fatal","status":400}}
+{"ts":1798220313026,"kind":"driver","name":"label","data":{"state":"failed","basis":"model.sent-fatal-error"}}
+{"ts":1798220313143,"kind":"hook","name":"AfterAgent","data":{"session_id":"059a5c10-6b9b-4780-b5b8-ebd74a7e2313","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/home/.gemini/tmp/g-glossy-inlet-lib/chats/session-2026-12-25T17-38-059a5c10.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/g-glossy-inlet-lib","hook_event_name":"AfterAgent","timestamp":"2026-12-25T17:38:33.068Z","prompt":"is the timeout value reasonable?","prompt_response":"[no response text]","stop_hook_active":false}}
+{"ts":1798220313162,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-glossy-inlet-lib)"}}
+{"ts":1798220313185,"kind":"driver","name":"label","data":{"state":"failed","basis":"hook.AfterAgent+model.fatal-error"}}
+{"ts":1798220332309,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220332341,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-glossy-inlet-lib)"}}
+{"ts":1798220332368,"kind":"hook","name":"BeforeAgent","data":{"session_id":"059a5c10-6b9b-4780-b5b8-ebd74a7e2313","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/home/.gemini/tmp/g-glossy-inlet-lib/chats/session-2026-12-25T17-38-059a5c10.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/g-glossy-inlet-lib","hook_event_name":"BeforeAgent","timestamp":"2026-12-25T17:38:52.323Z","prompt":"is the timeout value reasonable?"}}
+{"ts":1798220332375,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.BeforeAgent"}}
+{"ts":1798220332380,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798220332380,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798220332387,"kind":"model","name":"request","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798220332387,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220336281,"kind":"model","name":"response-start","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798220337592,"kind":"model","name":"response-end","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220337641,"kind":"hook","name":"AfterAgent","data":{"session_id":"059a5c10-6b9b-4780-b5b8-ebd74a7e2313","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/home/.gemini/tmp/g-glossy-inlet-lib/chats/session-2026-12-25T17-38-059a5c10.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/attention-work/gemini/0.62.0/model-error-66m/g-glossy-inlet-lib","hook_event_name":"AfterAgent","timestamp":"2026-12-25T17:38:57.595Z","prompt":"is the timeout value reasonable?","prompt_response":"Retries are bounded, so a flaky upstream cannot stall the worker forever. are  bounded,  so  a  flaky  upstream  cannot  stall  the  worker  forever. ","stop_hook_active":false}}
+{"ts":1798220337651,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.AfterAgent"}}
+{"ts":1798220337664,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-glossy-inlet-lib)"}}
+{"ts":1798220346720,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220349731,"kind":"driver","name":"machine-load","data":{"atStart":4.22,"atEnd":4.94}}

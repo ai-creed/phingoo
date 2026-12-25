@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.46-deny-222",
+	"cli": "continue",
+	"cliVersion": "1.5.46",
+	"tier": "scripted-model",
+	"repo": "eager-quarry-continue-222",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.46/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/15boucp/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220132590,
+	"durationSec": 38.871,
+	"exitCode": 0
+}

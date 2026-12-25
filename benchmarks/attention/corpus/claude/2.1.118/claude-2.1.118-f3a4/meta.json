@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-f3a4",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "damp-harbor-ts-f3a4",
+	"scenario": "plan/trusted:plan,idle,subagent,compact",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798219481250,
+	"durationSec": 178.732,
+	"exitCode": 0
+}

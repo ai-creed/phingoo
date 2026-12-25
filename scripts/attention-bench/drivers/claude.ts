@@ -306,6 +306,8 @@ type RunOptions = {
 	cliRoot: string;
 	workRoot: string;
 	only: string | null;
+	/** Force (true/false) launching from an interactive shell. */
+	shell: boolean | null;
 	/** Force one TERM value instead of the weighted mix. */
 	term: string | null;
 	/** Do not START a session while the 1-minute load is above this. */
@@ -386,6 +388,17 @@ async function recordOne(
 		[opts.term ?? "xterm-256color", opts.term ? 1 : 0],
 	]);
 	const noColor = rng.chance(0.08);
+	// Some sessions start Claude Code from an interactive shell, as in a
+	// terminal tab, and return to the shell prompt at the end.
+	const viaShell = opts.shell ?? rng.chance(0.15);
+	const claudeArgs = [
+		"--model",
+		plan.brokenModel ? "claude-nonexistent-9" : modelArg(opts.version),
+		"--permission-mode",
+		plan.mode,
+	];
+	const binary = claudeBinary(opts.cliRoot, opts.version);
+	if (viaShell) plan.shellCommand = [binary, ...claudeArgs].join(" ");
 	const id = `claude-${opts.version}-${serial}`;
 	const meta: RecordOptions["meta"] = {
 		id,
@@ -397,7 +410,7 @@ async function recordOne(
 			.map((a) => a.kind)
 			.join(
 				",",
-			)}${term === "xterm-256color" ? "" : `@${term}`}${noColor ? "@no-color" : ""}`,
+			)}${term === "xterm-256color" ? "" : `@${term}`}${noColor ? "@no-color" : ""}${viaShell ? "@shell" : ""}`,
 		origin: "phingoo",
 	};
 	plan.onLoginScreen = () => {
@@ -413,13 +426,8 @@ async function recordOne(
 	const dir = await recordSession({
 		repoRoot: REPO_ROOT,
 		meta,
-		command: claudeBinary(opts.cliRoot, opts.version),
-		args: [
-			"--model",
-			plan.brokenModel ? "claude-nonexistent-9" : modelArg(opts.version),
-			"--permission-mode",
-			plan.mode,
-		],
+		command: viaShell ? "bash" : binary,
+		args: viaShell ? ["--noprofile", "--norc", "-i"] : claudeArgs,
 		cwd: repo.dir,
 		cols,
 		rows,
@@ -428,6 +436,7 @@ async function recordOne(
 			CLAUDE_CONFIG_DIR: configDir,
 			DISABLE_AUTOUPDATER: "1",
 			TERM: term,
+			...(viaShell ? { PS1: "\\u@\\h:\\W\\$ " } : {}),
 			...(noColor ? { NO_COLOR: "1" } : {}),
 		},
 		prepare: async ({ eventsFile }) => ({ PHINGOO_BENCH_EVENTS: eventsFile }),
@@ -529,6 +538,7 @@ async function main(): Promise<void> {
 		workRoot: arg("work-root") ?? path.join(cliRoot, "claude-bench-work"),
 		only: arg("only"),
 		term: arg("term"),
+		shell: arg("shell") === null ? null : arg("shell") === "1",
 		startLoad: Number(arg("start-load", "5")),
 		maxLoad: Number(arg("max-load", "10")),
 	};

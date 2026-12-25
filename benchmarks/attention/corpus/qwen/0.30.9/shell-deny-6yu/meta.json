@@ -1,0 +1,15 @@
+{
+	"id": "shell-deny-6yu",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-opal-garnet-cli",
+	"scenario": "shell-deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798220328969,
+	"durationSec": 32.722,
+	"exitCode": 129
+}

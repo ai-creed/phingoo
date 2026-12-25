@@ -1,0 +1,15 @@
+{
+	"id": "amp-0.0.1798185640-g7ad30a-login-prompt-no-200",
+	"cli": "amp",
+	"cliVersion": "0.0.1798185640-g7ad30a",
+	"tier": "no-login",
+	"repo": "jolly-cactus-amp-200",
+	"scenario": "login-prompt-no",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u AMP_API_KEY /tmp/claude-0/s/559388172298/scratchpad/amp/0.0.1798185640-g7ad30a/node_modules/.bin/amp",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220522450,
+	"durationSec": 29.031,
+	"exitCode": 1
+}

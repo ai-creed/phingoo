@@ -1,0 +1,15 @@
+{
+	"id": "multi-tool-6yb",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-tidy-valley-app",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220181055,
+	"durationSec": 48.622,
+	"exitCode": 129
+}
