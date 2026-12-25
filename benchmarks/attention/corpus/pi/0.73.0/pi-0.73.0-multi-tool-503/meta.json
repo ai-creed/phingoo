@@ -1,0 +1,15 @@
+{
+	"id": "pi-0.73.0-multi-tool-503",
+	"cli": "pi",
+	"cliVersion": "0.73.0",
+	"tier": "scripted-model",
+	"repo": "keen-upland-pi-503",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/pi/0.73.0/node_modules/.bin/pi --provider mock --model scripted-model",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798228186052,
+	"durationSec": 61.354,
+	"exitCode": 129
+}

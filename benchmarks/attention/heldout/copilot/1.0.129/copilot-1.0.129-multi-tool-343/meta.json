@@ -1,0 +1,15 @@
+{
+	"id": "copilot-1.0.129-multi-tool-343",
+	"cli": "copilot",
+	"cliVersion": "1.0.129",
+	"tier": "scripted-model",
+	"repo": "fuzzy-dynamo-copilot-343",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GH_TOKEN -u GITHUB_TOKEN -u COPILOT_GITHUB_TOKEN /tmp/claude-0/s/559388172298/scratchpad/copilot/1.0.129/node_modules/.bin/copilot",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798227708929,
+	"durationSec": 84.742,
+	"exitCode": 0
+}

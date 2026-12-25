@@ -1,0 +1,12 @@
+{"ts":1798228800101,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798228800196,"kind":"hook","name":"sessionStart","data":{"sessionId":"52efbb78-98a3-4163-81a1-acea09175666","timestamp":1798228800162,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/x9s03i/cobalt-garnet-copilot-500","source":"new","initialPrompt":"Check a.js runs cleanly and report what it prints"}}
+{"ts":1798228800224,"kind":"hook","name":"userPromptSubmitted","data":{"sessionId":"52efbb78-98a3-4163-81a1-acea09175666","timestamp":1798228800197,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/x9s03i/cobalt-garnet-copilot-500","prompt":"Check a.js runs cleanly and report what it prints"}}
+{"ts":1798228800255,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["bash","read_bash","stop_bash","list_bash","view","create","edit","fetch_copilot_cli_documentation","skill","ask_user","run_dynamic_workflow","dynamic_workflows_manage","sql","session_store_sql","read_agent","list_agents","write_agent","manage_schedule","grep","glob","task"]}}
+{"ts":1798228803002,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798228807424,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798228807424,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798228807458,"kind":"hook","name":"agentStop","data":{"sessionId":"52efbb78-98a3-4163-81a1-acea09175666","timestamp":1798228807431,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/x9s03i/cobalt-garnet-copilot-500","transcriptPath":"/tmp/claude-0/s/559388172298/scratchpad/_r/x9s03i/home/.copilot/session-state/52efbb78-98a3-4163-81a1-acea09175666/events.jsonl","stopReason":"end_turn","stop_hook_active":false}}
+{"ts":1798228857157,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798228857210,"kind":"hook","name":"sessionEnd","data":{"sessionId":"52efbb78-98a3-4163-81a1-acea09175666","timestamp":1798228857184,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/x9s03i/cobalt-garnet-copilot-500","reason":"user_exit"}}
+{"ts":1798228857341,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798228857393,"kind":"driver","name":"machine-load","data":{"atStart":0.02,"atEnd":0.07,"cpus":4}}

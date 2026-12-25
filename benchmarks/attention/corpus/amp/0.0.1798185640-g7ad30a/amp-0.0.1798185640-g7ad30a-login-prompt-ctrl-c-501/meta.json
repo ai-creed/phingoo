@@ -1,0 +1,15 @@
+{
+	"id": "amp-0.0.1798185640-g7ad30a-login-prompt-ctrl-c-501",
+	"cli": "amp",
+	"cliVersion": "0.0.1798185640-g7ad30a",
+	"tier": "no-login",
+	"repo": "plucky-garnet-amp-501",
+	"scenario": "login-prompt-ctrl-c",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u AMP_API_KEY /tmp/claude-0/s/559388172298/scratchpad/amp/0.0.1798185640-g7ad30a/node_modules/.bin/amp",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798229242431,
+	"durationSec": 31.734,
+	"exitCode": 1
+}

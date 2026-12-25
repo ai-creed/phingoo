@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.47-approve-341",
+	"cli": "continue",
+	"cliVersion": "1.5.47",
+	"tier": "scripted-model",
+	"repo": "eager-ember-continue-341",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.47/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/l2saet/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798229322990,
+	"durationSec": 74.332,
+	"exitCode": 0
+}

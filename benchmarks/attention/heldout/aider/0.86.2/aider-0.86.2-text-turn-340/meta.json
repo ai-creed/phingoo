@@ -1,0 +1,15 @@
+{
+	"id": "aider-0.86.2-text-turn-340",
+	"cli": "aider",
+	"cliVersion": "0.86.2",
+	"tier": "scripted-model",
+	"repo": "fuzzy-upland-aider-340",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/aider/0.86.2/bin/aider --model openai/scripted-model --openai-api-base http://127.0.0.1:36115/v1 --openai-api-key sk-mock --no-check-update --analytics-disable --no-show-model-warnings --no-gitignore --no-auto-commits --edit-format diff",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798229450205,
+	"durationSec": 45.418,
+	"exitCode": 0
+}

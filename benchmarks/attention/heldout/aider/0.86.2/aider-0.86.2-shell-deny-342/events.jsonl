@@ -1,0 +1,9 @@
+{"ts":1798229557481,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798229559313,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"gated","offered":[]}}
+{"ts":1798229560618,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"gated"}}
+{"ts":1798229562171,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"gated","aborted":false}}
+{"ts":1798229562171,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798229575005,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.answered-no"}}
+{"ts":1798229608678,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798229608702,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798229608799,"kind":"driver","name":"machine-load","data":{"atStart":0.11,"atEnd":0.54,"cpus":4}}

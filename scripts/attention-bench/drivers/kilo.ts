@@ -82,6 +82,10 @@ export const kiloProfile: CliProfile = {
 		cancel: ["\x1b", "\x1b"],
 	},
 	denyEndsTurn: true,
+	// "Reject" opens a second dialog ("Reject permission — Tell Kilo what to
+	// do differently") that the shared deny scenario does not answer, so its
+	// labels would be wrong. Not recorded until the scenario handles it.
+	skip: ["deny"],
 	shellIsGated: true,
 	startupTimeoutMs: 90_000,
 };

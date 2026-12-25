@@ -1,0 +1,12 @@
+{"ts":1798227893330,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798227893342,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798227893343,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798227893344,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798227893345,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"offered":["agent_dispatch","agent_send","agent_status","agent_stop","agentic_fetch","bash","crush_info","edit","fetch","glob","grep","job_kill","job_output","ls","lsp_diagnostics","question","sourcegraph","terminal","todos","view","write"]}}
+{"ts":1798227896299,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"]}}
+{"ts":1798227896300,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"aborted":false}}
+{"ts":1798227896300,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798227914591,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-deny-on-permission"}}
+{"ts":1798227944668,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798227944885,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798227946242,"kind":"driver","name":"machine-load","data":{"atStart":1.62,"atEnd":1.45,"cpus":4}}

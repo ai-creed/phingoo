@@ -55,12 +55,16 @@
 			"html": "<b>Hooks and outside-Phingoo sessions connected to the app.</b> Settings can install or remove each agent’s hooks; agents started in another terminal show up through their hooks."
 		},
 		{
-			"state": "",
-			"html": "<b>In progress.</b> The remaining agent CLIs (Kilo, Pi, Grok, Amp, Auggie, Droid), reading the state Codex and Qwen Code now announce themselves, and two benchmark tests that still fail after a timing change."
+			"state": "done",
+			"html": "<b>Fifteen more agent CLIs, against scripted stand-ins for their models.</b> Codex, Gemini CLI, Qwen Code, opencode, Copilot CLI, aider, Crush, Cline, Kilo, Continue, pi and Grok CLI have their own readers; Amp, Auggie and Factory droid only have their signed-out screens. On 220 held-out sessions (3.3 agent-hours, newer versions): 98.03% agreement, no false needs-you, none of 111 waits missed, 95% noticed within 0.6 s. This proves the readers work; it is not proof of accuracy on real models."
+		},
+		{
+			"state": "done",
+			"html": "<b>Self-announced state.</b> Codex 0.172+, Qwen Code, Crush and Copilot CLI announce their state through the terminal; the detector now reads it, after a short hold because Qwen briefly announces “done” before most tool calls."
 		},
 		{
 			"state": "open",
-			"html": "<b>Not done.</b> Antigravity and Cursor readers (blocked downloads), real-model recordings for anything but Claude Code, the 5,000-session and 3,000-hour corpus, nightly re-runs against new releases, marketplace publishing."
+			"html": "<b>Not done.</b> Antigravity, Cursor and Codebuff readers (blocked downloads), real-model recordings for anything but Claude Code, the 5,000-session and 3,000-hour corpus (about 770 sessions and 6 held-out hours so far), nightly re-runs against new releases, marketplace publishing, an end-to-end test of the self-announced state in the app."
 		}
 	]
 }

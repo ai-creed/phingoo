@@ -100,6 +100,9 @@ var AgentStateDetector = class {
   }
   pushSignal(signal) {
     const state = SIGNAL_STATE[signal.kind];
+    if (signal.tentative && this.verdict.state !== "unknown") {
+      return this.poll(signal.at);
+    }
     if (signal.source === "terminal" && state !== null) {
       if (state === this.signal?.state) {
         this.heldSignal = null;
