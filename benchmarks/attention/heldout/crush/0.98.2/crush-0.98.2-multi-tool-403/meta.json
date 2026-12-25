@@ -1,0 +1,15 @@
+{
+	"id": "crush-0.98.2-multi-tool-403",
+	"cli": "crush",
+	"cliVersion": "0.98.2",
+	"tier": "scripted-model",
+	"repo": "hollow-falcon-crush-403",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/0.98.2/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222673746,
+	"durationSec": 110.187,
+	"exitCode": 0
+}

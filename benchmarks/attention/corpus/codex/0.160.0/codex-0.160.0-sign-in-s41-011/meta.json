@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.160.0-sign-in-s41-011",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "no-login",
+	"repo": "codex-willow-forms",
+	"scenario": "sign-in",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221537572,
+	"durationSec": 66.684,
+	"exitCode": 0
+}

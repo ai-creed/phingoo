@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-w289s1",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "plain-yarn-ts-w289s1",
+	"scenario": "default/seeded:decoy,idle,bash@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798222833855,
+	"durationSec": 130.201,
+	"exitCode": 0
+}

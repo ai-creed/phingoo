@@ -1,0 +1,30 @@
+ 
+  >_ OpenAI Codex (v0.172.0)
+     /var/tmp/phingoo-attention/codex/codex-0.172.0-model-error-s41-004/codex-tide-charts
+ 
+ 
+› refactor the retry logic into one helper
+ 
+ 
+■ unexpected status 401 Unauthorized: Incorrect API key provided., url: http://127.0.0.1:44983/v1/
+responses
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+› Ask Codex to do anything
+ 
+  GPT-5.5 default · /var/tmp/phingoo-attention/codex/codex-0.172.0-model-error-s41-004/codex-tide-
+  charts · Scripted bench task
+  ← for agents · ? for shortcuts                                           ⚠ 1 warning · f2 to view

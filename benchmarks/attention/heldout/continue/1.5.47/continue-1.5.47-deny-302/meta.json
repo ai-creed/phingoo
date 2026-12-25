@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.47-deny-302",
+	"cli": "continue",
+	"cliVersion": "1.5.47",
+	"tier": "scripted-model",
+	"repo": "rustic-yonder-continue-302",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.47/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/okgw81/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221418571,
+	"durationSec": 50.08,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-6ys",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "no-login",
+	"repo": "q-tidy-meadow-api",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220901830,
+	"durationSec": 18.693,
+	"exitCode": 129
+}

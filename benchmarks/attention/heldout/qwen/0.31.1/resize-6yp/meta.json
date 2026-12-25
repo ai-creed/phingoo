@@ -1,0 +1,15 @@
+{
+	"id": "resize-6yp",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-rustic-delta-lib",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798221200648,
+	"durationSec": 42.023,
+	"exitCode": 129
+}

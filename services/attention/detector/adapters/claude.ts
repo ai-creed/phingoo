@@ -36,6 +36,7 @@ const CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
 const QUESTION = /\?\s*$/;
 // First-run theme picker: on a short terminal its key hint is cut off, so
 // it is recognised by its heading and the menu cursor.
+const ONBOARDING = /^\s*Let's get started\.?\s*$/i;
 const THEME_PICKER =
 	/Choose the text style that looks best with your terminal/i;
 // Pop-ups Claude Code raises by itself. They take the keyboard but the
@@ -46,7 +47,12 @@ const RESUME_HINT = /^\s*claude --resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
 const RUNNING_TOOL = /^\s*⎿\s+Running…\s*$/u;
 // Pickers the USER opened with a slash command (/model, ...). They look like
 // dialogs, but the agent is idle and nobody is being asked anything.
-const USER_MENU = /^\s*(?:Select model|Switch between Claude models)\b/i;
+const USER_MENU: readonly RegExp[] = [
+	/^\s*Select model\s*$/i,
+	/^\s*Switch between Claude models\b/i,
+	/^\s*Settings\s+Status\s+Config\b/i,
+];
+const RULE_LINE = /^\s*[─━▔]{12,}\s*$/u;
 const PENDING_TOOL = /^\s*⎿\s+Waiting…\s*$/u;
 const API_ERROR =
 	/^(?:API Error\b|There's an issue with the selected model|Credit balance is too low|Invalid API key|Not logged in\b|Please run \/login|OAuth token (?:has expired|revoked)|Claude (?:AI )?usage limit reached|You've (?:hit|reached) your (?:usage |session |weekly )?limit|Request timed out|Connection error|Unable to connect to (?:the )?(?:Anthropic|API)|Repeated (?:529|server) (?:Overloaded )?errors|Prompt is too long)/i;
@@ -105,7 +111,17 @@ function lastBlockHead(lines: readonly string[], top: number): string | null {
 	return lines[head].replace(/^\s*[●⏺∷⎿*·]\s*/u, "").trim();
 }
 
-function readDialog(tail: readonly string[]): ScreenReading | null {
+/**
+ * `cursorLine` is the line the terminal cursor is on, or null when the frame
+ * carries no cursor position. On every recorded live dialog (all versions
+ * and TERM values) Claude Code parks the terminal cursor on the selected
+ * option, so menu-like text that merely sits in the transcript, in tool
+ * output or in a dead frame is not a dialog.
+ */
+function readDialog(
+	tail: readonly string[],
+	cursorLine: string | null,
+): ScreenReading | null {
 	const hint = tail.slice(-3).find((l) => DIALOG_HINT.test(l)) ?? null;
 	const cursor = tail.some((l) => CURSOR_OPTION.test(l));
 	const numbered = tail.filter((l) => NUMBERED_OPTION.test(l)).length;
@@ -113,16 +129,44 @@ function readDialog(tail: readonly string[]): ScreenReading | null {
 	if (hint && /press enter to (?:continue|retry)/i.test(hint) && !cursor) {
 		return reading("waiting", "claude.press-enter", unbox(hint));
 	}
-	if (cursor && tail.some((l) => THEME_PICKER.test(l))) {
+	if (
+		cursor &&
+		tail.some((l) => THEME_PICKER.test(l)) &&
+		tail.some((l) => ONBOARDING.test(l))
+	) {
 		return reading("waiting", "claude.dialog", "Choose the text style");
 	}
 	if (!((hint && cursor) || (cursorNumbered && numbered >= 2))) return null;
+	if (cursorLine !== null && !CURSOR_OPTION.test(cursorLine)) return null;
 	const question =
 		[...tail]
 			.reverse()
 			.map(unbox)
 			.find((l) => QUESTION.test(l) && !NUMBERED_OPTION.test(l)) ?? null;
 	return reading("waiting", "claude.dialog", question);
+}
+
+/**
+ * The dialog region is what lies under the last full-width rule above the
+ * selected option. A user-opened menu is known by its title there (first
+ * lines of the region), or it is the theme picker outside onboarding.
+ */
+function isUserMenu(
+	lines: readonly string[],
+	cursorRow: number,
+	end: number,
+): boolean {
+	let from = cursorRow > 0 ? Math.min(cursorRow, end) : end;
+	const floor = Math.max(0, from - 29);
+	while (from > floor && !RULE_LINE.test(lines[from])) from--;
+	const region = lines.slice(from, end + 1).filter((l) => l.trim() !== "");
+	if (region.slice(0, 4).some((l) => USER_MENU.some((re) => re.test(l)))) {
+		return true;
+	}
+	return (
+		region.some((l) => THEME_PICKER.test(l)) &&
+		!lines.slice(floor, end + 1).some((l) => ONBOARDING.test(l))
+	);
 }
 
 export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
@@ -143,7 +187,11 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 		// No input box: a dialog owns the bottom of the screen, or the CLI is
 		// still starting / has exited.
 		const tail = lines.slice(Math.max(0, end - 29), end + 1);
-		const dialog = readDialog(tail);
+		const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
+		const dialog = readDialog(
+			tail,
+			hasCursor ? (lines[frame.cursorRow] ?? "") : null,
+		);
 		if (dialog) {
 			if (tail.some((l) => POPUP.test(l))) {
 				const start = Math.max(0, end - 29);
@@ -173,7 +221,7 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 				}
 				return reading("done", "claude.popup", dialog.detail);
 			}
-			if (tail.some((l) => USER_MENU.test(l))) {
+			if (isUserMenu(lines, frame.cursorRow, end)) {
 				return reading("done", "claude.user-menu");
 			}
 			return dialog;
@@ -227,5 +275,9 @@ export const claudeAdapter: AgentAdapter = {
 	// is submitted (before the spinner is drawn), so `done` needs far less
 	// than the default 900 ms to be safe.
 	settle: { ...DEFAULT_SETTLE, done: 400 },
+	// An idle Claude Code cannot raise a dialog: every recorded agent
+	// question follows a visible spinner. A dialog that appears straight
+	// from the idle prompt is a menu the user opened (/model, /config, ...).
+	waitingOnlyAfterWork: true,
 	readScreen: readClaudeScreen,
 };

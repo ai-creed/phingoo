@@ -1,0 +1,12 @@
+{"ts":1798221137358,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798221137611,"kind":"hook","name":"sessionStart","data":{"sessionId":"e5da69e4-0f19-44f6-8817-4b7a6199586d","timestamp":1798221137491,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/18yatdj/amber-garnet-copilot-300","source":"new","initialPrompt":"Summarize this repository in two sentences"}}
+{"ts":1798221137705,"kind":"hook","name":"userPromptSubmitted","data":{"sessionId":"e5da69e4-0f19-44f6-8817-4b7a6199586d","timestamp":1798221137651,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/18yatdj/amber-garnet-copilot-300","prompt":"Summarize this repository in two sentences"}}
+{"ts":1798221137762,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["bash","read_bash","stop_bash","list_bash","view","create","edit","fetch_copilot_cli_documentation","skill","ask_user","run_dynamic_workflow","dynamic_workflows_manage","sql","session_store_sql","read_agent","list_agents","write_agent","manage_schedule","grep","glob","task"]}}
+{"ts":1798221142221,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798221143478,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798221143478,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798221143548,"kind":"hook","name":"agentStop","data":{"sessionId":"e5da69e4-0f19-44f6-8817-4b7a6199586d","timestamp":1798221143495,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/18yatdj/amber-garnet-copilot-300","transcriptPath":"/tmp/claude-0/s/559388172298/scratchpad/_r/18yatdj/home/.copilot/session-state/e5da69e4-0f19-44f6-8817-4b7a6199586d/events.jsonl","stopReason":"end_turn","stop_hook_active":false}}
+{"ts":1798221191634,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221191676,"kind":"hook","name":"sessionEnd","data":{"sessionId":"e5da69e4-0f19-44f6-8817-4b7a6199586d","timestamp":1798221191653,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/18yatdj/amber-garnet-copilot-300","reason":"user_exit"}}
+{"ts":1798221191813,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798221191815,"kind":"driver","name":"machine-load","data":{"atStart":4.48,"atEnd":3.52}}

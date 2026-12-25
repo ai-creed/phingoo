@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.11.3-multi-tool-303",
+	"cli": "kilo",
+	"cliVersion": "7.11.3",
+	"tier": "scripted-model",
+	"repo": "cobalt-dynamo-kilo-303",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.11.3/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221943979,
+	"durationSec": 186.034,
+	"exitCode": 0
+}

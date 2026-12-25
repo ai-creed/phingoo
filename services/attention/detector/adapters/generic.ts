@@ -37,6 +37,33 @@ function ruleAbove(lines: readonly string[], row: number): boolean {
 	return false;
 }
 
+const BORDER = /^[\s│┃|╭╰╮╯─━]*$/;
+
+/** Do these lines (the ones above a key hint) hold a list of choices? */
+function hasChoices(above: readonly string[]): boolean {
+	if (above.some((l) => BUTTON_ROW.test(l))) return true;
+	for (let i = 0; i < above.length; i++) {
+		// Two numbered choices in a row.
+		if (
+			NUMBERED_CHOICE.test(above[i]) &&
+			NUMBERED_CHOICE.test(above[i + 1] ?? "")
+		) {
+			return true;
+		}
+		// A cursor line with another option line right next to it.
+		if (
+			MENU_CURSOR.test(above[i]) &&
+			[above[i - 1], above[i + 1]].some(
+				(l) =>
+					l !== undefined && !BORDER.test(l) && /^\s*[│┃|]?\s{2,}\S/.test(l),
+			)
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
 export function readGenericScreen(frame: ScreenFrame): ScreenReading {
 	const tail = bottomLines(frame, 14);
 	if (tail.length === 0) return UNKNOWN;
@@ -50,14 +77,18 @@ export function readGenericScreen(frame: ScreenFrame): ScreenReading {
 	if (YES_NO_OPEN.test(lastLine)) {
 		return reading("waiting", "generic.yes-no", unbox(lastLine));
 	}
-	const confirm = findLine(tail, ENTER_HINT);
-	const choices = tail.filter((l) => NUMBERED_CHOICE.test(l)).length;
-	if (
-		confirm &&
-		(tail.some((l) => MENU_CURSOR.test(l)) ||
-			choices >= 2 ||
-			tail.some((l) => BUTTON_ROW.test(l)))
-	) {
+	// A dialog's key hint is the last thing it draws: it has to sit in the
+	// bottom rows, with the choices above it. Transcript text that merely
+	// quotes such a hint ("Press Enter to confirm") has more output, a
+	// spinner or an input box under it, or no choices over it.
+	let hint = -1;
+	for (let i = tail.length - 1; i >= Math.max(0, tail.length - 5); i--) {
+		if (ENTER_HINT.test(tail[i])) {
+			hint = i;
+			break;
+		}
+	}
+	if (hint >= 0 && hasChoices(tail.slice(Math.max(0, hint - 12), hint + 1))) {
 		return reading("waiting", "generic.confirm-menu", question());
 	}
 	if (findLine(tail, KEY_BUTTONS)) {

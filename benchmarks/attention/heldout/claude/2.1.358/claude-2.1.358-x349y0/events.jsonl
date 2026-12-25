@@ -1,0 +1,21 @@
+{"ts":1798221709171,"kind":"driver","name":"step","data":{"name":"shell-launch"}}
+{"ts":1798221710969,"kind":"hook","name":"SessionStart","data":{"session_id":"56192303-983f-4a7c-bd95-2ff3b5165eff","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/sly-ember-go-x349y0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-sly-ember-go-x349y0/56192303-983f-4a7c-bd95-2ff3b5165eff.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/sly-ember-go-x349y0","scratchpad_dir":"/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-sly-ember-go-x349y0/56192303-983f-4a7c-bd95-2ff3b5165eff/scratchpad","hook_event_name":"SessionStart","source":"startup","model":"claude-haiku-5-5"}}
+{"ts":1798221711002,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.SessionStart","source":"startup"}}
+{"ts":1798221712719,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"interrupt","during":"text"}}}
+{"ts":1798221714519,"kind":"driver","name":"step","data":{"name":"enter","data":{"attempt":0}}}
+{"ts":1798221715146,"kind":"hook","name":"UserPromptSubmit","data":{"session_id":"56192303-983f-4a7c-bd95-2ff3b5165eff","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/sly-ember-go-x349y0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-sly-ember-go-x349y0/56192303-983f-4a7c-bd95-2ff3b5165eff.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/sly-ember-go-x349y0","scratchpad_dir":"/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-sly-ember-go-x349y0/56192303-983f-4a7c-bd95-2ff3b5165eff/scratchpad","prompt_id":"847a2a83-e8d6-42ec-b605-b632d78d644a","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"Without using any tools, write a 700-word story about the history of the paper clip."}}
+{"ts":1798221715245,"kind":"driver","name":"label","data":{"state":"working","basis":"hook.UserPromptSubmit"}}
+{"ts":1798221718389,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":9.36}}}
+{"ts":1798221720552,"kind":"driver","name":"step","data":{"name":"interrupt"}}
+{"ts":1798221720646,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-esc-mid-turn"}}
+{"ts":1798221725939,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"picker","seconds":116}}}
+{"ts":1798221728362,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":13.29}}}
+{"ts":1798221730293,"kind":"driver","name":"step","data":{"name":"slash","data":{"command":"/help"}}}
+{"ts":1798221739239,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":16.29}}}
+{"ts":1798221756776,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":24.98}}}
+{"ts":1798221780183,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":39.47}}}
+{"ts":1798221780198,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.error"}}
+{"ts":1798221780198,"kind":"driver","name":"driver-error","data":{"message":"Error: machine overloaded (1-min load 39.5)"}}
+{"ts":1798221780421,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798221780445,"kind":"driver","name":"machine-load","data":{"atStart":5.99,"atEnd":39.47}}
+{"ts":1798221780672,"kind":"hook","name":"SessionEnd","data":{"session_id":"56192303-983f-4a7c-bd95-2ff3b5165eff","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/sly-ember-go-x349y0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-sly-ember-go-x349y0/56192303-983f-4a7c-bd95-2ff3b5165eff.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/sly-ember-go-x349y0","scratchpad_dir":"/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-sly-ember-go-x349y0/56192303-983f-4a7c-bd95-2ff3b5165eff/scratchpad","prompt_id":"847a2a83-e8d6-42ec-b605-b632d78d644a","hook_event_name":"SessionEnd","reason":"other"}}

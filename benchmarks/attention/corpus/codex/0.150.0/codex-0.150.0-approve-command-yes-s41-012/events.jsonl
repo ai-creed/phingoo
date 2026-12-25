@@ -1,0 +1,7 @@
+{"ts":1798222114379,"kind":"driver","name":"host-lag","data":{"lagMs":2232}}
+{"ts":1798222116913,"kind":"driver","name":"host-lag","data":{"lagMs":2496}}
+{"ts":1798222119776,"kind":"driver","name":"host-lag-max","data":{"lagMs":2496}}
+{"ts":1798222120241,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798222120636,"kind":"driver","name":"driver-error","data":{"message":"Error: waitFor /› write a READ/ timed out:\n╭───────────────────────────────────────╮\n│ >_ OpenAI Codex (v0.150.0)            │\n│                                       │\n│ model:     loading   /model to change │\n│ directory: loading                    │\n╰───────────────────────────────────────╯\n \n \n› wr\n \n \n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"}}
+{"ts":1798222126761,"kind":"driver","name":"machine-load","data":{"atStart":5.99,"atEnd":15.36}}
+{"ts":1798222130021,"kind":"exit","name":"exit","data":{"exitCode":0}}

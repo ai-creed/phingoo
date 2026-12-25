@@ -87,19 +87,46 @@ describe("codex adapter rules", () => {
 	});
 
 	it("reports the error line of a failed turn", () => {
-		const got = readCodexScreen(frame(fixture("error-429-0.150.0")));
+		const got = readCodexScreen(frame(fixture("error-0.150.0")));
 		expect(got).toMatchObject({ state: "failed", rule: "codex.error-cell" });
-		expect(got.detail).toMatch(/429/);
+		expect(got.detail).toBeTruthy();
+		// Once a later turn has finished, the old error no longer counts.
+		const later = readCodexScreen(
+			frame(fixture("idle-after-error-scrolled-0.150.0")),
+		);
+		expect(later.state).toBe("done");
 	});
 
 	it("does not call a menu the user opened a question from the agent", () => {
-		const got = readCodexScreen(frame(fixture("user-menu-model-0.150.0")));
+		const got = readCodexScreen(
+			frame(fixture("user-menu-permissions-0.150.0")),
+		);
 		expect(got).toMatchObject({ state: "unknown", rule: "codex.user-menu" });
 	});
 
 	it("ignores status-line and dialog look-alikes inside the transcript", () => {
 		const got = readCodexScreen(frame(fixture("adversarial-idle-0.150.0")));
 		expect(got.state).toBe("done");
+	});
+
+	it("reads a status line cut by a narrow terminal as working", () => {
+		for (const name of [
+			"working-status-cut-0.160.0",
+			"working-status-ellipsis-0.172.0",
+		]) {
+			const got = readCodexScreen(frame(fixture(name), { title: null }));
+			expect(got).toMatchObject({
+				state: "working",
+				rule: "codex.status-line-truncated",
+			});
+		}
+	});
+
+	it("needs the title spinner while 0.150 streams its answer (no status line)", () => {
+		const f = fixture("working-streaming-title-only-0.150.0");
+		expect(readCodexScreen(frame(f)).rule).toBe("codex.title-spinner");
+		// Known limit: with no terminal title this screen is the idle composer.
+		expect(readCodexScreen(frame(f, { title: null })).state).toBe("done");
 	});
 
 	it("returns unknown for an empty screen", () => {
@@ -117,5 +144,6 @@ describe("codex adapter registration", () => {
 		);
 		expect(resolveAdapter("codex-helper").id).not.toBe("codex");
 		expect(codexAdapter.settle.working).toBe(0);
+		expect(codexAdapter.settle.done).toBeLessThan(900);
 	});
 });

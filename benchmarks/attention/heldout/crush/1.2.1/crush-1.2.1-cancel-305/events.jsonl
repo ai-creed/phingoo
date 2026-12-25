@@ -1,0 +1,15 @@
+{"ts":1798221241689,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798221241702,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798221241703,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798221241703,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798221241703,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["agent_dispatch","agent_send","agent_status","agent_stop","agentic_fetch","bash","crush_info","edit","fetch","glob","grep","job_kill","job_output","ls","lsp_diagnostics","question","sourcegraph","terminal","todos","view","write"]}}
+{"ts":1798221247574,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-cancel"}}
+{"ts":1798221278327,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798221278362,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["agent_dispatch","agent_send","agent_status","agent_stop","agentic_fetch","bash","crush_info","edit","fetch","glob","grep","job_kill","job_output","ls","lsp_diagnostics","question","sourcegraph","terminal","todos","view","write"]}}
+{"ts":1798221281274,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798221287245,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798221287245,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798221301705,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":true}}
+{"ts":1798221307176,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221307379,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798221307385,"kind":"driver","name":"machine-load","data":{"atStart":2.52,"atEnd":1.94}}

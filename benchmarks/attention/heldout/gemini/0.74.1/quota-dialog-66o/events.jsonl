@@ -1,0 +1,14 @@
+{"ts":1798221346980,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-zesty-meadow-svc)"}}
+{"ts":1798221350078,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798221350110,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-zesty-meadow-svc)"}}
+{"ts":1798221350116,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798221350116,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798221350129,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"rate-limit","tag":"quota-dialog"}}
+{"ts":1798221350129,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798221351535,"kind":"model","name":"error","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"rate-limit","tag":"quota-dialog","status":429}}
+{"ts":1798221351536,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-quota-error"}}
+{"ts":1798221356141,"kind":"driver","name":"label","data":{"state":"failed","basis":"driver.quota-stop"}}
+{"ts":1798221356186,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-zesty-meadow-svc)"}}
+{"ts":1798221368052,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221371667,"kind":"driver","name":"machine-load","data":{"atStart":1.81,"atEnd":2.53}}
+{"ts":1798221386701,"kind":"exit","name":"exit","data":{"exitCode":129}}

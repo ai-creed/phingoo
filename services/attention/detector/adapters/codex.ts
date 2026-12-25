@@ -24,6 +24,9 @@ const STATUS_LINE =
 	/^\s{0,2}[•◦⠀-⣿] .*\((?:\d+[hms] ?){1,3} • esc to interrupt\)(?: · .*)?$/;
 /** Footer hint that replaces "? for shortcuts" while a turn is streaming. */
 const FOOTER_INTERRUPT = /(?:^|\s{2}|· )esc to interrupt\s*(?:·|$|\s{2})/;
+const STATUS_DETAIL = /^\s{2}└ \S/;
+const STATUS_BULLET = /^[•◦] \S/;
+const STATUS_CUT_TIMER = /\((?:\d+[hms] ?){1,3} • e[sc tointerup]*…?$/;
 const COMPOSER = /^› ?/;
 const OPTION = /^\s{0,3}(?:[›>] )?\d+\. \S/;
 const OPTION_CURSOR = /^\s{0,3}[›>] ?\d+\. \S/;
@@ -160,6 +163,11 @@ export function readCodexScreen(frame: ScreenFrame): ScreenReading {
 		if (FOOTER_INTERRUPT.test(lines[i])) {
 			return reading("working", "codex.footer-interrupt");
 		}
+		// A prompt submitted before the background server is up: the footer
+		// is replaced by "Waiting for startup · esc cancel" until it starts.
+		if (/^\s*Waiting for startup\b/.test(lines[i])) {
+			return reading("working", "codex.waiting-for-startup");
+		}
 	}
 
 	// Walk up from the composer over blank lines and the rule to the first
@@ -168,8 +176,31 @@ export function readCodexScreen(frame: ScreenFrame): ScreenReading {
 	while (above >= 0 && (isBlank(lines[above]) || /^─+$/.test(lines[above]))) {
 		above--;
 	}
-	if (above >= 0 && STATUS_LINE.test(lines[above])) {
+	// Newer versions hang a detail line under the status line
+	// ("  └ Tip: …"); a header too long for the width is cut with "…",
+	// which also cuts the "(12s • esc to interrupt)" part.
+	let status = above;
+	let details = 0;
+	while (status > 0 && details < 3 && STATUS_DETAIL.test(lines[status])) {
+		status--;
+		details++;
+	}
+	if (status >= 0 && STATUS_LINE.test(lines[status])) {
 		return reading("working", "codex.status-line");
+	}
+	if (status >= 0 && STATUS_BULLET.test(lines[status])) {
+		// A status header too long for the width is cut, taking some or all
+		// of "(12s • esc to interrupt)" with it. Transcript text wraps
+		// instead, so a bullet line that is cut right above the composer
+		// can only be the status line.
+		const line = lines[status];
+		if (
+			STATUS_CUT_TIMER.test(line) ||
+			line.endsWith("…") ||
+			line.length >= frame.cols - 1
+		) {
+			return reading("working", "codex.status-line-truncated");
+		}
 	}
 	if (frame.title && BRAILLE_TITLE.test(frame.title)) {
 		return reading("working", "codex.title-spinner");

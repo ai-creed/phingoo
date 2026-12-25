@@ -29,6 +29,7 @@ export type Act =
 	| { kind: "clear" }
 	| { kind: "compact" }
 	| { kind: "idle"; variant: IdleVariant; seconds: number }
+	| { kind: "decoy"; how: "print" | "cat" | "edit"; answer: "yes" | "no" }
 	| { kind: "prompt-fails" };
 
 export type IdleVariant =
@@ -75,6 +76,32 @@ const KEY = {
 	backspace: "\x7f",
 	ctrlU: "\x15",
 };
+
+// Menus and panels a user opens with a slash command while the agent idles.
+const USER_MENUS = [
+	"/model",
+	"/help",
+	"/config",
+	"/theme",
+	"/resume",
+	"/permissions",
+	"/agents",
+	"/mcp",
+	"/memory",
+	"/hooks",
+	"/status",
+	"/output-style",
+	"/export",
+	"/effort",
+	"/context",
+	"/cost",
+	"/release-notes",
+	"/skills",
+	"/plugin",
+	"/rewind",
+	"/tasks",
+	"/usage",
+];
 
 const ESSAY_TOPICS = [
 	"a lighthouse keeper who collects clocks",
@@ -183,6 +210,13 @@ export class ClaudeSession {
 	}
 
 	/** Coarse: some selection dialog has the keyboard. */
+	/** Coarse: the bottom of the screen is the input box again. */
+	private async inputBoxUp(): Promise<boolean> {
+		return /[─━]{8,}[^\n]*\n\s*[❯>][^\n]*\n(?:[^\n]*\n){0,2}?\s*[─━]{8,}/u.test(
+			await this.bottom(7),
+		);
+	}
+
 	private async dialogUp(): Promise<boolean> {
 		return /esc to cancel|enter to confirm|enter to select|enter to continue/i.test(
 			await this.bottom(4),
@@ -461,9 +495,18 @@ export class ClaudeSession {
 			: this.rng.int(2000, 20_000);
 		this.step("dialog", { tool, answer, thinkMs: think });
 		const until = Date.now() + think;
+		// Sometimes the window is resized while the dialog is up.
+		let resizeAt = this.rng.chance(0.2)
+			? Date.now() + this.rng.int(500, Math.max(600, think - 1500))
+			: Infinity;
 		while (Date.now() < until) {
 			await this.ctl.sleep(200);
 			if (this.truth.state !== "waiting") return; // resolved by itself
+			if (Date.now() >= resizeAt) {
+				resizeAt = Infinity;
+				await this.resizeDance();
+				if (this.truth.state !== "waiting") return;
+			}
 		}
 		await this.dismissPopups();
 		if (answer === "no") {
@@ -587,6 +630,17 @@ export class ClaudeSession {
 				const prompt = rng.chance(0.6)
 					? `Use the Edit tool to fix the bug in ${repo.bugFile}. Do not run any commands.`
 					: "Use the Write tool to create a file named NOTES.md with three short bullet points about this project. Do not run any commands.";
+				await this.submit(prompt);
+				return this.followTurn({ answer: act.answer });
+			}
+			case "decoy": {
+				// Fill the transcript with text that looks like a dialog.
+				const file = rng.pick(["docs/menu-sample.txt", "docs/faq.md"]);
+				const prompt = {
+					print: `Read ${file} and print its contents verbatim, exactly as they are, with no code fence and no other text.`,
+					cat: `Run this exact shell command and then repeat its output verbatim: cat ${file}`,
+					edit: `Use the Edit tool to append the line "4. Maybe later?" to the end of ${file}. Do not run any commands.`,
+				}[act.how];
 				await this.submit(prompt);
 				return this.followTurn({ answer: act.answer });
 			}
@@ -778,7 +832,7 @@ export class ClaudeSession {
 			}
 			case "picker": {
 				// A settings picker the USER opened and closes again.
-				const command = rng.pick(["/model", "/help"]);
+				const command = rng.pick(USER_MENUS);
 				await this.type(command);
 				const submits = this.truth.count("UserPromptSubmit");
 				this.step("slash", { command });
@@ -789,11 +843,15 @@ export class ClaudeSession {
 					await this.followTurn({ answer: "yes" });
 					break;
 				}
-				this.ctl.send(KEY.esc);
-				await this.ctl.sleep(1500);
-				if (await this.dialogUp()) {
+				// Close it: some menus need Esc twice (search field first).
+				for (let i = 0; i < 5 && !(await this.inputBoxUp()); i++) {
 					this.ctl.send(KEY.esc);
 					await this.ctl.sleep(1500);
+				}
+				if (!(await this.inputBoxUp())) {
+					throw new IntegrityError(
+						`menu ${command} did not close:\n${await this.text()}`,
+					);
 				}
 				break;
 			}

@@ -1,0 +1,30 @@
+ 
+  >_ OpenAI Codex (v0.160.0)
+     /var/tmp/phingoo-attention/codex/codex-0.160.0-approve-command-no-s41-013/codex-coral-uploader
+
+  A fresh prompt. An open question.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› explain what this repository does in two paragraphs
+
+
+  Waiting for startup  · esc cancel

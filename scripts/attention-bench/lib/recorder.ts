@@ -66,7 +66,7 @@ export function appendEvent(eventsFile: string, event: SessionEvent): void {
 const SLOT_DIR =
 	process.env.ATTENTION_BENCH_SLOT_DIR ??
 	path.join(os.tmpdir(), "phingoo-attention-bench-slots");
-const SLOTS = Number(process.env.ATTENTION_BENCH_SLOTS ?? 12);
+const SLOTS = Number(process.env.ATTENTION_BENCH_SLOTS ?? 6);
 const MAX_LOAD = Number(
 	process.env.ATTENTION_BENCH_MAX_LOAD ?? os.cpus().length * 1.5,
 );
@@ -84,25 +84,40 @@ function pidAlive(pid: number): boolean {
 // agent's sessions cannot starve the others.
 const LANE_SLOTS = Number(process.env.ATTENTION_BENCH_LANE_SLOTS ?? 4);
 
-function laneCount(lane: string): number {
-	let n = 0;
-	for (let i = 0; i < SLOTS; i++) {
+function heldLanes(): string[] {
+	const lanes: string[] = [];
+	for (let i = 0; i < 32; i++) {
 		try {
-			if (
-				readFileSync(path.join(SLOT_DIR, `slot-${i}`, "lane"), "utf8") === lane
-			)
-				n++;
+			lanes.push(
+				readFileSync(path.join(SLOT_DIR, `slot-${i}`, "lane"), "utf8"),
+			);
 		} catch {
 			// Free slot, or held by an older recorder that wrote no lane.
 		}
 	}
-	return n;
+	return lanes;
+}
+
+// Real-model sessions cost money and are the only ones that count toward
+// the targets, so they get the larger share; scripted lanes share the rest.
+const REAL_MODEL_LANES = new Set(["claude"]);
+const SCRIPTED_TOTAL = Number(process.env.ATTENTION_BENCH_SCRIPTED_SLOTS ?? 2);
+
+function laneHasRoom(lane: string): boolean {
+	const held = heldLanes();
+	if (REAL_MODEL_LANES.has(lane)) {
+		return held.filter((l) => l === lane).length < LANE_SLOTS;
+	}
+	return (
+		!held.includes(lane) &&
+		held.filter((l) => !REAL_MODEL_LANES.has(l)).length < SCRIPTED_TOTAL
+	);
 }
 
 async function acquireSlot(lane: string): Promise<() => void> {
 	mkdirSync(SLOT_DIR, { recursive: true });
 	for (;;) {
-		if (os.loadavg()[0] <= MAX_LOAD && laneCount(lane) < LANE_SLOTS) {
+		if (os.loadavg()[0] <= MAX_LOAD && laneHasRoom(lane)) {
 			for (let i = 0; i < SLOTS; i++) {
 				const slot = path.join(SLOT_DIR, `slot-${i}`);
 				try {

@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.19.6-deny-302",
+	"cli": "opencode",
+	"cliVersion": "1.19.6",
+	"tier": "scripted-model",
+	"repo": "nimble-inkwell-opencode-302",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.19.6/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220874553,
+	"durationSec": 51.144,
+	"exitCode": 0
+}

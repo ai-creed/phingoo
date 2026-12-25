@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.47-long-think-304",
+	"cli": "continue",
+	"cliVersion": "1.5.47",
+	"tier": "scripted-model",
+	"repo": "plucky-kettle-continue-304",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.47/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/17o7ko6/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221348361,
+	"durationSec": 76.026,
+	"exitCode": 0
+}

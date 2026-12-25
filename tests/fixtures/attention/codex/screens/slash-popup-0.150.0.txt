@@ -1,0 +1,50 @@
+⚠ Codex could not find bubblewrap on PATH. Install bubblewrap with your OS package manager. See the sandbox prerequisites:
+  https://developers.openai.com/codex/concepts/sandboxing#prerequisites. Codex will use the bundled bubblewrap in the meantime.
+
+╭───────────────────────────────────────────╮
+│ >_ OpenAI Codex (v0.150.0)                │
+│                                           │
+│ model:     gpt-5.5   /model to change     │
+│ directory: /var/tmp/…/codex-violet-mailer │
+╰───────────────────────────────────────────╯
+
+  Tip: Use /rename to rename your threads for easier thread resuming.
+
+
+› set up a lint script and fix whatever it reports
+
+
+• I could not reproduce the flaky test in twenty runs. The most likely cause is the shared temporary directory, so I gave each test its own. Should I also add a
+  retry to the CI job?
+ 
+ 
+› /
+ 
+  /model         choose what model and reasoning effort to use
+  /fast          1.5x speed, increased usage
+  /ide           include current selection, open files, and other context from your IDE
+  /permissions   choose what Codex is allowed to do
+  /keymap        remap TUI shortcuts
+  /vim           toggle Vim mode for the composer
+  /experimental  toggle experimental features
+  /approve       approve one retry of a recent auto-review denial
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

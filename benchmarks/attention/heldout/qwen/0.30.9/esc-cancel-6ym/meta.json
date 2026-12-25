@@ -1,0 +1,15 @@
+{
+	"id": "esc-cancel-6ym",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-brisk-ember-api",
+	"scenario": "esc-cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221612401,
+	"durationSec": 55.494,
+	"exitCode": 129
+}

@@ -1,0 +1,15 @@
+{
+	"id": "shell-approve-6y4",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-umber-meadow-web",
+	"scenario": "shell-approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798221163348,
+	"durationSec": 37.2,
+	"exitCode": 129
+}

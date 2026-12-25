@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.150.0-approve-command-yes-s41-011",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "scripted-model",
+	"repo": "codex-otter-search",
+	"scenario": "approve-command-yes",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798221412913,
+	"durationSec": 99.576,
+	"exitCode": 0
+}

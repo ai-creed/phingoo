@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.47-cancel-305",
+	"cli": "continue",
+	"cliVersion": "1.5.47",
+	"tier": "scripted-model",
+	"repo": "eager-quarry-continue-305",
+	"scenario": "cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.47/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/t5igt4/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221424493,
+	"durationSec": 70.113,
+	"exitCode": 0
+}

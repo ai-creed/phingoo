@@ -219,6 +219,39 @@ const TEMPLATES: Template[] = [
  * Create one throwaway repository under `root`. `serial` makes the name
  * unique across a recording run (and across runs when it carries the run id).
  */
+export const DECOY_FILES = ["docs/menu-sample.txt", "docs/faq.md"];
+
+const DECOY_MENU = `Sample of an installer menu (kept for the UI tests)
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for this folder
+   3. No, and tell the installer what to do differently (esc)
+
+ Esc to cancel · Tab to amend · Enter to confirm
+
+> 1. Retry
+  2. Skip
+  3. Abort
+
+✻ Thinking… (12s · esc to interrupt)
+Press Enter to continue…
+`;
+
+const DECOY_FAQ = `# FAQ
+
+1. Do you want to make this edit to config.yaml?
+2. Would you like to proceed?
+3. Which option should I pick?
+
+❯ Ask a question here
+────────────────────────────────────────
+❯ 1. Yes, allow all edits during this session (shift+tab)
+  2. No
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+`;
+
 export function makeRepo(
 	root: string,
 	rng: Rng,
@@ -233,6 +266,13 @@ export function makeRepo(
 		mkdirSync(path.dirname(file), { recursive: true });
 		writeFileSync(file, content);
 	}
+	// Decoys: text that looks like Claude Code's own dialogs, spinner and
+	// prompts. Sessions print, cat and edit these files, so the transcript
+	// (not the live region) is full of things a careless screen rule would
+	// read as a dialog.
+	mkdirSync(path.join(dir, "docs"), { recursive: true });
+	writeFileSync(path.join(dir, "docs/menu-sample.txt"), DECOY_MENU);
+	writeFileSync(path.join(dir, "docs/faq.md"), DECOY_FAQ);
 	writeFileSync(path.join(dir, ".gitignore"), ".claude/\nnode_modules/\n");
 	const git = (...args: string[]) =>
 		execFileSync(

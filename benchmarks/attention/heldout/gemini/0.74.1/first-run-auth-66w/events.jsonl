@@ -1,0 +1,5 @@
+{"ts":1798222377573,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-brisk-lagoon-lib)"}}
+{"ts":1798222379603,"kind":"driver","name":"label","data":{"state":"waiting","basis":"screen.auth-dialog"}}
+{"ts":1798222407217,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798222410421,"kind":"driver","name":"machine-load","data":{"atStart":5.71,"atEnd":11.44}}
+{"ts":1798222428943,"kind":"exit","name":"exit","data":{"exitCode":129}}

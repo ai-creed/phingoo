@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-6yk",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "no-login",
+	"repo": "q-amber-inlet-api",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220852108,
+	"durationSec": 27.193,
+	"exitCode": 129
+}

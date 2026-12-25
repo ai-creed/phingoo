@@ -1,10 +1,10 @@
 {
 	"cliVersion": "0.150.0",
-	"session": "codex-0.150.0-approve-command-yes-s11-002",
+	"session": "codex-0.150.0-approve-command-yes-s41-010",
 	"payload": {
-		"session_id": "01a2adfb-df86-7bb2-a50c-9a13e733f142",
-		"transcript_path": "/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s11-002/home/sessions/2026/12/25/rollout-2026-12-25T16-14-54-01a2adfb-df86-7bb2-a50c-9a13e733f142.jsonl",
-		"cwd": "/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s11-002/codex-harbor-auth",
+		"session_id": "01a2ae53-ba02-7291-bce5-3049e6089e55",
+		"transcript_path": "/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s41-010/home/sessions/2026/12/25/rollout-2026-12-25T17-50-52-01a2ae53-ba02-7291-bce5-3049e6089e55.jsonl",
+		"cwd": "/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s41-010/codex-parcel-router",
 		"hook_event_name": "SessionStart",
 		"model": "gpt-5.5",
 		"permission_mode": "default",

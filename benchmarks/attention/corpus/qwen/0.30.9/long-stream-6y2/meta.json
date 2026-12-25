@@ -1,0 +1,15 @@
+{
+	"id": "long-stream-6y2",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-faint-fjord-web",
+	"scenario": "long-stream",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798221303662,
+	"durationSec": 37.745,
+	"exitCode": 129
+}

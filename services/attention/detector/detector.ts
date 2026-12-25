@@ -106,7 +106,11 @@ export class AgentStateDetector {
 	poll(at: number): AgentRunVerdict {
 		const c = this.screenCandidate;
 		if (c && c.state !== "unknown" && c.state !== this.screen?.state) {
-			if (at - c.firstSeenAt >= this.adapter.settle[c.state]) {
+			const userMenu =
+				c.state === "waiting" &&
+				this.adapter.waitingOnlyAfterWork === true &&
+				this.screen?.state === "done";
+			if (!userMenu && at - c.firstSeenAt >= this.adapter.settle[c.state]) {
 				this.screen = {
 					state: c.state,
 					at: c.firstSeenAt,

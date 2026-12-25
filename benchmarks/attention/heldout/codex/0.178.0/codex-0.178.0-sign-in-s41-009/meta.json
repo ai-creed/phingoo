@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-sign-in-s41-009",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "no-login",
+	"repo": "codex-cobalt-queue",
+	"scenario": "sign-in",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220926085,
+	"durationSec": 71.726,
+	"exitCode": 0
+}

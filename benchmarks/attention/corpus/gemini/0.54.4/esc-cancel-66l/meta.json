@@ -1,0 +1,15 @@
+{
+	"id": "esc-cancel-66l",
+	"cli": "gemini",
+	"cliVersion": "0.54.4",
+	"tier": "scripted-model",
+	"repo": "g-young-fjord-app",
+	"scenario": "esc-cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.54.4/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222246399,
+	"durationSec": 52.655,
+	"exitCode": null
+}

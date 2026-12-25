@@ -23,3 +23,15 @@
 {"ts":1798220854005,"kind":"driver","name":"label","data":{"state":"done","basis":"hook.Stop"}}
 {"ts":1798220854751,"kind":"hook","name":"SubagentStop","data":{"session_id":"b054b1e2-f23d-4592-95dd-a94db3511297","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/tidy-drum-sh-w128d1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-tidy-drum-sh-w128d1/b054b1e2-f23d-4592-95dd-a94db3511297.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-drum-sh-w128d1","scratchpad_dir":"/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-tidy-drum-sh-w128d1/b054b1e2-f23d-4592-95dd-a94db3511297/scratchpad","prompt_id":"3a2a5980-bbec-4479-b725-2a2069f7a909","permission_mode":"acceptEdits","agent_id":"a4a83032d0630da3a","agent_type":"","effort":{"level":"medium"},"hook_event_name":"SubagentStop","stop_hook_active":false,"agent_transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/tidy-drum-sh-w128d1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-tidy-drum-sh-w128d1/b054b1e2-f23d-4592-95dd-a94db3511297/subagents/agent-a4a83032d0630da3a.jsonl","background_tasks":[],"session_crons":[]}}
 {"ts":1798220855252,"kind":"driver","name":"step","data":{"name":"act","data":{"kind":"idle","variant":"slash-menu","seconds":75}}}
+{"ts":1798220863243,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.3}}}
+{"ts":1798220873243,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.1}}}
+{"ts":1798220883244,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.38}}}
+{"ts":1798220893244,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.08}}}
+{"ts":1798220903244,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.14}}}
+{"ts":1798220913244,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.6}}}
+{"ts":1798220923244,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.52}}}
+{"ts":1798220933244,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":3.43}}}
+{"ts":1798220934048,"kind":"driver","name":"step","data":{"name":"slash","data":{"command":"/exit"}}}
+{"ts":1798220934385,"kind":"hook","name":"SessionEnd","data":{"session_id":"b054b1e2-f23d-4592-95dd-a94db3511297","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/tidy-drum-sh-w128d1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-tidy-drum-sh-w128d1/b054b1e2-f23d-4592-95dd-a94db3511297.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-drum-sh-w128d1","scratchpad_dir":"/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-tidy-drum-sh-w128d1/b054b1e2-f23d-4592-95dd-a94db3511297/scratchpad","prompt_id":"ca0dab0a-7a35-4feb-b0c6-6539a3ef485c","hook_event_name":"SessionEnd","reason":"prompt_input_exit"}}
+{"ts":1798220934614,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220934653,"kind":"driver","name":"machine-load","data":{"atStart":3.28,"atEnd":3.43}}

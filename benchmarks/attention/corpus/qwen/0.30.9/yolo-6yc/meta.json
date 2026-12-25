@@ -1,0 +1,15 @@
+{
+	"id": "yolo-6yc",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-hollow-orchard-svc",
+	"scenario": "yolo",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen --yolo",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798221412065,
+	"durationSec": 68.551,
+	"exitCode": 129
+}

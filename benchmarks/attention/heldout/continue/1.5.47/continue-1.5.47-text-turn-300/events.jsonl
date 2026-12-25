@@ -1,0 +1,11 @@
+{"ts":1798221310559,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798221310609,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["Read","Write","List","Bash","Fetch","Checklist","CheckBackgroundJob","AskQuestion","Search","Edit","Skills"]}}
+{"ts":1798221314488,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798221318234,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798221318234,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798221318266,"kind":"model","name":"request","data":{"n":2,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798221318266,"kind":"model","name":"response-start","data":{"n":2,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798221318266,"kind":"model","name":"response-end","data":{"n":2,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798221348236,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221348256,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798221348259,"kind":"driver","name":"machine-load","data":{"atStart":1.94,"atEnd":1.82}}

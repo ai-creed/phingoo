@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-w038d0",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "idle-zipper-sh-w038d0",
+	"scenario": "plan/trusted:plan,fix-tests,ask,idle,compact",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798220958899,
+	"durationSec": 189.536,
+	"exitCode": 129
+}

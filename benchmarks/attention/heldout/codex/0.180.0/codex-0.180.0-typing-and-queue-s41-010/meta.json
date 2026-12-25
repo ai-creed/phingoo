@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.180.0-typing-and-queue-s41-010",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "scripted-model",
+	"repo": "codex-juniper-etl",
+	"scenario": "typing-and-queue",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221290979,
+	"durationSec": 101.678,
+	"exitCode": 0
+}

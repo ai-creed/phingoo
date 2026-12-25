@@ -1,0 +1,50 @@
+⚠ Codex could not find bubblewrap on PATH. Install bubblewrap with your OS package manager. See the sandbox prerequisites:
+  https://developers.openai.com/codex/concepts/sandboxing#prerequisites. Codex will use the bundled bubblewrap in the meantime.
+
+╭───────────────────────────────────────────╮
+│ >_ OpenAI Codex (v0.150.0)                │
+│                                           │
+│ model:     gpt-5.5   /model to change     │
+│ directory: /var/tmp/…/codex-violet-mailer │
+╰───────────────────────────────────────────╯
+
+  Tip: Use /rename to rename your threads for easier thread resuming.
+
+
+› set up a lint script and fix whatever it reports
+
+
+• I could not reproduce the flaky test in twenty runs. The most likely cause is the shared temporary directory, so I gave each test its own. Should I also add a
+  retry to the CI job?
+ 
+ 
+  Select Model and Effort
+  Access legacy models by running codex -m <model_name> or in your config.toml
+ 
+  1. gpt-5.6-sol (default)  Latest frontier agentic coding model.
+  2. gpt-5.6-terra          Balanced agentic coding model for everyday work.
+  3. gpt-5.6-luna           Fast and affordable agentic coding model.
+› 4. gpt-5.5 (current)      Frontier model for complex coding, research, and real-world work.
+  5. gpt-5.2                Optimized for professional work and long-running agents.
+ 
+  Press enter to confirm or esc to go back                                                                                                                      
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

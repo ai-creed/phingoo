@@ -62,10 +62,7 @@ export type AgentSignal = {
 };
 
 /** Per-state time a screen reading must hold before it is believed (ms). */
-export type SettleTimes = Record<
-	Exclude<AgentRunState, "unknown">,
-	number
->;
+export type SettleTimes = Record<Exclude<AgentRunState, "unknown">, number>;
 
 export interface AgentAdapter {
 	/** Stable id, also the benchmark's CLI key: "claude", "codex", ... */
@@ -76,5 +73,12 @@ export interface AgentAdapter {
 	/** Loose match against a terminal title when no command is known. */
 	readonly titlePattern: RegExp | null;
 	readonly settle: SettleTimes;
+	/**
+	 * When true, a `waiting` screen that appears while the agent is idle at
+	 * its prompt (settled `done`, no `working` since) is not believed: an idle
+	 * agent cannot raise a dialog, so that menu was opened by the user (a
+	 * slash-command picker). Hooks can still report `needs-input`.
+	 */
+	readonly waitingOnlyAfterWork?: boolean;
 	readScreen(frame: ScreenFrame): ScreenReading;
 }

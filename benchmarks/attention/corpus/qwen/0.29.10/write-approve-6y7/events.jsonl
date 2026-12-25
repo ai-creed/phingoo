@@ -1,0 +1,32 @@
+{"ts":1798221281186,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-tidy-yarrow-svc"}}
+{"ts":1798221281374,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=idle:app=qwen-code"}}
+{"ts":1798221285030,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798221285076,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798221285076,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-tidy-yarrow-svc"}}
+{"ts":1798221285497,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"],"offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798221285497,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798221286353,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"]}}
+{"ts":1798221286353,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"],"aborted":false}}
+{"ts":1798221286353,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798221286497,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=blocked:kind=permission:app=qwen-code:msg=UGVybWlzc2lvbiBuZWVkZWQ6IFdyaXRlRmlsZQ=="}}
+{"ts":1798221286497,"kind":"driver","name":"terminal-title","data":{"title":"✳︎ Qwen - q-tidy-yarrow-svc"}}
+{"ts":1798221290150,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798221290194,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798221290194,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-tidy-yarrow-svc"}}
+{"ts":1798221290320,"kind":"model","name":"request","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798221290320,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798221291562,"kind":"model","name":"response-start","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798221293386,"kind":"model","name":"response-end","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798221293386,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798221293435,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=done:app=qwen-code"}}
+{"ts":1798221293436,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-tidy-yarrow-svc"}}
+{"ts":1798221293679,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798221293679,"kind":"model","name":"response-start","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798221293680,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798221293876,"kind":"model","name":"request","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":["read_file","grep_search","glob","write_file","edit"]}}
+{"ts":1798221293876,"kind":"model","name":"response-start","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798221293877,"kind":"model","name":"response-end","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798221299052,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221299080,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798221299101,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798221299111,"kind":"driver","name":"machine-load","data":{"atStart":1.96,"atEnd":2.2}}

@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.47-approve-301",
+	"cli": "continue",
+	"cliVersion": "1.5.47",
+	"tier": "scripted-model",
+	"repo": "ivory-saddle-continue-301",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.47/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/1idt7nd/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221538510,
+	"durationSec": 75.413,
+	"exitCode": 0
+}

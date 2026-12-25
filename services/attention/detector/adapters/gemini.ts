@@ -190,6 +190,6 @@ export const geminiAdapter: AgentAdapter = {
 	label: "Gemini CLI",
 	binaries: ["gemini"],
 	titlePattern: /\bgemini\b/i,
-	settle: DEFAULT_SETTLE,
+	settle: { ...DEFAULT_SETTLE, done: 400 },
 	readScreen: readGeminiScreen,
 };

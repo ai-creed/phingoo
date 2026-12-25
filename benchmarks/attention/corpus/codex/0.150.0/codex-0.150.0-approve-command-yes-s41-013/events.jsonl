@@ -1,0 +1,10 @@
+{"ts":1798222507402,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798222516610,"kind":"hook","name":"SessionStart","data":{"session_id":"01a2ae69-e355-76e1-877d-426d54d93040","transcript_path":"/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s41-013/home/sessions/2026/12/25/rollout-2026-12-25T18-15-04-01a2ae69-e355-76e1-877d-426d54d93040.jsonl","cwd":"/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s41-013/codex-comet-scheduler","hook_event_name":"SessionStart","model":"gpt-5.5","permission_mode":"default","source":"startup"}}
+{"ts":1798222523737,"kind":"driver","name":"host-lag","data":{"lagMs":1533}}
+{"ts":1798222525836,"kind":"driver","name":"host-lag","data":{"lagMs":2022}}
+{"ts":1798222528018,"kind":"driver","name":"host-lag-max","data":{"lagMs":2022}}
+{"ts":1798222528400,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798222528561,"kind":"driver","name":"driver-error","data":{"message":"Error: waitModel timed out"}}
+{"ts":1798222543601,"kind":"driver","name":"machine-load","data":{"atStart":5.55,"atEnd":18.15}}
+{"ts":1798222543880,"kind":"hook","name":"UserPromptSubmit","data":{"session_id":"01a2ae69-e355-76e1-877d-426d54d93040","turn_id":"01a2ae69-eec8-79b1-beb0-2cf356c2d363","transcript_path":"/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s41-013/home/sessions/2026/12/25/rollout-2026-12-25T18-15-04-01a2ae69-e355-76e1-877d-426d54d93040.jsonl","cwd":"/var/tmp/phingoo-attention/codex/codex-0.150.0-approve-command-yes-s41-013/codex-comet-scheduler","hook_event_name":"UserPromptSubmit","model":"gpt-5.5","permission_mode":"default","prompt":"find where we parse dates and make it timezone safe"}}
+{"ts":1798222600240,"kind":"exit","name":"exit","data":{"exitCode":0}}

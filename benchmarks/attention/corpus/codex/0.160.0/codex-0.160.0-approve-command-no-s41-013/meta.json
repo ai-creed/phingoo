@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.160.0-approve-command-no-s41-013",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "scripted-model",
+	"repo": "codex-coral-uploader",
+	"scenario": "approve-command-no",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798222664070,
+	"durationSec": 107.499,
+	"exitCode": 0
+}

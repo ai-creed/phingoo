@@ -49,6 +49,6 @@ export const qwenAdapter: AgentAdapter = {
 	label: "Qwen Code",
 	binaries: ["qwen"],
 	titlePattern: /\bqwen\b/i,
-	settle: DEFAULT_SETTLE,
+	settle: { ...DEFAULT_SETTLE, done: 400 },
 	readScreen: readQwenScreen,
 };

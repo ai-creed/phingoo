@@ -132,10 +132,10 @@ function writeConfig(
 // Session plans
 
 const IDLE_VARIANTS: readonly (readonly [IdleVariant, number])[] = [
-	["plain", 0.4],
+	["plain", 0.3],
 	["draft", 0.18],
 	["slash-menu", 0.1],
-	["picker", 0.12],
+	["picker", 0.22],
 	["resize", 0.1],
 	["help", 0.1],
 ];
@@ -147,6 +147,14 @@ function mainAct(rng: Rng, mode: PermissionMode): Act {
 		kind: "question",
 		typeahead: rng.chance(0.3),
 	});
+	// Dialog look-alikes in the transcript, in every permission mode.
+	if (rng.chance(0.2)) {
+		return {
+			kind: "decoy",
+			how: rng.pick(["print", "cat", "edit"]),
+			answer: mode === "default" || mode === "acceptEdits" ? yesNo(0.2) : "yes",
+		};
+	}
 	const interrupt = (): Act => ({
 		kind: "interrupt",
 		during: rng.chance(0.55) ? "text" : "command",

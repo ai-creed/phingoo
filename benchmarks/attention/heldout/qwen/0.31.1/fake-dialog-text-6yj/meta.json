@@ -1,0 +1,15 @@
+{
+	"id": "fake-dialog-text-6yj",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-mellow-lagoon-web",
+	"scenario": "fake-dialog-text",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798221341581,
+	"durationSec": 45.02,
+	"exitCode": 0
+}

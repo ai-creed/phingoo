@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.160.0-ask-user-s41-009",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "scripted-model",
+	"repo": "codex-delta-flags",
+	"scenario": "ask-user",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220809374,
+	"durationSec": 57.428,
+	"exitCode": 0
+}

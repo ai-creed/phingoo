@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.19.6-text-turn-300",
+	"cli": "opencode",
+	"cliVersion": "1.19.6",
+	"tier": "scripted-model",
+	"repo": "plucky-violet-opencode-300",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.19.6/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220908253,
+	"durationSec": 77.548,
+	"exitCode": 0
+}

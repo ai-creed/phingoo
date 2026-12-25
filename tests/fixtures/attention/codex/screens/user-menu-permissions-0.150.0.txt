@@ -1,0 +1,50 @@
+⚠ Codex could not find bubblewrap on PATH. Install bubblewrap with your OS package manager. See the sandbox prerequisites:
+  https://developers.openai.com/codex/concepts/sandboxing#prerequisites. Codex will use the bundled bubblewrap in the meantime.
+
+╭───────────────────────────────────────────╮
+│ >_ OpenAI Codex (v0.150.0)                │
+│                                           │
+│ model:     gpt-5.5   /model to change     │
+│ directory: /var/tmp/…/codex-violet-mailer │
+╰───────────────────────────────────────────╯
+
+  Tip: Use /rename to rename your threads for easier thread resuming.
+
+
+› set up a lint script and fix whatever it reports
+
+
+• I could not reproduce the flaky test in twenty runs. The most likely cause is the shared temporary directory, so I gave each test its own. Should I also add a
+  retry to the CI job?
+
+/status
+
+╭───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  >_ OpenAI Codex (v0.150.0)                                                                                   │
+│                                                                                                               │
+│  Model:                gpt-5.5 (reasoning medium, summaries auto)                                             │
+│  Model provider:       mock - http://127.0.0.1:42213/v1                                                       │
+│  Directory:            /var/tmp/phingoo-attention/codex/codex-0.150.0-slash-menus-s41-009/codex-violet-mailer │
+│  Permissions:          Workspace (Ask for approval)                                                           │
+│  Agents.md:            <none>                                                                                 │
+│  Thread name:          Scripted bench task                                                                    │
+│  Collaboration mode:   Default                                                                                │
+│  Session:              01a2ae4f-c319-7ad0-a26d-178f57ba212b                                                   │
+│                                                                                                               │
+│  Token usage:          1.29K total  (1.2K input + 90 output)                                                  │
+│  Context window:       100% left (1.29K used / 258K)                                                          │
+│  Limits:               not available for this account                                                         │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ 
+ 
+  Update Model Permissions
+ 
+› 1. Ask for approval (current)  Codex can read and edit files in the current workspace, and run commands. Approval is required to access the internet or edit
+                                 other files.
+  2. Approve for me              Only ask for actions detected as potentially unsafe.
+  3. Full Access                 Codex can edit files outside this workspace and access the internet without asking for approval. Exercise caution when using.
+ 
+  Press enter to confirm or esc to go back                                                                                                                      
+
+
+

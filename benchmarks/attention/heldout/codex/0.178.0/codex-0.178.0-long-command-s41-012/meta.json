@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-long-command-s41-012",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "scripted-model",
+	"repo": "codex-saffron-notes",
+	"scenario": "long-command",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222223217,
+	"durationSec": 94.583,
+	"exitCode": 0
+}

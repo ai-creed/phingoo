@@ -19,9 +19,10 @@ describe("generic adapter on real screens of several agent CLIs", () => {
 		// "Allow once  Allow always  Reject … enter confirm" (opencode)
 		expect(read("opencode", "permission-shell").state).toBe("waiting");
 		expect(read("opencode", "permission-resized").state).toBe("waiting");
-		// "Allow  Allow for Session  Deny … enter confirm • esc deny" (Crush),
-		// although the status line under the dialog still says "esc cancel".
-		expect(read("crush", "permission-shell").state).toBe("waiting");
+		// Numbered choices over "↑↓ navigate • Enter select • Esc cancel" (Grok CLI)
+		expect(read("grok", "permission-shell").state).toBe("waiting");
+		// "→ Cancel / Trust and continue" over "enter select" (Auggie)
+		expect(read("auggie", "trust-dialog").state).toBe("waiting");
 	});
 
 	it("generic.confirm-keys: a '[y] Approve  [n] Deny' line is waiting", () => {
@@ -70,6 +71,20 @@ describe("generic adapter on real screens of several agent CLIs", () => {
 
 	it("does not take a submitted prompt for an idle one (the cursor has moved on)", () => {
 		expect(read("aider", "working-spinner").state).not.toBe("done");
+	});
+
+	it("tool output that quotes a whole dialog, hint included, is not waiting", () => {
+		// notes.txt as printed by pi: "(y/n)", "Press Enter to confirm",
+		// "❯ 1. Yes  2. No", "Allow once / Allow always / Reject", "[Y/n]".
+		const frame = loadFrame("pi", "done-decoy-tool-output");
+		expect(frame.lines.join("\n")).toMatch(/Press Enter to confirm/);
+		expect(readGenericScreen(frame).state).not.toBe("waiting");
+	});
+
+	it("a status line that says 'Press enter to continue' over an input box is not waiting", () => {
+		const frame = loadFrame("continue", "done-after-cancel");
+		expect(frame.lines.join("\n")).toMatch(/Press enter to continue/);
+		expect(readGenericScreen(frame).state).not.toBe("waiting");
 	});
 
 	it("an answer that only quotes dialog wording is not waiting", () => {

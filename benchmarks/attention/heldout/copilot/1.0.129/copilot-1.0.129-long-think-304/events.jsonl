@@ -1,0 +1,12 @@
+{"ts":1798221198298,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798221198376,"kind":"hook","name":"sessionStart","data":{"sessionId":"da9e737c-4c28-4bb3-8938-c51f352ff09b","timestamp":1798221198348,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/cz7gvd/umber-ember-copilot-304","source":"new","initialPrompt":"What does src/util.js export? Keep it short."}}
+{"ts":1798221198409,"kind":"hook","name":"userPromptSubmitted","data":{"sessionId":"da9e737c-4c28-4bb3-8938-c51f352ff09b","timestamp":1798221198383,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/cz7gvd/umber-ember-copilot-304","prompt":"What does src/util.js export? Keep it short."}}
+{"ts":1798221198431,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["bash","read_bash","stop_bash","list_bash","view","create","edit","fetch_copilot_cli_documentation","skill","ask_user","run_dynamic_workflow","dynamic_workflows_manage","sql","session_store_sql","read_agent","list_agents","write_agent","manage_schedule","grep","glob","task"]}}
+{"ts":1798221226723,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798221233948,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798221233948,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798221233992,"kind":"hook","name":"agentStop","data":{"sessionId":"da9e737c-4c28-4bb3-8938-c51f352ff09b","timestamp":1798221233958,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/cz7gvd/umber-ember-copilot-304","transcriptPath":"/tmp/claude-0/s/559388172298/scratchpad/_r/cz7gvd/home/.copilot/session-state/da9e737c-4c28-4bb3-8938-c51f352ff09b/events.jsonl","stopReason":"end_turn","stop_hook_active":false}}
+{"ts":1798221263950,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221264040,"kind":"hook","name":"sessionEnd","data":{"sessionId":"da9e737c-4c28-4bb3-8938-c51f352ff09b","timestamp":1798221263993,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/cz7gvd/umber-ember-copilot-304","reason":"user_exit"}}
+{"ts":1798221264218,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798221264220,"kind":"driver","name":"machine-load","data":{"atStart":3.32,"atEnd":2.14}}
