@@ -1,6 +1,0 @@
-{"ts":1798219871530,"kind":"driver","name":"step","data":{"name":"shell-launch"}}
-{"ts":1798219871964,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-dialog.trust","confirm":"coarse-screen"}}
-{"ts":1798219879137,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.answered-trust"}}
-{"ts":1798219879482,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.23}}}
-{"ts":1798219889482,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":2.14}}}
-{"ts":1798219892209,"kind":"hook","name":"SessionEnd","data":{"session_id":"dc4303f2-d85f-4711-ae83-68e6f0f74f9e","transcript_path":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/calm-violin-py-p3a0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-calm-violin-py-p3a0/dc4303f2-d85f-4711-ae83-68e6f0f74f9e.jsonl","cwd":"/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/calm-violin-py-p3a0","hook_event_name":"SessionEnd","reason":"other"}}

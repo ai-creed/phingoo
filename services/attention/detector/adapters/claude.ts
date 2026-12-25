@@ -59,8 +59,14 @@ const USER_MENU: readonly RegExp[] = [
 	/^\s*Settings\s+Status\s+Config\b/i,
 	/^\s*Help\s+General\s+Commands\b/i,
 	/^\s*Memory\s*$/i,
+	// Tabbed panels (/config, /help, /plugin, …): a row of three or more
+	// capitalised tab names. The agent's own forms have no such row.
+	/^\s*[A-Z][A-Za-z]+(?:\s{2,}[A-Z][A-Za-z]+(?: [a-z]+)?){2,}\s*$/,
 ];
-const RULE_LINE = /^\s*[─━▔]{12,}\s*$/u;
+const SLASH_ECHO = /^[❯>]\s\/[a-z][\w:-]*\s*$/i;
+const AGENT_FORM =
+	/\bDo you want\b|\bWould you like to proceed\b|\bType something\b|\bChat about this\b|requires approval/i;
+const RULE_LINE = /^\s*[─━▔]{12,}/u;
 const PENDING_TOOL = /^\s*⎿\s+Waiting…\s*$/u;
 const API_ERROR =
 	/^(?:API Error\b|There's an issue with the selected model|Credit balance is too low|Invalid API key|Not logged in\b|Please run \/login|OAuth token (?:has expired|revoked)|Claude (?:AI )?usage limit reached|You've (?:hit|reached) your (?:usage |session |weekly )?limit|Request timed out|Connection error|Unable to connect to (?:the )?(?:Anthropic|API)|Repeated (?:529|server) (?:Overloaded )?errors|Prompt is too long)/i;
@@ -131,7 +137,8 @@ function lastBlockHead(lines: readonly string[], top: number): string | null {
  * carries no cursor position. On every recorded live dialog (all versions
  * and TERM values) Claude Code parks the terminal cursor on the selected
  * option, so menu-like text that merely sits in the transcript, in tool
- * output or in a dead frame is not a dialog.
+ * output or in a dead frame is not a dialog. (A cursor resting on another
+ * option, on the dialog's key-hint line or on an empty line is tolerated.)
  */
 function readDialog(
 	tail: readonly string[],
@@ -152,7 +159,15 @@ function readDialog(
 		return reading("waiting", "claude.dialog", "Choose the text style");
 	}
 	if (!((hint && cursor) || (cursorNumbered && numbered >= 2))) return null;
-	if (cursorLine !== null && !CURSOR_OPTION.test(cursorLine)) return null;
+	if (
+		cursorLine !== null &&
+		cursorLine.trim() !== "" &&
+		!CURSOR_OPTION.test(cursorLine) &&
+		!NUMBERED_OPTION.test(cursorLine) &&
+		!DIALOG_HINT.test(cursorLine)
+	) {
+		return null;
+	}
 	const question =
 		[...tail]
 			.reverse()
@@ -172,10 +187,22 @@ function isUserMenu(
 	end: number,
 ): boolean {
 	let from = cursorRow > 0 ? Math.min(cursorRow, end) : end;
-	const floor = Math.max(0, from - 29);
+	// Settings-like panels can be taller than a dialog.
+	const floor = Math.max(0, from - 60);
 	while (from > floor && !RULE_LINE.test(lines[from])) from--;
 	const region = lines.slice(from, end + 1).filter((l) => l.trim() !== "");
 	if (region.slice(0, 4).some((l) => USER_MENU.some((re) => re.test(l)))) {
+		return true;
+	}
+	// A menu drawn right under the echo of a slash command the user typed
+	// ("❯ /release-notes") is that command's own picker. A turn the command
+	// started would have printed something in between; the agent's own
+	// forms are excluded all the same.
+	if (
+		RULE_LINE.test(lines[from] ?? "") &&
+		above(lines, from, 1).some((l) => SLASH_ECHO.test(l)) &&
+		!region.some((l) => AGENT_FORM.test(l))
+	) {
 		return true;
 	}
 	return (
@@ -198,14 +225,18 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	}
 	const found = findInputBox(lines, end);
 	// A live Claude Code keeps the terminal cursor inside its input box (on
-	// every recorded frame). A box without the cursor is not the live one:
-	// either a dialog is up below it, or the frame is dead.
+	// every recorded frame). With the cursor on a line under the box, that
+	// box is not the live one: a dialog is up below it (cursor on the
+	// selected option), or the frame is dead and a shell prompt, which
+	// starts in column 0 unlike Claude's indented footer, sits under it.
 	const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
-	const cursorInBox =
-		!hasCursor ||
-		(frame.cursorRow >= found.top &&
-			(found.bottom < 0 || frame.cursorRow <= found.bottom));
-	const box = found.prompt >= 0 && cursorInBox ? found : NO_BOX;
+	const cursorLine = hasCursor ? (lines[frame.cursorRow] ?? "") : "";
+	const underBox =
+		found.prompt >= 0 && frame.cursorRow > Math.max(found.bottom, found.prompt);
+	if (underBox && /^\S/.test(cursorLine) && !CURSOR_OPTION.test(cursorLine)) {
+		return reading("unknown", "claude.exited");
+	}
+	const box = underBox && CURSOR_OPTION.test(cursorLine) ? NO_BOX : found;
 
 	if (box.prompt < 0) {
 		// No input box: a dialog owns the bottom of the screen, or the CLI is
@@ -251,14 +282,6 @@ export function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 		}
 		// A turn can run with the box hidden for an instant (compaction,
 		// redraw): trust an explicit interrupt hint on the last lines.
-		// A shell prompt, or another program, under a dead frame.
-		if (
-			found.prompt >= 0 &&
-			frame.cursorRow > Math.max(found.bottom, found.prompt) &&
-			(lines[frame.cursorRow] ?? "").trim() !== ""
-		) {
-			return reading("unknown", "claude.exited");
-		}
 		// A panel the user opened that has no options to choose (/help).
 		if (isUserMenu(lines, 0, end)) {
 			return reading("done", "claude.user-menu");

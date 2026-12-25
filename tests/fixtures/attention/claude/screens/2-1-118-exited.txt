@@ -1,0 +1,30 @@
+╭─── Claude Code v2.1.118 ─────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                    │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with … │
+│                                                    │ ─────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ Recent activity                             │
+│                      ▝▜█████▛▘                     │ No recent activity                          │
+│                        ▘▘ ▝▝                       │                                             │
+│                                                    │                                             │
+│           claude-haiku-5-5 · Claude API            │                                             │
+│ /…/claude-bench-work/repos/mellow-bucket-js-z333a1 │                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+❯ /clear                                                                                            
+  ⎿  (no content)                                                                                  
+                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /exit                                                                                             
+────────────────────────────────────────────────────────────────────────────────────────────────────
+/exit                         Exit the CLI                                                          
+/context                      Visualize current context usage as a colored grid
+/claude-api                   Build, debug, and optimize Claude API / Anthropic SDK apps. Apps …
+/memory                       Edit Claude memory files
+/clear                        Start a new session with empty context; previous session stays on…
+/compact                      Free up context by summarizing the conversation so far
+
+Resume this session with:
+claude --resume fe9d1fc9-e1ce-4465-8f0f-7d74feec0281
+root@vm:mellow-bucket-js-z333a1# 
+
+

@@ -1,0 +1,40 @@
+
+● Bash(node --experimental-strip-types test.ts; echo "exit=$?")
+  ⎿  ok
+     exit=0
+  ⎿  Allowed by auto mode classifier
+
+● The test now passes. node --experimental-strip-types test.ts prints ok and exits 0.
+
+  The bug was an off-by-one in src/range.ts:4. The loop condition was i <= end, so end was included. The docstring says
+  end is exclusive, and test.ts expects that. I changed it to i < end. No other file references range, so nothing else
+  is affected.
+
+  I didn't commit anything.
+
+✻ Brewed for 12s · done 6:29 PM
+
+❯ /mcp                                                                                                                  
+  ⎿  No MCP servers configured. Run claude doctor if this is unexpected — it lists MCP config files that failed
+     validation. Otherwise, run claude mcp --help or visit https://code.claude.com/docs/en/mcp to learn more.
+
+───────────────────────────────────────────────────────────────────────────────────────────────── fix-range-off-by-one ─
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents                                               ◐ medium · /effort
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

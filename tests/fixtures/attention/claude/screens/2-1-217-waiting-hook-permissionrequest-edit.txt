@@ -1,0 +1,40 @@
+
+✻ Cogitated for 0s
+
+❯ Use the Write tool to create a file named NOTES.md with three short bullet points about this project. Do not run any  
+  commands.                                                                                                             
+
+● Write(NOTES.md)
+  ⎿  Wrote 3 lines to NOTES.md
+      1 - `stats.py` provides `mean` and `median` helper functions.
+      2 - `median` returns the upper middle value for even-length lists instead of averaging the two middle value
+        s, so it is incorrect there (e.g. `median([1, 2, 3, 4])` returns `3`, not `2.5`).
+      3 - The repository is a git repo on `master` with a single commit, `initial`.
+
+● I created NOTES.md in the project root with three bullet points: what stats.py provides, the even-length median bug,
+  and the repo's git state. I didn't run any commands.
+
+✻ Sautéed for 2s
+
+❯ Use the Edit tool to fix the bug in stats.py. Do not run any commands.                                                
+
+● Update(stats.py)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Edit file
+ stats.py
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  6      ordered = sorted(values)
+  7      mid = len(ordered) // 2
+  8      if len(ordered) % 2 == 0:
+  9 -        return ordered[mid]                                                                                        
+  9 +        return (ordered[mid - 1] + ordered[mid]) / 2                                                               
+ 10      return ordered[mid]
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to make this edit to stats.py?
+ ❯ 1. Yes
+   2. Yes, allow all edits during this session (shift+tab)
+   3. No
+
+ Esc to cancel · Tab to amend
+

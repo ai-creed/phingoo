@@ -1,0 +1,30 @@
+                                                                                                    
+  Read 1 file (ctrl+o to expand)                                                                    
+                                                                                                    
+● Update(count.sh)                                                                                  
+  ⎿  Added 1 line, removed 1 line                                                                   
+      1  #!/usr/bin/env bash                                                                        
+      2  # Prints the number of non-empty lines in the file given as $1.                            
+      3  set -euo pipefail                                                                          
+      4 -grep -c "" "$1"                                                                            
+      4 +grep -c . "$1"                                                                             
+                                                                                                    
+● Bash(bash test.sh; echo "exit=$?")                                                              
+  ⎿  ok                                  
+     exit=0
+                                                                                                    
+● The test now passes. In count.sh, I changed grep -c "" "$1" to grep -c . "$1". The old pattern
+  matched every line, including blank ones, so the sample file's 6 lines were reported instead of   
+  the 3 non-empty ones. bash test.sh now prints ok and exits 0.                                     
+                                                                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ commit this                                                                                       
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)                                                           
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+

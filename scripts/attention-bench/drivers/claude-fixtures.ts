@@ -116,7 +116,8 @@ for (const version of existsSync(CORPUS) ? readdirSync(CORPUS).sort() : []) {
 			const t = (e.ts - meta.startedAtMs) / 1000;
 			if (
 				step.name === "slash" &&
-				/^\/(model|config|help)$/.test(String(step.data?.command))
+				/^\/[a-z-]+$/.test(String(step.data?.command)) &&
+				step.data?.command !== "/exit"
 			) {
 				wanted.push({
 					t: t + 2.2,

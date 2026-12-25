@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.352
+▝▜██████▀  Haiku 5.5 · Claude subscription
+ ▝▝   ▝▝   /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/keen-compass-py-y199s0
+
+
+∷ Auto mode lets Claude handle permission prompts automatically — Claude checks each tool call for risky actions
+  and prompt injection before executing. Actions Claude identifies as safe are executed, while actions Claude
+  identifies as risky are blocked and Claude may try a different approach. Ideal for long-running tasks.
+  Sessions are slightly more expensive. Claude can make mistakes that allow harmful commands to run, it's
+  recommended to only use in isolated environments. Shift+Tab to change mode.
+
+❯ Run this exact shell command and tell me its output: sleep 19 && echo finished-19
+
+  Sleeping 19 seconds then echo finished-19 · 2s
+  ⎿  $ sleep 19 && echo finished-19 (3s)
+     (ctrl+b to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+* Hashing… (3s · ↓ 96 tokens)
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents

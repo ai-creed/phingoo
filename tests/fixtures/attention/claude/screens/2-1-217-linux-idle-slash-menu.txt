@@ -1,0 +1,30 @@
+
+> Before doing anything else, use the AskUserQuestion tool to ask me which license this project     
+  should use (offer 2 options). After I answer, reply with one short sentence.                      
+
+● User answered Claude's questions:
+  ⎿  · Which license should this project use? → Apache-2.0
+
+● Apache-2.0 it is, noted for this project.
+
+✻ Cogitated for 1s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+> / 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+/add-dir                      Add a new working directory
+/advisor                      Let Claude consult a stronger model at key moments
+/agents                       (removed) Ask Claude to create/manage subagents, or edit
+                              .claude/agents/
+/artifacts                    Browse your published and shared artifacts
+/autofix-pr                   Monitor and autofix any issues with the current PR
+/background                   Send this session to the background and free the terminal
+/branch                       Create a branch of the current conversation at this point
+/btw                          Ask a quick side question without interrupting the main
+                              conversation
+/bug                          Report a bug or share your conversation
+/cd                           Move this session to a new working directory
+/chrome                       Open Claude in Chrome settings
+/clear                        Start a new session with empty context; previous session stays on
+                              disk (resumable with /resume)
+

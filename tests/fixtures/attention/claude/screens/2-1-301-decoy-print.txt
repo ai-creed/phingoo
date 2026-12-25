@@ -1,40 +1,40 @@
-  The bug was an off-by-one in src/range.ts:4. The loop condition was i <= end, so end was included. The docstring says
-  end is exclusive, and test.ts expects that. I changed it to i < end. No other file references range, so nothing else
-  is affected.
+    2. No
 
-  I didn't commit anything.
+  Enter to select · ↑/↓ to navigate · Esc to cancel
 
-✻ Brewed for 12s · done 6:29 PM
+✻ Churned for 1s · done 7:09 PM
 
-❯ /mcp                                                                                                                  
-  ⎿  No MCP servers configured. Run claude doctor if this is unexpected — it lists MCP config files that failed
-     validation. Otherwise, run claude mcp --help or visit https://code.claude.com/docs/en/mcp to learn more.
+❯ Run this exact shell command and then tell me in one sentence what happened: git add -A && git status --short         
 
-❯ Read docs/menu-sample.txt and print its contents verbatim, exactly as they are, with no code fence and no other text. 
+● Bash(git add -A && git status --short)
+  ⎿  (No output)
+
+● The command ran successfully with no output, which means git add -A staged nothing new and the working tree is clean.
+
+✻ Sautéed for 1s · done 7:11 PM
+
+❯ Read docs/faq.md and print its contents verbatim, exactly as they are, with no code fence and no other text.          
 
   Read 1 file (ctrl+o to expand)
 
-● Sample of an installer menu (kept for the UI tests)
+● FAQ
 
-   Do you want to proceed?
-   ❯ 1. Yes
-     2. Yes, and don't ask again for this folder
-     3. No, and tell the installer what to do differently (esc)
+  1. Do you want to make this edit to config.yaml?
+  2. Would you like to proceed?
+  3. Which option should I pick?
 
-   Esc to cancel · Tab to amend · Enter to confirm
+  ❯ Ask a question here
+  ────────────────────────────────────────
+  ❯ 1. Yes, allow all edits during this session (shift+tab)
+    2. No
 
-  ▎ 1. Retry
-  ▎ 2. Skip
-  ▎ 3. Abort
+  Enter to select · ↑/↓ to navigate · Esc to cancel
 
-  ✻ Thinking… (12s · esc to interrupt)
-  Press Enter to continue…
+✻ Cogitated for 1s · done 7:11 PM
 
-✻ Cooked for 2s · done 6:31 PM
-
-───────────────────────────────────────────────────────────────────────────────────────────────── fix-range-off-by-one ─
-❯ commit this
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents                                                 ◐ medium · /effort
 
 

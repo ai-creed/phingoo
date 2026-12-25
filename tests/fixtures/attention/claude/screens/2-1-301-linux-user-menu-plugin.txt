@@ -1,0 +1,55 @@
+
+ ▐▛███▛█   Claude Code v2.1.301
+▝▜██████▀  Haiku 5.5 · Claude API
+ ▝▝   ▝▝   /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-drum-sh-y128d1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ◐ medium · /effort ▔
+   Plugins  Discover   Installed   Marketplaces   Errors   Stats
+
+   Discover plugins (1/7387)
+   ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+   │ ⌕ Search…                                                                                                                                                                                      │
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+    All 7387 · Anthropic Directory 7307 · claude-plugins-official 314  (ctrl+s to filter by marketplace)
+
+   > ( ) frontend-design · Anthropic Directory · 1.3M installs
+       Frontend design skill for UI/UX implementation
+
+     ( ) Superpowers · Anthropic Directory · 1.2M installs
+       Core skills library for Claude Code: TDD, debugging, collab…
+
+     ( ) code-review · Anthropic Directory · 483.5K installs
+       Automated code review for pull requests using multiple spec…
+
+     ( ) context7 · Anthropic Directory · 446.1K installs
+       Upstash Context7 MCP server for up-to-date documentation lo…
+
+     ( ) skill-creator · Anthropic Directory · 434.1K installs
+       Create new skills, improve existing skills, and measure ski…
+    ↓ more below
+
+   Type to search · Space to toggle · Enter to view · Esc to go back

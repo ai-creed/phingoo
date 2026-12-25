@@ -48,6 +48,14 @@ function bottomLines(frame, count) {
   return frame.lines.slice(Math.max(0, end - count + 1), end + 1);
 }
 
+// services/attention/detector/terminal-state.ts
+var TERMINAL_STATE_HOLD_MS = {
+  working: 150,
+  waiting: 0,
+  done: 400,
+  failed: 0
+};
+
 // services/attention/detector/detector.ts
 var SIGNAL_STATE = {
   "session-start": null,
@@ -59,6 +67,9 @@ var SIGNAL_STATE = {
   error: "failed",
   "session-end": null
 };
+function holdMs(state) {
+  return state === "unknown" ? 0 : TERMINAL_STATE_HOLD_MS[state];
+}
 var AgentStateDetector = class {
   constructor(adapter, startedAt = 0) {
     this.adapter = adapter;
@@ -73,6 +84,8 @@ var AgentStateDetector = class {
   screenCandidate = null;
   screen = null;
   signal = null;
+  /** A terminal state report still inside its hold time. */
+  heldSignal = null;
   lifecycle = null;
   verdict;
   pushFrame(frame, at) {
@@ -87,6 +100,24 @@ var AgentStateDetector = class {
   }
   pushSignal(signal) {
     const state = SIGNAL_STATE[signal.kind];
+    if (signal.source === "terminal" && state !== null) {
+      if (state === this.signal?.state) {
+        this.heldSignal = null;
+      } else if (holdMs(state) > 0) {
+        if (this.heldSignal?.state !== state) {
+          this.heldSignal = {
+            state,
+            at: signal.at,
+            source: signal.source,
+            rule: `${signal.source}.${signal.kind}`,
+            detail: signal.detail
+          };
+        }
+        return this.poll(signal.at);
+      } else {
+        this.heldSignal = null;
+      }
+    }
     if (state !== null) {
       if (!this.signal || this.signal.state !== state) {
         this.signal = {
@@ -114,9 +145,15 @@ var AgentStateDetector = class {
   }
   /** Advance time (settle timers) and return the current verdict. */
   poll(at) {
+    const held = this.heldSignal;
+    if (held && at - held.at >= holdMs(held.state)) {
+      if (this.signal?.state !== held.state) this.signal = held;
+      this.heldSignal = null;
+    }
     const c = this.screenCandidate;
     if (c && c.state !== "unknown" && c.state !== this.screen?.state) {
-      if (at - c.firstSeenAt >= this.adapter.settle[c.state]) {
+      const userMenu = c.state === "waiting" && this.adapter.waitingOnlyAfterWork === true && this.screen?.state === "done";
+      if (!userMenu && at - c.firstSeenAt >= this.adapter.settle[c.state]) {
         this.screen = {
           state: c.state,
           at: c.firstSeenAt,
@@ -157,11 +194,22 @@ var AgentStateDetector = class {
   }
   /**
    * Earliest future time at which `poll` could change the verdict with no
-   * new input (a screen reading finishing its settle time), or null.
+   * new input (a screen reading finishing its settle time, a terminal state
+   * report finishing its hold time), or null.
    */
   nextDeadline() {
+    const held = this.heldSignal;
+    const heldAt = held ? held.at + holdMs(held.state) : null;
+    const screenAt = this.screenDeadline();
+    if (heldAt === null) return screenAt;
+    return screenAt === null ? heldAt : Math.min(heldAt, screenAt);
+  }
+  screenDeadline() {
     const c = this.screenCandidate;
     if (!c || c.state === "unknown" || c.state === this.screen?.state) {
+      return null;
+    }
+    if (c.state === "waiting" && this.adapter.waitingOnlyAfterWork === true && this.screen?.state === "done") {
       return null;
     }
     return c.firstSeenAt + this.adapter.settle[c.state];
@@ -192,23 +240,39 @@ function unbox(line) {
 }
 
 // services/attention/detector/adapters/claude.ts
-var RULE = /^\s*[─━▔╭╰][─━▔╮╯ ]{7,}/;
-var PROMPT = /^\s*[│┃]?\s*[❯>](?:\s|$)/;
+var RULE = /^[─━▔╭╰][─━▔╮╯ ]{7,}/;
+var PROMPT = /^[│┃]?\s?[❯>](?:\s|$)/;
 var INTERRUPT_HINT = /\besc to interrupt\b/i;
 var SPINNER = /^[·✢✳✶✻✽*∗+]\s\S[^…]{0,60}…(?:\s*\(.*)?$/u;
+var BACKGROUND_WAIT = /^\S\sWaiting for \d+ background agents? to finish/u;
+var SPINNER_HINTED = /^[·✢✳✶✻✽*∗+]\s\S.*\besc to interrupt\b/iu;
 var DIALOG_HINT = /\b(?:esc to (?:cancel|exit|go back)|enter to (?:confirm|select|continue|submit)|press enter to (?:continue|retry)|tab to amend)\b/i;
 var CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
 var NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
 var CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
 var QUESTION = /\?\s*$/;
+var ONBOARDING = /^\s*Let's get started\.?\s*$/i;
 var THEME_PICKER = /Choose the text style that looks best with your terminal/i;
 var POPUP = /\bplugin recommendation\b/i;
-var RESUME_HINT = /^\s*claude --resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
+var RESUME_HINT = /^\s*claude\b[^\n]{0,160}--resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
 var RUNNING_TOOL = /^\s*⎿\s+Running…\s*$/u;
-var USER_MENU = /^\s*(?:Select model|Switch between Claude models)\b/i;
+var USER_MENU = [
+  /^\s*Select model\s*$/i,
+  /^\s*Switch between Claude models\b/i,
+  /^\s*Settings\s+Status\s+Config\b/i,
+  /^\s*Help\s+General\s+Commands\b/i,
+  /^\s*Memory\s*$/i,
+  // Tabbed panels (/config, /help, /plugin, …): a row of three or more
+  // capitalised tab names. The agent's own forms have no such row.
+  /^\s*[A-Z][A-Za-z]+(?:\s{2,}[A-Z][A-Za-z]+(?: [a-z]+)?){2,}\s*$/
+];
+var SLASH_ECHO = /^[❯>]\s\/[a-z][\w:-]*\s*$/i;
+var AGENT_FORM = /\bDo you want\b|\bWould you like to proceed\b|\bType something\b|\bChat about this\b|requires approval/i;
+var RULE_LINE = /^\s*[─━▔]{12,}/u;
 var PENDING_TOOL = /^\s*⎿\s+Waiting…\s*$/u;
 var API_ERROR = /^(?:API Error\b|There's an issue with the selected model|Credit balance is too low|Invalid API key|Not logged in\b|Please run \/login|OAuth token (?:has expired|revoked)|Claude (?:AI )?usage limit reached|You've (?:hit|reached) your (?:usage |session |weekly )?limit|Request timed out|Connection error|Unable to connect to (?:the )?(?:Anthropic|API)|Repeated (?:529|server) (?:Overloaded )?errors|Prompt is too long)/i;
 var TURN_MARKER = /^\s*\S\s\S+ for \d[\dhms ]*(?:\s·.*)?$/u;
+var NO_BOX = { prompt: -1, top: -1, bottom: -1 };
 function findInputBox(lines, end) {
   const from = Math.max(1, end - 30);
   for (let i = end; i >= from; i--) {
@@ -228,7 +292,7 @@ function above(lines, row, count) {
   return out;
 }
 function hasSpinner(nearest) {
-  return nearest.some((l) => SPINNER.test(l) || INTERRUPT_HINT.test(l));
+  return nearest.some((l) => SPINNER.test(l) || SPINNER_HINTED.test(l));
 }
 function lastBlockHead(lines, top) {
   let i = top - 1;
@@ -239,7 +303,7 @@ function lastBlockHead(lines, top) {
   while (head > 0 && lines[head - 1].trim() !== "") head--;
   return lines[head].replace(/^\s*[●⏺∷⎿*·]\s*/u, "").trim();
 }
-function readDialog(tail) {
+function readDialog(tail, cursorLine) {
   const hint = tail.slice(-3).find((l) => DIALOG_HINT.test(l)) ?? null;
   const cursor = tail.some((l) => CURSOR_OPTION.test(l));
   const numbered = tail.filter((l) => NUMBERED_OPTION.test(l)).length;
@@ -247,12 +311,28 @@ function readDialog(tail) {
   if (hint && /press enter to (?:continue|retry)/i.test(hint) && !cursor) {
     return reading("waiting", "claude.press-enter", unbox(hint));
   }
-  if (cursor && tail.some((l) => THEME_PICKER.test(l))) {
+  if (cursor && tail.some((l) => THEME_PICKER.test(l)) && tail.some((l) => ONBOARDING.test(l))) {
     return reading("waiting", "claude.dialog", "Choose the text style");
   }
   if (!(hint && cursor || cursorNumbered && numbered >= 2)) return null;
+  if (cursorLine !== null && cursorLine.trim() !== "" && !CURSOR_OPTION.test(cursorLine) && !NUMBERED_OPTION.test(cursorLine) && !DIALOG_HINT.test(cursorLine)) {
+    return null;
+  }
   const question = [...tail].reverse().map(unbox).find((l) => QUESTION.test(l) && !NUMBERED_OPTION.test(l)) ?? null;
   return reading("waiting", "claude.dialog", question);
+}
+function isUserMenu(lines, cursorRow, end) {
+  let from = cursorRow > 0 ? Math.min(cursorRow, end) : end;
+  const floor = Math.max(0, from - 60);
+  while (from > floor && !RULE_LINE.test(lines[from])) from--;
+  const region = lines.slice(from, end + 1).filter((l) => l.trim() !== "");
+  if (region.slice(0, 4).some((l) => USER_MENU.some((re) => re.test(l)))) {
+    return true;
+  }
+  if (RULE_LINE.test(lines[from] ?? "") && above(lines, from, 1).some((l) => SLASH_ECHO.test(l)) && !region.some((l) => AGENT_FORM.test(l))) {
+    return true;
+  }
+  return region.some((l) => THEME_PICKER.test(l)) && !lines.slice(floor, end + 1).some((l) => ONBOARDING.test(l));
 }
 function readClaudeScreen(frame) {
   const end = lastContentRow(frame);
@@ -261,10 +341,20 @@ function readClaudeScreen(frame) {
   if (lines.slice(Math.max(0, end - 12), end + 1).some((l) => RESUME_HINT.test(l))) {
     return reading("unknown", "claude.exited");
   }
-  const box = findInputBox(lines, end);
+  const found = findInputBox(lines, end);
+  const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
+  const cursorLine = hasCursor ? lines[frame.cursorRow] ?? "" : "";
+  const underBox = found.prompt >= 0 && frame.cursorRow > Math.max(found.bottom, found.prompt);
+  if (underBox && /^\S/.test(cursorLine) && !CURSOR_OPTION.test(cursorLine)) {
+    return reading("unknown", "claude.exited");
+  }
+  const box = underBox && CURSOR_OPTION.test(cursorLine) ? NO_BOX : found;
   if (box.prompt < 0) {
     const tail = lines.slice(Math.max(0, end - 29), end + 1);
-    const dialog = readDialog(tail);
+    const dialog = readDialog(
+      tail,
+      hasCursor ? lines[frame.cursorRow] ?? "" : null
+    );
     if (dialog) {
       if (tail.some((l) => POPUP.test(l))) {
         const start = Math.max(0, end - 29);
@@ -285,25 +375,29 @@ function readClaudeScreen(frame) {
         }
         return reading("done", "claude.popup", dialog.detail);
       }
-      if (tail.some((l) => USER_MENU.test(l))) {
+      if (isUserMenu(lines, frame.cursorRow, end)) {
         return reading("done", "claude.user-menu");
       }
       return dialog;
     }
-    if (lines.slice(Math.max(0, end - 2), end + 1).some((l) => INTERRUPT_HINT.test(l))) {
+    if (isUserMenu(lines, 0, end)) {
+      return reading("done", "claude.user-menu");
+    }
+    if (hasSpinner(lines.slice(Math.max(0, end - 2), end + 1))) {
       return reading("working", "claude.spinner");
     }
     return UNKNOWN;
-  }
-  if (box.bottom >= 0 && frame.cursorRow > box.bottom && (lines[frame.cursorRow] ?? "").trim() !== "") {
-    return reading("unknown", "claude.exited");
   }
   const footer = box.bottom >= 0 ? lines.slice(box.bottom + 1, end + 1) : [];
   if (footer.some((l) => INTERRUPT_HINT.test(l))) {
     return reading("working", "claude.spinner");
   }
-  if (hasSpinner(above(lines, box.top, 3))) {
+  const nearest = above(lines, box.top, 3);
+  if (hasSpinner(nearest)) {
     return reading("working", "claude.spinner");
+  }
+  if (nearest.some((l) => BACKGROUND_WAIT.test(l))) {
+    return reading("working", "claude.background-agent");
   }
   const head = lastBlockHead(lines, box.top);
   if (head && API_ERROR.test(head)) {
@@ -321,12 +415,19 @@ var claudeAdapter = {
   // is submitted (before the spinner is drawn), so `done` needs far less
   // than the default 900 ms to be safe.
   settle: { ...DEFAULT_SETTLE, done: 400 },
+  // An idle Claude Code cannot raise a dialog: every recorded agent
+  // question follows a visible spinner. A dialog that appears straight
+  // from the idle prompt is a menu the user opened (/model, /config, ...).
+  waitingOnlyAfterWork: true,
   readScreen: readClaudeScreen
 };
 
 // services/attention/detector/adapters/codex.ts
 var STATUS_LINE = /^\s{0,2}[•◦⠀-⣿] .*\((?:\d+[hms] ?){1,3} • esc to interrupt\)(?: · .*)?$/;
 var FOOTER_INTERRUPT = /(?:^|\s{2}|· )esc to interrupt\s*(?:·|$|\s{2})/;
+var STATUS_DETAIL = /^\s{2}└ \S/;
+var STATUS_BULLET = /^[•◦] \S/;
+var STATUS_CUT_TIMER = /\((?:\d+[hms] ?){1,3} • e[sc tointerup]*…?$/;
 var COMPOSER = /^› ?/;
 var OPTION = /^\s{0,3}(?:[›>] )?\d+\. \S/;
 var OPTION_CURSOR = /^\s{0,3}[›>] ?\d+\. \S/;
@@ -416,13 +517,28 @@ function readCodexScreen(frame) {
     if (FOOTER_INTERRUPT.test(lines[i])) {
       return reading("working", "codex.footer-interrupt");
     }
+    if (/^\s*Waiting for startup\b/.test(lines[i])) {
+      return reading("working", "codex.waiting-for-startup");
+    }
   }
   let above2 = composer - 1;
   while (above2 >= 0 && (isBlank(lines[above2]) || /^─+$/.test(lines[above2]))) {
     above2--;
   }
-  if (above2 >= 0 && STATUS_LINE.test(lines[above2])) {
+  let status = above2;
+  let details = 0;
+  while (status > 0 && details < 3 && STATUS_DETAIL.test(lines[status])) {
+    status--;
+    details++;
+  }
+  if (status >= 0 && STATUS_LINE.test(lines[status])) {
     return reading("working", "codex.status-line");
+  }
+  if (status >= 0 && STATUS_BULLET.test(lines[status])) {
+    const line = lines[status];
+    if (STATUS_CUT_TIMER.test(line) || line.endsWith("\u2026") || line.length >= frame.cols - 1) {
+      return reading("working", "codex.status-line-truncated");
+    }
   }
   if (frame.title && BRAILLE_TITLE.test(frame.title)) {
     return reading("working", "codex.title-spinner");
@@ -552,7 +668,7 @@ var geminiAdapter = {
   label: "Gemini CLI",
   binaries: ["gemini"],
   titlePattern: /\bgemini\b/i,
-  settle: DEFAULT_SETTLE,
+  settle: { ...DEFAULT_SETTLE, done: 400 },
   readScreen: readGeminiScreen
 };
 
@@ -573,6 +689,21 @@ function ruleAbove(lines, row) {
   }
   return false;
 }
+var BORDER = /^[\s│┃|╭╰╮╯─━]*$/;
+function hasChoices(above2) {
+  if (above2.some((l) => BUTTON_ROW.test(l))) return true;
+  for (let i = 0; i < above2.length; i++) {
+    if (NUMBERED_CHOICE.test(above2[i]) && NUMBERED_CHOICE.test(above2[i + 1] ?? "")) {
+      return true;
+    }
+    if (MENU_CURSOR.test(above2[i]) && [above2[i - 1], above2[i + 1]].some(
+      (l) => l !== void 0 && !BORDER.test(l) && /^\s*[│┃|]?\s{2,}\S/.test(l)
+    )) {
+      return true;
+    }
+  }
+  return false;
+}
 function readGenericScreen(frame) {
   const tail = bottomLines(frame, 14);
   if (tail.length === 0) return UNKNOWN;
@@ -581,9 +712,14 @@ function readGenericScreen(frame) {
   if (YES_NO_OPEN.test(lastLine)) {
     return reading("waiting", "generic.yes-no", unbox(lastLine));
   }
-  const confirm = findLine(tail, ENTER_HINT);
-  const choices = tail.filter((l) => NUMBERED_CHOICE.test(l)).length;
-  if (confirm && (tail.some((l) => MENU_CURSOR.test(l)) || choices >= 2 || tail.some((l) => BUTTON_ROW.test(l)))) {
+  let hint = -1;
+  for (let i = tail.length - 1; i >= Math.max(0, tail.length - 5); i--) {
+    if (ENTER_HINT.test(tail[i])) {
+      hint = i;
+      break;
+    }
+  }
+  if (hint >= 0 && hasChoices(tail.slice(Math.max(0, hint - 12), hint + 1))) {
     return reading("waiting", "generic.confirm-menu", question());
   }
   if (findLine(tail, KEY_BUTTONS)) {
@@ -1262,7 +1398,7 @@ var qwenAdapter = {
   label: "Qwen Code",
   binaries: ["qwen"],
   titlePattern: /\bqwen\b/i,
-  settle: DEFAULT_SETTLE,
+  settle: { ...DEFAULT_SETTLE, done: 400 },
   readScreen: readQwenScreen
 };
 

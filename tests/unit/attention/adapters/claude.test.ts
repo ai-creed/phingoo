@@ -200,6 +200,17 @@ describe("readClaudeScreen rules", () => {
 		}
 	});
 
+	it("keeps the picker of a slash command the user ran as done", () => {
+		// e.g. /release-notes: a short spinner, then a numbered menu.
+		const menus = INDEX.filter(
+			(x) => /user-menu-/.test(x.name) && x.truth === "done",
+		);
+		expect(menus.length).toBeGreaterThan(5);
+		for (const f of menus) {
+			expect(readClaudeScreen(frame(f)).state, f.name).not.toBe("waiting");
+		}
+	});
+
 	it("keeps a user-opened /model picker as done", () => {
 		const r = readClaudeScreen(frame(fixture(/user-menu-model$/)));
 		expect(r).toMatchObject({ state: "done", rule: "claude.user-menu" });

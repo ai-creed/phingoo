@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.11.3-text-turn-360",
+	"cli": "kilo",
+	"cliVersion": "7.11.3",
+	"tier": "scripted-model",
+	"repo": "brisk-thimble-kilo-360",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.11.3/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798227290972,
+	"durationSec": 65.548,
+	"exitCode": 129
+}

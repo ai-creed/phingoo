@@ -1,0 +1,30 @@
+● Apache-2.0 it is, noted for this project.
+
+✻ Cogitated for 1s
+
+> Run this exact shell command and then repeat its output verbatim: cat docs/faq.md                 
+
+  Read 1 file (ctrl+o to expand)
+
+● # FAQ
+
+  1. Do you want to make this edit to config.yaml?
+  2. Would you like to proceed?
+  3. Which option should I pick?
+
+  ❯ Ask a question here
+  ────────────────────────────────────────
+  ❯ 1. Yes, allow all edits during this session (shift+tab)
+    2. No
+
+  Enter to select · ↑/↓ to navigate · Esc to cancel
+
+✻ Brewed for 1s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+>  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+
+
+
