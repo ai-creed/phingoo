@@ -5,7 +5,7 @@
 	.idb-seg .n {
 		color: var(--warning);
 		font-weight: 700;
-		margin-left: 4px;
+		margin-left: var(--space-1);
 	}
 
 	/* health word: dot, word and age in one colour */
@@ -40,14 +40,15 @@
 	.hw--unknown {
 		color: var(--warning);
 	}
+	/* The bare token is under 4.5:1 on a hovered row and the needs-you tint. */
 	.hw--halted,
 	.hw--stalled,
 	.hw--lost,
 	.hw--setup {
-		color: var(--danger);
+		color: color-mix(in srgb, var(--danger) 90%, var(--foreground));
 	}
 	.hw--finished {
-		color: var(--ready);
+		color: color-mix(in srgb, var(--ready) 90%, var(--foreground));
 	}
 	.hw--limit {
 		color: var(--info);
@@ -61,7 +62,7 @@
 	}
 	.ld::after {
 		content: "▌";
-		margin-left: 4px;
+		margin-left: var(--space-1);
 		animation: ld-blink 1s steps(1) infinite;
 	}
 	@keyframes ld-blink {
@@ -133,7 +134,7 @@
 		border-bottom: var(--shell-border-width) solid var(--border);
 	}
 	.rb-row > div {
-		padding: 8px var(--space-2) 8px 0;
+		padding: var(--space-2) var(--space-2) var(--space-2) 0;
 		font-size: 11px;
 		min-width: 0;
 		font-variant-numeric: tabular-nums;
@@ -173,8 +174,11 @@
 		color: var(--provider-claude);
 		font-weight: 600;
 	}
-	.ag--codex {
-		color: var(--provider-codex);
+	/* The bare token is under 4.5:1 on the dark and tui cards. */
+	.ag--codex,
+	.tl-hd .nm.ag--codex,
+	.tle .who.ag--codex {
+		color: color-mix(in srgb, var(--provider-codex) 70%, var(--foreground));
 		font-weight: 600;
 	}
 
@@ -278,14 +282,14 @@
 		grid-column: 1 / -1;
 	}
 	.rv-phase {
-		padding: 4px var(--space-3) 4px 0;
+		padding: var(--space-1) var(--space-3) var(--space-1) 0;
 		color: var(--muted-foreground);
 		white-space: nowrap;
 	}
 	.rv-phase::after {
 		content: "›";
 		margin-left: var(--space-3);
-		color: var(--border);
+		color: var(--muted-foreground);
 	}
 	.rv-phase:last-child::after {
 		content: "";
@@ -319,7 +323,7 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--muted-foreground);
-		margin-bottom: 4px;
+		margin-bottom: var(--space-1);
 	}
 	.rv-fact .v {
 		font-size: 12px;
@@ -382,13 +386,13 @@
 		text-transform: uppercase;
 		color: var(--foreground);
 		border: 1px solid var(--muted-foreground);
-		padding: 0 4px;
+		padding: 0 var(--space-1);
 	}
 	.rv-state:not(.hw) {
 		color: var(--muted-foreground);
 	}
 	.rv-state .age {
-		margin-left: 4px;
+		margin-left: var(--space-1);
 		white-space: nowrap;
 		font-weight: 400;
 		color: var(--muted-foreground);
@@ -430,7 +434,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
-		padding: 4px var(--space-3);
+		padding: var(--space-1) var(--space-3);
 		font-size: 9px;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
@@ -610,9 +614,6 @@
 	.tl-hd .nm.ag--claude {
 		color: var(--provider-claude);
 	}
-	.tl-hd .nm.ag--codex {
-		color: var(--provider-codex);
-	}
 	.tl-hd .nm.ag--ai-whisper {
 		color: var(--muted-foreground);
 	}
@@ -658,9 +659,6 @@
 	.tle .who.ag--claude {
 		color: var(--provider-claude);
 	}
-	.tle .who.ag--codex {
-		color: var(--provider-codex);
-	}
 	.tle .x {
 		min-width: 0;
 		overflow: hidden;
@@ -676,6 +674,10 @@
 	.tle.gap .x,
 	.tle.err .x {
 		color: var(--warning);
+	}
+	/* The line is the app speaking, not the session. */
+	.tle.err {
+		font-family: var(--font-ui);
 	}
 	.tle.more {
 		width: 100%;
