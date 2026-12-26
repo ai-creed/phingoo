@@ -259,6 +259,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 	beforeEach(() => {
 		// Not cleared only: an answer a test did not use must not reach the next.
 		vi.resetAllMocks();
+		finishReopening = () => {};
 		created = 0;
 		const session = (worktreeId: string) => ({
 			id: `t${++created}`,
@@ -336,6 +337,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 		);
 		const closeInsights = vi.fn();
 		const requestTerminalFocus = vi.fn();
+		const setWorkspacePickerOpen = vi.fn();
 		const hook = renderHook(() => {
 			const workspaces = useActiveWorkspace();
 			const {
@@ -355,6 +357,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 				...makeHarness(workspaces.appWorkspaces).options,
 				savedSnapshot,
 				setSavedSnapshot,
+				setWorkspacePickerOpen,
 				appWorkspacesRef: workspaces.appWorkspacesRef,
 				prevActiveWorkspaceIdRef: workspaces.prevActiveWorkspaceIdRef,
 				activeWorkspaceStateRef: workspaces.activeWorkspaceStateRef,
@@ -427,16 +430,19 @@ describe("while a dormant workspace reopens its terminals", () => {
 			registerDormant(saved);
 			dispatchAppWorkspaces({ type: "workspace/select", workspaceId: A });
 		});
-		const stored = (workspaceId: string) =>
-			now().workspaces.appWorkspaces.workspacesById[workspaceId]
-				.workspaceState!;
+		const entry = (workspaceId: string) =>
+			now().workspaces.appWorkspaces.workspacesById[workspaceId];
+		const stored = (workspaceId: string) => entry(workspaceId).workspaceState!;
 		const setNote = (worktreeId: string, note: string) =>
 			now().workspaces.dispatch({ type: "session/setNote", worktreeId, note });
 		return {
 			closeInsights,
 			requestTerminalFocus,
+			setWorkspacePickerOpen,
 			setNote,
+			entry,
 			stored,
+			listed: () => now().workspaces.appWorkspaces.workspaceOrder,
 			active: () => now().workspaces.appWorkspaces.activeWorkspaceId,
 			addDormant: (id: string, rootPath: string, worktreeIds: string[]) =>
 				act(() =>
@@ -462,6 +468,14 @@ describe("while a dormant workspace reopens its terminals", () => {
 				confirm.mockRestore();
 			},
 			add: () => act(() => now().lifecycle.handleLoadPath(MAIN_B)),
+			/** Adds a path without a wait for its saved terminals. */
+			beginAdd: async (path = MAIN_B) => {
+				let done!: Promise<void>;
+				await act(async () => {
+					done = now().lifecycle.handleLoadPath(path);
+				});
+				return { done };
+			},
 			jump: (...workspaceIds: string[]) =>
 				act(async () => {
 					for (const workspaceId of workspaceIds) {
@@ -484,9 +498,14 @@ describe("while a dormant workspace reopens its terminals", () => {
 					(session) => session.worktreeId === worktreeId,
 				)?.note,
 			/** Note and terminals, in the stored state and in the active ref. */
-			expectSession(worktreeId: string, note: string, terminal: string) {
-				const states = [stored(B)];
-				if (this.active() === B) {
+			expectSession(
+				worktreeId: string,
+				note: string,
+				terminal: string,
+				workspaceId = B,
+			) {
+				const states = [stored(workspaceId)];
+				if (this.active() === workspaceId) {
 					states.push(now().workspaces.activeWorkspaceStateRef.current);
 				}
 				for (const state of states) {
@@ -593,16 +612,6 @@ describe("while a dormant workspace reopens its terminals", () => {
 			},
 		],
 		[
-			"loaded, then left and added by its path",
-			async (app) => {
-				await app.activate();
-				await app.finish();
-				await app.selectRow(B, MAIN_B);
-				await app.selectRow(A, OTHER_A);
-				await app.add();
-			},
-		],
-		[
 			"opened by a jump, then removed and added again",
 			async (app) => {
 				await app.jump(B);
@@ -681,26 +690,239 @@ describe("while a dormant workspace reopens its terminals", () => {
 		app.expectSession(FEATURE_B, "typed too", "t1");
 	});
 
-	it("a load that ends after the repository was added by its path keeps what was typed since", async () => {
-		const opened = { workspaceId: B, repository: repo(MAIN_B) };
-		let openLate!: () => void;
+	/** Holds the next opening of a repository until it is told how to end. */
+	function holdOpening() {
+		let succeed!: (workspaceId: string, rootPath: string) => void;
+		let fail!: (reason: string) => void;
 		openRepositoryMock.mockImplementationOnce(
 			() =>
-				new Promise((resolve) => {
-					openLate = () => resolve(opened);
+				new Promise((resolve, reject) => {
+					succeed = (workspaceId, rootPath) =>
+						resolve({ workspaceId, repository: repo(rootPath) });
+					fail = (reason) => reject(new Error(reason));
 				}),
 		);
+		return {
+			succeed: (workspaceId: string, rootPath: string) =>
+				act(async () => succeed(workspaceId, rootPath)),
+			fail: (reason: string) => act(async () => fail(reason)),
+		};
+	}
+
+	it("a workspace that is loading and is added by its path meanwhile gets its saved sessions once", async () => {
+		const opening = holdOpening();
 		const app = setup();
 		await app.jump(B);
-		await app.add();
-		app.type(MAIN_B, "typed");
+		const { done } = await app.beginAdd();
 
-		await act(async () => openLate());
+		await opening.succeed(B, MAIN_B);
+		app.type(FEATURE_B, "typed");
+		await app.finish();
+		await done;
 
-		expect(app.stored(B).sessionsByWorktreeId[MAIN_B].note).toBe("typed");
+		app.expectSession(FEATURE_B, "typed", "t1");
+		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+		expect(createSessionMock).toHaveBeenCalledTimes(2);
 		expect(app.active()).toBe(B);
-		expect(createSessionMock).not.toHaveBeenCalled();
+		expect(app.listed()).toEqual([A, B]);
+		expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
 	});
+
+	it("a path is added although a load of its workspace fails meanwhile", async () => {
+		const opening = holdOpening();
+		const app = setup();
+		let reported: unknown;
+		await act(async () => {
+			void app.load(B).catch((error) => (reported = error));
+		});
+		const { done } = await app.beginAdd();
+
+		await opening.fail("busy");
+		await app.finish();
+		await done;
+
+		expect(reported).toEqual(new Error("busy"));
+		app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
+		expect(app.savedNote(MAIN_B)).toBe(`saved ${MAIN_B}`);
+		expect(createSessionMock).toHaveBeenCalledTimes(1);
+	});
+
+	/** The repository reports its path as it was typed. */
+	const openAsTyped = (workspaceId: string) =>
+		openRepositoryMock.mockImplementation(async (path: string) => ({
+			workspaceId,
+			repository: repo(path),
+		}));
+	const spellings = [
+		["as it was saved", MAIN_B],
+		["spelled another way", `${MAIN_B}/`],
+	];
+
+	it.each(spellings)(
+		"a workspace that is not loaded gets its saved sessions when its path is added (%s)",
+		async (_name, path) => {
+			openAsTyped(B);
+			const app = setup();
+			const { done } = await app.beginAdd(path);
+			await app.finish();
+			await done;
+
+			expect(app.active()).toBe(B);
+			app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
+			await app.selectRow(B, MAIN_B);
+			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+			expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
+			// Would take the review comments from the worktrees.
+			expect(rebaseWorktreeIdsMock).not.toHaveBeenCalled();
+		},
+	);
+
+	it("a workspace whose folder has moved gets its saved sessions when the new path is added", async () => {
+		const moved = "/moved/repoB";
+		openRepositoryMock.mockImplementation(async (path: string) => {
+			if (path !== moved) throw new Error("gone");
+			return { workspaceId: B, repository: repo(moved) };
+		});
+		listWorktreesMock.mockResolvedValue([worktree(moved, true)]);
+		const app = setup(MAIN_B);
+		const { done } = await app.beginAdd(moved);
+		await app.finish();
+		await done;
+
+		app.expectSession(moved, `saved ${MAIN_B}`, "t1");
+		expect(app.entry(B).repository.rootPath).toBe(moved);
+		expect(app.listed()).toEqual([A, B]);
+	});
+
+	it("a workspace saved under another id gets its saved sessions when its path is added", async () => {
+		const NEW_B = "workspace:repoB-new";
+		openAsTyped(NEW_B);
+		const app = setup();
+		const { done } = await app.beginAdd(`${MAIN_B}/`);
+		await app.finish();
+		await done;
+
+		expect(app.listed()).toEqual([A, NEW_B]);
+		expect(app.active()).toBe(NEW_B);
+		app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1", NEW_B);
+	});
+
+	it.each(spellings)(
+		"a loaded workspace keeps its notes and terminals when its path is added (%s)",
+		async (_name, path) => {
+			openAsTyped(B);
+			const app = setup();
+			await app.activate();
+			await app.finish();
+			await app.selectRow(B, MAIN_B);
+			app.type(MAIN_B, "typed");
+			await app.selectRow(A, OTHER_A);
+
+			await app.beginAdd(path);
+
+			expect(app.active()).toBe(B);
+			app.expectSession(MAIN_B, "typed", "t2");
+			app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
+			expect(createSessionMock).toHaveBeenCalledTimes(2);
+		},
+	);
+
+	it("a loaded workspace is shown at the new path when that is added", async () => {
+		const moved = "/moved/repoB";
+		openAsTyped(B);
+		const app = setup();
+		await app.activate();
+		await app.finish();
+		await app.selectRow(A, OTHER_A);
+		listWorktreesMock.mockResolvedValue([worktree(moved, true)]);
+
+		await app.beginAdd(moved);
+
+		expect(app.entry(B).repository.rootPath).toBe(moved);
+		expect(Object.keys(app.stored(B).sessionsByWorktreeId)).toEqual([moved]);
+	});
+
+	it.each<[string, (app: App) => Promise<unknown>]>([
+		["the operator", (app) => app.load(B)],
+		["the background", (app) => app.hydrate(B)],
+	])(
+		"an entry whose repository is loaded under another id goes away (%s)",
+		async (_name, load) => {
+			const app = setup();
+			app.type(MAIN_A, "typed");
+			openRepositoryMock.mockResolvedValue({
+				workspaceId: A,
+				repository: repo(MAIN_A),
+			});
+			listWorktreesMock.mockResolvedValue([worktree(MAIN_A, true)]);
+
+			await act(async () => {
+				await load(app);
+			});
+
+			expect(app.listed()).toEqual([A]);
+			expect(app.active()).toBe(A);
+			expect(app.stored(A).sessionsByWorktreeId[MAIN_A].note).toBe("typed");
+			expect(createSessionMock).not.toHaveBeenCalled();
+		},
+	);
+
+	it("a background load that fails does not bring back an entry that went away meanwhile", async () => {
+		const opening = holdOpening();
+		const app = setup();
+		let done!: Promise<boolean>;
+		await act(async () => {
+			done = app.hydrate(B);
+		});
+		await app.remove();
+
+		await opening.fail("busy");
+
+		await expect(done).resolves.toBe(false);
+		expect(app.listed()).toEqual([A]);
+	});
+
+	it.each([
+		["before the background begins", false],
+		["while the background loads it", true],
+	])(
+		"a background load goes on when the operator's load fails (%s)",
+		async (_name, backgroundFirst) => {
+			const app = setup();
+			let operatorsOpening!: ReturnType<typeof holdOpening>;
+			let backgroundsOpening: ReturnType<typeof holdOpening> | undefined;
+			let done!: Promise<boolean>;
+			let reported: unknown;
+			const operator = () =>
+				act(async () => {
+					operatorsOpening = holdOpening();
+					void app.load(B).catch((error) => (reported = error));
+				});
+			const background = () =>
+				act(async () => {
+					if (backgroundFirst) backgroundsOpening = holdOpening();
+					done = app.hydrate(B);
+				});
+			for (const begin of backgroundFirst
+				? [background, operator]
+				: [operator, background]) {
+				await begin();
+			}
+			await backgroundsOpening?.succeed(B, MAIN_B);
+
+			await operatorsOpening.fail("busy");
+
+			await expect(done).resolves.toBe(true);
+			expect(reported).toEqual(new Error("busy"));
+			expect(app.entry(B).loadError).toBeNull();
+			expect(app.active()).toBe(A);
+			expect(app.savedNote(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
+			await app.jump(B);
+			await app.finish();
+			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t1");
+			expect(createSessionMock).toHaveBeenCalledTimes(1);
+		},
+	);
 
 	it("a load that fails is reported to everyone who waits for it, and can be tried again", async () => {
 		let fail!: () => void;

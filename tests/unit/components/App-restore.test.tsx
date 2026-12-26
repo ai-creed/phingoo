@@ -192,6 +192,33 @@ function installSettingsBridge(
 	};
 }
 
+/** Any other repository never opens, so its saved workspace stays dormant. */
+function openRepoAOnly() {
+	openRepositoryMock.mockImplementation((path: string) =>
+		path === "/repo-a"
+			? Promise.resolve({
+					workspaceId: "ws-a",
+					repository: {
+						id: "ws-a",
+						name: "repo-a",
+						rootPath: "/repo-a",
+						repoId: null,
+					},
+				})
+			: new Promise(() => {}),
+	);
+	listWorktreesMock.mockResolvedValue([
+		{
+			id: "main-a",
+			repositoryId: "ws-a",
+			branchName: "main",
+			path: "/repo-a",
+			label: "main",
+			isMain: true,
+		},
+	]);
+}
+
 describe("App — Phase 5 restore flow", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -1549,25 +1576,7 @@ describe("App — Phase 5 restore flow", () => {
 				},
 			],
 		});
-		openRepositoryMock.mockResolvedValue({
-			workspaceId: "ws-a",
-			repository: {
-				id: "ws-a",
-				name: "repo-a",
-				rootPath: "/repo-a",
-				repoId: null,
-			},
-		});
-		listWorktreesMock.mockResolvedValue([
-			{
-				id: "main-a",
-				repositoryId: "ws-a",
-				branchName: "main",
-				path: "/repo-a",
-				label: "main",
-				isMain: true,
-			},
-		]);
+		openRepoAOnly();
 
 		installSettingsBridge("alwaysRestore");
 		render(<App />, { wrapper: CommandRegistryProvider });
@@ -1626,25 +1635,7 @@ describe("App — Phase 5 restore flow", () => {
 			],
 		});
 
-		openRepositoryMock.mockResolvedValue({
-			workspaceId: "ws-a",
-			repository: {
-				id: "repo-a",
-				name: "repo-a",
-				rootPath: "/repo-a",
-				repoId: "repo-id-a",
-			},
-		});
-		listWorktreesMock.mockResolvedValue([
-			{
-				id: "/repo-a",
-				repositoryId: "repo-a",
-				branchName: "main",
-				path: "/repo-a",
-				label: "main",
-				isMain: true,
-			},
-		]);
+		openRepoAOnly();
 
 		installSettingsBridge("alwaysRestore");
 		render(<App />, { wrapper: CommandRegistryProvider });
@@ -1720,25 +1711,7 @@ describe("App — Phase 5 restore flow", () => {
 				},
 			],
 		});
-		openRepositoryMock.mockResolvedValue({
-			workspaceId: "ws-a",
-			repository: {
-				id: "ws-a",
-				name: "repo-a",
-				rootPath: "/repo-a",
-				repoId: null,
-			},
-		});
-		listWorktreesMock.mockResolvedValue([
-			{
-				id: "main-a",
-				repositoryId: "ws-a",
-				branchName: "main",
-				path: "/repo-a",
-				label: "main",
-				isMain: true,
-			},
-		]);
+		openRepoAOnly();
 
 		render(<App />, { wrapper: CommandRegistryProvider });
 
