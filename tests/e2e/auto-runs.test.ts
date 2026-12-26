@@ -29,6 +29,7 @@ import {
 } from "../unit/plugins/helpers/make-auto-run-json";
 import { closeApp } from "./fixtures/close-app";
 import { createSecondTestRepo } from "./fixtures/create-second-test-repo";
+import type { TestRepo } from "./fixtures/create-test-repo";
 import {
 	answers,
 	autoRunRow,
@@ -76,6 +77,53 @@ const terminalOrigin = (terminalSessionId: string) => ({
 	origin: phingooOrigin(terminalSessionId),
 	since: "2026-12-09T19:12:00.000Z",
 });
+
+/** Saves workspaces for a start that loads only the first; gives its env. */
+function saveWorkspaces({ stub }: Harness, repos: TestRepo[]) {
+	const workspaces = repos.map(({ repoPath, worktreePath }) => ({
+		workspaceId: `workspace:${repoPath}`,
+		repositoryPath: repoPath,
+		repoId: null,
+		snapshot: {
+			repositoryPath: repoPath,
+			repoId: null,
+			selectedWorktreeId: repoPath,
+			commandPresets: [],
+			worktreeSessions: [repoPath, worktreePath].map((worktreeId) => ({
+				worktreeId,
+				title: "",
+				note: "",
+				reviewMode: "files",
+				viewerMode: "file",
+				selectedFilePath: null,
+				selectedChangedFilePath: null,
+				activeProcessSessionId: null,
+				nextAdHocNumber: 1,
+				processSessions: [],
+			})),
+		},
+	}));
+	const state = join(stub.userDataDir, "workspace-state.json");
+	writeFileSync(
+		state,
+		JSON.stringify({
+			version: 2,
+			restorePreference: "alwaysRestore",
+			activeWorkspaceId: workspaces[0]!.workspaceId,
+			workspaceOrder: workspaces.map(({ workspaceId }) => workspaceId),
+			workspaces,
+		}),
+	);
+	writeFileSync(
+		join(stub.userDataDir, "settings.json"),
+		JSON.stringify({
+			version: 1,
+			restorePreference: "alwaysRestore",
+			restoreDepth: "activeOnly",
+		}),
+	);
+	return { PHINGOO_WORKSPACE_STATE_PATH: state };
+}
 
 const runView = (page: Page) => dashboard(page).getByTestId("run-view");
 
@@ -490,6 +538,32 @@ test.describe("auto-runs board", () => {
 		await expect(row).toHaveAttribute("data-selected", "false");
 	});
 
+	test("a marked row that is renamed without being opened has its title after a restart, and opens the run", async () => {
+		h = setUp();
+		const env = saveWorkspaces(h, [h.repo]);
+		h.stub.writeAutoRuns(
+			answers([runIn(h.repo, { id: runId("a1"), name: "marked" })]),
+		);
+		await launch(h, env);
+
+		await autoRunRow(h.page, "feature-a").focus();
+		await h.page.keyboard.press("F2");
+		const name = h.page.getByRole("textbox", { name: "Rename session" });
+		await name.fill("night shift");
+		await name.press("Enter");
+		await expect(autoRunRow(h.page, "night shift")).toBeVisible();
+		await expect
+			.poll(() => readFileSync(env.PHINGOO_WORKSPACE_STATE_PATH, "utf8"))
+			.toContain("night shift");
+
+		await closeApp(h.app);
+		await launch(h, env);
+		const row = autoRunRow(h.page, "night shift");
+		await row.click({ timeout: 30_000 });
+		await expectRunViewOnScreen(h.page);
+		await expect(row).toHaveAttribute("data-selected", "false");
+	});
+
 	test("an older whisper changes nothing but the runs tab", async () => {
 		h = setUp({ engineVersion: null });
 		h.stub.writeFixture({
@@ -683,40 +757,10 @@ test.describe("auto-runs board", () => {
 		h = setUp();
 		const other = createSecondTestRepo();
 		try {
-			const saved = (repo: TestRepo) => ({
-				workspaceId: `workspace:${repo.repoPath}`,
-				repositoryPath: repo.repoPath,
-				repoId: null,
-				snapshot: {
-					repositoryPath: repo.repoPath,
-					repoId: null,
-					selectedWorktreeId: repo.repoPath,
-					commandPresets: [],
-					worktreeSessions: [],
-				},
-			});
-			const state = join(h.stub.userDataDir, "workspace-state.json");
-			writeFileSync(
-				state,
-				JSON.stringify({
-					version: 2,
-					restorePreference: "alwaysRestore",
-					activeWorkspaceId: saved(h.repo).workspaceId,
-					workspaceOrder: [h.repo, other].map((r) => saved(r).workspaceId),
-					workspaces: [saved(h.repo), saved(other)],
-				}),
-			);
-			writeFileSync(
-				join(h.stub.userDataDir, "settings.json"),
-				JSON.stringify({
-					version: 1,
-					restorePreference: "alwaysRestore",
-					restoreDepth: "activeOnly",
-				}),
-			);
+			const env = saveWorkspaces(h, [h.repo, other]);
 			const run = runIn(other, { id: runId("a1"), name: "elsewhere" });
 			h.stub.writeAutoRuns(answers([run]));
-			await launch(h, { PHINGOO_WORKSPACE_STATE_PATH: state });
+			await launch(h, env);
 
 			const name = basename(other.repoPath);
 			const group = sessionNav(h.page).getByRole("group", { name });

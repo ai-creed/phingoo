@@ -3,7 +3,7 @@
  * terminal, once, and nothing opens for the sessions that are not shown. Two
  * workspaces are saved, A is on the screen, and B comes on it by its path or by
  * a click on its header. tests/unit/workspace/shown-session.test.ts covers the
- * other ways.
+ * other ways, and show-workspace.test.ts beside it unsaved edits in A.
  */
 import {
 	test,
@@ -26,6 +26,7 @@ import { closeApp } from "./fixtures/close-app";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { selectSession, sessionNav } from "./helpers/companion";
 import { git } from "./helpers/repo-git";
+import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
 let app: ElectronApplication | undefined;
 let page: Page;
@@ -123,6 +124,29 @@ const groupOf = (repo: TestRepo) =>
 	sessionNav(page).getByRole("group", { name: basename(repo.repoPath) });
 const mainOf = (repo: TestRepo) =>
 	groupOf(repo).getByRole("button", { name: / main$/i });
+const headerOf = (repo: TestRepo) =>
+	groupOf(repo).getByRole("button", {
+		name: basename(repo.repoPath),
+		exact: true,
+	});
+
+/** A load of a workspace waits in the main process until it is released. */
+async function holdLoads(): Promise<() => Promise<void>> {
+	const gate = await app!.evaluateHandle(({ ipcMain }) => {
+		const { _invokeHandlers: handlers } = ipcMain as unknown as {
+			_invokeHandlers: Map<string, (...args: unknown[]) => unknown>;
+		};
+		const list = handlers.get("repository:listWorktrees")!;
+		let release = () => {};
+		const released = new Promise<void>((resolve) => (release = resolve));
+		handlers.set("repository:listWorktrees", async (...args) => {
+			await released;
+			return list(...args);
+		});
+		return { release };
+	});
+	return () => gate.evaluate(({ release }) => release());
+}
 
 /** The worktree of each terminal that runs in a workspace. */
 const terminalsOf = (repo: TestRepo) =>
@@ -197,14 +221,50 @@ test("a saved workspace added by its path has its note and one terminal, and kee
 	expect(await terminalsOf(repoB)).toEqual([repoB.repoPath]);
 });
 
+test("an edit typed while a workspace loads is asked about, and a cancel keeps it on the screen", async () => {
+	await launch("activeOnly");
+	await ensureReviewRailOpen(page);
+	await page.getByRole("tab", { name: "Files" }).click();
+	await page
+		.locator(".shell-list__item--tree")
+		.filter({ hasText: /^README\.md/ })
+		.click();
+	await page.getByRole("button", { name: "Source" }).click();
+	const text = page.locator(".monaco-editor .view-lines").first();
+	await expect(text).toContainText("Test Repo");
+	const question = page.getByRole("heading", { name: /unsaved changes/i });
+
+	const release = await holdLoads();
+	await headerOf(repoB).click();
+	await text.click();
+	await page.keyboard.type("typed-meanwhile");
+	await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
+	await expect(question).toHaveCount(0);
+
+	await release();
+	await expect(question).toBeVisible();
+	await page.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect(question).toHaveCount(0);
+	await expect(mainOf(repoB)).toHaveAttribute("data-selected", "false");
+	await expect(mainOf(repoA)).toHaveAttribute("data-selected", "true");
+	await expect(text).toContainText("typed-meanwhile");
+	expect(await terminalsOf(repoB)).toEqual([]);
+
+	await headerOf(repoB).click();
+	await page.getByRole("button", { name: "Discard", exact: true }).click();
+	await expect(mainOf(repoB)).toHaveAttribute("data-selected", "true");
+	await expect.poll(() => terminalsOf(repoB)).toEqual([repoB.repoPath]);
+	expect(readFileSync(join(repoA.repoPath, "README.md"), "utf8")).toBe(
+		"# Test Repo\n",
+	);
+});
+
 test("a click on the header of a loaded workspace opens the session it shows, and nothing else", async () => {
 	await launch("stateEagerTerminalsLazy");
 	await expect(mainOf(repoB)).toBeVisible({ timeout: 30_000 });
 	expect(await terminalsOf(repoB)).toEqual([]);
 
-	await groupOf(repoB)
-		.getByRole("button", { name: basename(repoB.repoPath), exact: true })
-		.click();
+	await headerOf(repoB).click();
 	await expect(mainOf(repoB)).toHaveAttribute("data-selected", "true");
 	await openNote();
 	await expect(note()).toHaveValue("B main saved");
