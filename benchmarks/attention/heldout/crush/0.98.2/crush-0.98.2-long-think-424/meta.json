@@ -1,0 +1,15 @@
+{
+	"id": "crush-0.98.2-long-think-424",
+	"cli": "crush",
+	"cliVersion": "0.98.2",
+	"tier": "scripted-model",
+	"repo": "eager-falcon-crush-424",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/0.98.2/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225980024,
+	"durationSec": 74.209,
+	"exitCode": 0
+}

@@ -1,0 +1,40 @@
+                                                                                                                    
+● I'll run the check script to see the failure first.                                                                   
+                                                                                                                      
+● Bash(bash check.sh; echo "exit=$?")                                                                                   
+  ⎿  docs/setup.md:5:3. Open the dashbord.
+     FAIL: typo found                                                                                                   
+     exit=1                                                                                                           
+                                                                                                                        
+  Read 1 file (ctrl+o to expand)                                                                                        
+                                                                                                                        
+● The check reports a typo on line 5: "dashbord". I'll read check.sh to confirm what it looks for before editing.       
+                                                                                                                        
+  Read 1 file (ctrl+o to expand)                                                                                        
+                                                                                                                        
+● The script greps for "dashbord" under docs/, so the fix is to correct that spelling to "dashboard".                 
+                                                                                                                        
+● Update(docs/setup.md)                                                                                                 
+                                                                                                                        
+● Bash(bash check.sh; echo "exit=$?")                                                                                   
+  ⎿  Waiting…                                                                                                           
+                                                                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Edit file                                                                                                              
+ docs/setup.md                                                                                                          
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 2       
+ 3  1. Install the tool.                                                                                                
+ 4  2. Run `tool init`.                    
+ 5 -3. Open the dashbord.                                                                                               
+ 5 +3. Open the dashboard.                                                                                              
+ 6      
+ 7  TODO: describe the config file.
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to make this edit to setup.md?
+ ❯ 1. Yes
+   2. Yes, allow all edits during this session (shift+tab)
+   3. No
+
+ Esc to cancel · Tab to amend
+

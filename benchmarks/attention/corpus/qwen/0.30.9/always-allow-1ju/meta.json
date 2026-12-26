@@ -1,0 +1,15 @@
+{
+	"id": "always-allow-1ju",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-keen-reef-lib",
+	"scenario": "always-allow",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798215471515,
+	"durationSec": 37.77,
+	"exitCode": 129
+}

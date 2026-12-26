@@ -1,0 +1,15 @@
+{
+	"id": "retry-then-ok-66n",
+	"cli": "gemini",
+	"cliVersion": "0.54.4",
+	"tier": "scripted-model",
+	"repo": "g-faint-cedar-lib",
+	"scenario": "retry-then-ok",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.54.4/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220903514,
+	"durationSec": 24.135,
+	"exitCode": null
+}

@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.178.0-a344y6",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "real-model",
+	"repo": "lucid-anvil-go-a344y6",
+	"scenario": "read-only:approve-command=always,text,idle-plain,idle-plain",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798264595517,
+	"durationSec": 127.941,
+	"exitCode": 0
+}

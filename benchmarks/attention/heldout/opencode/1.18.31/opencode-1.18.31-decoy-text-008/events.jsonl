@@ -1,0 +1,21 @@
+{"ts":1798215153704,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215155854,"kind":"hook","name":"session.created","data":{"id":"evt_2adf9bfd8002dRJcgJnUgr2gSQ","type":"session.created","properties":{"sessionID":"ses_d52064027ffeIGJpx7CzLEho8b","info":{"id":"ses_d52064027ffeIGJpx7CzLEho8b","slug":"quick-engine","version":"1.18.31","projectID":"38751bc6cff0a3c63c243ec4d05a8ab0ea5726c0","directory":"/tmp/claude-0/s/559388172298/scratchpad/_r/13wev8h/silver-inkwell-opencode-8","path":"","title":"New session - 2026-12-25T16:12:35.672Z","agent":"build","model":{"id":"scripted-model","providerID":"mock"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1798215155672,"updated":1798215155672}}}}}
+{"ts":1798215156949,"kind":"hook","name":"session.status","data":{"id":"evt_2adf9c4d4001vg2fiRz9hqd7jh","type":"session.status","properties":{"sessionID":"ses_d52064027ffeIGJpx7CzLEho8b","status":{"type":"busy"}}}}
+{"ts":1798215163647,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215163647,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215163647,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798215167027,"kind":"hook","name":"session.status","data":{"id":"evt_2adf9ec33001PT4nVgK9Gg0gEg","type":"session.status","properties":{"sessionID":"ses_d52064027ffeIGJpx7CzLEho8b","status":{"type":"busy"}}}}
+{"ts":1798215167083,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"tool","tools":["read"]}}
+{"ts":1798215170583,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"tool","tools":["read"]}}
+{"ts":1798215170584,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"tool","tools":["read"],"aborted":false}}
+{"ts":1798215171731,"kind":"hook","name":"session.status","data":{"id":"evt_2adf9fe930011eacB1rQugSCH4","type":"session.status","properties":{"sessionID":"ses_d52064027ffeIGJpx7CzLEho8b","status":{"type":"busy"}}}}
+{"ts":1798215172018,"kind":"hook","name":"session.status","data":{"id":"evt_2adf9ffb2001kY0531F5dNxcIC","type":"session.status","properties":{"sessionID":"ses_d52064027ffeIGJpx7CzLEho8b","status":{"type":"busy"}}}}
+{"ts":1798215172046,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215180091,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215184445,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215184445,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798215185027,"kind":"hook","name":"session.status","data":{"id":"evt_2adfa3283001EpFaiEH8Z51pIB","type":"session.status","properties":{"sessionID":"ses_d52064027ffeIGJpx7CzLEho8b","status":{"type":"busy"}}}}
+{"ts":1798215185049,"kind":"hook","name":"session.status","data":{"id":"evt_2adfa32990016MgK5Jw8DCLkPX","type":"session.status","properties":{"sessionID":"ses_d52064027ffeIGJpx7CzLEho8b","status":{"type":"idle"}}}}
+{"ts":1798215185055,"kind":"hook","name":"session.idle","data":{"id":"evt_2adfa329f001D0pL2ABOcWbixQ","type":"session.idle","properties":{"sessionID":"ses_d52064027ffeIGJpx7CzLEho8b"}}}
+{"ts":1798215267709,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215267921,"kind":"exit","name":"exit","data":{"exitCode":0}}

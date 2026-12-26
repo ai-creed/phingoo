@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-z349y0",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "sly-ember-go-z349y0",
+	"scenario": "default/trusted:interrupt,idle,interrupt,ask@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224501692,
+	"durationSec": 234.744,
+	"exitCode": 0
+}

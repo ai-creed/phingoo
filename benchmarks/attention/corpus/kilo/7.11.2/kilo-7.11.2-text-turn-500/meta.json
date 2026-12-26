@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.11.2-text-turn-500",
+	"cli": "kilo",
+	"cliVersion": "7.11.2",
+	"tier": "scripted-model",
+	"repo": "brisk-quarry-kilo-500",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.11.2/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225396082,
+	"durationSec": 70.622,
+	"exitCode": 129
+}

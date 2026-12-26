@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-w218d0",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "odd-quill-ts-w218d0",
+	"scenario": "plan/fresh:idle,plan,fix-tests,question",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798220352912,
+	"durationSec": 147.679,
+	"exitCode": 129
+}

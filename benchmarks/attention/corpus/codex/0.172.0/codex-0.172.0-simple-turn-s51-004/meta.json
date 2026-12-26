@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.172.0-simple-turn-s51-004",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "scripted-model",
+	"repo": "codex-comet-scheduler",
+	"scenario": "simple-turn",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226570357,
+	"durationSec": 102.076,
+	"exitCode": 0
+}

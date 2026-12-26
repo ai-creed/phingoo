@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-w22610",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "rusty-orchard-go-w22610",
+	"scenario": "plan/trusted:plan,ask,fix-tests,idle@linux",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220721270,
+	"durationSec": 104.589,
+	"exitCode": 0
+}

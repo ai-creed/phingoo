@@ -100,12 +100,37 @@ function deriveState(
 		ProcessSession,
 		"status" | "attentionState" | "lastActivityAt"
 	> &
-		Partial<Pick<ProcessSession, "agentAttentionClearedAt">>,
+		Partial<
+			Pick<ProcessSession, "agentAttentionClearedAt" | "agentAttentionReasons">
+		>,
 	now: number,
 	suppressActionRequired = false,
 ): SidebarShellState {
 	if (process.status !== "running") return "exited";
 	const lastActivityAt = process.lastActivityAt ?? null;
+	// The attention detector reads the agent's live state, so its reason IS the
+	// row state — no recency guess, no stale/cleared retirement (an unanswered
+	// prompt is still unanswered two minutes later). While a workflow runs,
+	// only the workflow may say "needs you"/"ready" (spec D1): the detector's
+	// waiting/failed/ready then fall through to plain active/idle by recency.
+	const detector = process.agentAttentionReasons?.detector;
+	if (detector) {
+		if (detector.state === "active") return "active";
+		if (detector.state === "idle") return "idle";
+		if (!suppressActionRequired) {
+			if (detector.state === "waiting") return "actionRequired";
+			// A failure is a result, not a live state: viewing it acknowledges
+			// it (clear at-or-after the report), as for every other source.
+			const clearedAt = process.agentAttentionClearedAt ?? null;
+			if (
+				detector.state === "failed" &&
+				(clearedAt === null || detector.reportedAt > clearedAt)
+			) {
+				return "actionRequired";
+			}
+			if (detector.state === "ready") return "ready";
+		}
+	}
 	// While a whisper workflow runs, the red tier is suppressed at the display
 	// layer (spec D1/D5): the row falls through to active/idle by recency.
 	if (!suppressActionRequired && process.attentionState === "actionRequired") {
@@ -173,9 +198,11 @@ function deriveAgentContext(
 	// terminal reasons are only meaningful during active execution; after exit show lifecycle only
 	const reason =
 		process.status === "running"
-			? (reasons.terminal ?? reasons.lifecycle ?? null)
+			? (reasons.detector ?? reasons.terminal ?? reasons.lifecycle ?? null)
 			: (reasons.lifecycle ?? null);
 	if (!reason) return ranked;
+	// A working agent's best context is its own latest output line.
+	if (reason.source === "detector" && reason.state === "active") return null;
 	return `${reason.state}: ${reason.summary}`;
 }
 
@@ -299,6 +326,27 @@ export function buildWorktreeAttentionDisplay(input: {
 			state: agentStateToSidebarShell(r.state),
 			context: `${r.state}: ${r.summary}`,
 		});
+	}
+
+	// An agent running outside the app's terminals, in this worktree (the
+	// detector's session-level reason). It reads live state like the
+	// process-level detector reason: `waiting` does not retire by age and is
+	// not acknowledged by looking; `failed` is acknowledgeable as elsewhere.
+	// While a workflow runs it may only say "active" (spec D1).
+	const external = input.sessionAgentAttentionReasons.detector;
+	if (external) {
+		const acknowledged =
+			external.state === "failed" &&
+			clearedAt !== null &&
+			external.reportedAt <= clearedAt;
+		const quiet = external.state === "idle" || external.state === "stale";
+		const muted = input.suppressNonWorkflow && external.state !== "active";
+		if (!acknowledged && !quiet && !muted) {
+			candidates.push({
+				state: agentStateToSidebarShell(external.state),
+				context: `${external.state}: ${external.summary}`,
+			});
+		}
 	}
 
 	const session = candidates.reduce<{

@@ -1,0 +1,39 @@
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.30.9)                                   │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | scripted-model (/model to change)              │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ ~/bench/q-amber-anchor-cli   │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > draft a TODO file
+  ? WriteFile Writing to TODO.md ←
+
+   1 - note 1: I would add a regression test before changing the timeout again.
+   2 - note 2: The configuration module exports three constants that the service reads at start-up.
+   3 - note 3: There is no lockfile yet, which is fine for a package without dependencies.
+
+   Apply this change?
+
+   › 1. Yes, allow once
+     2. Yes, allow always
+     3. No, suggest changes (esc)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ⠏ Waiting for user confirmation...

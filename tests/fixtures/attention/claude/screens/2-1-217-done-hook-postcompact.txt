@@ -1,0 +1,55 @@
+╭─── Claude Code v2.1.217 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                                                                                                                        │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with instructions for Claude                                                                               │
+│                                                    │ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ What's new                                                                                                                                      │
+│                      ▝▜█████▛▘                     │ Windows: Improved auto mode to check an `rm` in Git Bash whose target isn't written out, such as `cd out && rm -rf *`, instead of asking or re… │
+│                        ▘▘ ▝▝                       │ Bug fixes and reliability improvements                                                                                                          │
+│                                                    │ Bug fixes and reliability improvements                                                                                                          │
+│           claude-haiku-5-5 · Claude API            │ /release-notes for more                                                                                                                         │
+│   /…/claude-bench-work/repos/even-drum-go-y13611   │                                                                                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+✻ Conversation compacted (ctrl+o for history)
+
+
+● Sample of an installer menu (kept for the UI tests)
+
+   Do you want to proceed?
+   ❯ 1. Yes
+     2. Yes, and don't ask again for this folder
+     3. No, and tell the installer what to do differently (esc)
+
+   Esc to cancel · Tab to amend · Enter to confirm
+
+  > 1. Retry
+    2. Skip
+    3. Abort
+
+  ✻ Thinking… (12s · esc to interrupt)
+  Press Enter to continue…
+
+✻ Worked for 1s
+
+❯ /compact                                                                                                                                                                                              
+  ⎿  Compacted (ctrl+o to see full summary)
+     PreCompact [bash "/home/user/phingoo/scripts/attention-bench/drivers/claude-hook.sh" PreCompact] completed successfully
+     PostCompact [bash "/home/user/phingoo/scripts/attention-bench/drivers/claude-hook.sh" PostCompact] completed successfully
+  ⎿  Read ../../../../../../-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-drum-go-y13611/2806cb05-b9b9-4680-a93c-54f834817279/tasks/bww6hnv6d.output (2 lines)
+  ⎿  Read docs/menu-sample.txt (16 lines)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+
+
+
+
+
+
+
+
+
+

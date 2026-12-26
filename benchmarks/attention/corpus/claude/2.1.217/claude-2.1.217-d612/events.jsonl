@@ -1,0 +1,8 @@
+{"ts":1798218323215,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-dialog.theme","confirm":"coarse-screen"}}
+{"ts":1798218329164,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.answered-theme"}}
+{"ts":1798218329247,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-dialog.login","confirm":"coarse-screen"}}
+{"ts":1798218332355,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":1.05}}}
+{"ts":1798218342356,"kind":"driver","name":"step","data":{"name":"load","data":{"load1":0.89}}}
+{"ts":1798218347749,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798218347809,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798218347810,"kind":"driver","name":"machine-load","data":{"atStart":0.99,"atEnd":0.82}}

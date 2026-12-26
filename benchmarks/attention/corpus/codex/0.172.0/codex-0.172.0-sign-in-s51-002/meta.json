@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.172.0-sign-in-s51-002",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "no-login",
+	"repo": "codex-birch-sdk",
+	"scenario": "sign-in",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224855678,
+	"durationSec": 87.945,
+	"exitCode": 0
+}

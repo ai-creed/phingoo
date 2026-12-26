@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-s49s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "brisk-lantern-ts-s49s0",
+	"scenario": "acceptEdits/trusted:idle,fix-tests,bash,bash,fix-tests",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode acceptEdits",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798216415908,
+	"durationSec": 382.057,
+	"exitCode": null
+}

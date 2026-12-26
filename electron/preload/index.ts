@@ -62,6 +62,14 @@ const NOTE_BRIDGE_REPLY = "mcp:note:reply";
 const NOTE_BRIDGE_READY = "mcp:note:ready";
 const NOTE_BRIDGE_GOODBYE = "mcp:note:goodbye";
 const DIAGNOSTICS_ATTENTION_EVENT = "diagnostics:attention-event";
+// attention detector channels (duplicated to keep Zod out of the sandboxed preload)
+const ATTENTION_VERDICT = "attention/verdict";
+const ATTENTION_FOCUS_SESSION = "attention/focusSession";
+const ATTENTION_SYNC_CONTEXT = "attention:syncContext";
+const ATTENTION_EXTERNAL_VERDICT = "attention/externalVerdict";
+const ATTENTION_HOOKS_STATUS = "attentionHooks:status";
+const ATTENTION_HOOKS_PREVIEW = "attentionHooks:preview";
+const ATTENTION_HOOKS_APPLY = "attentionHooks:apply";
 const SETTINGS_READ_SYNC = "settings:readSync";
 const SETTINGS_READ = "settings:read";
 const SETTINGS_WRITE = "settings:write";
@@ -594,6 +602,31 @@ const api: PhingooDesktopApi = {
 		},
 		sendGoodbye() {
 			ipcRenderer.send(NOTE_BRIDGE_GOODBYE);
+		},
+	},
+	attention: {
+		onVerdict(listener) {
+			return onChannel(ATTENTION_VERDICT, listener);
+		},
+		onFocusSession(listener) {
+			return onChannel(ATTENTION_FOCUS_SESSION, listener);
+		},
+		syncContext(context) {
+			ipcRenderer.send(ATTENTION_SYNC_CONTEXT, context);
+		},
+		onExternalVerdict(listener) {
+			return onChannel(ATTENTION_EXTERNAL_VERDICT, listener);
+		},
+		hooks: {
+			status() {
+				return ipcRenderer.invoke(ATTENTION_HOOKS_STATUS);
+			},
+			preview(request) {
+				return ipcRenderer.invoke(ATTENTION_HOOKS_PREVIEW, request);
+			},
+			apply(request) {
+				return ipcRenderer.invoke(ATTENTION_HOOKS_APPLY, request);
+			},
 		},
 	},
 	agentAttentionBridge: {

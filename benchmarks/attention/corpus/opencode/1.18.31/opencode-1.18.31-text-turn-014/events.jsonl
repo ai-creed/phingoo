@@ -1,0 +1,16 @@
+{"ts":1798215326451,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215326817,"kind":"hook","name":"session.created","data":{"id":"evt_2adfc5c410017WGtJdMYSws5tq","type":"session.created","properties":{"sessionID":"ses_d5203a3c3ffeckSbmt13XOJhW3","info":{"id":"ses_d5203a3c3ffeckSbmt13XOJhW3","slug":"nimble-tiger","version":"1.18.31","projectID":"d27369363566310f8377e9378e75267aa12cc4e3","directory":"/tmp/claude-0/s/559388172298/scratchpad/_r/1cs7fd1/tidal-garnet-opencode-14","path":"","title":"New session - 2026-12-25T16:15:26.780Z","agent":"build","model":{"id":"scripted-model","providerID":"mock"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1798215326780,"updated":1798215326780}}}}}
+{"ts":1798215326907,"kind":"hook","name":"session.status","data":{"id":"evt_2adfc5cbb001KwqIKeK02k7gXO","type":"session.status","properties":{"sessionID":"ses_d5203a3c3ffeckSbmt13XOJhW3","status":{"type":"busy"}}}}
+{"ts":1798215327295,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215327295,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215327295,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798215331149,"kind":"hook","name":"session.status","data":{"id":"evt_2adfc6d4d001pfkFBUfRcUwfl0","type":"session.status","properties":{"sessionID":"ses_d5203a3c3ffeckSbmt13XOJhW3","status":{"type":"busy"}}}}
+{"ts":1798215333147,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215337148,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215343096,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215343096,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798215343776,"kind":"hook","name":"session.status","data":{"id":"evt_2adfc9ea0001b6Ad3sejZcbSeO","type":"session.status","properties":{"sessionID":"ses_d5203a3c3ffeckSbmt13XOJhW3","status":{"type":"busy"}}}}
+{"ts":1798215343805,"kind":"hook","name":"session.status","data":{"id":"evt_2adfc9ebc001WbHzHeN3pfVNx2","type":"session.status","properties":{"sessionID":"ses_d5203a3c3ffeckSbmt13XOJhW3","status":{"type":"idle"}}}}
+{"ts":1798215343805,"kind":"hook","name":"session.idle","data":{"id":"evt_2adfc9ebd001TraW3nUGMl5q1I","type":"session.idle","properties":{"sessionID":"ses_d5203a3c3ffeckSbmt13XOJhW3"}}}
+{"ts":1798215394426,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215394793,"kind":"exit","name":"exit","data":{"exitCode":0}}

@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.66-long-think-424",
+	"cli": "cline",
+	"cliVersion": "3.0.66",
+	"tier": "scripted-model",
+	"repo": "quiet-quarry-cline-424",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.66/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/bch6ej/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/bch6ej/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226430435,
+	"durationSec": 84.064,
+	"exitCode": 0
+}

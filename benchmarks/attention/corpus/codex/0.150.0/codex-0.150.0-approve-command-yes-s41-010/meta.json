@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.150.0-approve-command-yes-s41-010",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "scripted-model",
+	"repo": "codex-parcel-router",
+	"scenario": "approve-command-yes",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 60,
+	"startedAtMs": 1798221051937,
+	"durationSec": 67.028,
+	"exitCode": 0
+}

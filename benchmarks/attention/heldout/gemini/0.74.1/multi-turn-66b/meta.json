@@ -1,0 +1,15 @@
+{
+	"id": "multi-turn-66b",
+	"cli": "gemini",
+	"cliVersion": "0.74.1",
+	"tier": "scripted-model",
+	"repo": "g-hollow-delta-api",
+	"scenario": "multi-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.74.1/node_modules/.bin/gemini",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798219165290,
+	"durationSec": 50.055,
+	"exitCode": 129
+}

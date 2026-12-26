@@ -1,0 +1,32 @@
+{"ts":1798217860125,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-jolly-willow-api"}}
+{"ts":1798217860255,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=idle:app=qwen-code"}}
+{"ts":1798217863376,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798217863419,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798217863419,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-jolly-willow-api"}}
+{"ts":1798217863734,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"],"offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798217863734,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798217866545,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"]}}
+{"ts":1798217866546,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["write_file"],"aborted":false}}
+{"ts":1798217866546,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798217866639,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=blocked:kind=permission:app=qwen-code:msg=UGVybWlzc2lvbiBuZWVkZWQ6IFdyaXRlRmlsZQ=="}}
+{"ts":1798217866639,"kind":"driver","name":"terminal-title","data":{"title":"✳︎ Qwen - q-jolly-willow-api"}}
+{"ts":1798217876202,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798217876231,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798217876231,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-jolly-willow-api"}}
+{"ts":1798217876352,"kind":"model","name":"request","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798217876352,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798217879722,"kind":"model","name":"response-start","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798217882041,"kind":"model","name":"response-end","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798217882041,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798217882071,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=done:app=qwen-code"}}
+{"ts":1798217882071,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-jolly-willow-api"}}
+{"ts":1798217882293,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798217882293,"kind":"model","name":"response-start","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798217882293,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798217882403,"kind":"model","name":"request","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":["read_file","grep_search","glob","write_file","edit"]}}
+{"ts":1798217882404,"kind":"model","name":"response-start","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798217882404,"kind":"model","name":"response-end","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798217894289,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798217894324,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798217894344,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798217894352,"kind":"driver","name":"machine-load","data":{"atStart":0.68,"atEnd":0.6}}

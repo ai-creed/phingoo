@@ -1,0 +1,15 @@
+{
+	"id": "esc-cancel-6yd",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-mellow-jetty-cli",
+	"scenario": "esc-cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798221128243,
+	"durationSec": 34.979,
+	"exitCode": 129
+}

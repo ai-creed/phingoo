@@ -1,0 +1,1 @@
+label error: the scripted command named a repo file, so aider asked 'Add file to the chat?' before 'Run shell command?'; the driver labelled done while the second question was still open

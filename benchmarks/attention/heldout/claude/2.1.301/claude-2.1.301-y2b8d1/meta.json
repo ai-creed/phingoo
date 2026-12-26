@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-y2b8d1",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "even-cactus-py-y2b8d1",
+	"scenario": "default/seeded:ask,bash,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798226473946,
+	"durationSec": 159.119,
+	"exitCode": 129
+}

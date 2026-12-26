@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.172.0-a424s1",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "real-model",
+	"repo": "bold-yarn-js-a424s1",
+	"scenario": "read-only:approve-patch=yes,approve-command=no,idle-draft",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798266785303,
+	"durationSec": 172.356,
+	"exitCode": 0
+}

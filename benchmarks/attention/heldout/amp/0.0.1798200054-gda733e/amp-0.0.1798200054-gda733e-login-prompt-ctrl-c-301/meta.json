@@ -1,0 +1,15 @@
+{
+	"id": "amp-0.0.1798200054-gda733e-login-prompt-ctrl-c-301",
+	"cli": "amp",
+	"cliVersion": "0.0.1798200054-gda733e",
+	"tier": "no-login",
+	"repo": "brisk-inkwell-amp-301",
+	"scenario": "login-prompt-ctrl-c",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u AMP_API_KEY /tmp/claude-0/s/559388172298/scratchpad/amp/0.0.1798200054-gda733e/node_modules/.bin/amp",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222100086,
+	"durationSec": 51.023,
+	"exitCode": 1
+}

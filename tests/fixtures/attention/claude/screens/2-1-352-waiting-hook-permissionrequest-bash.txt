@@ -1,0 +1,55 @@
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Clamp takes an integer v and limits it to the range [lo, hi]. If v is below lo, it returns lo. If v is in range, it returns v unchanged.
+
+  The function has a bug on line 9. When v is above hi, it returns lo instead of hi. So Clamp(15, 0, 10) returns 0 when it should return 10. I haven't changed anything.
+
+✻ Baked for 2s · done 4:51 PM
+
+❯ Now say that again in one short sentence.                                                                                                                                                             
+
+● Clamp returns lo instead of hi when v is above hi, which is a bug.
+
+✻ Baked for 0s · done 4:51 PM
+
+❯ Without using any tools, explain in about 80 words what a git rebase is.                                                                                                                              
+
+● A git rebase moves or replays a branch's commits onto a new base commit. Git takes each commit unique to your branch, applies it on top of a different starting point, and creates new commits with
+  new hashes. The result is a linear history that looks as if your work began from the newer base. Developers often rebase onto an updated main branch to pick up its changes before merging.
+  Interactive rebase (git rebase -i) also lets you reorder, squash, edit, or drop commits. Because rebasing rewrites history, avoid rebasing branches others have already pulled, or coordinate with
+  them first.
+
+✻ Brewed for 1s · done 4:51 PM
+
+❯ The test for this repo fails (go test ./...). Fix the bug in clamp.go and run the test to confirm it passes.                                                                                          
+
+● Update(clamp.go)
+  ⎿  Added 1 line, removed 1 line
+       6      return lo
+       7    }
+       8    if v > hi {
+       9 -    return lo                                                                                                                                                                          
+       9 +    return hi                                                                                                                                                                          
+      10    }
+      11    return v
+      12  }
+
+● Bash(go test ./...)
+  ⎿  Waiting…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run all Go tests in the repository
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ go test ./...
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: go test *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+

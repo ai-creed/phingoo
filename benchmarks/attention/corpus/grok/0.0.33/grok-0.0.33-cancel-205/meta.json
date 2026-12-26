@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.33-cancel-205",
+	"cli": "grok",
+	"cliVersion": "0.0.33",
+	"tier": "scripted-model",
+	"repo": "jolly-inkwell-grok-205",
+	"scenario": "cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.33/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220174235,
+	"durationSec": 71.475,
+	"exitCode": 0
+}

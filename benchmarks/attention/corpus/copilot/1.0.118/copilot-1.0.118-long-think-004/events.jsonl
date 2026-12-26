@@ -1,0 +1,11 @@
+{"ts":1798215167809,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215168279,"kind":"hook","name":"sessionStart","data":{"sessionId":"4fa568bc-c24b-4080-8729-c9aadc4d4869","timestamp":1798215168009,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/bkyy40/nimble-kettle-copilot-4","source":"new","initialPrompt":"What does src/util.js export? Keep it short."}}
+{"ts":1798215168307,"kind":"hook","name":"userPromptSubmitted","data":{"sessionId":"4fa568bc-c24b-4080-8729-c9aadc4d4869","timestamp":1798215168200,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/bkyy40/nimble-kettle-copilot-4","prompt":"What does src/util.js export? Keep it short."}}
+{"ts":1798215168450,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215226898,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215232217,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215232217,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798215232462,"kind":"hook","name":"agentStop","data":{"sessionId":"4fa568bc-c24b-4080-8729-c9aadc4d4869","timestamp":1798215232250,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/bkyy40/nimble-kettle-copilot-4","transcriptPath":"/tmp/claude-0/s/559388172298/scratchpad/_r/bkyy40/home/.copilot/session-state/4fa568bc-c24b-4080-8729-c9aadc4d4869/events.jsonl","stopReason":"end_turn","stop_hook_active":false}}
+{"ts":1798215268225,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215268312,"kind":"hook","name":"sessionEnd","data":{"sessionId":"4fa568bc-c24b-4080-8729-c9aadc4d4869","timestamp":1798215268237,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/bkyy40/nimble-kettle-copilot-4","reason":"user_exit"}}
+{"ts":1798215268492,"kind":"exit","name":"exit","data":{"exitCode":0}}

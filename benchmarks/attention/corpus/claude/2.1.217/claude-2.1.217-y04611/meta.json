@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-y04611",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "even-anvil-py-y04611",
+	"scenario": "default/trusted:question,decoy,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798224590780,
+	"durationSec": 107.692,
+	"exitCode": 0
+}

@@ -1,0 +1,50 @@
+Error: waitFor /› write a READ/ timed out:
+╭───────────────────────────────────────╮
+│ >_ OpenAI Codex (v0.150.0)            │
+│                                       │
+│ model:     loading   /model to change │
+│ directory: loading                    │
+╰───────────────────────────────────────╯
+ 
+ 
+› wr
+ 
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

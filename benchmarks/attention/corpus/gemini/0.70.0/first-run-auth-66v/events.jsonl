@@ -1,0 +1,6 @@
+{"ts":1798221305410,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-umber-reef-cli)"}}
+{"ts":1798221305614,"kind":"driver","name":"label","data":{"state":"waiting","basis":"screen.auth-dialog"}}
+{"ts":1798221325030,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221325099,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798221325127,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798221325128,"kind":"driver","name":"machine-load","data":{"atStart":2.02,"atEnd":2.32}}

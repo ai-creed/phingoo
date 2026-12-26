@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.150.0-resize-s41-002",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "scripted-model",
+	"repo": "codex-garnet-reports",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798218400160,
+	"durationSec": 64.622,
+	"exitCode": 0
+}

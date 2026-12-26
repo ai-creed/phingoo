@@ -1,0 +1,5 @@
+{"version":2,"width":120,"height":40,"timestamp":1798220522}
+[0.903,"o","No API key found. Starting login flow...\r\n"]
+[0.903,"o","Would you like to log in to Amp? [(y)es, (n)o]: "]
+[26.027,"i","n"]
+[26.028,"o","n\r\nLogin cancelled. Run the command again to retry.\r\n"]

@@ -1,0 +1,12 @@
+{"ts":1798219940637,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798219940677,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["read","bash","edit","write"]}}
+{"ts":1798219945552,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-cancel"}}
+{"ts":1798219976304,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798219976314,"kind":"model","name":"request","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["read","bash","edit","write"]}}
+{"ts":1798219977257,"kind":"model","name":"response-start","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798219982737,"kind":"model","name":"response-end","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798219982737,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798220000677,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":true}}
+{"ts":1798220005329,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220005361,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798220005369,"kind":"driver","name":"machine-load","data":{"atStart":4.49,"atEnd":3.37}}

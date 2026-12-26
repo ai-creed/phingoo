@@ -1,0 +1,26 @@
+{"ts":1798214974796,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-witty-valley-lib)"}}
+{"ts":1798214977372,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798214977474,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-witty-valley-lib)"}}
+{"ts":1798214977510,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798214977511,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798214977555,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["read_file"]}}
+{"ts":1798214977555,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214978168,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["read_file"]}}
+{"ts":1798214978168,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["read_file"],"aborted":false}}
+{"ts":1798214978592,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["replace"]}}
+{"ts":1798214978592,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214979620,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["replace"]}}
+{"ts":1798214979621,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["replace"],"aborted":false}}
+{"ts":1798214979621,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798214979822,"kind":"driver","name":"terminal-title","data":{"title":"✋  Action Required (g-witty-valley-lib)"}}
+{"ts":1798214995247,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798214995278,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-witty-valley-lib)"}}
+{"ts":1798214995376,"kind":"model","name":"request","data":{"n":4,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798214995376,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214998135,"kind":"model","name":"response-start","data":{"n":4,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215000309,"kind":"model","name":"response-end","data":{"n":4,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215000309,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798215000347,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-witty-valley-lib)"}}
+{"ts":1798215009080,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215009139,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798215009179,"kind":"exit","name":"exit","data":{"exitCode":129}}

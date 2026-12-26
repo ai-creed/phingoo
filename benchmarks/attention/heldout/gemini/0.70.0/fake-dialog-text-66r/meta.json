@@ -1,0 +1,15 @@
+{
+	"id": "fake-dialog-text-66r",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-tidy-quarry-lib",
+	"scenario": "fake-dialog-text",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798218171556,
+	"durationSec": 50.956,
+	"exitCode": 129
+}

@@ -1,0 +1,40 @@
+❯ Before doing anything else, use the AskUserQuestion tool to ask me which color scheme I like (offer 3 options). After 
+   I answer, reply with one short sentence.                                                                             
+
+● User declined to answer questions
+
+❯ Before doing anything else, use the AskUserQuestion tool to ask me which license this project should use (offer 4     
+  options). After I answer, reply with one short sentence.                                                              
+
+● User answered Claude's questions:
+  ⎿  · Which license should this project use? → Apache-2.0
+
+● Apache-2.0 it is, noted.
+
+❯ Without using any tools, explain in about 150 words what a git rebase is.                                             
+                                                                            
+● Git rebase moves or replays a sequence of commits onto a new base commit. Instead of merging two branches together, it
+   takes the commits that are unique to your branch, sets them aside, moves your branch pointer to the tip of the target
+   branch (such as main), and then reapplies each of those commits in order on top. Each replayed commit gets a new
+  hash, so the result is a linear history with no merge commit.                                                         
+   
+  Common uses include:                                                                                                  
+                                                                                                                      
+  - Updating a feature branch with the latest main so it sits on top of current work.                                   
+  - Cleaning up history with git rebase -i, which lets you squash, reorder, edit, or drop commits before sharing them.
+                                                                                                                        
+  The main tradeoff is that rebasing rewrites commit history. If you rebase commits that others have already pulled,    
+  their copies will diverge from yours, so you should generally rebase only local or unshared branches, and use git push
+   --force-with-lease if you need to update a branch you've already pushed. If conflicts arise during replay, you       
+  resolve them, run git rebase --continue, or git rebase --abort to back out.                                         
+
+❯ /compact                                                                                                              
+                                                                                                                
+✶ Compacting conversation…                                                                                              
+  ⎿  Tip: Use /memory to view and manage Claude memory                                                                  
+                                                                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                                                       
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt
+

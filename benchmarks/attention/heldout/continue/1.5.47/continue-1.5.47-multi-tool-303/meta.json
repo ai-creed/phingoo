@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.47-multi-tool-303",
+	"cli": "continue",
+	"cliVersion": "1.5.47",
+	"tier": "scripted-model",
+	"repo": "gentle-falcon-continue-303",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.47/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/1n6sxg6/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221413639,
+	"durationSec": 103.815,
+	"exitCode": 0
+}

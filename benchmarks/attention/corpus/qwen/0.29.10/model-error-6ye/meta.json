@@ -1,0 +1,15 @@
+{
+	"id": "model-error-6ye",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-vivid-inlet-api",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798220014272,
+	"durationSec": 44.314,
+	"exitCode": 129
+}

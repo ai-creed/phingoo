@@ -1,0 +1,4 @@
+{"ts":1798218654251,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-lucid-meadow-lib)"}}
+{"ts":1798218654476,"kind":"driver","name":"label","data":{"state":"waiting","basis":"screen.auth-dialog"}}
+{"ts":1798218688338,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798218691341,"kind":"driver","name":"machine-load","data":{"atStart":1.91,"atEnd":1.06}}

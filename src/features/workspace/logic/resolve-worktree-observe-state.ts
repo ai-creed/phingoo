@@ -32,6 +32,10 @@ function isRetired(
 	now: number,
 ): boolean {
 	if (reason.state !== "waiting" && reason.state !== "failed") return false;
+	// The attention detector reads the live screen: its `waiting` is true until
+	// its next verdict says otherwise, however long ago it began and whether or
+	// not the user looked at it. (Its `failed` is acknowledgeable like any.)
+	if (reason.source === "detector" && reason.state === "waiting") return false;
 	if (clearedAt !== null && reason.reportedAt <= clearedAt) return true;
 	return now - reason.reportedAt >= STALE_THRESHOLD_MS;
 }

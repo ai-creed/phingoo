@@ -1,0 +1,1 @@
+label error: on Kilo 'Reject' opens a second dialog ('Reject permission - Tell Kilo what to do differently', enter confirm / esc cancel) that the driver never answered, so the session kept waiting while the driver labelled it done

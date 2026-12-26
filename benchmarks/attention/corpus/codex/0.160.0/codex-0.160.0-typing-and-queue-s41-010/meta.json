@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.160.0-typing-and-queue-s41-010",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "scripted-model",
+	"repo": "codex-fern-ui",
+	"scenario": "typing-and-queue",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798221052472,
+	"durationSec": 100.821,
+	"exitCode": 0
+}

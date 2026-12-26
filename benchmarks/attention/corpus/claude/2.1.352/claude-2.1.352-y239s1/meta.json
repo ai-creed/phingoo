@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-y239s1",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "keen-bucket-ts-y239s1",
+	"scenario": "acceptEdits/seeded:interrupt,decoy,idle,decoy",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode acceptEdits",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224348125,
+	"durationSec": 145.045,
+	"exitCode": 129
+}

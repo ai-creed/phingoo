@@ -1,0 +1,16 @@
+{"ts":1798227835599,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798227835614,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798227835615,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798227835615,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798227835616,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"offered":["agent_dispatch","agent_send","agent_status","agent_stop","agentic_fetch","bash","crush_info","edit","fetch","glob","grep","job_kill","job_output","ls","lsp_diagnostics","question","sourcegraph","terminal","todos","view","write"]}}
+{"ts":1798227839053,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"]}}
+{"ts":1798227839053,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"aborted":false}}
+{"ts":1798227839053,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798227842610,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.pressed-approve-on-permission"}}
+{"ts":1798227842660,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["agent_dispatch","agent_send","agent_status","agent_stop","agentic_fetch","bash","crush_info","edit","fetch","glob","grep","job_kill","job_output","ls","lsp_diagnostics","question","sourcegraph","terminal","todos","view","write"]}}
+{"ts":1798227844991,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798227850842,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798227850842,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798227889955,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798227890169,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798227891517,"kind":"driver","name":"machine-load","data":{"atStart":2.9,"atEnd":1.62,"cpus":4}}

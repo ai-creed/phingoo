@@ -1,0 +1,15 @@
+{
+	"id": "edit-approve-6y9",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-faint-meadow-cli",
+	"scenario": "edit-approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798219993249,
+	"durationSec": 27.386,
+	"exitCode": 129
+}

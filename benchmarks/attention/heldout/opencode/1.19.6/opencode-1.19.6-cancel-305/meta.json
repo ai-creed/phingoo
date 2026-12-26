@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.19.6-cancel-305",
+	"cli": "opencode",
+	"cliVersion": "1.19.6",
+	"tier": "scripted-model",
+	"repo": "ivory-falcon-opencode-305",
+	"scenario": "cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.19.6/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220993213,
+	"durationSec": 79.964,
+	"exitCode": 0
+}

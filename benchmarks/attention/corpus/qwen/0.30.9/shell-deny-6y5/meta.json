@@ -1,0 +1,15 @@
+{
+	"id": "shell-deny-6y5",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-jolly-fjord-app",
+	"scenario": "shell-deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220576919,
+	"durationSec": 34.552,
+	"exitCode": 129
+}

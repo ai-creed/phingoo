@@ -1,0 +1,30 @@
+root@vm:nimble-orchard-go-z308d0# /tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.b
+in/claude --model claude-haiku-5-5 --permission-mode plan
+
+Resume this session with:
+claude --resume c1ee5a1f-96eb-40f9-8e90-5410efdfeccb
+root@vm:nimble-orchard-go-z308d0# 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

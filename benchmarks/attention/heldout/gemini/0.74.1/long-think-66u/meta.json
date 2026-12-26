@@ -1,0 +1,15 @@
+{
+	"id": "long-think-66u",
+	"cli": "gemini",
+	"cliVersion": "0.74.1",
+	"tier": "scripted-model",
+	"repo": "g-glossy-harbor-app",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.74.1/node_modules/.bin/gemini",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798221707995,
+	"durationSec": 97.431,
+	"exitCode": null
+}

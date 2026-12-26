@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-model-error-s41-002",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "scripted-model",
+	"repo": "codex-orbit-cli",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 60,
+	"startedAtMs": 1798218487090,
+	"durationSec": 58.975,
+	"exitCode": 0
+}

@@ -1,0 +1,12 @@
+{
+	"source": "benchmarks/attention/corpus/codex/0.172.0/codex-0.172.0-model-error-s41-004/session.cast",
+	"note": "OSC 7501 bodies in order, [ms since session start, body]",
+	"reports": [
+		[2187, "state=idle:app=codex"],
+		[3666, "state=working:app=codex"],
+		[3950, "state=error:app=codex"],
+		[33486, "state=idle:app=codex"],
+		[34201, "state=working:app=codex"],
+		[37621, "state=done:app=codex"]
+	]
+}

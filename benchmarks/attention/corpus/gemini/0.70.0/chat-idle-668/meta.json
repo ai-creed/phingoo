@@ -1,0 +1,15 @@
+{
+	"id": "chat-idle-668",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-quiet-quarry-svc",
+	"scenario": "chat-idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798218076765,
+	"durationSec": 94.705,
+	"exitCode": 129
+}

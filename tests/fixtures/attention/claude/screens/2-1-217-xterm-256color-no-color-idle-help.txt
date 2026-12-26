@@ -1,0 +1,35 @@
+root@vm:keen-jigsaw-go-z36611# /tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --m
+odel claude-haiku-5-5 --permission-mode plan
+╭─── Claude Code v2.1.217 ───────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                              │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with instructio… │
+│                                                    │ ───────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ What's new                                            │
+│                      ▝▜█████▛▘                     │ Windows: Improved auto mode to check an `rm` in Git … │
+│                        ▘▘ ▝▝                       │ Bug fixes and reliability improvements                │
+│                                                    │ Bug fixes and reliability improvements                │
+│           claude-haiku-5-5 · Claude API            │ /release-notes for more                               │
+│  /…/claude-bench-work/repos/keen-jigsaw-go-z36611  │                                                       │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle) · ← for agents
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

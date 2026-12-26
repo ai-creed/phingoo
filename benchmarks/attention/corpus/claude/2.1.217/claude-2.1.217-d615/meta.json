@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-d615",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "tidy-rocket-go-d615",
+	"scenario": "default/seeded:idle,ask,idle,bash,edit",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218486638,
+	"durationSec": 290.413,
+	"exitCode": 0
+}

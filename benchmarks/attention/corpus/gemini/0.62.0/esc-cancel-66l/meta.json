@@ -1,0 +1,15 @@
+{
+	"id": "esc-cancel-66l",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-witty-delta-web",
+	"scenario": "esc-cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220816863,
+	"durationSec": 31.662,
+	"exitCode": null
+}

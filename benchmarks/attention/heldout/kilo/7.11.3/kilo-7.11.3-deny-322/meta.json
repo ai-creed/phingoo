@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.11.3-deny-322",
+	"cli": "kilo",
+	"cliVersion": "7.11.3",
+	"tier": "scripted-model",
+	"repo": "zesty-ribbon-kilo-322",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.11.3/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224053345,
+	"durationSec": 62.212,
+	"exitCode": 129
+}

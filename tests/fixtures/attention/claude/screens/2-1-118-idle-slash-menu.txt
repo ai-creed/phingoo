@@ -1,0 +1,40 @@
+╭─── Claude Code v2.1.118 ─────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                                        │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with instructions for Cla… │
+│                                                    │ ─────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ Recent activity                                                 │
+│                      ▝▜█████▛▘                     │ No recent activity                                              │
+│                        ▘▘ ▝▝                       │                                                                 │
+│                                                    │                                                                 │
+│           claude-haiku-5-5 · Claude API            │                                                                 │
+│  /…/claude-bench-work/repos/eager-orchard-go-b3a0  │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+               
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /                             
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/add-dir                      Add a new working directory                                                             
+/advisor                      Configure the Advisor Tool to consult a stronger model for guidance at key moments du…    
+/agents                       Manage agent configurations
+/autofix-pr                   Monitor and autofix any issues with the current PR
+/branch                       Create a branch of the current conversation at this point
+/btw                          Ask a quick side question without interrupting the main conversation
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,15 @@
+{
+	"id": "folder-trust-66s",
+	"cli": "gemini",
+	"cliVersion": "0.74.1",
+	"tier": "scripted-model",
+	"repo": "g-ivory-inlet-api",
+	"scenario": "folder-trust",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.74.1/node_modules/.bin/gemini",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798218359658,
+	"durationSec": 38.113,
+	"exitCode": 129
+}

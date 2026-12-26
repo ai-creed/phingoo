@@ -1,0 +1,19 @@
+{
+	"name": "phingoo",
+	"owner": {
+		"name": "Phingoo",
+		"url": "https://ai-creed.dev/projects/phingoo/"
+	},
+	"metadata": {
+		"description": "Zero-token attention hooks for Phingoo: know which coding agent needs you."
+	},
+	"plugins": [
+		{
+			"name": "phingoo-attention",
+			"source": "./claude-code",
+			"description": "Tells Phingoo (or phingoo-notify) when Claude Code needs you, finished or failed. Hooks only: no tokens, no network.",
+			"homepage": "https://ai-creed.dev/projects/phingoo/",
+			"category": "productivity"
+		}
+	]
+}

@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.66-multi-tool-423",
+	"cli": "cline",
+	"cliVersion": "3.0.66",
+	"tier": "scripted-model",
+	"repo": "vivid-thimble-cline-423",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.66/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/q8jj3z/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/q8jj3z/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226353531,
+	"durationSec": 76.811,
+	"exitCode": 0
+}

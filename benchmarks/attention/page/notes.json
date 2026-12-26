@@ -1,0 +1,74 @@
+{
+	"needs": [
+		{
+			"title": "Sign-ins for Antigravity, Cursor and Gemini",
+			"html": "Claude Code and Codex are measured on real models. Gemini is skipped for now and stays on a scripted stand-in. Cursor can sign in with a link you open in your browser once <code>api2.cursor.sh</code> is allowed. Antigravity signs in with Google and expects a code pasted back into its terminal, which cannot be done safely through chat; the alternative is a Gemini API key saved as an environment secret."
+		},
+		{
+			"title": "A day of your own opt-in recordings",
+			"html": "The final check is your normal working day, which the builders never see. Recordings contain your source code, so they stay on your machine; only scores leave it. The 3,000 agent-hours needed to prove “at most 1 false needs-you per 1,000 hours” can only come from real use over time."
+		},
+		{
+			"title": "A decision on AGENTS.md",
+			"html": "AGENTS.md defers vendor-specific integrations and centres on worktree sessions. This job adds a reader per vendor CLI, hooks written into each agent's own config (reversible, with a backup and a dry run), and tracking of agent sessions started outside Phingoo. I have not edited AGENTS.md; say yes and I will update it in the same branch."
+		},
+		{
+			"title": "Marketplace publisher accounts and a licence for the plugins",
+			"html": "The small hook plugins for Claude Code, Gemini CLI, Codex and opencode are in <code>agent-plugins/</code>. Publishing them needs your publisher accounts and a licence choice for that folder: the app is FSL-1.1, which is unusual for marketplace plugins."
+		},
+		{
+			"title": "Review, then tell me to push or open the pull request",
+			"html": "Everything is on branch <code>claude/beautiful-newton-364nz0</code>, separate from master. Nothing is merged."
+		}
+	],
+	"built": [
+		{
+			"state": "done",
+			"html": "<b>Detector core.</b> Reads working / waiting on you / done / failed from the rendered screen, the agent's hooks and its transcript. The newest change of evidence wins; screen readings must hold for a short settle time so a half-painted frame never flips the state."
+		},
+		{
+			"state": "done",
+			"html": "<b>In the app.</b> The main process reads each agent terminal's screen at most every 100 ms after output and drives the sidebar state. A new Attention section in Settings switches between the new detector and the old regexes."
+		},
+		{
+			"state": "done",
+			"html": "<b>Desktop notification, badge and sound</b> when an agent starts waiting on you; none when you are already looking at that session or a workflow owns the worktree."
+		},
+		{
+			"state": "done",
+			"html": "<b>Benchmark.</b> A recorder, labels taken only from hooks and the recording script, a scorer, and the old regex classifier scored on the same recordings. The held-out split is fixed before a session is recorded."
+		},
+		{
+			"state": "done",
+			"html": "<b>Hooks, plugins and a standalone notifier.</b> A reversible hook installer with backup and dry run, plugin bundles for four marketplaces, and <code>phingoo-notify</code> for any terminal."
+		},
+		{
+			"state": "done",
+			"html": "<b>Claude Code on a real model.</b> 163 recorded sessions on five versions. On the 61 held-out sessions (version 2.1.358 and repos the builders never saw, 2.7 agent-hours): 98.48% of agent-seconds agree from the screen alone, 99.62% with hooks; no false needs-you, none of 132 waits missed, 95% noticed within 0.52 s. The 99.9% target is not met yet, and 2.7 hours cannot prove the false-alarm target."
+		},
+		{
+			"state": "done",
+			"html": "<b>Codex on a real model</b>, signed in with your ChatGPT subscription. 66 recorded sessions on five versions. On the 35 held-out sessions (versions 0.178 and 0.180 and repos the builders never saw, 1.65 agent-hours): 99.17% of agent-seconds agree from the screen alone, 99.75% with hooks; no false needs-you, none of 40 waits missed, 95% noticed within 0.32 s. Still short of 99.9%."
+		},
+		{
+			"state": "done",
+			"html": "<b>Antigravity and Cursor readers</b>, from their signed-out screens only (10 sessions each). Nothing past sign-in is measured for either."
+		},
+		{
+			"state": "done",
+			"html": "<b>Hooks and outside-Phingoo sessions connected to the app.</b> Settings can install or remove each agent’s hooks; agents started in another terminal show up through their hooks."
+		},
+		{
+			"state": "done",
+			"html": "<b>Fifteen more agent CLIs, against scripted stand-ins for their models.</b> Codex, Gemini CLI, Qwen Code, opencode, Copilot CLI, aider, Crush, Cline, Kilo, Continue, pi and Grok CLI have their own readers; Amp, Auggie and Factory droid only have their signed-out screens. On 220 held-out sessions (3.3 agent-hours, newer versions): 98.03% agreement, no false needs-you, none of 111 waits missed, 95% noticed within 0.6 s. This proves the readers work; it is not proof of accuracy on real models."
+		},
+		{
+			"state": "done",
+			"html": "<b>Self-announced state.</b> Codex 0.172+, Qwen Code, Crush and Copilot CLI announce their state through the terminal; the detector now reads it, after a short hold because Qwen briefly announces “done” before most tool calls."
+		},
+		{
+			"state": "open",
+			"html": "<b>Not done.</b> Signed-in recordings for Antigravity, Cursor and every CLI except Claude Code and Codex; the Codebuff reader (blocked download); the 5,000-session and 3,000-hour corpus (about 900 sessions and 4.3 held-out real-model hours so far); setting the variable that makes Antigravity announce its state in Phingoo terminals; nightly re-runs against new releases; marketplace publishing."
+		}
+	]
+}

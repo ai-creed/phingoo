@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-x31611",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "brisk-cactus-py-x31611",
+	"scenario": "auto/seeded:fix-tests,idle,ask,clear@no-color@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798220594786,
+	"durationSec": 145.412,
+	"exitCode": 0
+}

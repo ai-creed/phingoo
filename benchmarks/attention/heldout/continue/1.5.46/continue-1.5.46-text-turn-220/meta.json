@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.46-text-turn-220",
+	"cli": "continue",
+	"cliVersion": "1.5.46",
+	"tier": "scripted-model",
+	"repo": "cobalt-ember-continue-220",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.46/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/vmzz7k/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220033440,
+	"durationSec": 71.723,
+	"exitCode": 0
+}

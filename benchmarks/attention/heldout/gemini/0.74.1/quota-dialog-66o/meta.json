@@ -1,0 +1,15 @@
+{
+	"id": "quota-dialog-66o",
+	"cli": "gemini",
+	"cliVersion": "0.74.1",
+	"tier": "scripted-model",
+	"repo": "g-zesty-meadow-svc",
+	"scenario": "quota-dialog",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.74.1/node_modules/.bin/gemini",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798221344444,
+	"durationSec": 26.701,
+	"exitCode": null
+}

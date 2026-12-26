@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.172.0-approve-patch-s51-001",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "scripted-model",
+	"repo": "codex-ember-cache",
+	"scenario": "approve-patch",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798223638831,
+	"durationSec": 48.92,
+	"exitCode": 0
+}

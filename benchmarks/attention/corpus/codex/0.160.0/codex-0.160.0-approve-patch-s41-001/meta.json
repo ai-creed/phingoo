@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.160.0-approve-patch-s41-001",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "scripted-model",
+	"repo": "codex-delta-flags",
+	"scenario": "approve-patch",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218158868,
+	"durationSec": 80.037,
+	"exitCode": 0
+}

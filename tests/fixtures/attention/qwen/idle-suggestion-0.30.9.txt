@@ -1,0 +1,24 @@
+  ┌──────────────────────────────────────────────────────────────────────────┐
+  │ >_ Qwen Code (v0.30.9)                                                   │
+  │                                                                          │
+  │ API Key | scripted-model (/model to change)                              │
+  │ ~/bench/q-lucid-fjord-app  │
+  └──────────────────────────────────────────────────────────────────────────┘
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > clean up the workspace
+  ✓ Shell mkdir -p dist && cp README.md dist/ (Prepare the dist folder)
+
+
+  ◆︎ The check script prints a single summary line and exits with status zero.
+    I would add a regression test before changing the timeout again.
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────
+  > run the checks again
+  ─────────────────────────────── ⏸ Ask permissions (shift + tab to cycle) ──
+  ➜ q-lucid-fjord-app · git:(master) · scripted-model

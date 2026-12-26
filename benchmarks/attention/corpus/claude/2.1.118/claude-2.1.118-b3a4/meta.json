@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-b3a4",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "even-quill-sh-b3a4",
+	"scenario": "default/seeded:bash,bash,idle,idle,bash,compact",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218531220,
+	"durationSec": 205.936,
+	"exitCode": 0
+}

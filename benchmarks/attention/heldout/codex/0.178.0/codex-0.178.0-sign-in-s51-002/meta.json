@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-sign-in-s51-002",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "no-login",
+	"repo": "codex-ledger-api",
+	"scenario": "sign-in",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798225208830,
+	"durationSec": 52.519,
+	"exitCode": 0
+}

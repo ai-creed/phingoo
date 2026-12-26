@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.76-text-turn-220",
+	"cli": "cline",
+	"cliVersion": "3.0.76",
+	"tier": "scripted-model",
+	"repo": "wistful-yonder-cline-220",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.76/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/tnuybg/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/tnuybg/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220624303,
+	"durationSec": 70.467,
+	"exitCode": 0
+}

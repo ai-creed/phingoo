@@ -1,0 +1,15 @@
+{"ts":1798220285250,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-glossy-kiln-svc)"}}
+{"ts":1798220287955,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220288011,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-glossy-kiln-svc)"}}
+{"ts":1798220288029,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798220288029,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798220288045,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798220288045,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220299732,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798220311496,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220311496,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798220311508,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-glossy-kiln-svc)"}}
+{"ts":1798220328815,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220328875,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798220328898,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798220328910,"kind":"driver","name":"machine-load","data":{"atStart":2.85,"atEnd":4.53}}

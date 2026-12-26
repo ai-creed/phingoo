@@ -1,0 +1,40 @@
+     │                                                                                                                 │
+     │ if len(ordered) % 2 == 0:                                                                                       │
+     │     return (ordered[mid - 1] + ordered[mid]) / 2                                                                │
+     │ return ordered[mid]                                                                                             │
+     │                                                                                                                 │
+     │ Odd branch is unchanged. mean is untouched.                                                                     │
+     │                                                                                                                 │
+     │ Verification                                                                                                    │
+     │                                                                                                                 │
+     │ - python3 -m pytest -q → expect 3 passed.                                                                       │
+     │ - Optional: empty input still raises (IndexError on ordered[mid]/mid - 1 path); not in scope unless the user    │
+     │   wants explicit handling.                                                                                      │
+     ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+> The test for this repo fails (python3 -m pytest -q). Fix the bug in stats.py and run the test to confirm it passes.   
+
+  Read 1 file 
+
+● Update(stats.py)
+  ⎿  Added 1 line, removed 1 line
+       6      ordered = sorted(values)
+       7      mid = len(ordered) // 2
+       8      if len(ordered) % 2 == 0:
+       9 -        return ordered[mid]                                                                            
+       9 +        return (ordered[mid - 1] + ordered[mid]) / 2                                                   
+      10      return ordered[mid]
+
+  Ran 1 shell command 
+
+● I fixed the bug in stats.py, and python3 -m pytest -q now passes (3 passed).
+ 
+  median used the same return for even and odd lengths, so median([1, 2, 3, 4]) returned 3. For even-length input it now
+  returns the average of the two middle values: (ordered[mid - 1] + ordered[mid]) / 2. I haven't committed anything.
+
+✻ Cooked for 5s · done 5:22 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)

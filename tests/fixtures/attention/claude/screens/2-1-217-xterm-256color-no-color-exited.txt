@@ -1,0 +1,40 @@
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with instructions for Cla… │
+│                                                    │ ─────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ What's new                                                      │
+│                      ▝▜█████▛▘                     │ Windows: Improved auto mode to check an `rm` in Git Bash whose… │
+│                        ▘▘ ▝▝                       │ Bug fixes and reliability improvements                          │
+│                                                    │ Bug fixes and reliability improvements                          │
+│           claude-haiku-5-5 · Claude API            │ /release-notes for more                                         │
+│ /…/claude-bench-work/repos/damp-jigsaw-docs-x31610 │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+❯ /clear
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /exit 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/exit                         Exit the CLI
+/context                      Visualize current context usage as a colored grid
+/doctor                       Health-check the user's Claude Code setup and fix issues: diagnose installation health
+                              — what the `claude doctor` terminal diagnostics cover — from local data (duplicate or…
+/claude-in-chrome             Automates your Chrome browser to interact with web pages - clicking elements, filling
+                              forms, capturing screenshots, reading console logs, and navigating sites. Opens pages…
+/verify                       Verify that a code change actually does what it's supposed to by exercising it
+                              end-to-end and observing behavior — drive the affected flow, not just tests or typech…
+/agents                       (removed) Ask Claude to create/manage subagents, or edit .claude/agents/
+/memory                       Open a memory file in your editor
+/subtask                      Send a subagent off with your full context; its result comes back here
+/clear                        Start a new session with empty context; previous session stays on disk (resumable with
+                              /resume)
+/compact                      Free up context by summarizing the conversation so far
+
+
+
+
+
+
+
+Resume this session with:
+claude --resume 4433ee83-e642-4faf-a401-96291b13cbc1
+root@vm:damp-jigsaw-docs-x31610# 

@@ -63,6 +63,9 @@ import {
 import { PhingooMcpServer } from "../../services/mcp/phingoo-mcp-server.js";
 import { SessionNoteBridge } from "../../services/mcp/session-note-bridge.js";
 import { AgentAttentionBridge } from "../../services/mcp/agent-attention-bridge.js";
+import { createAttentionRuntime } from "./attention-ipc.js";
+import { resolveWorktreeForCwd } from "../../services/attention/external-attention-router.js";
+import type { TerminalService } from "../../services/terminals/terminal-service.js";
 import { AgentResumeBridge } from "../../services/mcp/agent-resume-bridge.js";
 import { createWorktreePathResolver } from "../../services/review/worktree-path-resolver.js";
 import { createPluginConfigStore } from "../../services/plugins/plugin-config.js";
@@ -231,9 +234,17 @@ app.whenReady().then(async () => {
 			nativeAutoUpdater.on("before-quit-for-update", listener),
 	});
 
-	const { autoUpdater } = electronUpdater;
 	const updateService = startUpdateService({
-		updater: autoUpdater,
+		// Read lazily, i.e. only once the service has decided to run (packaged,
+		// stable build). `electronUpdater.autoUpdater` is a getter that builds
+		// the platform updater, and that constructor throws when
+		// app.getVersion() is not semver — which it is not for an unpackaged
+		// Linux launch (`electron out/main/index.js` after app.setName() reports
+		// "0.0"). Read eagerly, the throw aborted startup before the window was
+		// created: no window in dev and in every e2e spec on Linux.
+		get updater() {
+			return electronUpdater.autoUpdater;
+		},
 		currentVersion: app.getVersion(),
 		isPackaged: app.isPackaged,
 		platform: process.platform,
@@ -1000,7 +1011,27 @@ app.whenReady().then(async () => {
 	// Assigned after registerIpcHandlers returns terminalService; the IPC memory
 	// options read it lazily and treat null as "not capturing".
 	let memorySampler: MemorySampler | null = null;
+	// Attention detector (spec 2026-12-25): built before the IPC handlers so
+	// the terminal fan-out can feed it; it reads mirrors lazily because the
+	// TerminalService only exists once registerIpcHandlers has returned.
+	let attentionTerminals: TerminalService | null = null;
+	const attentionRuntime = createAttentionRuntime({
+		mainWindow,
+		settingsService,
+		agentAttentionLogger,
+		getMirror: (id) => attentionTerminals?.getMirror(id),
+		getSessionCwd: (id) =>
+			attentionTerminals?.listSessions().find((s) => s.id === id)?.cwd ?? null,
+		resolveWorktree: (cwd) =>
+			resolveWorktreeForCwd(cwd, {
+				listWorkspaces: () => workspaceRegistry.listEntries(),
+				listWorktrees: (repository) =>
+					worktreeService.listWorktrees(repository),
+			}),
+	});
+	app.on("before-quit", () => attentionRuntime.dispose());
 	const { dispose, terminalService } = registerIpcHandlers(mainWindow, {
+		attention: attentionRuntime,
 		workspacePersistence,
 		settingsService,
 		workspaceRegistry,
@@ -1038,6 +1069,7 @@ app.whenReady().then(async () => {
 		resolveCortexBinary: getCortexBinary,
 		ptyInspect: ptyInspectService,
 	});
+	attentionTerminals = terminalService;
 	// Memory sampler: needs terminalService (mirror sources), so it is built after
 	// registerIpcHandlers. The composite collector and the startup consent gate
 	// live here so the composite exists before the first enable.

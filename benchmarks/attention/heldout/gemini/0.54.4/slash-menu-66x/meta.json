@@ -1,0 +1,15 @@
+{
+	"id": "slash-menu-66x",
+	"cli": "gemini",
+	"cliVersion": "0.54.4",
+	"tier": "scripted-model",
+	"repo": "g-brisk-lagoon-app",
+	"scenario": "slash-menu",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.54.4/node_modules/.bin/gemini",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798221299133,
+	"durationSec": 45.216,
+	"exitCode": null
+}

@@ -1,0 +1,21 @@
+{
+	"name": "phingoo-notify",
+	"version": "0.1.0",
+	"description": "Know when a coding agent needs you: wraps any agent CLI and raises a notification when it waits on you, finishes or fails. Zero tokens, nothing leaves your machine.",
+	"homepage": "https://ai-creed.dev/projects/phingoo/",
+	"type": "module",
+	"private": true,
+	"bin": {
+		"phingoo-notify": "dist/phingoo-notify.mjs"
+	},
+	"files": [
+		"dist/phingoo-notify.mjs",
+		"README.md"
+	],
+	"engines": {
+		"node": ">=20"
+	},
+	"dependencies": {
+		"node-pty": "^1.1.0"
+	}
+}

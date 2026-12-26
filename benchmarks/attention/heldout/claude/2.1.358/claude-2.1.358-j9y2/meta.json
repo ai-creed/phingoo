@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-j9y2",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "brisk-cactus-sh-j9y2",
+	"scenario": "acceptEdits/seeded:question,question,interrupt,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode acceptEdits",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218961298,
+	"durationSec": 73.112,
+	"exitCode": 0
+}

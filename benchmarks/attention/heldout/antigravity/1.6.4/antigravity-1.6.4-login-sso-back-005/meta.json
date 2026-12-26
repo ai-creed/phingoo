@@ -1,0 +1,15 @@
+{
+	"id": "antigravity-1.6.4-login-sso-back-005",
+	"cli": "antigravity",
+	"cliVersion": "1.6.4",
+	"tier": "no-login",
+	"repo": "quiet-ribbon-antigravity-5",
+	"scenario": "login-sso-back",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u GOOGLE_APPLICATION_CREDENTIALS -u AGY_CLI_OSC7501_MESSAGES -u AGY_CLI_OSC7501 /tmp/claude-0/s/559388172298/scratchpad/antigravity/1.6.4/agy",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798260231463,
+	"durationSec": 121.839,
+	"exitCode": 0
+}

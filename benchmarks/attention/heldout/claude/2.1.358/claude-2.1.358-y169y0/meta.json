@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-y169y0",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "lucid-saddle-docs-y169y0",
+	"scenario": "default/trusted:edit,bash,bash,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode default",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798225063358,
+	"durationSec": 128.848,
+	"exitCode": 129
+}

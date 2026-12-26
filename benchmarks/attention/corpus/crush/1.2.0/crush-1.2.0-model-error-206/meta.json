@@ -1,0 +1,15 @@
+{
+	"id": "crush-1.2.0-model-error-206",
+	"cli": "crush",
+	"cliVersion": "1.2.0",
+	"tier": "scripted-model",
+	"repo": "silver-willow-crush-206",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/1.2.0/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218323033,
+	"durationSec": 39.827,
+	"exitCode": 0
+}

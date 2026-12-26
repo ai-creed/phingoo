@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-y1a3a0",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "quiet-gadget-ts-y1a3a0",
+	"scenario": "default/trusted:idle,bash,interrupt,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226348974,
+	"durationSec": 237.818,
+	"exitCode": 129
+}

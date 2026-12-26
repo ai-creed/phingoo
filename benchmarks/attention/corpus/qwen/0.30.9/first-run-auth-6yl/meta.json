@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-6yl",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "no-login",
+	"repo": "q-jolly-cedar-cli",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798220630303,
+	"durationSec": 28.459,
+	"exitCode": 129
+}

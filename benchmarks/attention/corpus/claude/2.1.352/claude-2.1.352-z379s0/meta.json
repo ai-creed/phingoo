@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-z379s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "dusty-drum-ts-z379s0",
+	"scenario": "plan/seeded:idle,plan,bash,fix-tests,compact,idle@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798225935692,
+	"durationSec": 173.626,
+	"exitCode": 0
+}

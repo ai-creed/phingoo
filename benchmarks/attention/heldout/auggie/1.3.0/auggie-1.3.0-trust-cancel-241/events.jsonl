@@ -1,0 +1,5 @@
+{"ts":1798220849573,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-trust-dialog"}}
+{"ts":1798220912650,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.before-final-key"}}
+{"ts":1798220912682,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220915402,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220915404,"kind":"driver","name":"machine-load","data":{"atStart":2.39,"atEnd":2.6}}

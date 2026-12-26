@@ -1,0 +1,7 @@
+{"ts":1798220913787,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-trust-dialog"}}
+{"ts":1798220941365,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.answered-dialog"}}
+{"ts":1798220941867,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-login-dialog"}}
+{"ts":1798220984101,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.before-final-key"}}
+{"ts":1798220984183,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220986853,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220986854,"kind":"driver","name":"machine-load","data":{"atStart":2.6,"atEnd":2.72}}

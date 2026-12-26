@@ -1,0 +1,15 @@
+{
+	"id": "write-deny-6y8",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-glossy-zephyr-api",
+	"scenario": "write-deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798218817318,
+	"durationSec": 32.346,
+	"exitCode": 129
+}

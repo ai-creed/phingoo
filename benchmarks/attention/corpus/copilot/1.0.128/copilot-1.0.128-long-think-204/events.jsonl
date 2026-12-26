@@ -1,0 +1,12 @@
+{"ts":1798220300806,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220300968,"kind":"hook","name":"sessionStart","data":{"sessionId":"5973927f-7610-4632-8ae4-ff0ee2579b6e","timestamp":1798220300917,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/17ucmnv/plucky-ribbon-copilot-204","source":"new","initialPrompt":"Explain the add function and whether it handles strings"}}
+{"ts":1798220301048,"kind":"hook","name":"userPromptSubmitted","data":{"sessionId":"5973927f-7610-4632-8ae4-ff0ee2579b6e","timestamp":1798220300997,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/17ucmnv/plucky-ribbon-copilot-204","prompt":"Explain the add function and whether it handles strings"}}
+{"ts":1798220301072,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["bash","read_bash","stop_bash","list_bash","view","create","edit","fetch_copilot_cli_documentation","skill","ask_user","run_dynamic_workflow","dynamic_workflows_manage","sql","session_store_sql","read_agent","list_agents","write_agent","manage_schedule","grep","glob","task"]}}
+{"ts":1798220353886,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798220360359,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220360359,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798220360408,"kind":"hook","name":"agentStop","data":{"sessionId":"5973927f-7610-4632-8ae4-ff0ee2579b6e","timestamp":1798220360374,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/17ucmnv/plucky-ribbon-copilot-204","transcriptPath":"/tmp/claude-0/s/559388172298/scratchpad/_r/17ucmnv/home/.copilot/session-state/5973927f-7610-4632-8ae4-ff0ee2579b6e/events.jsonl","stopReason":"end_turn","stop_hook_active":false}}
+{"ts":1798220390359,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220390426,"kind":"hook","name":"sessionEnd","data":{"sessionId":"5973927f-7610-4632-8ae4-ff0ee2579b6e","timestamp":1798220390381,"cwd":"/tmp/claude-0/s/559388172298/scratchpad/_r/17ucmnv/plucky-ribbon-copilot-204","reason":"user_exit"}}
+{"ts":1798220390592,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220390594,"kind":"driver","name":"machine-load","data":{"atStart":3.15,"atEnd":4.05}}

@@ -1,0 +1,40 @@
+
+  I didn't run any commands, so the change is untested.
+
+✻ Sautéed for 3s · done 7:19 PM
+
+❯ /status
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Settings  Status   Config   Usage   Stats 
+
+  Version:                2.1.301
+  Session name:           src/range.ts bug
+  Session ID:             07957183-bb49-4eb3-9394-936201c80696
+  Session kind:           interactive
+  Peer address:           uds:/tmp/cc-socks/4431.sock
+  cwd:                    /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/vivid-saddle-ts-y2b8d0
+  Login method:           Claude API account
+  Proxy:                  http://127.0.0.1:41039
+  Additional CA cert(s):  /root/.ccr/ca-bundle.crt
+
+  Model:                  claude-haiku-5-5
+  Setting sources:        Shared project settings
+  Auto mode server:       Disabled
+
+  Esc to cancel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

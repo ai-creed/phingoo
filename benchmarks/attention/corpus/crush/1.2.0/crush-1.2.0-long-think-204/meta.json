@@ -1,0 +1,15 @@
+{
+	"id": "crush-1.2.0-long-think-204",
+	"cli": "crush",
+	"cliVersion": "1.2.0",
+	"tier": "scripted-model",
+	"repo": "umber-lantern-crush-204",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/1.2.0/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218224407,
+	"durationSec": 98.533,
+	"exitCode": 0
+}

@@ -1,0 +1,35 @@
+{"ts":1798215169259,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215171282,"kind":"hook","name":"session.created","data":{"id":"evt_2adf9fcae00133zr3G5YDGCiH4","type":"session.created","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","info":{"id":"ses_d52060356ffeyQHX5t86LpcbCI","slug":"kind-river","version":"1.18.31","projectID":"6f5b555f4e60bb3d4107c169d786a0fbe1f4e7eb","directory":"/tmp/claude-0/s/559388172298/scratchpad/_r/1v75xh5/fuzzy-cactus-opencode-9","path":"","title":"New session - 2026-12-25T16:12:51.241Z","agent":"build","model":{"id":"scripted-model","providerID":"mock"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1798215171241,"updated":1798215171241}}}}}
+{"ts":1798215171781,"kind":"hook","name":"session.status","data":{"id":"evt_2adf9fec5001YP6u0WHj1pHGix","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"busy"}}}}
+{"ts":1798215172805,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215172806,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798215172806,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798215181900,"kind":"hook","name":"session.status","data":{"id":"evt_2adfa2603001nUSBIzltJsMfWf","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"busy"}}}}
+{"ts":1798215182040,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215185716,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215191343,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215191344,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798215191956,"kind":"hook","name":"session.status","data":{"id":"evt_2adfa4d94001cpBk3WK9dOO8PM","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"busy"}}}}
+{"ts":1798215191980,"kind":"hook","name":"session.status","data":{"id":"evt_2adfa4dab001RpSBAQRz3aVKtl","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"idle"}}}}
+{"ts":1798215191989,"kind":"hook","name":"session.idle","data":{"id":"evt_2adfa4db5001lW0VtET1iQFAdw","type":"session.idle","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI"}}}
+{"ts":1798215229582,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215229694,"kind":"hook","name":"session.status","data":{"id":"evt_2adfae0fd001QhEs3LV79UmMRE","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"busy"}}}}
+{"ts":1798215230242,"kind":"hook","name":"session.status","data":{"id":"evt_2adfae322001L1R4BV7tUxZsQe","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"busy"}}}}
+{"ts":1798215230249,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"]}}
+{"ts":1798215232099,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"]}}
+{"ts":1798215232099,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"aborted":false}}
+{"ts":1798215232099,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798215232714,"kind":"hook","name":"permission.asked","data":{"id":"evt_2adfaecca002uVN6WcN7ixLBPb","type":"permission.asked","properties":{"id":"per_2adfaecca001p7KGpgaBqGtkUE","sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","permission":"bash","patterns":["node a.js"],"metadata":{"command":"node a.js"},"always":["node *"],"tool":{"messageID":"msg_2adfae103001Z9MIQQpjl7Vm3x","callID":"call_mock_3_0"}}}}
+{"ts":1798215243580,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.pressed-approve-on-permission"}}
+{"ts":1798215243593,"kind":"hook","name":"permission.replied","data":{"id":"evt_2adfb174900165zK2mecFXRYYy","type":"permission.replied","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","requestID":"per_2adfaecca001p7KGpgaBqGtkUE","reply":"once"}}}
+{"ts":1798215244178,"kind":"hook","name":"session.status","data":{"id":"evt_2adfb1992001l3lv8ME3mQL3Vj","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"busy"}}}}
+{"ts":1798215244471,"kind":"hook","name":"session.status","data":{"id":"evt_2adfb1ab7001TqL1a5vHwi276k","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"busy"}}}}
+{"ts":1798215244522,"kind":"model","name":"request","data":{"n":4,"step":2,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215247332,"kind":"model","name":"response-start","data":{"n":4,"step":2,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798215249113,"kind":"model","name":"response-end","data":{"n":4,"step":2,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215249113,"kind":"driver","name":"label","data":{"state":"done","basis":"model.sent-final-response"}}
+{"ts":1798215249536,"kind":"hook","name":"session.status","data":{"id":"evt_2adfb2e7f0010Av1bGyG4EOYxt","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"busy"}}}}
+{"ts":1798215249555,"kind":"hook","name":"session.status","data":{"id":"evt_2adfb2e93001kfTPBd2QB0UGr9","type":"session.status","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI","status":{"type":"idle"}}}}
+{"ts":1798215249556,"kind":"hook","name":"session.idle","data":{"id":"evt_2adfb2e94001vtH6fuPWNQSl5y","type":"session.idle","properties":{"sessionID":"ses_d52060356ffeyQHX5t86LpcbCI"}}}
+{"ts":1798215297367,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215298318,"kind":"exit","name":"exit","data":{"exitCode":0}}

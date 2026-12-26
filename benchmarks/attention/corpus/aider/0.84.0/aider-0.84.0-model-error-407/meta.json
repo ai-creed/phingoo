@@ -1,0 +1,15 @@
+{
+	"id": "aider-0.84.0-model-error-407",
+	"cli": "aider",
+	"cliVersion": "0.84.0",
+	"tier": "scripted-model",
+	"repo": "rustic-yonder-aider-407",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/aider/0.84.0/bin/aider --model openai/scripted-model --openai-api-base http://127.0.0.1:41147/v1 --openai-api-key sk-mock --no-check-update --analytics-disable --no-show-model-warnings --no-gitignore --no-auto-commits --edit-format diff",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222504688,
+	"durationSec": 136.808,
+	"exitCode": 0
+}

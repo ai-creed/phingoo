@@ -1,0 +1,29 @@
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌───────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.30.9)                                │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                       │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | scripted-model (/model to change)           │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ ~/bench/q-rustic-beacon-app    │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └───────────────────────────────────────────────────────┘
+
+  Tips: You can run any shell commands from Qwen Code using ! (e.g. !ls).
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > is the timeout value reasonable?
+
+  ◆︎ Let me know if you want this split into smaller commits. The git history is a single commit,
+    so there is nothing to rebase. Nothing else in the repository depends on the old value, so the
+     change is safe. Let me know if you want this split into smaller commits.
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────
+  > /mo
+  ─────────────────────────────────────────────────── ⏸ Ask permissions (shift + tab to cycle) ──
+  > model [--fast|--voice|--vision [--timeout <sec…  Switch the model for this session (--fast fo…
+    approval-mode <mode>                             View or change the approval mode for tool us…
+    memory [migrate-team | migrate-worktree <path>]  Open the memory manager.
+    import-config [all|claude-code|claude-desktop]…  Import MCP servers from Claude configs
+    permissions                                      Manage permission rules

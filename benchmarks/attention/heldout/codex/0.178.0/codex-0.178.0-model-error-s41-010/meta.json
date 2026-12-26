@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-model-error-s41-010",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "scripted-model",
+	"repo": "codex-cobalt-queue",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798221255577,
+	"durationSec": 65.656,
+	"exitCode": 0
+}

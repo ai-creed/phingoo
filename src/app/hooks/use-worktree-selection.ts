@@ -185,10 +185,13 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			}
 			// clear session-level mcp attention if present — runs regardless of
 			// whether there was a pending restore
-			if (
+			// ... and an acknowledgeable external-detector result (`ready` /
+			// `failed` of an agent running outside the app); the reducer keeps
+			// its live states.
+			const sessionReasons =
 				targetWorkspaceState.sessionsByWorktreeId[worktreeId]
-					?.agentAttentionReasons?.mcp != null
-			) {
+					?.agentAttentionReasons;
+			if (sessionReasons?.mcp != null || sessionReasons?.detector != null) {
 				dispatch({
 					type: "session/clearSessionAgentAttention",
 					worktreeId,

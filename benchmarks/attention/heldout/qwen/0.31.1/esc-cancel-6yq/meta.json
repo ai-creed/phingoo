@@ -1,0 +1,15 @@
+{
+	"id": "esc-cancel-6yq",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-brisk-garnet-cli",
+	"scenario": "esc-cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220884056,
+	"durationSec": 37.712,
+	"exitCode": 129
+}

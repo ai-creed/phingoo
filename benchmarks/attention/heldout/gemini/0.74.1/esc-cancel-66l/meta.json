@@ -1,0 +1,15 @@
+{
+	"id": "esc-cancel-66l",
+	"cli": "gemini",
+	"cliVersion": "0.74.1",
+	"tier": "scripted-model",
+	"repo": "g-amber-meadow-web",
+	"scenario": "esc-cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.74.1/node_modules/.bin/gemini",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798222097882,
+	"durationSec": 59.924,
+	"exitCode": 129
+}

@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-6yo",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "no-login",
+	"repo": "q-jolly-beacon-svc",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218244281,
+	"durationSec": 23.672,
+	"exitCode": 129
+}

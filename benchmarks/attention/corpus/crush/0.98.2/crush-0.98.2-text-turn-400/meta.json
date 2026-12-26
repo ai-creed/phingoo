@@ -1,0 +1,15 @@
+{
+	"id": "crush-0.98.2-text-turn-400",
+	"cli": "crush",
+	"cliVersion": "0.98.2",
+	"tier": "scripted-model",
+	"repo": "silver-yonder-crush-400",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/0.98.2/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222674927,
+	"durationSec": 88.98,
+	"exitCode": 0
+}

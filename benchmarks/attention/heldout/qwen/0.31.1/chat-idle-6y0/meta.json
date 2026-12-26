@@ -1,0 +1,15 @@
+{
+	"id": "chat-idle-6y0",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-mellow-delta-web",
+	"scenario": "chat-idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222372923,
+	"durationSec": 69.161,
+	"exitCode": 129
+}

@@ -1,0 +1,1 @@
+label error: the time between answering the trust dialog and the login screen appearing was labelled waiting; fixed in the driver afterwards

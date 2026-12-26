@@ -191,3 +191,54 @@ describe("PtyMirror rowsHeld", () => {
 		m.dispose();
 	});
 });
+
+describe("PtyMirror.onOsc", () => {
+	it("hands an OSC payload to the listener, BEL- or ST-terminated, even split across writes", async () => {
+		const m = new PtyMirror({ cols: 40, rows: 5 });
+		const seen: string[] = [];
+		m.onOsc(7501, (payload) => seen.push(payload));
+		await writeAll(m, "a\x1b]7501;state=working:app=codex\x1b\\b");
+		await writeAll(m, "\x1b]7501;state=blocked:app=codex:kind=permission\x07");
+		await writeAll(m, "\x1b]7501;state=do");
+		expect(seen).toHaveLength(2);
+		await writeAll(m, "ne:app=codex\x07c");
+		expect(seen).toEqual([
+			"state=working:app=codex",
+			"state=blocked:app=codex:kind=permission",
+			"state=done:app=codex",
+		]);
+		// Another OSC is not this listener's.
+		await writeAll(m, "\x1b]0;a title\x07");
+		expect(seen).toHaveLength(3);
+		m.dispose();
+	});
+
+	it("leaves the mirror exactly as it is without a listener, survives a throwing one, and unsubscribes", async () => {
+		const stream =
+			"one\r\n\x1b]7501;state=working:app=codex\x1b\\two\x1b]0;t\x07\r\nthree";
+		const plain = new PtyMirror({ cols: 40, rows: 5 });
+		const observed = new PtyMirror({ cols: 40, rows: 5 });
+		let calls = 0;
+		const off = observed.onOsc(7501, () => {
+			calls++;
+			throw new Error("listener bug");
+		});
+		await writeAll(plain, stream);
+		await writeAll(observed, stream);
+		expect(calls).toBe(1);
+		for (let y = 0; y < 5; y++) {
+			expect(observed.snapshotLineText(y)).toBe(plain.snapshotLineText(y));
+		}
+		expect(observed.snapshotLineText(1)).toBe("two");
+		expect(observed.epoch).toBe(plain.epoch);
+		expect(observed.buffer.cursorX).toBe(plain.buffer.cursorX);
+		expect(observed.buffer.cursorY).toBe(plain.buffer.cursorY);
+		expect(observed.tick()).toBe(plain.tick());
+		expect(observed.watermark).toBe(plain.watermark);
+		off();
+		await writeAll(observed, "\x1b]7501;state=done:app=codex\x07");
+		expect(calls).toBe(1);
+		plain.dispose();
+		observed.dispose();
+	});
+});

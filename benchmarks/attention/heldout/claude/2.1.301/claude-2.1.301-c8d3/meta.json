@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-c8d3",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "idle-rocket-js-c8d3",
+	"scenario": "acceptEdits/fresh:ask,idle,edit,clear,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode acceptEdits",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798217861117,
+	"durationSec": 223.206,
+	"exitCode": 129
+}

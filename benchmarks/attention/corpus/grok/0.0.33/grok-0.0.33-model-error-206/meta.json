@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.33-model-error-206",
+	"cli": "grok",
+	"cliVersion": "0.0.33",
+	"tier": "scripted-model",
+	"repo": "amber-dynamo-grok-206",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.33/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220177176,
+	"durationSec": 32.447,
+	"exitCode": 0
+}

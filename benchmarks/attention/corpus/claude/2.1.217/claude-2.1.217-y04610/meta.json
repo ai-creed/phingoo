@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-y04610",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "idle-pebble-js-y04610",
+	"scenario": "default/seeded:ask,idle,idle,decoy@linux",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798224349345,
+	"durationSec": 241.148,
+	"exitCode": 0
+}

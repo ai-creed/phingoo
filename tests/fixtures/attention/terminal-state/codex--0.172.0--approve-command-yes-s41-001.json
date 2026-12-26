@@ -1,0 +1,13 @@
+{
+	"source": "benchmarks/attention/corpus/codex/0.172.0/codex-0.172.0-approve-command-yes-s41-001/session.cast",
+	"note": "OSC 7501 bodies in order, [ms since session start, body]",
+	"reports": [
+		[1697, "state=idle:app=codex"],
+		[1756, "state=working:app=codex"],
+		[1765, "state=idle:app=codex"],
+		[3562, "state=working:app=codex"],
+		[5859, "state=blocked:app=codex:kind=permission"],
+		[10518, "state=working:app=codex"],
+		[13969, "state=done:app=codex"]
+	]
+}

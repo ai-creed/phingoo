@@ -4261,3 +4261,344 @@ describe("workspaceReducer — unchangedFilePath", () => {
 		);
 	});
 });
+
+describe("session/reportDetectorVerdict", () => {
+	const detectorReason = (
+		state: "waiting" | "active" | "ready" | "failed" | "idle",
+		reportedAt: number,
+		summary: string = state,
+	) => ({
+		source: "detector" as const,
+		state,
+		summary,
+		nextAction: null,
+		reportedAt,
+	});
+
+	function withAgent() {
+		let state = createWorkspaceState(worktrees);
+		state = workspaceReducer(state, {
+			type: "session/registerProcess",
+			worktreeId: "main",
+			process: makeProcess("agent", "main", "claude", {
+				agentDetected: true,
+				provider: "claude",
+			}),
+		});
+		return state;
+	}
+
+	it("sets the detector reason and raises the process to actionRequired on waiting", () => {
+		const state = workspaceReducer(withAgent(), {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("waiting", 1000, "Do you want to proceed?"),
+		});
+		const process = state.processSessionsById.agent;
+		expect(process?.agentAttentionReasons.detector?.summary).toBe(
+			"Do you want to proceed?",
+		);
+		expect(process?.attentionState).toBe("actionRequired");
+		expect(state.sessionsByWorktreeId.main.attentionState).toBe(
+			"actionRequired",
+		);
+	});
+
+	it("replaces the previous verdict with no rank gate (waiting -> working lowers)", () => {
+		let state = workspaceReducer(withAgent(), {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("waiting", 1000),
+		});
+		state = workspaceReducer(state, {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("active", 2000),
+		});
+		expect(
+			state.processSessionsById.agent?.agentAttentionReasons.detector?.state,
+		).toBe("active");
+		expect(state.processSessionsById.agent?.attentionState).toBe("activity");
+		expect(state.sessionsByWorktreeId.main.attentionState).toBe("activity");
+	});
+
+	it("ignores a verdict older than the one it holds", () => {
+		let state = workspaceReducer(withAgent(), {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("active", 2000),
+		});
+		const before = state;
+		state = workspaceReducer(state, {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("waiting", 1000),
+		});
+		expect(state).toBe(before);
+	});
+
+	it("drops the legacy terminal reason it supersedes, keeps lifecycle", () => {
+		let state = withAgent();
+		for (const source of ["terminal", "lifecycle"] as const) {
+			state = workspaceReducer(state, {
+				type: "session/reportProcessAgentAttention",
+				worktreeId: "main",
+				processId: "agent",
+				reason: {
+					source,
+					state: "failed",
+					summary: "error: something",
+					nextAction: null,
+					reportedAt: 500,
+				},
+			});
+		}
+		state = workspaceReducer(state, {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("active", 1000),
+		});
+		const reasons = state.processSessionsById.agent?.agentAttentionReasons;
+		expect(reasons?.terminal).toBeUndefined();
+		expect(reasons?.lifecycle?.state).toBe("failed");
+		expect(reasons?.detector?.state).toBe("active");
+	});
+
+	it("withdraws the reason on null and recomputes attention", () => {
+		let state = workspaceReducer(withAgent(), {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("waiting", 1000),
+		});
+		state = workspaceReducer(state, {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: null,
+		});
+		expect(
+			state.processSessionsById.agent?.agentAttentionReasons.detector,
+		).toBeUndefined();
+		expect(state.processSessionsById.agent?.attentionState).toBe("idle");
+		// Withdrawing nothing is a no-op identity.
+		expect(
+			workspaceReducer(state, {
+				type: "session/reportDetectorVerdict",
+				worktreeId: "main",
+				processId: "agent",
+				reason: null,
+			}),
+		).toBe(state);
+	});
+
+	it("drops a verdict pinned to a terminal session the process no longer has", () => {
+		const state = withAgent();
+		expect(
+			workspaceReducer(state, {
+				type: "session/reportDetectorVerdict",
+				worktreeId: "main",
+				processId: "agent",
+				reason: detectorReason("waiting", 1000),
+				onlyIfTerminalSessionId: "some-older-terminal",
+			}),
+		).toBe(state);
+	});
+
+	it("rejects a reason from any other source", () => {
+		const state = withAgent();
+		expect(
+			workspaceReducer(state, {
+				type: "session/reportDetectorVerdict",
+				worktreeId: "main",
+				processId: "agent",
+				reason: { ...detectorReason("waiting", 1), source: "terminal" },
+			}),
+		).toBe(state);
+	});
+
+	it("viewing the process keeps a live waiting reason but acknowledges ready", () => {
+		let state = workspaceReducer(withAgent(), {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("waiting", 1000),
+		});
+		state = workspaceReducer(state, {
+			type: "session/clearProcessAgentAttention",
+			worktreeId: "main",
+			processId: "agent",
+			sticky: false,
+			clearedAt: 2000,
+		});
+		expect(
+			state.processSessionsById.agent?.agentAttentionReasons.detector?.state,
+		).toBe("waiting");
+		expect(state.processSessionsById.agent?.attentionState).toBe(
+			"actionRequired",
+		);
+
+		state = workspaceReducer(state, {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("ready", 3000),
+		});
+		state = workspaceReducer(state, {
+			type: "session/clearProcessAgentAttention",
+			worktreeId: "main",
+			processId: "agent",
+			sticky: false,
+			clearedAt: 4000,
+		});
+		expect(
+			state.processSessionsById.agent?.agentAttentionReasons.detector,
+		).toBeUndefined();
+	});
+
+	it("a sticky clear removes a detector failed reason", () => {
+		let state = workspaceReducer(withAgent(), {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("failed", 1000),
+		});
+		state = workspaceReducer(state, {
+			type: "session/clearProcessAgentAttention",
+			worktreeId: "main",
+			processId: "agent",
+			sticky: true,
+			clearedAt: 2000,
+		});
+		expect(
+			state.processSessionsById.agent?.agentAttentionReasons.detector,
+		).toBeUndefined();
+	});
+
+	it("voids the detector reason when the process leaves running", () => {
+		let state = workspaceReducer(withAgent(), {
+			type: "session/reportDetectorVerdict",
+			worktreeId: "main",
+			processId: "agent",
+			reason: detectorReason("waiting", 1000),
+		});
+		state = workspaceReducer(state, {
+			type: "session/updateProcessStatus",
+			processId: "agent",
+			status: "exited",
+			exitCode: 0,
+			at: 2000,
+		});
+		expect(
+			state.processSessionsById.agent?.agentAttentionReasons.detector,
+		).toBeUndefined();
+	});
+});
+
+describe("session/reportExternalDetectorVerdict", () => {
+	const reason = (
+		state: "waiting" | "active" | "ready" | "failed" | "idle",
+		summary = `external Claude Code: ${state}`,
+	) => ({
+		state,
+		source: "detector" as const,
+		summary,
+		nextAction: null,
+		reportedAt: 1_000,
+	});
+	const report = (
+		state: ReturnType<typeof createWorkspaceState>,
+		next: ReturnType<typeof reason> | null,
+	) =>
+		workspaceReducer(state, {
+			type: "session/reportExternalDetectorVerdict",
+			worktreeId: "main",
+			reason: next,
+		});
+	const sessionReasons = (state: ReturnType<typeof createWorkspaceState>) =>
+		state.sessionsByWorktreeId["main"].agentAttentionReasons;
+
+	it("attaches the external agent's state to the worktree session", () => {
+		const state = report(createWorkspaceState(worktrees), reason("waiting"));
+		expect(sessionReasons(state).detector).toMatchObject({
+			state: "waiting",
+			source: "detector",
+			summary: "external Claude Code: waiting",
+		});
+	});
+
+	it("replaces with no rank gate and withdraws on null", () => {
+		let state = report(createWorkspaceState(worktrees), reason("waiting"));
+		state = report(state, reason("active"));
+		expect(sessionReasons(state).detector?.state).toBe("active");
+		state = report(state, null);
+		expect(sessionReasons(state).detector).toBeUndefined();
+		expect(report(state, null)).toBe(state);
+	});
+
+	it("is a no-op for a repeat, an unknown worktree and a non-detector reason", () => {
+		const state = report(createWorkspaceState(worktrees), reason("waiting"));
+		expect(report(state, reason("waiting"))).toBe(state);
+		expect(
+			workspaceReducer(state, {
+				type: "session/reportExternalDetectorVerdict",
+				worktreeId: "nope",
+				reason: reason("failed"),
+			}),
+		).toBe(state);
+		expect(
+			workspaceReducer(state, {
+				type: "session/reportExternalDetectorVerdict",
+				worktreeId: "main",
+				reason: { ...reason("failed"), source: "mcp" },
+			}),
+		).toBe(state);
+	});
+
+	it("leaves the agent's own MCP report alone, and vice versa", () => {
+		let state = workspaceReducer(createWorkspaceState(worktrees), {
+			type: "session/reportAgentAttention",
+			worktreeId: "main",
+			reason: {
+				source: "mcp",
+				state: "active",
+				summary: "implementing",
+				nextAction: null,
+				reportedAt: 500,
+			},
+		});
+		state = report(state, reason("waiting"));
+		expect(Object.keys(sessionReasons(state)).sort()).toEqual([
+			"detector",
+			"mcp",
+		]);
+		state = workspaceReducer(state, {
+			type: "session/clearSessionAgentAttention",
+			worktreeId: "main",
+			source: "mcp",
+		});
+		expect(Object.keys(sessionReasons(state))).toEqual(["detector"]);
+	});
+
+	it("survives a clear-all while live; an acknowledged result is cleared", () => {
+		const clearAll = (state: ReturnType<typeof createWorkspaceState>) =>
+			workspaceReducer(state, {
+				type: "session/clearSessionAgentAttention",
+				worktreeId: "main",
+			});
+		for (const live of ["waiting", "active", "idle"] as const) {
+			const state = report(createWorkspaceState(worktrees), reason(live));
+			expect(clearAll(state)).toBe(state);
+		}
+		for (const result of ["ready", "failed"] as const) {
+			const state = report(createWorkspaceState(worktrees), reason(result));
+			expect(sessionReasons(clearAll(state))).toEqual({});
+		}
+	});
+});

@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-6yk",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "no-login",
+	"repo": "q-plucky-zephyr-lib",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798221196352,
+	"durationSec": 31.202,
+	"exitCode": 129
+}

@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.33-multi-tool-203",
+	"cli": "grok",
+	"cliVersion": "0.0.33",
+	"tier": "scripted-model",
+	"repo": "hollow-thimble-grok-203",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.33/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220105774,
+	"durationSec": 68.367,
+	"exitCode": 0
+}

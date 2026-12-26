@@ -1,0 +1,11 @@
+{
+	"source": "benchmarks/attention/corpus/qwen/0.29.10/first-run-auth-6yk/session.cast",
+	"note": "OSC 7501 bodies in order, [ms since session start, body]",
+	"reports": [
+		[
+			1128,
+			"state=blocked:kind=auth:app=qwen-code:msg=QXV0aGVudGljYXRpb24gcmVxdWlyZWQ="
+		],
+		[31186, "state=clear"]
+	]
+}

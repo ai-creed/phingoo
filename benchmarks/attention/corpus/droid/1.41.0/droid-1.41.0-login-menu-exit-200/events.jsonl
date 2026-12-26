@@ -1,0 +1,5 @@
+{"ts":1798220609817,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-login-dialog"}}
+{"ts":1798220652583,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.before-final-key"}}
+{"ts":1798220653159,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220655837,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220655842,"kind":"driver","name":"machine-load","data":{"atStart":3.03,"atEnd":2.34}}

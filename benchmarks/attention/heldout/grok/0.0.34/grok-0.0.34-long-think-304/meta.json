@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.34-long-think-304",
+	"cli": "grok",
+	"cliVersion": "0.0.34",
+	"tier": "scripted-model",
+	"repo": "rustic-beacon-grok-304",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.34/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222245636,
+	"durationSec": 72.384,
+	"exitCode": 0
+}

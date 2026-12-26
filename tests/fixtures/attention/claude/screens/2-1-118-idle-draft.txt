@@ -1,0 +1,55 @@
+╭─── Claude Code v2.1.118 ───────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                                          │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with instructions for Claude │
+│                                                    │ ───────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ Recent activity                                                   │
+│                      ▝▜█████▛▘                     │ No recent activity                                                │
+│                        ▘▘ ▝▝                       │                                                                   │
+│                                                    │                                                                   │
+│           claude-haiku-5-5 · Claude API            │                                                                   │
+│   /…/claude-bench-work/repos/eager-ember-py-b3a3   │                                                                   │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+✻ Conversation compacted (ctrl+o for history)
+
+
+❯ /compact                                                                                                                                                                                              
+  ⎿  Compacted (ctrl+o to see full summary)
+     PreCompact [bash "/home/user/phingoo/scripts/attention-bench/drivers/claude-hook.sh" PreCompact] completed successfully
+     PostCompact [bash "/home/user/phingoo/scripts/attention-bench/drivers/claude-hook.sh" PostCompact] completed successfully
+  ⎿  Read stats.py (11 lines)
+  ⎿  Read test_stats.py (14 lines)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 1. Yes 2. No - which one should I pick? 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

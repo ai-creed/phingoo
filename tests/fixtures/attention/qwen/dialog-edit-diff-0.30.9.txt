@@ -1,0 +1,44 @@
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.30.9)                                   │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | scripted-model (/model to change)              │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ ~/bench/q-faint-nectar-svc │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > move us to the us-east region
+
+  › Read src/config.ts · click to expand
+
+  ◆︎ I will switch the region constant.
+  ? Edit src/config.ts ←
+
+   1   export const retries = 1;
+   2   export const timeoutMs = 8000;
+   3 - export const region = "eu-west-3";
+   3 + export const region = "us-east-3";
+
+   Apply this change?
+
+   › 1. Yes, allow once
+     2. Yes, allow always
+     3. No, suggest changes (esc)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ⠏ Waiting for user confirmation...

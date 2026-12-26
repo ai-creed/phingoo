@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.172.0-a314sb",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "real-model",
+	"repo": "quiet-ferry-js-a314sb",
+	"scenario": "read-only:text,idle-draft,approve-patch=yes,approve-patch=no",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798261307987,
+	"durationSec": 146.96,
+	"exitCode": 0
+}

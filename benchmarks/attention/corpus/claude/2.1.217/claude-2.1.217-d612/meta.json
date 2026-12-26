@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-d612",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "no-login",
+	"repo": "young-harbor-sh-d612",
+	"scenario": "fresh:login-screen",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798218322353,
+	"durationSec": 25.456,
+	"exitCode": 129
+}

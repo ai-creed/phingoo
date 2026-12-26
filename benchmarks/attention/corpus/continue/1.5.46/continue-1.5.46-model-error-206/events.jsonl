@@ -1,0 +1,7 @@
+{"ts":1798219199970,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798219200031,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","offered":["Read","Write","List","Bash","Fetch","Checklist","CheckBackgroundJob","AskQuestion","Search","Edit","Skills"]}}
+{"ts":1798219203499,"kind":"model","name":"error","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","status":401}}
+{"ts":1798219203499,"kind":"driver","name":"label","data":{"state":"failed","basis":"model.sent-error"}}
+{"ts":1798219233500,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798219233525,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798219233527,"kind":"driver","name":"machine-load","data":{"atStart":1.74,"atEnd":1.71}}

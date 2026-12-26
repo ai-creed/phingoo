@@ -1,0 +1,15 @@
+{
+	"id": "crush-1.2.0-text-turn-200",
+	"cli": "crush",
+	"cliVersion": "1.2.0",
+	"tier": "scripted-model",
+	"repo": "amber-nectar-crush-200",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/1.2.0/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218161552,
+	"durationSec": 37.337,
+	"exitCode": 0
+}

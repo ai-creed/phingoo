@@ -1,0 +1,15 @@
+{
+	"id": "always-allow-6ya",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-sunny-lagoon-lib",
+	"scenario": "always-allow",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220768123,
+	"durationSec": 41.189,
+	"exitCode": 129
+}

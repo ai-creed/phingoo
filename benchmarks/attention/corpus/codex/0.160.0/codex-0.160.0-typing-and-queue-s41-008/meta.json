@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.160.0-typing-and-queue-s41-008",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "scripted-model",
+	"repo": "codex-parcel-router",
+	"scenario": "typing-and-queue",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 60,
+	"startedAtMs": 1798220589469,
+	"durationSec": 91.216,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.172.0-long-thinking-s41-003",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "scripted-model",
+	"repo": "codex-zephyr-proxy",
+	"scenario": "long-thinking",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798218668153,
+	"durationSec": 123.136,
+	"exitCode": 0
+}

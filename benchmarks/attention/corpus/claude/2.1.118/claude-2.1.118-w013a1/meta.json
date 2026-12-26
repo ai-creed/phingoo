@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-w013a1",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "dusty-jigsaw-js-w013a1",
+	"scenario": "broken-model/trusted:prompt-fails,idle,prompt-fails",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-nonexistent-9 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220555397,
+	"durationSec": 59.317,
+	"exitCode": 129
+}

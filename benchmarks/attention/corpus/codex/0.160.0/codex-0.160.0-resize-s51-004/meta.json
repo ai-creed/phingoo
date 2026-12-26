@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.160.0-resize-s51-004",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "scripted-model",
+	"repo": "codex-quartz-jobs",
+	"scenario": "resize",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798226514934,
+	"durationSec": 54.064,
+	"exitCode": 0
+}

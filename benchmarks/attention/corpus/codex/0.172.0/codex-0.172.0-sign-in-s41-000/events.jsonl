@@ -1,0 +1,5 @@
+{"ts":1798218043589,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-sign-in"}}
+{"ts":1798218097590,"kind":"driver","name":"host-lag-max","data":{"lagMs":941}}
+{"ts":1798218097591,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798218097596,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798218097599,"kind":"driver","name":"machine-load","data":{"atStart":0.6,"atEnd":0.77}}

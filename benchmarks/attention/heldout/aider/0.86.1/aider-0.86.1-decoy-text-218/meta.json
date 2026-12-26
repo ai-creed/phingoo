@@ -1,0 +1,15 @@
+{
+	"id": "aider-0.86.1-decoy-text-218",
+	"cli": "aider",
+	"cliVersion": "0.86.1",
+	"tier": "scripted-model",
+	"repo": "zesty-dynamo-aider-218",
+	"scenario": "decoy-text",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/aider/0.86.1/bin/aider --model openai/scripted-model --openai-api-base http://127.0.0.1:42019/v1 --openai-api-key sk-mock --no-check-update --analytics-disable --no-show-model-warnings --no-gitignore --no-auto-commits --edit-format diff",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218617438,
+	"durationSec": 46.418,
+	"exitCode": 0
+}

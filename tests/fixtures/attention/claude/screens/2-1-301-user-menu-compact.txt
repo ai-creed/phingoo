@@ -1,0 +1,40 @@
+  letting data pile up in memory. Each side has a limited buffer, and when it fills, the consumer tells the producer to
+  pause until there's room. Without it, buffers grow without bound and the process can run out of memory or drop data.
+  Examples include Node.js streams, which pause a readable when write() returns false and resume on drain, and TCP,
+  where the receiver's window limits how much the sender can transmit.
+
+✻ Sautéed for 1s · done 6:33 PM
+
+❯ The test for this repo fails (node --experimental-strip-types test.ts). Fix the bug in src/range.ts and run the test  
+  to confirm it passes.                                                                                                 
+
+  Read 1 file 
+
+● Update(src/range.ts)
+  ⎿  Added 1 line, removed 1 line
+      1  // Returns the integers from start (inclusive) to end (exclusive).
+      2  export function range(start: number, end: number): number[] {
+      3    const out: number[] = [];
+      4 -  for (let i = start; i <= end; i++) out.push(i);                                                       
+      4 +  for (let i = start; i < end; i++) out.push(i);                                                        
+      5    return out;
+      6  }
+     
+  Ran 1 shell command 
+     
+● Fixed the off-by-one in src/range.ts:4. The loop condition changed from i <= end to i < end, so end is now excluded as
+  the header comment describes. node --experimental-strip-types test.ts prints ok and exits with code 0.
+  
+  I didn't commit anything.
+
+✻ Cooked for 3s · done 6:33 PM
+
+❯ /compact                                                                                                              
+
+* Compacting conversation… (2s · ↓ 219 tokens)
+  ⎿  Tip: Use Plan Mode to prepare for a complex request before making changes. Press shift+tab twice to enable.
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle) · esc to interrupt · ← for agents

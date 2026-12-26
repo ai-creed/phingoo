@@ -1,0 +1,12 @@
+{
+	"name": "phingoo-attention",
+	"version": "0.1.0",
+	"description": "Tells Phingoo (or phingoo-notify) when Codex needs you, finished or failed. Hooks only: no tokens, no network.",
+	"keywords": ["notifications", "attention", "hooks", "phingoo"],
+	"interface": {
+		"displayName": "Phingoo attention",
+		"shortDescription": "Know when Codex needs you",
+		"developerName": "Phingoo",
+		"websiteUrl": "https://ai-creed.dev/projects/phingoo/"
+	}
+}

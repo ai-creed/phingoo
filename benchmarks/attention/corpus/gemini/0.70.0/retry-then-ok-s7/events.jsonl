@@ -1,0 +1,17 @@
+{"ts":1798214951552,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-sunny-garnet-lib)"}}
+{"ts":1798214953739,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798214953796,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-sunny-garnet-lib)"}}
+{"ts":1798214953811,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798214953814,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798214953834,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"error","tag":"retried"}}
+{"ts":1798214953837,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214954614,"kind":"model","name":"error","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"error","tag":"retried","status":500}}
+{"ts":1798214958401,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798214958402,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214961267,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798214962441,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798214962441,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798214962469,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-sunny-garnet-lib)"}}
+{"ts":1798214970784,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798214970848,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798214970920,"kind":"exit","name":"exit","data":{"exitCode":129}}

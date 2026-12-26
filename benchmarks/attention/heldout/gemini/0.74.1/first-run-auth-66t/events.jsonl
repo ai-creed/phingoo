@@ -1,0 +1,6 @@
+{"ts":1798221058835,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-eager-yarrow-web)"}}
+{"ts":1798221059121,"kind":"driver","name":"label","data":{"state":"waiting","basis":"screen.auth-dialog"}}
+{"ts":1798221096539,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221096602,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798221096631,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798221096632,"kind":"driver","name":"machine-load","data":{"atStart":5.73,"atEnd":5.45}}

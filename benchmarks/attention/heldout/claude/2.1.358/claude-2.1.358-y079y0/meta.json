@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-y079y0",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "plain-jigsaw-ts-y079y0",
+	"scenario": "default/fresh:idle,question,bash,idle,bash@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798225320729,
+	"durationSec": 198.464,
+	"exitCode": 0
+}

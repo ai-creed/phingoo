@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.180.0-a32509",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "real-model",
+	"repo": "young-saddle-js-a32509",
+	"scenario": "read-only:approve-command=always,approve-command=yes,approve-command=yes,approve-command=yes,idle-plain,idle-resize",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798262225984,
+	"durationSec": 202.926,
+	"exitCode": 0
+}

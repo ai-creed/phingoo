@@ -1,0 +1,24 @@
+  ┌──────────────────────────────────────────────────────────────────────────┐
+  │ >_ Qwen Code (v0.30.9)                                                   │
+  │                                                                          │
+  │ API Key | scripted-model (/model to change)                              │
+  │ ~/bench/q-lucid-fjord-app  │
+  └──────────────────────────────────────────────────────────────────────────┘
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > clean up the workspace
+  ? Shell mkdir -p dist && cp README.md dist/ (Prepare the dist folder) ←
+
+     mkdir -p dist && cp README.md dist/
+
+   Allow execution of: 'mkdir, cp'?
+
+   › 1. Yes, allow once
+     2. Always allow run 'mkdir *' commands, run 'cp *' commands in this p…
+     3. Always allow run 'mkdir *' commands, run 'cp *' commands for this …
+     4. No, suggest changes (esc)
+
+
+  ⠏ Waiting for user confirmation...

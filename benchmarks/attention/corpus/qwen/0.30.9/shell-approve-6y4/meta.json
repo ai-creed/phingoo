@@ -1,0 +1,15 @@
+{
+	"id": "shell-approve-6y4",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-eager-cedar-app",
+	"scenario": "shell-approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798218352270,
+	"durationSec": 37.171,
+	"exitCode": 129
+}

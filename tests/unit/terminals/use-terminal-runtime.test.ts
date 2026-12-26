@@ -214,3 +214,139 @@ describe("self-reporting mode gating (spec §5, D4)", () => {
 		);
 	});
 });
+
+describe("attention detector gating (spec 2026-12-25 §5)", () => {
+	type VerdictCb = (e: {
+		terminalSessionId: string;
+		adapterId: string;
+		hadTurn: boolean;
+		verdict: {
+			state: "working" | "waiting" | "done" | "failed" | "unknown";
+			since: number;
+			source: "hook" | "screen" | "transcript" | "lifecycle" | "none";
+			rule: string;
+			detail: string | null;
+		};
+	}) => void;
+
+	let emitVerdict: VerdictCb | undefined;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		emitVerdict = undefined;
+		(window as never as Record<string, unknown>).phingoo = {
+			attention: {
+				onVerdict: (cb: VerdictCb) => {
+					emitVerdict = cb;
+					return () => {};
+				},
+				onFocusSession: () => () => {},
+				syncContext: () => {},
+			},
+		};
+	});
+
+	const verdict = (
+		state: "working" | "waiting" | "done" | "failed" | "unknown",
+		detail: string | null = null,
+		source: "screen" | "lifecycle" | "none" = "screen",
+	) => ({
+		terminalSessionId: TERM_ID,
+		adapterId: "claude",
+		hadTurn: true,
+		verdict: { state, since: 1, source, rule: "claude.dialog", detail },
+	});
+
+	const lastAction = (options: Options, type: string) =>
+		vi
+			.mocked(options.dispatch)
+			.mock.calls.map((c) => c[0] as { type?: string })
+			.filter((a) => a?.type === type)
+			.at(-1) as Record<string, unknown> | undefined;
+
+	it("dispatches a detector verdict as a `detector` reason pinned to its session", async () => {
+		const { options } = await captureHandlers({ agentDetected: true });
+		act(() => emitVerdict?.(verdict("waiting", "Do you want to proceed?")));
+		expect(lastAction(options, "session/reportDetectorVerdict")).toMatchObject({
+			worktreeId: "wt1",
+			processId: "p1",
+			onlyIfTerminalSessionId: TERM_ID,
+			reason: {
+				source: "detector",
+				state: "waiting",
+				summary: "Do you want to proceed?",
+			},
+		});
+	});
+
+	it("runs the legacy classifier until the detector produces a verdict, then never", async () => {
+		const { onOutput, options } = await captureHandlers({
+			agentDetected: true,
+		});
+		const { diagnostics } = await import("../../../src/lib/desktop-client");
+
+		act(() => onOutput({ sessionId: TERM_ID, data: "Continue? (y/n)\n" }));
+		expect(recordedOutputAction(options)?.agentReason).toMatchObject({
+			source: "terminal",
+			state: "waiting",
+		});
+		expect(diagnostics.logAttentionEvent).toHaveBeenCalledTimes(1);
+
+		act(() => emitVerdict?.(verdict("working")));
+		vi.mocked(options.dispatch).mockClear();
+		vi.mocked(diagnostics.logAttentionEvent).mockClear();
+		act(() =>
+			onOutput({ sessionId: TERM_ID, data: "error: Continue? (y/n)\n" }),
+		);
+		const action = lastAction(options, "session/recordProcessOutput");
+		expect(action?.agentReason ?? null).toBeNull();
+		expect(action?.attentionState).toBe("activity");
+		expect(diagnostics.logAttentionEvent).not.toHaveBeenCalled();
+	});
+
+	it("falls back to the legacy classifier when the detector withdraws (unknown)", async () => {
+		const { onOutput, options } = await captureHandlers({
+			agentDetected: true,
+		});
+		act(() => emitVerdict?.(verdict("working")));
+		act(() => emitVerdict?.(verdict("unknown", null, "none")));
+		expect(
+			lastAction(options, "session/reportDetectorVerdict")?.reason,
+		).toBeNull();
+		act(() => onOutput({ sessionId: TERM_ID, data: "Continue? (y/n)\n" }));
+		expect(
+			lastAction(options, "session/recordProcessOutput")?.agentReason,
+		).toMatchObject({ source: "terminal", state: "waiting" });
+	});
+
+	it("keeps the legacy patterns for plain shells", async () => {
+		const { onOutput, options } = await captureHandlers({
+			agentDetected: false,
+		});
+		act(() => onOutput({ sessionId: TERM_ID, data: "error: build failed\n" }));
+		expect(
+			lastAction(options, "session/recordProcessOutput")?.attentionState,
+		).toBe("actionRequired");
+	});
+
+	it("withdraws the detector reason on a pty exit verdict", async () => {
+		const { options } = await captureHandlers({ agentDetected: true });
+		act(() => emitVerdict?.(verdict("waiting")));
+		act(() =>
+			emitVerdict?.(verdict("failed", "exited with code 1", "lifecycle")),
+		);
+		expect(
+			lastAction(options, "session/reportDetectorVerdict")?.reason,
+		).toBeNull();
+	});
+
+	it("ignores a verdict for a terminal session no process owns", async () => {
+		const { options } = await captureHandlers({ agentDetected: true });
+		act(() =>
+			emitVerdict?.({ ...verdict("waiting"), terminalSessionId: "nobody" }),
+		);
+		expect(
+			lastAction(options, "session/reportDetectorVerdict"),
+		).toBeUndefined();
+	});
+});

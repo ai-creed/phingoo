@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.76-approve-201",
+	"cli": "cline",
+	"cliVersion": "3.0.76",
+	"tier": "scripted-model",
+	"repo": "plucky-lantern-cline-201",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.76/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/1ikuv9/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/1ikuv9/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218693553,
+	"durationSec": 64.13,
+	"exitCode": 0
+}

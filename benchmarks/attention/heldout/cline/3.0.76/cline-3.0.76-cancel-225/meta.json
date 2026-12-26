@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.76-cancel-225",
+	"cli": "cline",
+	"cliVersion": "3.0.76",
+	"tier": "scripted-model",
+	"repo": "fuzzy-pebble-cline-225",
+	"scenario": "cancel",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.76/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/kzfiqo/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/kzfiqo/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220760499,
+	"durationSec": 70.543,
+	"exitCode": 0
+}

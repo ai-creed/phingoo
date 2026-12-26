@@ -1,0 +1,15 @@
+{
+	"id": "fake-dialog-text-6ys",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-lucid-kiln-cli",
+	"scenario": "fake-dialog-text",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798219669722,
+	"durationSec": 40.281,
+	"exitCode": 129
+}

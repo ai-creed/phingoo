@@ -1,0 +1,39 @@
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.29.10)                                  │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | scripted-model (/model to change)              │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ ~/bench/q-faint-summit-cli    │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > clean up the workspace
+
+  › Ran node src/check.js > check.out (Save the check output) · click to expand
+
+  ◆︎ The configuration module exports three constants that the service reads at start-up. I looked through the project
+    layout and the entry points. Nothing else in the repository depends on the old value, so the change is safe.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  > run the checks again
+  ─────────────────────────────────────────────────────────────────────── ⏸ Ask permissions (shift + tab to cycle) ──
+  ➜ q-faint-summit-cli · git:(master) · scripted-model

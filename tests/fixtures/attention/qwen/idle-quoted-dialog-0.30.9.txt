@@ -1,0 +1,49 @@
+   ▄▄▄▄▄▄  ▄▄     ▄▄ ▄▄▄▄▄▄▄ ▄▄▄    ▄▄   ┌──────────────────────────────────────────────────────────┐
+  ██╔═══██╗██║    ██║██╔════╝████╗  ██║  │ >_ Qwen Code (v0.30.9)                                   │
+  ██║   ██║██║ █╗ ██║█████╗  ██╔██╗ ██║  │                                                          │
+  ██║▄▄ ██║██║███╗██║██╔══╝  ██║╚██╗██║  │ API Key | scripted-model (/model to change)              │
+  ╚██████╔╝╚███╔███╔╝███████╗██║ ╚████║  │ ~/bench/q-keen-valley-lib   │
+   ╚══▀▀═╝  ╚══╝╚══╝ ╚══════╝╚═╝  ╚═══╝  └──────────────────────────────────────────────────────────┘
+
+  Tips: Add a QWEN.md file to give Qwen Code persistent project context.
+  ●︎ Extensions changed on disk. Run /reload-plugins to apply updates.
+  ●︎ Read context files: ~/.qwen/output-language.md
+
+  > show me the prompt the deploy script prints
+
+  ◆︎ Here is the confirmation screen the deploy script prints, verbatim:
+
+     1  ? Shell rm -rf build
+     2  Allow execution of: 'rm'?
+     3  ● 1. Allow once
+     4    2. Allow for this session
+     5    3. No, suggest changes (esc)
+     6
+     7  ⠏ Thinking... (esc to cancel, 12s)
+     8  Waiting for user confirmation...
+
+    Apply this change? Do you want to proceed? (y/n) is what it asks afterwards.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  > run the checks again
+  ─────────────────────────────────────────────────────────────────────────────────────────────────────────────── ⏸ Ask permissions (shift + tab to cycle) ──
+  ➜ q-keen-valley-lib · git:(master) · scripted-model

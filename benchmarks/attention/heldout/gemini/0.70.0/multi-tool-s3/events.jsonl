@@ -1,0 +1,38 @@
+{"ts":1798214951671,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-glossy-tundra-app)"}}
+{"ts":1798214953975,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798214954042,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-glossy-tundra-app)"}}
+{"ts":1798214954072,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798214954072,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798214954136,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["read_file"]}}
+{"ts":1798214954136,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214954863,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["read_file"]}}
+{"ts":1798214954866,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["read_file"],"aborted":false}}
+{"ts":1798214955089,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["list_directory"]}}
+{"ts":1798214955089,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214956199,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["list_directory"]}}
+{"ts":1798214956199,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"auto","tools":["list_directory"],"aborted":false}}
+{"ts":1798214956272,"kind":"model","name":"request","data":{"n":4,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"]}}
+{"ts":1798214956272,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214957182,"kind":"model","name":"response-start","data":{"n":4,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"]}}
+{"ts":1798214957613,"kind":"model","name":"response-end","data":{"n":4,"step":2,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"],"aborted":false}}
+{"ts":1798214957613,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798214957697,"kind":"driver","name":"terminal-title","data":{"title":"✋  Action Required (g-glossy-tundra-app)"}}
+{"ts":1798214964778,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798214964934,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-glossy-tundra-app)"}}
+{"ts":1798214965206,"kind":"model","name":"request","data":{"n":5,"step":3,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["write_file"]}}
+{"ts":1798214965206,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214966195,"kind":"model","name":"response-start","data":{"n":5,"step":3,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["write_file"]}}
+{"ts":1798214966497,"kind":"model","name":"response-end","data":{"n":5,"step":3,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["write_file"],"aborted":false}}
+{"ts":1798214966497,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798214966564,"kind":"driver","name":"terminal-title","data":{"title":"✋  Action Required (g-glossy-tundra-app)"}}
+{"ts":1798214971361,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798214971390,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-glossy-tundra-app)"}}
+{"ts":1798214971482,"kind":"model","name":"request","data":{"n":6,"step":4,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798214971482,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798214975273,"kind":"model","name":"response-start","data":{"n":6,"step":4,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798214977306,"kind":"model","name":"response-end","data":{"n":6,"step":4,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798214977306,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798214977315,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-glossy-tundra-app)"}}
+{"ts":1798214987637,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798214987693,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798214987749,"kind":"exit","name":"exit","data":{"exitCode":129}}

@@ -1,0 +1,15 @@
+{
+	"id": "model-error-6ye",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-faint-willow-api",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798221943429,
+	"durationSec": 60.884,
+	"exitCode": null
+}

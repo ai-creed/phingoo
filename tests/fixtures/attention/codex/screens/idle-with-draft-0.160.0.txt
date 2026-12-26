@@ -1,0 +1,60 @@
+ 
+  >_ OpenAI Codex (v0.160.0)
+     /var/tmp/phingoo-attention/codex/codex-0.160.0-typing-and-queue-s41-008/codex-parcel-router
+
+  Shall we make the thing that makes the other thing easier?
+
+
+› add a health check endpoint and a test for it
+
+
+• Summary of the change:
+
+  1. Validation happens before the handler runs.
+  2. Errors are returned as a list, one per field.
+  3. The form shows them next to the inputs.
+
+  const result = validate(input);
+  if (!result.ok) return badRequest(result.errors);
+
+  Nothing else was modified.
+
+  Worked for 30s • 5:43 PM                                                                                                                                                                              
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 
+
+
+› find where we parse dates and make it timezone safe
+
+  GPT-5.5 default · /var/tmp/phingoo-attention/codex/codex-0.160.0-typing-and-queue-s41-008/codex-parcel-router · Scripted bench task
+                                                                                                                                                                               ⚠ 1 warning · f2 to view

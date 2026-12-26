@@ -65,6 +65,21 @@ const CompanionViewerSchema = z.object({
 	railWidth: CompanionViewerRailWidthSchema.default(320),
 });
 
+export const AttentionDetectorModeSchema = z.enum(["screen", "legacy"]);
+
+// Attention detector + desktop notifications (spec 2026-12-25). `detector`
+// picks the engine: "screen" = the zero-token detector in main (rendered
+// screen + hooks + transcript); "legacy" = the renderer regex classifier
+// only, kept so the owner can compare the two.
+const AttentionSettingsSchema = z.object({
+	detector: AttentionDetectorModeSchema.default("screen"),
+	notifications: z.boolean().default(true),
+	sound: z.boolean().default(true),
+	notifyWaiting: z.boolean().default(true),
+	notifyFailed: z.boolean().default(false),
+	notifyDone: z.boolean().default(false),
+});
+
 export const PersistedSettingsV1Schema = z.object({
 	version: z.literal(1),
 	theme: ThemeModeSchema.default("system"),
@@ -94,8 +109,18 @@ export const PersistedSettingsV1Schema = z.object({
 		railPinned: false,
 		railWidth: 320,
 	}),
+	attention: AttentionSettingsSchema.default({
+		detector: "screen",
+		notifications: true,
+		sound: true,
+		notifyWaiting: true,
+		notifyFailed: false,
+		notifyDone: false,
+	}),
 });
 
+export type AttentionDetectorMode = z.infer<typeof AttentionDetectorModeSchema>;
+export type AttentionSettings = z.infer<typeof AttentionSettingsSchema>;
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 export type RestoreDepth = z.infer<typeof RestoreDepthSchema>;
 export type AgentResumeMode = z.infer<typeof AgentResumeModeSchema>;
@@ -139,6 +164,15 @@ const CompanionViewerPatchSchema = z.object({
 	railWidth: CompanionViewerRailWidthSchema.optional(),
 });
 
+const AttentionPatchSchema = z.object({
+	detector: AttentionDetectorModeSchema.optional(),
+	notifications: z.boolean().optional(),
+	sound: z.boolean().optional(),
+	notifyWaiting: z.boolean().optional(),
+	notifyFailed: z.boolean().optional(),
+	notifyDone: z.boolean().optional(),
+});
+
 // Built from the bare (non-`.default()`) field schemas rather than
 // `PersistedSettingsV1Schema.omit({version:true}).partial()`: in zod v4 a
 // field's `.default()` resolves on `undefined` input regardless of
@@ -157,6 +191,7 @@ export const SettingsPatchSchema = z.object({
 	phoneBridge: PhoneBridgePatchSchema.optional(),
 	terminalConfirm: TerminalConfirmPatchSchema.optional(),
 	companionViewer: CompanionViewerPatchSchema.optional(),
+	attention: AttentionPatchSchema.optional(),
 });
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
 

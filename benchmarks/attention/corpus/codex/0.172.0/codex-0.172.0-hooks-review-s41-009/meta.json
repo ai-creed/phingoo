@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.172.0-hooks-review-s41-009",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "scripted-model",
+	"repo": "codex-tide-charts",
+	"scenario": "hooks-review",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220986237,
+	"durationSec": 59.259,
+	"exitCode": 0
+}

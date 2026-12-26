@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-approve-patch-s51-001",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "scripted-model",
+	"repo": "codex-moss-importer",
+	"scenario": "approve-patch",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798223688814,
+	"durationSec": 90.619,
+	"exitCode": 0
+}

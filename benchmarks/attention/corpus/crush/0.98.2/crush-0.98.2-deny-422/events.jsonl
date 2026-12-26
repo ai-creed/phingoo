@@ -1,0 +1,12 @@
+{"ts":1798225842079,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798225842091,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798225842091,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798225842091,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798225842092,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"offered":["agent","agentic_fetch","bash","crush_info","crush_logs","download","edit","fetch","glob","grep","job_kill","job_output","ls","lsp_call_hierarchy","lsp_definition","lsp_diagnostics","lsp_references","lsp_rename","lsp_replace_symbol","lsp_restart","lsp_symbols","multiedit","question","sourcegraph","todos","view","write"]}}
+{"ts":1798225845518,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"]}}
+{"ts":1798225845915,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"aborted":false}}
+{"ts":1798225845915,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798225850663,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-deny-on-permission"}}
+{"ts":1798225880721,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798225880733,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798225880734,"kind":"driver","name":"machine-load","data":{"atStart":0.66,"atEnd":0.6}}

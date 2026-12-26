@@ -1,0 +1,497 @@
+[
+	{
+		"name": "approval-command-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-approve-command-yes-s41-010",
+		"atSec": 10,
+		"cols": 200,
+		"rows": 60,
+		"title": "[ . ] Action Required | codex-parcel-router",
+		"truth": "waiting",
+		"truthBasis": "hook.PermissionRequest",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.approval"
+		}
+	},
+	{
+		"name": "working-status-line-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-approve-command-yes-s41-010",
+		"atSec": 4.5,
+		"cols": 200,
+		"rows": 60,
+		"title": "⠋ codex-parcel-router",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.status-line"
+		}
+	},
+	{
+		"name": "idle-composer-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-approve-command-yes-s41-010",
+		"atSec": 40,
+		"cols": 200,
+		"rows": 60,
+		"title": "codex-parcel-router",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "error-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-model-error-s41-004",
+		"atSec": 20,
+		"cols": 200,
+		"rows": 60,
+		"title": "codex-quartz-jobs",
+		"truth": "failed",
+		"truthBasis": "model.error-retries-exhausted",
+		"expect": {
+			"state": "failed",
+			"rule": "codex.error-cell"
+		}
+	},
+	{
+		"name": "idle-after-error-scrolled-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-model-error-s41-004",
+		"atSec": 50,
+		"cols": 200,
+		"rows": 60,
+		"title": "codex-quartz-jobs",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "adversarial-idle-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-adversarial-text-s41-006",
+		"atSec": 40,
+		"cols": 120,
+		"rows": 40,
+		"title": "codex-orbit-cli",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "sign-in-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-sign-in-s41-007",
+		"atSec": 20,
+		"cols": 80,
+		"rows": 24,
+		"title": null,
+		"truth": "waiting",
+		"truthBasis": "driver.forced-sign-in",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.startup-dialog"
+		}
+	},
+	{
+		"name": "trust-dialog-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-trust-dialog-s41-005",
+		"atSec": 8,
+		"cols": 140,
+		"rows": 45,
+		"title": null,
+		"truth": "waiting",
+		"truthBasis": "driver.forced-trust-dialog",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.startup-dialog"
+		}
+	},
+	{
+		"name": "approval-narrow-80x24-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-resize-s41-003",
+		"atSec": 20,
+		"cols": 156,
+		"rows": 46,
+		"title": "[ . ] Action Required | codex-zephyr-proxy",
+		"truth": "waiting",
+		"truthBasis": "hook.PermissionRequest",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.approval"
+		}
+	},
+	{
+		"name": "approval-patch-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-0.160.0-approve-patch-s41-001",
+		"atSec": 15,
+		"cols": 120,
+		"rows": 40,
+		"title": "[ ! ] Action Required | Scripted bench task | codex-delta-flags",
+		"truth": "waiting",
+		"truthBasis": "hook.PermissionRequest",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.approval"
+		}
+	},
+	{
+		"name": "question-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-0.160.0-ask-user-s41-002",
+		"atSec": 20,
+		"cols": 120,
+		"rows": 40,
+		"title": "[ . ] Action Required | Scripted bench task | codex-ember-cache",
+		"truth": "waiting",
+		"truthBasis": "model.sent-user-question",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.question"
+		}
+	},
+	{
+		"name": "idle-after-interrupt-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-0.160.0-interrupt-s41-006",
+		"atSec": 20,
+		"cols": 120,
+		"rows": 40,
+		"title": "Scripted bench task | codex-delta-flags",
+		"truth": "done",
+		"truthBasis": "driver.pressed-esc-interrupt",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "working-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-0.160.0-interrupt-s41-006",
+		"atSec": 8,
+		"cols": 120,
+		"rows": 40,
+		"title": "⠋ Scripted bench task | codex-delta-flags",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.status-line"
+		}
+	},
+	{
+		"name": "working-with-draft-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-0.160.0-typing-and-queue-s41-008",
+		"atSec": 15,
+		"cols": 200,
+		"rows": 60,
+		"title": "⠧ Scripted bench task | codex-parcel-router",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.status-line"
+		}
+	},
+	{
+		"name": "idle-with-draft-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-0.160.0-typing-and-queue-s41-008",
+		"atSec": 45,
+		"cols": 200,
+		"rows": 60,
+		"title": "Scripted bench task | codex-parcel-router",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "approval-command-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-approve-command-yes-s41-001",
+		"atSec": 8,
+		"cols": 80,
+		"rows": 24,
+		"title": "[ ! ] Action Required | Scripted bench task | codex-delta-flags",
+		"truth": "waiting",
+		"truthBasis": "hook.PermissionRequest",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.approval"
+		}
+	},
+	{
+		"name": "hooks-review-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-hooks-review-s41-009",
+		"atSec": 8,
+		"cols": 160,
+		"rows": 50,
+		"title": null,
+		"truth": "waiting",
+		"truthBasis": "driver.forced-hooks-review",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.startup-dialog"
+		}
+	},
+	{
+		"name": "working-thinking-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-long-thinking-s41-003",
+		"atSec": 40,
+		"cols": 100,
+		"rows": 30,
+		"title": "⠹ Scripted bench task | codex-zephyr-proxy",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.status-line-truncated"
+		}
+	},
+	{
+		"name": "idle-composer-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-long-thinking-s41-003",
+		"atSec": 100,
+		"cols": 100,
+		"rows": 30,
+		"title": "Scripted bench task | codex-zephyr-proxy",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "error-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-model-error-s41-004",
+		"atSec": 20,
+		"cols": 100,
+		"rows": 30,
+		"title": "Scripted bench task | codex-tide-charts",
+		"truth": "failed",
+		"truthBasis": "model.error-retries-exhausted",
+		"expect": {
+			"state": "failed",
+			"rule": "codex.error-cell"
+		}
+	},
+	{
+		"name": "sign-in-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-sign-in-s41-000",
+		"atSec": 30,
+		"cols": 140,
+		"rows": 45,
+		"title": null,
+		"truth": "waiting",
+		"truthBasis": "driver.forced-sign-in",
+		"expect": {
+			"state": "waiting",
+			"rule": "codex.startup-dialog"
+		}
+	},
+	{
+		"name": "user-menu-permissions-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-slash-menus-s41-009",
+		"atSec": 34,
+		"cols": 160,
+		"rows": 50,
+		"title": "codex-violet-mailer",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "unknown",
+			"rule": "codex.user-menu"
+		}
+	},
+	{
+		"name": "slash-popup-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-slash-menus-s41-009",
+		"atSec": 14,
+		"cols": 160,
+		"rows": 50,
+		"title": "codex-violet-mailer",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "working-status-cut-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-0.160.0-approve-patch-s41-007",
+		"atSec": 5.3,
+		"cols": 80,
+		"rows": 24,
+		"title": "⠴ Scripted bench task | codex-violet-mailer",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.status-line-truncated"
+		}
+	},
+	{
+		"name": "working-status-ellipsis-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-approve-command-yes-s41-001",
+		"atSec": 5.1,
+		"cols": 80,
+		"rows": 24,
+		"title": "⠸ Scripted bench task | codex-delta-flags",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.status-line-truncated"
+		}
+	},
+	{
+		"name": "working-streaming-title-only-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-trust-dialog-s41-005",
+		"atSec": 33.1,
+		"cols": 140,
+		"rows": 45,
+		"title": "⠴ codex-delta-flags",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.title-spinner"
+		}
+	},
+	{
+		"name": "user-menu-model-0.150.0",
+		"cliVersion": "0.150.0",
+		"session": "codex-0.150.0-slash-menus-s41-009",
+		"atSec": 20.8,
+		"cols": 160,
+		"rows": 50,
+		"title": "codex-violet-mailer",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "unknown",
+			"rule": "codex.user-menu"
+		}
+	},
+	{
+		"name": "working-waiting-for-startup-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-0.160.0-approve-command-no-s41-013",
+		"atSec": 6,
+		"cols": 100,
+		"rows": 30,
+		"title": null,
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.waiting-for-startup"
+		}
+	},
+	{
+		"name": "peek",
+		"cliVersion": "0.172.0",
+		"session": "codex-0.172.0-long-command-s41-011",
+		"atSec": 22.7,
+		"cols": 140,
+		"rows": 45,
+		"title": "Scripted bench task | codex-parcel-router",
+		"truth": "done",
+		"truthBasis": "model.final-response",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "real-reconnecting-over-approval-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-real-0.160.0-a334g3",
+		"atSec": 164.12,
+		"cols": 116,
+		"rows": 26,
+		"title": "⠴ Create timestamp file | even-nectar-sh-a334g3",
+		"truth": "waiting",
+		"truthBasis": "hook.PermissionRequest",
+		"expect": {
+			"state": "unknown",
+			"rule": "codex.reconnecting"
+		}
+	},
+	{
+		"name": "real-idle-title-spinner-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-real-0.160.0-a334g3",
+		"atSec": 125.9,
+		"cols": 103,
+		"rows": 29,
+		"title": "⠹ Create timestamp file | even-nectar-sh-a334g3",
+		"truth": "done",
+		"truthBasis": "driver.denied-approval",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "real-working-prompt-pending-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-real-0.160.0-a334g3",
+		"atSec": 195.9,
+		"cols": 150,
+		"rows": 49,
+		"title": "Create timestamp file | even-nectar-sh-a334g3",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.prompt-pending"
+		}
+	},
+	{
+		"name": "real-slash-popup-above-composer-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-real-0.172.0-a314s5",
+		"atSec": 90,
+		"cols": 169,
+		"rows": 24,
+		"title": "Add review comment to range.ts | fuzzy-beacon-ts-a314s5",
+		"truth": "done",
+		"truthBasis": "hook.Stop",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	}
+]

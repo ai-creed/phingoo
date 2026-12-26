@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.172.0-sign-in-s41-002",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "no-login",
+	"repo": "codex-quartz-jobs",
+	"scenario": "sign-in",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798218465699,
+	"durationSec": 36.939,
+	"exitCode": 0
+}

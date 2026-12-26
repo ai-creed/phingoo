@@ -117,6 +117,27 @@ export type ResolutionLogEvent = {
 };
 
 /**
+ * A verdict change of the attention detector (services/attention/). Written
+ * by the main process each time a session's fused state or detail changes.
+ * `rule` is the stable id of the rule that produced it (`claude.dialog`,
+ * `hook.needs-input`, `lifecycle.exit-nonzero`, ...). `detail` is text read
+ * off the screen (the question asked), so it is redacted in `sampled` mode.
+ * `terminalSessionId` is null for external (cwd-keyed) sessions.
+ */
+export type DetectorLogEvent = {
+	type: "detector";
+	ts: number;
+	worktreeId: string | null;
+	terminalSessionId: string | null;
+	provider: string | null;
+	adapter: string;
+	state: "working" | "waiting" | "done" | "failed" | "unknown";
+	source: "hook" | "screen" | "transcript" | "terminal" | "lifecycle" | "none";
+	rule: string;
+	detail: string | null;
+};
+
+/**
  * Union of all event shapes the agent-attention logger accepts.
  * Tasks 9-10 (MCP server, terminal manager, IPC handler) import these.
  */
@@ -125,7 +146,8 @@ export type AttentionLogEvent =
 	| MCPLogEvent
 	| MCPResumeRejectedLogEvent
 	| LifecycleLogEvent
-	| ResolutionLogEvent;
+	| ResolutionLogEvent
+	| DetectorLogEvent;
 
 const ProviderSchema = z
 	.enum(["claude", "codex", "cursor", "antigravity", "other"])
@@ -192,6 +214,26 @@ const ResolutionLogEventSchema = z.object({
 	after: ResolutionSnapshotSchema,
 });
 
+const DetectorLogEventSchema = z.object({
+	type: z.literal("detector"),
+	ts: z.number(),
+	worktreeId: z.string().nullable(),
+	terminalSessionId: z.string().nullable(),
+	provider: z.string().nullable(),
+	adapter: z.string(),
+	state: z.enum(["working", "waiting", "done", "failed", "unknown"]),
+	source: z.enum([
+		"hook",
+		"screen",
+		"transcript",
+		"terminal",
+		"lifecycle",
+		"none",
+	]),
+	rule: z.string(),
+	detail: z.string().nullable(),
+});
+
 /**
  * Runtime validator for {@link AttentionLogEvent}. The IPC handler Zod-parses
  * untrusted renderer payloads with this before handing them to the logger.
@@ -207,6 +249,7 @@ export const AttentionLogEventSchema = z.discriminatedUnion("type", [
 	MCPResumeRejectedLogEventSchema,
 	LifecycleLogEventSchema,
 	ResolutionLogEventSchema,
+	DetectorLogEventSchema,
 ]);
 
 type AssertEqual<A, B> = [A] extends [B]
@@ -336,6 +379,14 @@ export class AgentAttentionLogger {
 	}
 
 	private redact(event: AttentionLogEvent): AttentionLogEvent {
+		if (event.type === "detector") {
+			return event.detail === null
+				? event
+				: {
+						...event,
+						detail: `<redacted, length=${event.detail.length}>`,
+					};
+		}
 		if (event.type !== "classifier") return event;
 		return {
 			...event,

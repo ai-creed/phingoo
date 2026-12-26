@@ -1,0 +1,126 @@
+{
+	"description": "Appends one line per agent lifecycle event to ~/.phingoo/attention/spool/ so Phingoo (or phingoo-notify) can tell when this agent needs you. Local file only; nothing leaves the machine.",
+	"hooks": {
+		"SessionStart": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"SessionStart\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"UserPromptSubmit": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"UserPromptSubmit\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"PreToolUse": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"PreToolUse\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"PostToolUse": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"PostToolUse\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"Notification": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"Notification\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"Stop": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"Stop\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"SubagentStop": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"SubagentStop\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"SessionEnd": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"SessionEnd\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"PermissionRequest": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"PermissionRequest\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"PostToolUseFailure": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"PostToolUseFailure\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"StopFailure": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "sh -c '{ d=\"${PHINGOO_ATTENTION_DIR:-$HOME/.phingoo/attention}/spool\"; f=\"$d/claude.jsonl\"; [ -d \"$d\" ] || mkdir -p \"$d\"; [ \"$(wc -c <\"$f\")\" -gt 4194304 ] && mv -f \"$f\" \"$f.1\"; p=$(head -c 65536 | tr -d \"\\n\\r\"); printf \"{\\\"ts\\\":%s,\\\"cli\\\":\\\"claude\\\",\\\"event\\\":\\\"StopFailure\\\",\\\"tsid\\\":\\\"%s\\\",\\\"payload\\\":%s}\\n\" \"$(date +%s)\" \"${PHINGOO_TERMINAL_SESSION_ID:-}\" \"${p:-null}\" >>\"$f\"; } 2>/dev/null; true' phingoo-attention-hook-v1",
+						"timeout": 5
+					}
+				]
+			}
+		]
+	}
+}

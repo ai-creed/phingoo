@@ -1,0 +1,15 @@
+{
+	"id": "fake-dialog-text-66r",
+	"cli": "gemini",
+	"cliVersion": "0.62.0",
+	"tier": "scripted-model",
+	"repo": "g-plucky-cedar-web",
+	"scenario": "fake-dialog-text",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.62.0/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798217451742,
+	"durationSec": 47.832,
+	"exitCode": null
+}

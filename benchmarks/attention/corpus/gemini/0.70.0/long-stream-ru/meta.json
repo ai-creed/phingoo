@@ -1,0 +1,15 @@
+{
+	"id": "long-stream-ru",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-mellow-prairie-cli",
+	"scenario": "long-stream",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798215037037,
+	"durationSec": 35.329,
+	"exitCode": 129
+}

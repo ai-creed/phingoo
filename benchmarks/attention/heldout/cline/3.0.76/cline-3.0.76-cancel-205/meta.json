@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.76-cancel-205",
+	"cli": "cline",
+	"cliVersion": "3.0.76",
+	"tier": "scripted-model",
+	"repo": "tidal-meadow-cline-205",
+	"scenario": "cancel",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.76/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/1q1k6su/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/1q1k6su/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218823203,
+	"durationSec": 75.182,
+	"exitCode": 0
+}

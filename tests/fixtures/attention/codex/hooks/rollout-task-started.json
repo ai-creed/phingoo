@@ -1,0 +1,17 @@
+{
+	"cliVersion": "0.160.0",
+	"session": "codex-real-0.160.0-a334g3",
+	"payload": {
+		"timestamp": "2026-12-26T05:27:53.285Z",
+		"ordinal": 1,
+		"type": "event_msg",
+		"payload": {
+			"type": "task_started",
+			"turn_id": "01a2b0d1-dca5-7a63-8d09-f96a34a2e89d",
+			"root_turn_id": "01a2b0d1-dca5-7a63-8d09-f96a34a2e89d",
+			"started_at": 1798262873,
+			"model_context_window": 258400,
+			"collaboration_mode_kind": "default"
+		}
+	}
+}

@@ -1,0 +1,15 @@
+{
+	"id": "amp-0.0.1798200054-gda733e-login-prompt-no-322",
+	"cli": "amp",
+	"cliVersion": "0.0.1798200054-gda733e",
+	"tier": "no-login",
+	"repo": "cobalt-juniper-amp-322",
+	"scenario": "login-prompt-no",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u AMP_API_KEY /tmp/claude-0/s/559388172298/scratchpad/amp/0.0.1798200054-gda733e/node_modules/.bin/amp",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224749791,
+	"durationSec": 56.862,
+	"exitCode": 1
+}

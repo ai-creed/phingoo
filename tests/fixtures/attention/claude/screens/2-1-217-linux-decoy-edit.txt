@@ -1,0 +1,50 @@
+  ⎿  ok
+     test exit=0
+     /tmp/claude-0/s/559388172298/scratchpad/empty.txt -> 0
+     … +10 lines (ctrl+o to expand)
+  ⎿  Allowed by auto mode classifier
+
+● The test passes and the edge cases behave as planned. I'll remove the sample.txt artifact the test left behind and check the diff.
+
+● Bash(rm -f sample.txt && git status --short && git diff)
+  ⎿   M count.sh
+     diff --git a/count.sh b/count.sh
+     index 6ca0216..53944c6 100644
+     … +8 lines (ctrl+o to expand)
+
+● bash test.sh now prints ok and exits 0. The fix is one line in count.sh: grep -c "" counted blank lines too, and it now uses grep -c '[^[:space:]]' "$1" || 
+  true.
+
+  I also added || true, which the plan called for: without it, an empty or all-blank file would print 0 and then exit 1 under set -e. Lines with only spaces or
+  tabs are not counted, per your answer.
+
+  I also checked an empty file, a file of only whitespace lines, and docs/menu-sample.txt, which gives 11 as expected. The change is uncommitted, and I removed
+  the sample.txt the test leaves in the repo root. That file isn't in .gitignore, so it will show up as untracked after every test run; I can add it to
+  .gitignore if you want.
+
+✻ Churned for 26s
+
+> Use the Edit tool to append the line "4. Maybe later?" to the end of docs/faq.md. Do not run any commands.                                                    
+
+  Read 1 file (ctrl+o to expand)
+
+● The file ends at line 12 with a single trailing newline, so I'll replace the final line's text and add the new line after it, keeping the newline.
+
+● Update(docs/faq.md)
+  ⎿  Added 1 line
+      10    2. No
+      11  
+      12  Enter to select · ↑/↓ to navigate · Esc to cancel
+      13 +4. Maybe later?                                                                                                                                
+
+● I appended "4. Maybe later?" as the last line of docs/faq.md, directly after the "Enter to select · ↑/↓ to navigate · Esc to cancel" line. I didn't run any
+  commands for this edit.
+
+✻ Crunched for 5s
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── fix-count-sh-grep-pattern ──
+>  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+
+

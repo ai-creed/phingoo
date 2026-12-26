@@ -1,0 +1,23 @@
+{"ts":1798220212856,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-zesty-kiln-cli)"}}
+{"ts":1798220215018,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220215066,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-zesty-kiln-cli)"}}
+{"ts":1798220215075,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798220215076,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798220215092,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"]}}
+{"ts":1798220215092,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220216252,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"]}}
+{"ts":1798220216659,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"],"aborted":false}}
+{"ts":1798220216660,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798220216791,"kind":"driver","name":"terminal-title","data":{"title":"✋  Action Required (g-zesty-kiln-cli)"}}
+{"ts":1798220226427,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798220226482,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-zesty-kiln-cli)"}}
+{"ts":1798220226619,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798220226619,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220227541,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798220229086,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220229086,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798220229096,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-zesty-kiln-cli)"}}
+{"ts":1798220239168,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220239227,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798220239263,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798220239268,"kind":"driver","name":"machine-load","data":{"atStart":2.53,"atEnd":3.28}}

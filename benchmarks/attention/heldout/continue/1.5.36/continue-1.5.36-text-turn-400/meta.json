@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.36-text-turn-400",
+	"cli": "continue",
+	"cliVersion": "1.5.36",
+	"tier": "scripted-model",
+	"repo": "silver-kettle-continue-400",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.36/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/i8cnkv/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798223599860,
+	"durationSec": 53.443,
+	"exitCode": 0
+}

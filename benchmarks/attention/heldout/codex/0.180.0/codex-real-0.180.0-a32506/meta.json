@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.180.0-a32506",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "real-model",
+	"repo": "even-gadget-docs-a32506",
+	"scenario": "workspace-write:fix-tests,idle-draft,idle-resize,fix-tests,fix-tests@quit",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798262077083,
+	"durationSec": 134.394,
+	"exitCode": 0
+}

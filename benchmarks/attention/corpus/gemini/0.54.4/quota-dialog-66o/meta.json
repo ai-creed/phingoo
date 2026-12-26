@@ -1,0 +1,15 @@
+{
+	"id": "quota-dialog-66o",
+	"cli": "gemini",
+	"cliVersion": "0.54.4",
+	"tier": "scripted-model",
+	"repo": "g-faint-harbor-lib",
+	"scenario": "quota-dialog",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.54.4/node_modules/.bin/gemini",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220957416,
+	"durationSec": 31.226,
+	"exitCode": null
+}

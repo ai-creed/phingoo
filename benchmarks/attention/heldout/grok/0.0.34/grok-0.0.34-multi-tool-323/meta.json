@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.34-multi-tool-323",
+	"cli": "grok",
+	"cliVersion": "0.0.34",
+	"tier": "scripted-model",
+	"repo": "keen-quarry-grok-323",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.34/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224393179,
+	"durationSec": 65.49,
+	"exitCode": 0
+}

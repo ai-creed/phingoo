@@ -1,0 +1,15 @@
+{
+	"source": "benchmarks/attention/corpus/qwen/0.30.9/write-deny-1js/session.cast",
+	"note": "OSC 7501 bodies in order, [ms since session start, body]",
+	"reports": [
+		[2605, "state=idle:app=qwen-code"],
+		[7456, "state=working:app=qwen-code"],
+		[11758, "state=done:app=qwen-code"],
+		[12132, "state=working:app=qwen-code"],
+		[
+			12769,
+			"state=blocked:kind=permission:app=qwen-code:msg=UGVybWlzc2lvbiBuZWVkZWQ6IFdyaXRlRmlsZQ=="
+		],
+		[26877, "state=done:app=qwen-code"]
+	]
+}

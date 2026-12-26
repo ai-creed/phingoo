@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-w128d0",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "quiet-ferry-sh-w128d0",
+	"scenario": "plan/trusted:plan,question,fix-tests,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220603799,
+	"durationSec": 140.662,
+	"exitCode": 129
+}

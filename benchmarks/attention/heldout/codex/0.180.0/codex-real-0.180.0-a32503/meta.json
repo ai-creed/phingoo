@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.180.0-a32503",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "real-model",
+	"repo": "wary-kettle-js-a32503",
+	"scenario": "read-only:approve-command=no,approve-command=no,approve-command=no,idle-draft,idle-slash-menu",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798261710106,
+	"durationSec": 247.006,
+	"exitCode": 0
+}

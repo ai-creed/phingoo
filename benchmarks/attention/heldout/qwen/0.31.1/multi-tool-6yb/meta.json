@@ -1,0 +1,15 @@
+{
+	"id": "multi-tool-6yb",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-witty-beacon-cli",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219114148,
+	"durationSec": 48.161,
+	"exitCode": 129
+}

@@ -1,0 +1,15 @@
+{
+	"id": "long-think-6y1",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-brisk-zephyr-app",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798219959171,
+	"durationSec": 54.892,
+	"exitCode": 129
+}

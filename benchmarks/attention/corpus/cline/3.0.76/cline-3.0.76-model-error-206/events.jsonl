@@ -1,0 +1,7 @@
+{"ts":1798218888151,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798218888327,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","offered":["read_files","search_codebase","run_commands","fetch_web_content","editor","ask_question","spawn_agent","ux_verifier","team_spawn_teammate","team_shutdown_teammate","team_status","team_task","team_run_task","team_cancel_run","team_list_runs","team_await_runs","team_send_message","team_broadcast","team_read_mailbox","team_mission_log","team_cleanup","team_create_outcome","team_attach_outcome_fragment","team_review_outcome_fragment","team_finalize_outcome","team_list_outcomes"]}}
+{"ts":1798218890341,"kind":"model","name":"error","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"error","tag":"error","status":400}}
+{"ts":1798218890341,"kind":"driver","name":"label","data":{"state":"failed","basis":"model.sent-error"}}
+{"ts":1798218921205,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798218921409,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798218921411,"kind":"driver","name":"machine-load","data":{"atStart":2.23,"atEnd":2.1}}

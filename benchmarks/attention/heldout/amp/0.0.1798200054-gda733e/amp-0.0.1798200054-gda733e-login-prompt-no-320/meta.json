@@ -1,0 +1,15 @@
+{
+	"id": "amp-0.0.1798200054-gda733e-login-prompt-no-320",
+	"cli": "amp",
+	"cliVersion": "0.0.1798200054-gda733e",
+	"tier": "no-login",
+	"repo": "eager-willow-amp-320",
+	"scenario": "login-prompt-no",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u AMP_API_KEY /tmp/claude-0/s/559388172298/scratchpad/amp/0.0.1798200054-gda733e/node_modules/.bin/amp",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224677127,
+	"durationSec": 26.374,
+	"exitCode": 1
+}

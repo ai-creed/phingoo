@@ -1,0 +1,15 @@
+{
+	"id": "copilot-1.0.128-long-think-504",
+	"cli": "copilot",
+	"cliVersion": "1.0.128",
+	"tier": "scripted-model",
+	"repo": "gentle-harbor-copilot-504",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GH_TOKEN -u GITHUB_TOKEN -u COPILOT_GITHUB_TOKEN /tmp/claude-0/s/559388172298/scratchpad/copilot/1.0.128/node_modules/.bin/copilot",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798229065248,
+	"durationSec": 74.295,
+	"exitCode": 0
+}

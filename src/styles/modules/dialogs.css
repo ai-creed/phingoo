@@ -321,6 +321,75 @@
 		color: var(--text-primary);
 	}
 
+	/* Attention → "Agent hooks" (AttentionHooksSettings): one row per agent
+	   CLI — name, hook status, then the three actions — and the dry-run
+	   report under the rows. Same flat TUI anatomy as the rest of the dialog. */
+	.settings-dialog__hooks {
+		margin-top: var(--space-3);
+	}
+	.settings-dialog__subtitle {
+		margin: 0;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+	.settings-dialog__hook-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-1) var(--space-2);
+		margin-top: var(--space-2);
+		font-size: 0.75rem;
+		color: var(--text-secondary);
+	}
+	.settings-dialog__hook-name {
+		color: var(--text-primary);
+	}
+	.settings-dialog__hook-state {
+		color: var(--text-muted);
+	}
+	.settings-dialog__hook-state[data-state="cannot-parse"] {
+		color: var(--danger);
+	}
+	.settings-dialog__hook-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+		margin-left: auto;
+	}
+	.settings-dialog__action {
+		background: none;
+		border: var(--shell-border-width) solid var(--panel-border);
+		color: var(--text-secondary);
+		padding: 2px var(--space-2);
+		font-size: 0.75rem;
+		font-family: inherit;
+		cursor: pointer;
+	}
+	.settings-dialog__action:hover:not(:disabled) {
+		border-color: var(--text-muted);
+		color: var(--text-primary);
+	}
+	.settings-dialog__action:disabled {
+		color: var(--text-muted);
+		cursor: default;
+	}
+	.settings-dialog__hook-result {
+		margin-top: var(--space-2);
+	}
+	.settings-dialog__hook-report {
+		margin: var(--space-1) 0 0;
+		padding: var(--space-2);
+		max-height: 220px;
+		overflow: auto;
+		background: var(--panel-bg-elevated);
+		border: var(--shell-border-width) solid var(--panel-border);
+		color: var(--text-primary);
+		font-family: var(--font-mono, monospace);
+		font-size: 0.6875rem;
+		white-space: pre;
+	}
+
 	/* Destructive "Delete insights data" action (InsightsSettingsControls, Task
 	   13). Danger-tokened outline that fills on hover — same button anatomy as
 	   .settings-dialog__close above, with the app's standard danger treatment

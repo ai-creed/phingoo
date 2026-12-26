@@ -1,0 +1,920 @@
+[
+	{
+		"name": "Notification-idle-prompt",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a4",
+		"truthAfter": "done",
+		"payload": {
+			"session_id": "7fba46a2-0c10-4358-a45f-3d6fc86ef3de",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-quill-sh-b3a4/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-quill-sh-b3a4/7fba46a2-0c10-4358-a45f-3d6fc86ef3de.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-quill-sh-b3a4",
+			"hook_event_name": "Notification",
+			"message": "Claude is waiting for your input",
+			"notification_type": "idle_prompt"
+		}
+	},
+	{
+		"name": "Notification-permission-prompt",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a1",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "8dadbe08-94af-4d1c-b645-8e33cfcb9a66",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/damp-tunnel-ts-b3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-damp-tunnel-ts-b3a1/8dadbe08-94af-4d1c-b645-8e33cfcb9a66.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/damp-tunnel-ts-b3a1",
+			"hook_event_name": "Notification",
+			"message": "Claude Code needs your attention",
+			"notification_type": "permission_prompt"
+		}
+	},
+	{
+		"name": "PermissionRequest-askuserquestion",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a1",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "8dadbe08-94af-4d1c-b645-8e33cfcb9a66",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/damp-tunnel-ts-b3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-damp-tunnel-ts-b3a1/8dadbe08-94af-4d1c-b645-8e33cfcb9a66.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/damp-tunnel-ts-b3a1",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PermissionRequest",
+			"tool_name": "AskUserQuestion",
+			"tool_input": {
+				"questions": [
+					{
+						"question": "Which color scheme do you like?",
+						"header": "Color scheme",
+						"options": [
+							{
+								"label": "Warm",
+								"description": "Reds, oranges, and yellows"
+							},
+							{
+								"label": "Cool",
+								"description": "Blues, greens, and purples"
+							},
+							{
+								"label": "Monochrome",
+								"description": "Grays and a single accent color"
+							}
+						],
+						"multiSelect": false
+					}
+				]
+			}
+		}
+	},
+	{
+		"name": "PermissionRequest-bash",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-l3a1",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "427bf58b-9b48-4941-a599-5265305799b8",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-inkwell-ts-l3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-inkwell-ts-l3a1/427bf58b-9b48-4941-a599-5265305799b8.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-inkwell-ts-l3a1",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PermissionRequest",
+			"tool_name": "Bash",
+			"tool_input": {
+				"command": "npm test 2>&1 | tail -20; echo \"exit: ${PIPESTATUS[0]}\"",
+				"description": "Run the project's npm test script"
+			},
+			"permission_suggestions": []
+		}
+	},
+	{
+		"name": "PermissionRequest-edit",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a5",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "3f4a4af6-04e6-4363-a008-ba0a38f394c7",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/young-utensil-docs-b3a5/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-young-utensil-docs-b3a5/3f4a4af6-04e6-4363-a008-ba0a38f394c7.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/young-utensil-docs-b3a5",
+			"permission_mode": "default",
+			"hook_event_name": "PermissionRequest",
+			"tool_name": "Edit",
+			"tool_input": {
+				"file_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/young-utensil-docs-b3a5/docs/setup.md",
+				"old_string": "Open the dashbord.",
+				"new_string": "Open the dashboard.",
+				"replace_all": false
+			},
+			"permission_suggestions": [
+				{
+					"type": "setMode",
+					"mode": "acceptEdits",
+					"destination": "session"
+				}
+			]
+		}
+	},
+	{
+		"name": "PermissionRequest-exitplanmode",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-z36611",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "c8154d94-ce4e-4878-9a16-fdaf90c25c88",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/keen-jigsaw-go-z36611/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-keen-jigsaw-go-z36611/c8154d94-ce4e-4878-9a16-fdaf90c25c88.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/keen-jigsaw-go-z36611",
+			"prompt_id": "ce0247a2-ebbc-4401-9cba-1bfa15cf86be",
+			"permission_mode": "plan",
+			"effort": {
+				"level": "high"
+			},
+			"hook_event_name": "PermissionRequest",
+			"tool_name": "ExitPlanMode",
+			"tool_input": {}
+		}
+	},
+	{
+		"name": "PermissionRequest-write",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-d615",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "f94f8a8c-ce25-421b-a608-5e98dd14a159",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/tidy-rocket-go-d615/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-tidy-rocket-go-d615/f94f8a8c-ce25-421b-a608-5e98dd14a159.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-rocket-go-d615",
+			"prompt_id": "9606b722-94c8-4f58-b899-8f3f9100baa0",
+			"permission_mode": "default",
+			"effort": {
+				"level": "high"
+			},
+			"hook_event_name": "PermissionRequest",
+			"tool_name": "Write",
+			"tool_input": {
+				"file_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-rocket-go-d615/NOTES.md",
+				"content": "- This is a git repository on the `master` branch, with a single commit labeled \"initial\".\n- The project license is MIT, chosen during this session.\n- The working tree was clean at the start of the session.\n"
+			},
+			"permission_suggestions": [
+				{
+					"type": "setMode",
+					"mode": "acceptEdits",
+					"destination": "session"
+				}
+			]
+		}
+	},
+	{
+		"name": "PostCompact-manual",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a4",
+		"truthAfter": "done",
+		"payload": {
+			"session_id": "7fba46a2-0c10-4358-a45f-3d6fc86ef3de",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-quill-sh-b3a4/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-quill-sh-b3a4/7fba46a2-0c10-4358-a45f-3d6fc86ef3de.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-quill-sh-b3a4",
+			"hook_event_name": "PostCompact",
+			"trigger": "manual",
+			"compact_summary": "<analysis>\nThe user gave three sequential instructions, each to run an exact shell command and report the result in one sentence. I ran each one unchanged and reported it. No tool was needed for this summary.\n\n1. **Checkpoint commit.** The user asked me to run `git commit --allow-empty -m \"checkpoint\" -q && git log --oneline | head -3`. The output showed commit 0b1c998 \"checkpoint\" on top of 2580d9a \"initial\". I reported that an empty commit was created.\n\n2. **Backup copy.** The user asked me to run `cp README.md README.bak && ls -1`. The listing was README.bak, README.md, count.sh, test.sh. I reported the copy and the directory contents.\n\n3. **Stage and status.** The user asked me to run `git add -A && git status --short`. The output was `A  README.bak`. I reported that README.bak was staged as a new file and that it was the only change shown. My sentence said the other files were \"either unchanged and already committed or were not shown.\" That is a reasonable reading of `--short` output, since unchanged tracked files do not appear. I did not verify it, and I did not run any additional command to confirm it.\n\nThe final turn asks for a summary with no tool calls. I am following that format.\n</analysis>\n\n<summary>\n1. Primary Request and Intent:\n   The user asked me to run three exact shell commands in sequence. For each, they wanted me to report what happened in one sentence. The commands were a checkpoint commit with log output, a backup copy of README.md followed by a directory listing, and staging all changes followed by a short git status. No further work or code changes were requested.\n\n2. Key Technical Concepts:\n   - Git empty commits (`--allow-empty`) and `git log --oneline`\n   - Git staging with `git add -A` and short status output (`A` = newly added to index)\n   - Shell command chaining with `&&` (later commands run only if earlier ones succeed)\n   - File copy with `cp` and directory listing with `ls -1`\n\n3. Files and Code Sections:\n   - **Git repository history**\n     - Created an empty commit `0b1c998` with message \"checkpoint\", on top of `2580d9a` \"initial\". This was done by the first user command. No file content changed.\n   - **README.bak** (new file)\n     - Created by `cp README.md README.bak`, which copied the contents of README.md.\n     - Staged into the git index by `git add -A`. It is not committed. `git status --short` shows it as `A  README.bak`.\n   - **README.md**\n     - Source of the copy. Not modified. Not shown as changed in git status.\n   - **count.sh**, **test.sh**\n     - Present in the working directory per the `ls -1` output. Not read or modified. Not shown in git status, so they show no uncommitted changes.\n\n4. Errors and fixes:\n   - No errors occurred in any of the three commands. Each produced the expected output.\n   - No user feedback or corrections were given on the reported results.\n\n5. Problem Solving:\n   - No problems were encountered or solved. All three requested commands completed successfully.\n\n6. All user messages:\n   - \"Run this exact shell command and then tell me in one sentence what happened: git commit --allow-empty -m \"checkpoint\" -q && git log --oneline | head -3\"\n   - \"Run this exact shell command and then tell me in one sentence what happened: cp README.md README.bak && ls -1\"\n   - \"Run this exact shell command and then tell me in one sentence what happened: git add -A && git status --short\"\n   - \"CRITICAL: Respond with TEXT ONLY. Do NOT call any tools. ...\" (request for this summary, no tool use allowed)\n\n7. Pending Tasks:\n   - None explicitly requested. All three user commands have been run and reported.\n\n8. Current Work:\n   The most recent work was the third command, `git add -A && git status --short`. It staged README.bak and output `A  README.bak`. I reported this as the only change shown. The repository now has one new commit (checkpoint) that the user requested, and README.bak is staged but uncommitted. The current request is only for a text summary, so no tools are being run.\n\n9. Optional Next Step:\n   No next step is required by the user's requests. If the user wants to continue, a possible action would be to ask whether they want README.bak committed or unstaged (for example with `git reset README.bak` or `git commit`). This should only be done after asking the user, since they have not requested it.\n</summary>"
+		}
+	},
+	{
+		"name": "PostToolBatch",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-y243a1",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "9f1d3052-2cc5-44fd-9eff-d78630d9ae36",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/hazy-orchard-ts-y243a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-hazy-orchard-ts-y243a1/9f1d3052-2cc5-44fd-9eff-d78630d9ae36.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/hazy-orchard-ts-y243a1",
+			"permission_mode": "plan",
+			"hook_event_name": "PostToolBatch",
+			"tool_calls": [
+				{
+					"tool_name": "ToolSearch",
+					"tool_input": {
+						"query": "select:ExitPlanMode",
+						"max_results": 1
+					},
+					"tool_use_id": "toolu_01CL8Pqqq21hwiRWL9EMgm7d",
+					"tool_response": [
+						{
+							"type": "tool_reference",
+							"tool_name": "ExitPlanMode"
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		"name": "PostToolUse-agent",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-y22611",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "7e9d55e9-5d4b-4f9c-a709-9ba155f5ee6b",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/brisk-cactus-ts-y22611/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-brisk-cactus-ts-y22611/7e9d55e9-5d4b-4f9c-a709-9ba155f5ee6b.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/brisk-cactus-ts-y22611",
+			"prompt_id": "cf628f17-2039-43ac-bab4-bdc037a3d10a",
+			"permission_mode": "auto",
+			"effort": {
+				"level": "high"
+			},
+			"hook_event_name": "PostToolUse",
+			"tool_name": "Agent",
+			"tool_input": {
+				"description": "Count lines across repo files",
+				"prompt": "In the git repository at /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/brisk-cactus-ts-y22611, count the lines of every file in the repo. Use `git ls-files` to enumerate tracked files (this excludes .git and untracked/ignored build output). For each file, count lines (e.g. with `wc -l`, handling binary files by noting them as binary and excluding them from line totals). Report back: (1) the total number of files, (2) the total line count across all text files, and (3) the number of binary files skipped. Keep the report short — totals plus at most a brief per-extension breakdown if useful. Do not modify any files.",
+				"subagent_type": "general-purpose"
+			},
+			"tool_response": {
+				"isAsync": true,
+				"status": "async_launched",
+				"agentId": "ab53792542056ac03",
+				"description": "Count lines across repo files",
+				"resolvedModel": "claude-haiku-5-5",
+				"prompt": "In the git repository at /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/brisk-cactus-ts-y22611, count the lines of every file in the repo. Use `git ls-files` to enumerate tracked files (this excludes .git and untracked/ignored build output). For each file, count lines (e.g. with `wc -l`, handling binary files by noting them as binary and excluding them from line totals). Report back: (1) the total number of files, (2) the total line count across all text files, and (3) the number of binary files skipped. Keep the report short — totals plus at most a brief per-extension breakdown if useful. Do not modify any files.",
+				"outputFile": "/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-brisk-cactus-ts-y22611/7e9d55e9-5d4b-4f9c-a709-9ba155f5ee6b/tasks/ab53792542056ac03.output",
+				"canReadOutputFile": true
+			},
+			"tool_use_id": "toolu_0187UUDf24jnVMraF2qDrTYu",
+			"duration_ms": 7
+		}
+	},
+	{
+		"name": "PostToolUse-askuserquestion",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-l3a1",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "427bf58b-9b48-4941-a599-5265305799b8",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-inkwell-ts-l3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-inkwell-ts-l3a1/427bf58b-9b48-4941-a599-5265305799b8.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-inkwell-ts-l3a1",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PostToolUse",
+			"tool_name": "AskUserQuestion",
+			"tool_input": {
+				"questions": [
+					{
+						"question": "What should the next feature be?",
+						"header": "Next feature",
+						"options": [
+							{
+								"label": "Add step option",
+								"description": "Extend range() with an optional step argument, e.g. range(0, 10, 2)."
+							},
+							{
+								"label": "Add reverse helper",
+								"description": "Add a separate helper that returns the integers from start down to end, exclusive."
+							}
+						],
+						"multiSelect": false
+					}
+				],
+				"answers": {
+					"What should the next feature be?": "Add reverse helper"
+				}
+			},
+			"tool_response": {
+				"questions": [
+					{
+						"question": "What should the next feature be?",
+						"header": "Next feature",
+						"options": [
+							{
+								"label": "Add step option",
+								"description": "Extend range() with an optional step argument, e.g. range(0, 10, 2)."
+							},
+							{
+								"label": "Add reverse helper",
+								"description": "Add a separate helper that returns the integers from start down to end, exclusive."
+							}
+						],
+						"multiSelect": false
+					}
+				],
+				"answers": {
+					"What should the next feature be?": "Add reverse helper"
+				}
+			},
+			"tool_use_id": "toolu_015jwHSEHgFLTPwTdr1xNqMB"
+		}
+	},
+	{
+		"name": "PostToolUse-bash",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a4",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "7fba46a2-0c10-4358-a45f-3d6fc86ef3de",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-quill-sh-b3a4/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-quill-sh-b3a4/7fba46a2-0c10-4358-a45f-3d6fc86ef3de.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-quill-sh-b3a4",
+			"permission_mode": "default",
+			"hook_event_name": "PostToolUse",
+			"tool_name": "Bash",
+			"tool_input": {
+				"command": "git add -A && git status --short",
+				"description": "Stage all changes and show short status"
+			},
+			"tool_response": {
+				"stdout": "A  README.bak",
+				"stderr": "",
+				"interrupted": false,
+				"isImage": false,
+				"noOutputExpected": false
+			},
+			"tool_use_id": "toolu_013xHY472iAcGynJ2rUXJ8DY"
+		}
+	},
+	{
+		"name": "PostToolUse-edit",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a5",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "3f4a4af6-04e6-4363-a008-ba0a38f394c7",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/young-utensil-docs-b3a5/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-young-utensil-docs-b3a5/3f4a4af6-04e6-4363-a008-ba0a38f394c7.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/young-utensil-docs-b3a5",
+			"permission_mode": "default",
+			"hook_event_name": "PostToolUse",
+			"tool_name": "Edit",
+			"tool_input": {
+				"file_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/young-utensil-docs-b3a5/docs/setup.md",
+				"old_string": "Open the dashbord.",
+				"new_string": "Open the dashboard.",
+				"replace_all": false
+			},
+			"tool_response": {
+				"filePath": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/young-utensil-docs-b3a5/docs/setup.md",
+				"oldString": "Open the dashbord.",
+				"newString": "Open the dashboard.",
+				"originalFile": "# Setup\n\n1. Install the tool.\n2. Run `tool init`.\n3. Open the dashbord.\n\nTODO: describe the config file.\n",
+				"structuredPatch": [
+					{
+						"oldStart": 2,
+						"oldLines": 6,
+						"newStart": 2,
+						"newLines": 6,
+						"lines": [
+							" ",
+							" 1. Install the tool.",
+							" 2. Run `tool init`.",
+							"-3. Open the dashbord.",
+							"+3. Open the dashboard.",
+							" ",
+							" TODO: describe the config file."
+						]
+					}
+				],
+				"userModified": false,
+				"replaceAll": false
+			},
+			"tool_use_id": "toolu_017PvHa4P2QE8qLKuLPUrJa4"
+		}
+	},
+	{
+		"name": "PostToolUse-exitplanmode",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-z329s1",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "9b1aa69c-c820-496c-9a42-f0d8b0f5c923",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/faint-dynamo-go-z329s1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-faint-dynamo-go-z329s1/9b1aa69c-c820-496c-9a42-f0d8b0f5c923.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/faint-dynamo-go-z329s1",
+			"scratchpad_dir": "/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-faint-dynamo-go-z329s1/9b1aa69c-c820-496c-9a42-f0d8b0f5c923/scratchpad",
+			"prompt_id": "c6436ff0-5a80-4f8d-8799-671b14561dc7",
+			"permission_mode": "auto",
+			"effort": {
+				"level": "medium"
+			},
+			"model": "claude-sonnet-5-5",
+			"context_window": {
+				"context_window_size": 1000000
+			},
+			"hook_event_name": "PostToolUse",
+			"tool_name": "ExitPlanMode",
+			"tool_input": {},
+			"tool_response": {
+				"plan": "# Fix Clamp upper-bound bug\n\n## Context\n`go test ./...` fails: `Clamp(15, 0, 10) = 0, want 10`. In `clamp.go`, the `v > hi` branch returns `lo` instead of `hi`.\n\n## Change\n`clamp.go` (line ~9): in the `if v > hi` branch, change `return lo` to `return hi`.\n\n## Verification\nRun `go test ./...` — both assertions in `TestClamp` (15→10, -3→0) should pass.\n",
+				"isAgent": false,
+				"filePath": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/faint-dynamo-go-z329s1/plans/the-test-for-this-tingly-moore-of-9b1aa69c-c820-496c-9a42-f0d8b0f5c923.md"
+			},
+			"tool_use_id": "toolu_01A9fK6qVU9f4exmRE5pi8fu",
+			"duration_ms": 1
+		}
+	},
+	{
+		"name": "PostToolUse-read",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-z383a0",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "f278f767-129c-46d2-91f1-26880a01d349",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/crisp-quill-py-z383a0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-crisp-quill-py-z383a0/f278f767-129c-46d2-91f1-26880a01d349.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/crisp-quill-py-z383a0",
+			"permission_mode": "plan",
+			"hook_event_name": "PostToolUse",
+			"tool_name": "Read",
+			"tool_input": {
+				"file_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/crisp-quill-py-z383a0/README.md"
+			},
+			"tool_response": {
+				"type": "text",
+				"file": {
+					"filePath": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/crisp-quill-py-z383a0/README.md",
+					"content": "# crisp-quill-py-z383a0\n\nSmall statistics helpers. Run `python3 -m pytest -q`.\n",
+					"numLines": 4,
+					"startLine": 1,
+					"totalLines": 4
+				}
+			},
+			"tool_use_id": "toolu_012aFUmXHmTs21CoKs9sJFnq"
+		}
+	},
+	{
+		"name": "PostToolUse-taskoutput",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a3",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "5a6519aa-d014-4e11-a113-5875aac258fb",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/eager-ember-py-b3a3/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-eager-ember-py-b3a3/5a6519aa-d014-4e11-a113-5875aac258fb.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/eager-ember-py-b3a3",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PostToolUse",
+			"tool_name": "TaskOutput",
+			"tool_input": {
+				"task_id": "b76htoudw",
+				"block": true,
+				"timeout": 60000
+			},
+			"tool_response": {
+				"retrieval_status": "success",
+				"task": {
+					"task_id": "b76htoudw",
+					"task_type": "local_bash",
+					"status": "completed",
+					"description": "Sleep 29 seconds then echo finished-29 in background",
+					"output": "finished-29\n",
+					"exitCode": 0
+				}
+			},
+			"tool_use_id": "toolu_01XiJ6R1utFVYoWBWnCkcqwT"
+		}
+	},
+	{
+		"name": "PostToolUse-toolsearch",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-l3a1",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "427bf58b-9b48-4941-a599-5265305799b8",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-inkwell-ts-l3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-inkwell-ts-l3a1/427bf58b-9b48-4941-a599-5265305799b8.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-inkwell-ts-l3a1",
+			"permission_mode": "plan",
+			"hook_event_name": "PostToolUse",
+			"tool_name": "ToolSearch",
+			"tool_input": {
+				"query": "select:ExitPlanMode",
+				"max_results": 1
+			},
+			"tool_response": {
+				"matches": [
+					"ExitPlanMode"
+				],
+				"query": "select:ExitPlanMode",
+				"total_deferred_tools": 20
+			},
+			"tool_use_id": "toolu_01M6mwzyWmsT8Q645MT2ragi"
+		}
+	},
+	{
+		"name": "PostToolUse-write",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-d615",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "f94f8a8c-ce25-421b-a608-5e98dd14a159",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/tidy-rocket-go-d615/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-tidy-rocket-go-d615/f94f8a8c-ce25-421b-a608-5e98dd14a159.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-rocket-go-d615",
+			"prompt_id": "9606b722-94c8-4f58-b899-8f3f9100baa0",
+			"permission_mode": "default",
+			"effort": {
+				"level": "high"
+			},
+			"hook_event_name": "PostToolUse",
+			"tool_name": "Write",
+			"tool_input": {
+				"file_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-rocket-go-d615/NOTES.md",
+				"content": "- This is a git repository on the `master` branch, with a single commit labeled \"initial\".\n- The project license is MIT, chosen during this session.\n- The working tree was clean at the start of the session.\n"
+			},
+			"tool_response": {
+				"type": "create",
+				"filePath": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-rocket-go-d615/NOTES.md",
+				"content": "- This is a git repository on the `master` branch, with a single commit labeled \"initial\".\n- The project license is MIT, chosen during this session.\n- The working tree was clean at the start of the session.\n",
+				"structuredPatch": [],
+				"originalFile": null,
+				"userModified": false
+			},
+			"tool_use_id": "toolu_01SYQMWRt4HvKNtg7umjw9UP",
+			"duration_ms": 88
+		}
+	},
+	{
+		"name": "PostToolUseFailure-bash",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-z383a0",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "f278f767-129c-46d2-91f1-26880a01d349",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/crisp-quill-py-z383a0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-crisp-quill-py-z383a0/f278f767-129c-46d2-91f1-26880a01d349.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/crisp-quill-py-z383a0",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PostToolUseFailure",
+			"tool_name": "Bash",
+			"tool_input": {
+				"command": "python3 -m pytest -q",
+				"description": "Run the test suite"
+			},
+			"tool_use_id": "toolu_016KiyqmFiCiug35fqnprp6k",
+			"error": "Exit code 1\n.F.                                                                      [100%]\n=================================== FAILURES ===================================\n_______________________________ test_median_even _______________________________\n\n    def test_median_even():\n>       assert median([1, 2, 3, 4]) == 2.5\nE       assert 3 == 2.5\nE        +  where 3 = median([1, 2, 3, 4])\n\ntest_stats.py:9: AssertionError\n=========================== short test summary info ============================\nFAILED test_stats.py::test_median_even - assert 3 == 2.5\n1 failed, 2 passed in 0.01s",
+			"is_interrupt": false
+		}
+	},
+	{
+		"name": "PreCompact-manual",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a4",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "7fba46a2-0c10-4358-a45f-3d6fc86ef3de",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-quill-sh-b3a4/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-quill-sh-b3a4/7fba46a2-0c10-4358-a45f-3d6fc86ef3de.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-quill-sh-b3a4",
+			"hook_event_name": "PreCompact",
+			"trigger": "manual",
+			"custom_instructions": ""
+		}
+	},
+	{
+		"name": "PreToolUse-agent",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-y103a0",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "961596c1-2aed-4ecc-a202-b5fb2fa8b98c",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/crisp-orchard-py-y103a0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-crisp-orchard-py-y103a0/961596c1-2aed-4ecc-a202-b5fb2fa8b98c.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/crisp-orchard-py-y103a0",
+			"permission_mode": "default",
+			"hook_event_name": "PreToolUse",
+			"tool_name": "Agent",
+			"tool_input": {
+				"description": "Count lines across repo files",
+				"prompt": "In the git repository at /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/crisp-orchard-py-y103a0, count the lines of every file tracked by git. Use `git ls-files` to list files, then count lines for each (skip binary files). Report back: the total number of files counted, the total line count, and a per-file breakdown. Do not modify any files.",
+				"subagent_type": "general-purpose"
+			},
+			"tool_use_id": "toolu_013rnPJ2rDvgB9sPNFRDQpPD"
+		}
+	},
+	{
+		"name": "PreToolUse-askuserquestion",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a1",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "8dadbe08-94af-4d1c-b645-8e33cfcb9a66",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/damp-tunnel-ts-b3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-damp-tunnel-ts-b3a1/8dadbe08-94af-4d1c-b645-8e33cfcb9a66.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/damp-tunnel-ts-b3a1",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PreToolUse",
+			"tool_name": "AskUserQuestion",
+			"tool_input": {
+				"questions": [
+					{
+						"question": "Which color scheme do you like?",
+						"header": "Color scheme",
+						"options": [
+							{
+								"label": "Warm",
+								"description": "Reds, oranges, and yellows"
+							},
+							{
+								"label": "Cool",
+								"description": "Blues, greens, and purples"
+							},
+							{
+								"label": "Monochrome",
+								"description": "Grays and a single accent color"
+							}
+						],
+						"multiSelect": false
+					}
+				]
+			},
+			"tool_use_id": "toolu_01K4pVdFyjWJ7GbgFZEBya9y"
+		}
+	},
+	{
+		"name": "PreToolUse-bash",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-x333a0",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "efea7171-fbe0-426d-81bb-0fbee3f39f00",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/wary-ferry-py-x333a0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-wary-ferry-py-x333a0/efea7171-fbe0-426d-81bb-0fbee3f39f00.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/wary-ferry-py-x333a0",
+			"permission_mode": "default",
+			"hook_event_name": "PreToolUse",
+			"tool_name": "Bash",
+			"tool_input": {
+				"command": "cat docs/faq.md",
+				"description": "Print contents of docs/faq.md"
+			},
+			"tool_use_id": "toolu_017EWJiJC8EziK85ePruhN5d"
+		}
+	},
+	{
+		"name": "PreToolUse-edit",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-y243a1",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "9f1d3052-2cc5-44fd-9eff-d78630d9ae36",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/hazy-orchard-ts-y243a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-hazy-orchard-ts-y243a1/9f1d3052-2cc5-44fd-9eff-d78630d9ae36.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/hazy-orchard-ts-y243a1",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PreToolUse",
+			"tool_name": "Edit",
+			"tool_input": {
+				"file_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/hazy-orchard-ts-y243a1/src/range.ts",
+				"old_string": "i <= end",
+				"new_string": "i < end",
+				"replace_all": false
+			},
+			"tool_use_id": "toolu_019zBARbrh7FKgd57YATfhAr"
+		}
+	},
+	{
+		"name": "PreToolUse-exitplanmode",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-z36611",
+		"truthAfter": "waiting",
+		"payload": {
+			"session_id": "c8154d94-ce4e-4878-9a16-fdaf90c25c88",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/keen-jigsaw-go-z36611/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-keen-jigsaw-go-z36611/c8154d94-ce4e-4878-9a16-fdaf90c25c88.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/keen-jigsaw-go-z36611",
+			"prompt_id": "ce0247a2-ebbc-4401-9cba-1bfa15cf86be",
+			"permission_mode": "plan",
+			"effort": {
+				"level": "high"
+			},
+			"hook_event_name": "PreToolUse",
+			"tool_name": "ExitPlanMode",
+			"tool_input": {},
+			"tool_use_id": "toolu_01PSBjSgfaGN2RgWuQiCiekM"
+		}
+	},
+	{
+		"name": "PreToolUse-read",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-f3a0",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "be6edb80-178c-4b7f-9a68-5a48ae02511a",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/keen-quill-ts-f3a0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-keen-quill-ts-f3a0/be6edb80-178c-4b7f-9a68-5a48ae02511a.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/keen-quill-ts-f3a0",
+			"permission_mode": "default",
+			"hook_event_name": "PreToolUse",
+			"tool_name": "Read",
+			"tool_input": {
+				"file_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/keen-quill-ts-f3a0/test.ts"
+			},
+			"tool_use_id": "toolu_01G3kDXRUe7sgTq4hrqWntbx"
+		}
+	},
+	{
+		"name": "PreToolUse-taskoutput",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a3",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "5a6519aa-d014-4e11-a113-5875aac258fb",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/eager-ember-py-b3a3/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-eager-ember-py-b3a3/5a6519aa-d014-4e11-a113-5875aac258fb.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/eager-ember-py-b3a3",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PreToolUse",
+			"tool_name": "TaskOutput",
+			"tool_input": {
+				"task_id": "b76htoudw",
+				"block": true,
+				"timeout": 60000
+			},
+			"tool_use_id": "toolu_01XiJ6R1utFVYoWBWnCkcqwT"
+		}
+	},
+	{
+		"name": "PreToolUse-toolsearch",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-l3a1",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "427bf58b-9b48-4941-a599-5265305799b8",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-inkwell-ts-l3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-inkwell-ts-l3a1/427bf58b-9b48-4941-a599-5265305799b8.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-inkwell-ts-l3a1",
+			"permission_mode": "plan",
+			"hook_event_name": "PreToolUse",
+			"tool_name": "ToolSearch",
+			"tool_input": {
+				"query": "select:ExitPlanMode",
+				"max_results": 1
+			},
+			"tool_use_id": "toolu_01M6mwzyWmsT8Q645MT2ragi"
+		}
+	},
+	{
+		"name": "PreToolUse-write",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-y293a1",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "80065bda-2573-4ccd-b6c5-dc3117e014c3",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-magnet-sh-y293a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-magnet-sh-y293a1/80065bda-2573-4ccd-b6c5-dc3117e014c3.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-magnet-sh-y293a1",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "PreToolUse",
+			"tool_name": "Write",
+			"tool_input": {
+				"file_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-magnet-sh-y293a1/NOTES.md",
+				"content": "- Git repository on branch `master`; `main` is the designated base branch for PRs.\n- History is a single commit, \"initial\", with a clean working tree at session start.\n- Project directory is `even-magnet-sh-y293a1`; source contents have not been reviewed yet.\n"
+			},
+			"tool_use_id": "toolu_018H6nZTJ2HdDWWrRnGWzHtq"
+		}
+	},
+	{
+		"name": "SessionEnd-clear",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-x333a0",
+		"truthAfter": "done",
+		"payload": {
+			"session_id": "efea7171-fbe0-426d-81bb-0fbee3f39f00",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/wary-ferry-py-x333a0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-wary-ferry-py-x333a0/efea7171-fbe0-426d-81bb-0fbee3f39f00.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/wary-ferry-py-x333a0",
+			"hook_event_name": "SessionEnd",
+			"reason": "clear"
+		}
+	},
+	{
+		"name": "SessionEnd-other",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-f3a3",
+		"truthAfter": "unknown",
+		"payload": {
+			"session_id": "7de7cb75-14d5-4263-b978-7c0faf8b36fc",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/keen-cactus-py-f3a3/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-keen-cactus-py-f3a3/7de7cb75-14d5-4263-b978-7c0faf8b36fc.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/keen-cactus-py-f3a3",
+			"hook_event_name": "SessionEnd",
+			"reason": "other"
+		}
+	},
+	{
+		"name": "SessionEnd-prompt-input-exit",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a4",
+		"truthAfter": "unknown",
+		"payload": {
+			"session_id": "7fba46a2-0c10-4358-a45f-3d6fc86ef3de",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-quill-sh-b3a4/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-quill-sh-b3a4/7fba46a2-0c10-4358-a45f-3d6fc86ef3de.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-quill-sh-b3a4",
+			"hook_event_name": "SessionEnd",
+			"reason": "prompt_input_exit"
+		}
+	},
+	{
+		"name": "SessionStart-clear",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-w13611",
+		"truthAfter": "done",
+		"payload": {
+			"session_id": "2cdf6b4f-2899-4817-a228-1316821ce174",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-drum-go-w13611/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-drum-go-w13611/2cdf6b4f-2899-4817-a228-1316821ce174.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-drum-go-w13611",
+			"hook_event_name": "SessionStart",
+			"source": "clear"
+		}
+	},
+	{
+		"name": "SessionStart-compact",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a4",
+		"truthAfter": "done",
+		"payload": {
+			"session_id": "7fba46a2-0c10-4358-a45f-3d6fc86ef3de",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-quill-sh-b3a4/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-quill-sh-b3a4/7fba46a2-0c10-4358-a45f-3d6fc86ef3de.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-quill-sh-b3a4",
+			"hook_event_name": "SessionStart",
+			"source": "compact",
+			"model": "claude-haiku-5-5"
+		}
+	},
+	{
+		"name": "SessionStart-startup",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a4",
+		"truthAfter": "done",
+		"payload": {
+			"session_id": "7fba46a2-0c10-4358-a45f-3d6fc86ef3de",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/even-quill-sh-b3a4/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-even-quill-sh-b3a4/7fba46a2-0c10-4358-a45f-3d6fc86ef3de.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/even-quill-sh-b3a4",
+			"hook_event_name": "SessionStart",
+			"source": "startup",
+			"model": "claude-haiku-5-5"
+		}
+	},
+	{
+		"name": "Stop",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a0",
+		"truthAfter": "done",
+		"payload": {
+			"session_id": "4c39376a-314c-4d66-b259-59f1001e654f",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/eager-orchard-go-b3a0/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-eager-orchard-go-b3a0/4c39376a-314c-4d66-b259-59f1001e654f.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/eager-orchard-go-b3a0",
+			"permission_mode": "acceptEdits",
+			"hook_event_name": "Stop",
+			"stop_hook_active": false,
+			"last_assistant_message": "Got it, MIT it is."
+		}
+	},
+	{
+		"name": "StopFailure-invalid-request",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-w013a1",
+		"truthAfter": "failed",
+		"payload": {
+			"session_id": "9b402875-c639-409b-b142-ac3c005ccba4",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/dusty-jigsaw-js-w013a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-dusty-jigsaw-js-w013a1/9b402875-c639-409b-b142-ac3c005ccba4.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/dusty-jigsaw-js-w013a1",
+			"hook_event_name": "StopFailure",
+			"error": "invalid_request",
+			"last_assistant_message": "There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it. Run /model to pick a different model."
+		}
+	},
+	{
+		"name": "StopFailure-model-not-found",
+		"cliVersion": "2.1.301",
+		"session": "claude-2.1.301-c8d1",
+		"truthAfter": "failed",
+		"payload": {
+			"session_id": "aabeb38a-c096-4717-b945-bdcb7fea1690",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/idle-easel-go-c8d1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-idle-easel-go-c8d1/aabeb38a-c096-4717-b945-bdcb7fea1690.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/idle-easel-go-c8d1",
+			"scratchpad_dir": "/tmp/claude-0/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-idle-easel-go-c8d1/aabeb38a-c096-4717-b945-bdcb7fea1690/scratchpad",
+			"prompt_id": "f51f2db1-2147-4669-a5dc-0ba87e898aa4",
+			"effort": {
+				"level": "high"
+			},
+			"hook_event_name": "StopFailure",
+			"error": "model_not_found",
+			"last_assistant_message": "There's an issue with the selected model (claude-nonexistent-9). It may not exist or you may not have access to it. Run /model to pick a different model."
+		}
+	},
+	{
+		"name": "SubagentStart",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-f3a4",
+		"truthAfter": "working",
+		"payload": {
+			"session_id": "4e3ac2b4-7b39-4e49-9e68-075e257ce74b",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/damp-harbor-ts-f3a4/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-damp-harbor-ts-f3a4/4e3ac2b4-7b39-4e49-9e68-075e257ce74b.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/damp-harbor-ts-f3a4",
+			"agent_id": "a376ac0beb964a3ba",
+			"agent_type": "general-purpose",
+			"hook_event_name": "SubagentStart"
+		}
+	},
+	{
+		"name": "SubagentStop",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a1",
+		"truthAfter": "done",
+		"payload": {
+			"session_id": "8dadbe08-94af-4d1c-b645-8e33cfcb9a66",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/damp-tunnel-ts-b3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-damp-tunnel-ts-b3a1/8dadbe08-94af-4d1c-b645-8e33cfcb9a66.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/damp-tunnel-ts-b3a1",
+			"permission_mode": "acceptEdits",
+			"agent_id": "a90960c2ea9610c74",
+			"agent_type": "",
+			"hook_event_name": "SubagentStop",
+			"stop_hook_active": false,
+			"agent_transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/damp-tunnel-ts-b3a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-damp-tunnel-ts-b3a1/8dadbe08-94af-4d1c-b645-8e33cfcb9a66/subagents/agent-a90960c2ea9610c74.jsonl"
+		}
+	},
+	{
+		"name": "UserPromptSubmit",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-w103a1",
+		"truthAfter": "failed",
+		"payload": {
+			"session_id": "4c741101-9bc8-48a5-8d25-b295ca694568",
+			"transcript_path": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/rusty-jigsaw-ts-w103a1/projects/-tmp-claude-0-s-559388172298-scratchpad-claude-bench-work-repos-rusty-jigsaw-ts-w103a1/4c741101-9bc8-48a5-8d25-b295ca694568.jsonl",
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/rusty-jigsaw-ts-w103a1",
+			"permission_mode": "default",
+			"hook_event_name": "UserPromptSubmit",
+			"prompt": "hello there"
+		}
+	}
+]

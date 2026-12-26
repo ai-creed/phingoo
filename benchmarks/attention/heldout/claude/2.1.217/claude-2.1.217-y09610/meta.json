@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-y09610",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "crisp-zipper-py-y09610",
+	"scenario": "auto/trusted:bash,ask,idle@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225916169,
+	"durationSec": 145.017,
+	"exitCode": 0
+}

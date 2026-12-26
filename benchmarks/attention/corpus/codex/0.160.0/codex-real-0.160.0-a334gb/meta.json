@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.160.0-a334gb",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "real-model",
+	"repo": "wary-abacus-py-a334gb",
+	"scenario": "workspace-write:interrupt,multi-tool,idle-slash-menu,long-command",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798263656529,
+	"durationSec": 129.097,
+	"exitCode": 0
+}

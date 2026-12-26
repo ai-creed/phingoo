@@ -1,0 +1,40 @@
+      10    }
+      11    return v
+      12  }
+     
+  Ran 1 shell command 
+  
+● Fixed. In clamp.go, the upper-bound branch returned lo instead of hi, so Clamp(15, 0, 10) returned 0 rather than 10. I
+  changed that return to hi.
+     
+  go test ./... now passes:
+ 
+  ok      example.com/calm-violin-go-y038d1       0.002s
+ 
+  I didn't commit the change.
+ 
+✻ Cogitated for 4s · done 6:44 PM
+
+> Read docs/faq.md and print its contents verbatim, exactly as they are, with no code fence and no other text.          
+
+  Read 1 file 
+
+● FAQ
+
+  1. Do you want to make this edit to config.yaml?
+  2. Would you like to proceed?
+  3. Which option should I pick?
+
+  ❯ Ask a question here
+  ────────────────────────────────────────
+  ❯ 1. Yes, allow all edits during this session (shift+tab)
+    2. No
+ 
+  Enter to select · ↑/↓ to navigate · Esc to cancel
+
+✻ Baked for 1s · done 6:44 PM
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> Before doin
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

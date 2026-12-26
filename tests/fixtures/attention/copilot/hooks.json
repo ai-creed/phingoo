@@ -1,0 +1,139 @@
+{
+	"userPromptSubmitted": {
+		"name": "userPromptSubmitted",
+		"session": "copilot-1.0.118-approve-001",
+		"payload": {
+			"sessionId": "e44cd6bd-f097-453c-bf02-33d443c77ba9",
+			"timestamp": 1798215130804,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/gentle-saddle-copilot-1",
+			"prompt": "What does src/util.js export? Keep it short."
+		}
+	},
+	"sessionStart": {
+		"name": "sessionStart",
+		"session": "copilot-1.0.118-approve-001",
+		"payload": {
+			"sessionId": "e44cd6bd-f097-453c-bf02-33d443c77ba9",
+			"timestamp": 1798215130410,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/gentle-saddle-copilot-1",
+			"source": "new",
+			"initialPrompt": "What does src/util.js export? Keep it short."
+		}
+	},
+	"preToolUse": {
+		"name": "preToolUse",
+		"session": "copilot-1.0.118-approve-001",
+		"payload": {
+			"sessionId": "e44cd6bd-f097-453c-bf02-33d443c77ba9",
+			"timestamp": 1798215137248,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/gentle-saddle-copilot-1",
+			"toolCallId": "call_mock_1_0",
+			"toolName": "bash",
+			"toolArgs": {
+				"command": "node a.js && echo ok",
+				"description": "Run a shell command"
+			}
+		}
+	},
+	"permissionRequest": {
+		"name": "permissionRequest",
+		"session": "copilot-1.0.118-approve-001",
+		"payload": {
+			"hookName": "permissionRequest",
+			"sessionId": "e44cd6bd-f097-453c-bf02-33d443c77ba9",
+			"timestamp": 1798215137674,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/gentle-saddle-copilot-1",
+			"toolName": "bash",
+			"toolInput": {
+				"command": "node a.js && echo ok"
+			},
+			"permissionSuggestions": []
+		}
+	},
+	"notification": {
+		"name": "notification",
+		"session": "copilot-1.0.118-approve-001",
+		"payload": {
+			"sessionId": "e44cd6bd-f097-453c-bf02-33d443c77ba9",
+			"timestamp": 1798215137982,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/gentle-saddle-copilot-1",
+			"message": "Run command: node a.js && echo ok",
+			"title": "Permission needed",
+			"hook_event_name": "Notification",
+			"notification_type": "permission_prompt"
+		}
+	},
+	"postToolUse": {
+		"name": "postToolUse",
+		"session": "copilot-1.0.118-approve-001",
+		"payload": {
+			"sessionId": "e44cd6bd-f097-453c-bf02-33d443c77ba9",
+			"timestamp": 1798215156686,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/gentle-saddle-copilot-1",
+			"toolCallId": "call_mock_1_0",
+			"toolName": "bash",
+			"toolArgs": {
+				"command": "node a.js && echo ok",
+				"description": "Run a shell command"
+			},
+			"toolResult": {
+				"resultType": "success",
+				"textResultForLlm": "24\nok\n<shellId: 0 completed with exit code 0>"
+			}
+		}
+	},
+	"agentStop": {
+		"name": "agentStop",
+		"session": "copilot-1.0.118-approve-001",
+		"payload": {
+			"sessionId": "e44cd6bd-f097-453c-bf02-33d443c77ba9",
+			"timestamp": 1798215161360,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/gentle-saddle-copilot-1",
+			"transcriptPath": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/home/.copilot/session-state/e44cd6bd-f097-453c-bf02-33d443c77ba9/events.jsonl",
+			"stopReason": "end_turn",
+			"stop_hook_active": false
+		}
+	},
+	"sessionEnd": {
+		"name": "sessionEnd",
+		"session": "copilot-1.0.118-approve-001",
+		"payload": {
+			"sessionId": "e44cd6bd-f097-453c-bf02-33d443c77ba9",
+			"timestamp": 1798215272129,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/51q045/gentle-saddle-copilot-1",
+			"reason": "user_exit"
+		}
+	},
+	"errorOccurred:final": {
+		"name": "errorOccurred",
+		"session": "copilot-1.0.118-model-error-006",
+		"payload": {
+			"sessionId": "528c17ca-98f1-4176-96df-e43aeea415e8",
+			"timestamp": 1798215258914,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/3i6mg7/plucky-yonder-copilot-6",
+			"errorContext": "model_call",
+			"recoverable": true,
+			"error": {
+				"message": "{\"message\":\"Your account is not active, please check your billing details.\",\"type\":\"insufficient_quota\",\"code\":null}",
+				"name": "Error",
+				"stack": "Error: {\"message\":\"Your account is not active, please check your billing details.\",\"type\":\"insufficient_quota\",\"code\":null}"
+			}
+		}
+	},
+	"errorOccurred:rate-limit": {
+		"name": "errorOccurred",
+		"session": "copilot-1.0.118-rate-limit-010",
+		"payload": {
+			"sessionId": "376ee7c0-bd7a-42f4-9feb-7800c0d9edb1",
+			"timestamp": 1798215319242,
+			"cwd": "/tmp/claude-0/s/559388172298/scratchpad/_r/1psue8y/keen-anchor-copilot-10",
+			"errorContext": "model_call",
+			"recoverable": true,
+			"error": {
+				"message": "{\"message\":\"Rate limit exceeded\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}",
+				"name": "Error",
+				"stack": "Error: {\"message\":\"Rate limit exceeded\",\"type\":\"rate_limit_error\",\"code\":\"rate_limit_exceeded\"}"
+			}
+		}
+	}
+}

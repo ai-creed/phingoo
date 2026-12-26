@@ -1,0 +1,40 @@
+╭─── Claude Code v2.1.217 ─────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                    │ Tips for getting started                                        │
+│                    Welcome back!                   │ Run /init to create a CLAUDE.md file with instructions for Cla… │
+│                                                    │ ─────────────────────────────────────────────────────────────── │
+│                       ▐▛███▜▌                      │ What's new                                                      │
+│                      ▝▜█████▛▘                     │ Windows: Improved auto mode to check an `rm` in Git Bash whose… │
+│                        ▘▘ ▝▝                       │ Bug fixes and reliability improvements                          │
+│                                                    │ Bug fixes and reliability improvements                          │
+│            claude-haiku-5-5 · Claude API           │ /release-notes for more                                         │
+│   /…/claude-bench-work/repos/brisk-tunnel-py-d611  │                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+❯ /clear                                                                                                                
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents                                              ● high · /effort
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

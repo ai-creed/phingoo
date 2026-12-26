@@ -1,0 +1,15 @@
+{
+	"id": "pi-0.73.0-long-think-204",
+	"cli": "pi",
+	"cliVersion": "0.73.0",
+	"tier": "scripted-model",
+	"repo": "cobalt-harbor-pi-204",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/pi/0.73.0/node_modules/.bin/pi --provider mock --model scripted-model",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219938027,
+	"durationSec": 77.899,
+	"exitCode": 129
+}

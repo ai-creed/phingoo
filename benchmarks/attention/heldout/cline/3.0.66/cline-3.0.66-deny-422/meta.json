@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.66-deny-422",
+	"cli": "cline",
+	"cliVersion": "3.0.66",
+	"tier": "scripted-model",
+	"repo": "keen-beacon-cline-422",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.66/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/1appui8/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/1appui8/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226300985,
+	"durationSec": 52.439,
+	"exitCode": 0
+}

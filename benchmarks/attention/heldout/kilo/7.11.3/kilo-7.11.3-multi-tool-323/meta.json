@@ -1,0 +1,15 @@
+{
+	"id": "kilo-7.11.3-multi-tool-323",
+	"cli": "kilo",
+	"cliVersion": "7.11.3",
+	"tier": "scripted-model",
+	"repo": "mellow-yonder-kilo-323",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/kilo/7.11.3/node_modules/.bin/kilo",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224115684,
+	"durationSec": 90.955,
+	"exitCode": 129
+}

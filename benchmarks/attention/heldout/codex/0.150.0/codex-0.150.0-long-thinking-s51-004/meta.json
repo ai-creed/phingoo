@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.150.0-long-thinking-s51-004",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "scripted-model",
+	"repo": "codex-pebble-store",
+	"scenario": "long-thinking",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798226103659,
+	"durationSec": 84.277,
+	"exitCode": 0
+}

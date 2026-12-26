@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.18.31-text-turn-000",
+	"cli": "opencode",
+	"cliVersion": "1.18.31",
+	"tier": "scripted-model",
+	"repo": "keen-falcon-opencode-0",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.18.31/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798217404608,
+	"durationSec": 84.246,
+	"exitCode": 0
+}

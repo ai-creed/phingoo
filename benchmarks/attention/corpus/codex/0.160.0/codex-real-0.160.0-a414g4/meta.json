@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.160.0-a414g4",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "real-model",
+	"repo": "hazy-kettle-ts-a414g4",
+	"scenario": "read-only:command,idle-resize,idle-plain,multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798266569027,
+	"durationSec": 215.503,
+	"exitCode": 0
+}

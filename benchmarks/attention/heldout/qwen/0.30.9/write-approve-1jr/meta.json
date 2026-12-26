@@ -1,0 +1,15 @@
+{
+	"id": "write-approve-1jr",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-eager-kiln-api",
+	"scenario": "write-approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215337024,
+	"durationSec": 46.845,
+	"exitCode": 129
+}

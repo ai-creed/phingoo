@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.19.5-two-turns-209",
+	"cli": "opencode",
+	"cliVersion": "1.19.5",
+	"tier": "scripted-model",
+	"repo": "plucky-garnet-opencode-209",
+	"scenario": "two-turns",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.19.5/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220410647,
+	"durationSec": 94.347,
+	"exitCode": 0
+}

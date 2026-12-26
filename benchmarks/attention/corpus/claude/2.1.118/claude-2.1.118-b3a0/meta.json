@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-b3a0",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "eager-orchard-go-b3a0",
+	"scenario": "acceptEdits/seeded:idle,ask,idle,fix-tests",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode acceptEdits",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218147401,
+	"durationSec": 204.188,
+	"exitCode": 0
+}

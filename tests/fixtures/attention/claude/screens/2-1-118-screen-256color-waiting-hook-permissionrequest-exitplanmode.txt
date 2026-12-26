@@ -1,0 +1,45 @@
+ - test_stats.py:8-9 asserts median([1, 2, 3, 4]) == 2.5.
+ - stats.py:9 for even-length input returns ordered[mid], which for [1, 2, 3, 4] is ordered[2] == 3.
+
+ test_mean and test_median_odd pass as written, so the defect is isolated to the even-length branch of median().
+
+ Change
+
+ File: /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/crisp-quill-py-z383a0/stats.py
+
+ Replace the even branch of median() (lines 7-10) so it averages the two middle elements:
+
+ def median(values):
+     ordered = sorted(values)
+     mid = len(ordered) // 2
+     if len(ordered) % 2 == 0:
+         return (ordered[mid - 1] + ordered[mid]) / 2
+     return ordered[mid]
+
+ Notes:
+ - mean() is unchanged; it is not implicated by the failure.
+ - No new helpers or abstractions. The odd branch stays as is.
+ - The result is float for even input ((2 + 3) / 2 == 2.5), which matches the test's expectation.
+
+ Out of scope
+
+ - Empty input: mean([]) raises ZeroDivisionError and median([]) raises IndexError. No test covers this and the task is only the failing
+ test, so I would not change it here. Worth a follow-up if you want explicit behavior.
+
+ Verification
+
+ 1. Run python3 -m pytest -q from the repo root. Expected: 3 passed.
+ 2. Spot-check by hand: median([1, 2, 3, 4]) == 2.5, median([3, 1, 2]) == 2, median([5, 1, 4, 2]) == 3.0.
+ 3. git diff should touch only stats.py, lines 7-10.
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Claude has written up a plan and is ready to execute. Would you like to proceed?
+
+ ❯ 1. Yes, auto-accept edits
+   2. Yes, manually approve edits
+   3. Tell Claude what to change
+      shift+tab to approve with this feedback
+
+ ctrl-g to edit iVim · /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/config/crisp-quill-py-z383a0/plans/the-test-for-this-valia
+                    nt-pebble.md
+

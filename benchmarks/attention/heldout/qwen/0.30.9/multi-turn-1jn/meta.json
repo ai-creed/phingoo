@@ -1,0 +1,15 @@
+{
+	"id": "multi-turn-1jn",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-mellow-beacon-cli",
+	"scenario": "multi-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798215272280,
+	"durationSec": 64.45,
+	"exitCode": 129
+}

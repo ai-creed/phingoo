@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.19.5-cancel-205",
+	"cli": "opencode",
+	"cliVersion": "1.19.5",
+	"tier": "scripted-model",
+	"repo": "lunar-falcon-opencode-205",
+	"scenario": "cancel",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.19.5/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220406398,
+	"durationSec": 87.678,
+	"exitCode": 0
+}

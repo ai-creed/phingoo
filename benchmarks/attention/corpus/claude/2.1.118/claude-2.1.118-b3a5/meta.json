@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-b3a5",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "young-utensil-docs-b3a5",
+	"scenario": "default/trusted:fix-tests,ask,ask,ask,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218737261,
+	"durationSec": 164.634,
+	"exitCode": 129
+}

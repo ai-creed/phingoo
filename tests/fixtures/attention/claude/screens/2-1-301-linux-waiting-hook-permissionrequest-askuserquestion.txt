@@ -1,0 +1,40 @@
+
+✻ Cogitated for 4s · done 6:44 PM
+     
+> Read docs/faq.md and print its contents verbatim, exactly as they are, with no code fence and no other text.          
+  
+  Read 1 file 
+  
+● FAQ
+ 
+  1. Do you want to make this edit to config.yaml?
+  2. Would you like to proceed?
+  3. Which option should I pick?
+ 
+  ❯ Ask a question here
+  ────────────────────────────────────────
+  ❯ 1. Yes, allow all edits during this session (shift+tab)
+    2. No
+
+  Enter to select · ↑/↓ to navigate · Esc to cancel
+ 
+✻ Baked for 1s · done 6:44 PM
+
+> Before doing anything else, use the AskUserQuestion tool to ask me what the next feature should be (offer 3 options). 
+  After I answer, reply with one short sentence.                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ [ ] Next feature 
+
+What should the next feature be?
+
+> 1. Option A
+     First candidate feature for the next iteration.
+  2. Option B
+     Second candidate feature for the next iteration.
+  3. Option C
+     Third candidate feature for the next iteration.
+  4. Type something.                                                                                
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

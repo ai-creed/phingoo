@@ -1,0 +1,21 @@
+{
+	"cliVersion": "0.160.0",
+	"session": "codex-real-0.160.0-t14g1 (driver trial run on a model name the API refuses; recorded outside the corpus)",
+	"payload": {
+		"timestamp": "2026-12-26T04:39:09.515Z",
+		"ordinal": 8,
+		"type": "event_msg",
+		"payload": {
+			"type": "task_complete",
+			"turn_id": "01a2b0a5-3ce0-7bb2-85a0-5a2532f17737",
+			"last_agent_message": null,
+			"error": {
+				"message": "{\"type\":\"error\",\"status\":400,\"error\":{\"type\":\"invalid_request_error\",\"message\":\"The 'gpt-nonexistent-9' model is not supported when using Codex with a ChatGPT account.\",\"code\":\"model_not_found\",\"subreason\":\"model_not_in_accessible_catalog\"}}",
+				"codex_error_info": "other"
+			},
+			"started_at": 1798259948,
+			"completed_at": 1798259949,
+			"duration_ms": 741
+		}
+	}
+}

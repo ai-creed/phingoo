@@ -1,0 +1,15 @@
+{
+	"id": "slash-menu-66x",
+	"cli": "gemini",
+	"cliVersion": "0.74.1",
+	"tier": "scripted-model",
+	"repo": "g-faint-cedar-app",
+	"scenario": "slash-menu",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.74.1/node_modules/.bin/gemini",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798222098013,
+	"durationSec": 66.546,
+	"exitCode": 129
+}

@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-i9y3",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "tidy-ferry-py-i9y3",
+	"scenario": "plan/trusted:plan,idle,ask,bash",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model haiku --permission-mode plan",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798219434335,
+	"durationSec": 176.428,
+	"exitCode": 0
+}

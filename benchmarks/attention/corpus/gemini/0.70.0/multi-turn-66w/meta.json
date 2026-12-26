@@ -1,0 +1,15 @@
+{
+	"id": "multi-turn-66w",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-opal-willow-lib",
+	"scenario": "multi-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220404165,
+	"durationSec": 58.9,
+	"exitCode": 129
+}

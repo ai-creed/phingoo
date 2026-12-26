@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.66-multi-tool-403",
+	"cli": "cline",
+	"cliVersion": "3.0.66",
+	"tier": "scripted-model",
+	"repo": "dusty-garnet-cline-403",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.66/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/1nizbqx/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/1nizbqx/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222663699,
+	"durationSec": 117.826,
+	"exitCode": 0
+}

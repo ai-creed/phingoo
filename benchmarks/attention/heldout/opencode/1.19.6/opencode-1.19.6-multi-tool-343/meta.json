@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.19.6-multi-tool-343",
+	"cli": "opencode",
+	"cliVersion": "1.19.6",
+	"tier": "scripted-model",
+	"repo": "gentle-yonder-opencode-343",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.19.6/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798229821907,
+	"durationSec": 82.629,
+	"exitCode": 0
+}

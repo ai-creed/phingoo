@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.33-approve-501",
+	"cli": "grok",
+	"cliVersion": "0.0.33",
+	"tier": "scripted-model",
+	"repo": "amber-harbor-grok-501",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.33/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225839909,
+	"durationSec": 60.9,
+	"exitCode": 0
+}

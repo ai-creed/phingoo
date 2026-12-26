@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.172.0-model-error-s41-004",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "scripted-model",
+	"repo": "codex-tide-charts",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798218836826,
+	"durationSec": 47.562,
+	"exitCode": 0
+}

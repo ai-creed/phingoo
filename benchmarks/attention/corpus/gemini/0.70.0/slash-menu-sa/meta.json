@@ -1,0 +1,15 @@
+{
+	"id": "slash-menu-sa",
+	"cli": "gemini",
+	"cliVersion": "0.70.0",
+	"tier": "scripted-model",
+	"repo": "g-vivid-quarry-web",
+	"scenario": "slash-menu",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/gemini/0.70.0/node_modules/.bin/gemini",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798215046465,
+	"durationSec": 40.001,
+	"exitCode": 129
+}

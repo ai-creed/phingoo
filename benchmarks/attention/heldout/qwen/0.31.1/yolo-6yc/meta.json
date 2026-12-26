@@ -1,0 +1,15 @@
+{
+	"id": "yolo-6yc",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-mellow-beacon-svc",
+	"scenario": "yolo",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen --yolo",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798219633158,
+	"durationSec": 36.422,
+	"exitCode": 129
+}

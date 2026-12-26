@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-w22611",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "brisk-cactus-ts-w22611",
+	"scenario": "auto/trusted:idle,subagent,subagent",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode auto",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798220826090,
+	"durationSec": 81.567,
+	"exitCode": 129
+}

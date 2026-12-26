@@ -1,0 +1,15 @@
+{
+	"id": "droid-1.42.0-login-menu-exit-300",
+	"cli": "droid",
+	"cliVersion": "1.42.0",
+	"tier": "no-login",
+	"repo": "wistful-ember-droid-300",
+	"scenario": "login-menu-exit",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u FACTORY_API_KEY /tmp/claude-0/s/559388172298/scratchpad/droid/1.42.0/node_modules/.bin/droid",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222193950,
+	"durationSec": 51.636,
+	"exitCode": 0
+}

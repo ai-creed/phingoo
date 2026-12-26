@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.180.0-approve-always-s51-003",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "scripted-model",
+	"repo": "codex-ember-cache",
+	"scenario": "approve-always",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798226036787,
+	"durationSec": 65.947,
+	"exitCode": 0
+}

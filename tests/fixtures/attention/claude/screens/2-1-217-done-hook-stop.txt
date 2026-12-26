@@ -1,0 +1,40 @@
+     … +10 lines (ctrl+o to expand)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● The failure is in median for even-length input. Let me read the module.
+
+  Read 1 file (ctrl+o to expand)
+
+● The even branch returns only the upper middle element instead of averaging the two middle values. I'll fix that.
+
+● Update(stats.py)
+  ⎿  Added 1 line, removed 1 line
+       6      ordered = sorted(values)
+       7      mid = len(ordered) // 2
+       8      if len(ordered) % 2 == 0:
+       9 -        return ordered[mid]                                                                            
+       9 +        return (ordered[mid - 1] + ordered[mid]) / 2                                                   
+      10      return ordered[mid]
+
+● Bash(python3 -m pytest -q 2>&1 | tail -n 20)
+  ⎿  ...                                                                      [100%]
+     3 passed in 0.01s
+
+● Fixed the bug in stats.py. For even-length input, median returned only the upper middle element; it now averages the
+  two middle values. python3 -m pytest -q passes all 3 tests.
+
+✻ Brewed for 4s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents                                              ● high · /effort
+
+
+
+
+
+
+
+

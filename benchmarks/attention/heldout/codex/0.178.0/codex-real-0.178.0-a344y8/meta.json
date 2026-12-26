@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.178.0-a344y8",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "real-model",
+	"repo": "young-nectar-ts-a344y8",
+	"scenario": "read-only:text,idle-slash-menu,approve-command=no",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798264723654,
+	"durationSec": 97.661,
+	"exitCode": 0
+}

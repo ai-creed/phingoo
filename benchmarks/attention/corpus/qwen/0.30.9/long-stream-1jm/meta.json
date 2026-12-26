@@ -1,0 +1,15 @@
+{
+	"id": "long-stream-1jm",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-brisk-garnet-api",
+	"scenario": "long-stream",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798215396879,
+	"durationSec": 31.849,
+	"exitCode": 129
+}

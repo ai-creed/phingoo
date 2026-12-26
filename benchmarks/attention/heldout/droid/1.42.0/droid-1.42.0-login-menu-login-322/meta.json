@@ -1,0 +1,15 @@
+{
+	"id": "droid-1.42.0-login-menu-login-322",
+	"cli": "droid",
+	"cliVersion": "1.42.0",
+	"tier": "no-login",
+	"repo": "keen-violet-droid-322",
+	"scenario": "login-menu-login",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u FACTORY_API_KEY /tmp/claude-0/s/559388172298/scratchpad/droid/1.42.0/node_modules/.bin/droid",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224538060,
+	"durationSec": 67.831,
+	"exitCode": 0
+}

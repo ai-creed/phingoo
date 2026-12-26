@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-y239s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "wary-abacus-js-y239s0",
+	"scenario": "default/seeded:idle,idle,decoy,bash,interrupt@linux",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode default",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798224153713,
+	"durationSec": 194.161,
+	"exitCode": 0
+}

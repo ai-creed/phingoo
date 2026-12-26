@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-1k4",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "no-login",
+	"repo": "q-quiet-prairie-lib",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798215257650,
+	"durationSec": 14.487,
+	"exitCode": 129
+}

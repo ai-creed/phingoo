@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-y088d0",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "idle-abacus-ts-y088d0",
+	"scenario": "plan/seeded:plan,decoy,long-run,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode plan",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225585158,
+	"durationSec": 153.232,
+	"exitCode": 129
+}

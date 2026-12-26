@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.178.0-model-error-s41-008",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "scripted-model",
+	"repo": "codex-pebble-store",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220681849,
+	"durationSec": 46.737,
+	"exitCode": 0
+}

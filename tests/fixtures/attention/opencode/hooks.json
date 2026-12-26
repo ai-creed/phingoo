@@ -1,0 +1,225 @@
+{
+	"session.created": {
+		"name": "session.created",
+		"session": "opencode-1.18.31-approve-001",
+		"payload": {
+			"id": "evt_2adf6f97f001Ufa84OG1nPRpR1",
+			"type": "session.created",
+			"properties": {
+				"sessionID": "ses_d52090685ffeb0uaxvhVytqGLa",
+				"info": {
+					"id": "ses_d52090685ffeb0uaxvhVytqGLa",
+					"slug": "crisp-planet",
+					"version": "1.18.31",
+					"projectID": "1706654e80861fb151a70558347bed2951a45cf9",
+					"directory": "/tmp/claude-0/s/559388172298/scratchpad/_r/1sp3h47/vivid-yonder-opencode-1",
+					"path": "",
+					"title": "New session - 2026-12-25T16:09:33.819Z",
+					"agent": "build",
+					"model": {
+						"id": "scripted-model",
+						"providerID": "mock"
+					},
+					"cost": 0,
+					"tokens": {
+						"input": 0,
+						"output": 0,
+						"reasoning": 0,
+						"cache": {
+							"read": 0,
+							"write": 0
+						}
+					},
+					"time": {
+						"created": 1798214973819,
+						"updated": 1798214973819
+					}
+				}
+			}
+		}
+	},
+	"session.status:busy": {
+		"name": "session.status",
+		"session": "opencode-1.18.31-approve-001",
+		"payload": {
+			"id": "evt_2adf6fbe000159g118m79Kz9Bd",
+			"type": "session.status",
+			"properties": {
+				"sessionID": "ses_d52090685ffeb0uaxvhVytqGLa",
+				"status": {
+					"type": "busy"
+				}
+			}
+		}
+	},
+	"permission.asked": {
+		"name": "permission.asked",
+		"session": "opencode-1.18.31-approve-001",
+		"payload": {
+			"id": "evt_2adf72619001i2svxkvAJX9hgt",
+			"type": "permission.asked",
+			"properties": {
+				"id": "per_2adf72615001FQhjcW6kRb4pBP",
+				"sessionID": "ses_d52090685ffeb0uaxvhVytqGLa",
+				"permission": "bash",
+				"patterns": [
+					"ls -la src"
+				],
+				"metadata": {
+					"command": "ls -la src"
+				},
+				"always": [
+					"ls *"
+				],
+				"tool": {
+					"messageID": "msg_2adf6fbe3001ejDeFdUy1dPt9i",
+					"callID": "call_mock_2_0"
+				}
+			}
+		}
+	},
+	"permission.replied:once": {
+		"name": "permission.replied",
+		"session": "opencode-1.18.31-approve-001",
+		"payload": {
+			"id": "evt_2adf74b9a001voQPprWLaJ9CBz",
+			"type": "permission.replied",
+			"properties": {
+				"sessionID": "ses_d52090685ffeb0uaxvhVytqGLa",
+				"requestID": "per_2adf72615001FQhjcW6kRb4pBP",
+				"reply": "once"
+			}
+		}
+	},
+	"session.status:idle": {
+		"name": "session.status",
+		"session": "opencode-1.18.31-approve-001",
+		"payload": {
+			"id": "evt_2adf764e40010IVRdhjjHUdb5C",
+			"type": "session.status",
+			"properties": {
+				"sessionID": "ses_d52090685ffeb0uaxvhVytqGLa",
+				"status": {
+					"type": "idle"
+				}
+			}
+		}
+	},
+	"session.idle": {
+		"name": "session.idle",
+		"session": "opencode-1.18.31-approve-001",
+		"payload": {
+			"id": "evt_2adf764e40021PD00d83XHmHVS",
+			"type": "session.idle",
+			"properties": {
+				"sessionID": "ses_d52090685ffeb0uaxvhVytqGLa"
+			}
+		}
+	},
+	"session.error:MessageAbortedError": {
+		"name": "session.error",
+		"session": "opencode-1.18.31-cancel-005",
+		"payload": {
+			"id": "evt_2adf870900013UyUsCz6joN29D",
+			"type": "session.error",
+			"properties": {
+				"sessionID": "ses_d5207b573ffegz6vmSJGJ1Kug5",
+				"error": {
+					"name": "MessageAbortedError",
+					"data": {
+						"message": "Aborted"
+					}
+				}
+			}
+		}
+	},
+	"permission.replied:reject": {
+		"name": "permission.replied",
+		"session": "opencode-1.18.31-deny-002",
+		"payload": {
+			"id": "evt_2adf736be001B6amjHGqlK24OO",
+			"type": "permission.replied",
+			"properties": {
+				"sessionID": "ses_d520906e5ffeFnGXSCVduInXiV",
+				"requestID": "per_2adf725f000196UDdU3lJ9nJO6",
+				"reply": "reject"
+			}
+		}
+	},
+	"session.error:ContextOverflowError": {
+		"name": "session.error",
+		"session": "opencode-1.18.31-model-error-006",
+		"payload": {
+			"id": "evt_2adf8a064001e0qJFEss3DGg5g",
+			"type": "session.error",
+			"properties": {
+				"sessionID": "ses_d5207858cffeGwPdhpj4zAorLf",
+				"error": {
+					"name": "ContextOverflowError",
+					"data": {
+						"message": "This model's maximum context length is 8192 tokens. Please reduce the length of the messages.",
+						"responseBody": "{\"error\":{\"message\":\"This model's maximum context length is 8192 tokens. Please reduce the length of the messages.\",\"type\":\"invalid_request_error\",\"code\":null}}"
+					}
+				}
+			}
+		}
+	},
+	"session.compacted": {
+		"name": "session.compacted",
+		"session": "opencode-1.18.31-model-error-006",
+		"payload": {
+			"id": "evt_2adf8a48e001FE4n7q7nhymaPx",
+			"type": "session.compacted",
+			"properties": {
+				"sessionID": "ses_d5207858cffeGwPdhpj4zAorLf"
+			}
+		}
+	},
+	"session.status:retry": {
+		"name": "session.status",
+		"session": "opencode-1.18.31-rate-limit-010",
+		"payload": {
+			"id": "evt_2adfa93ef001kFSH5ZjnqNh8lC",
+			"type": "session.status",
+			"properties": {
+				"sessionID": "ses_d5205961bffedVc35R31Jo55t1",
+				"status": {
+					"type": "retry",
+					"attempt": 1,
+					"message": "Rate limit exceeded",
+					"next": 1798215211948
+				}
+			}
+		}
+	},
+	"session.error:APIError": {
+		"name": "session.error",
+		"session": "opencode-1.19.5-model-error-022",
+		"payload": {
+			"id": "evt_2adffa09e0013rNW2rW7yumR5h",
+			"type": "session.error",
+			"properties": {
+				"sessionID": "ses_d5200884effegAszSTiR5ZZ30N",
+				"error": {
+					"name": "APIError",
+					"data": {
+						"message": "Your account is not active, please check your billing details.",
+						"statusCode": 403,
+						"isRetryable": false,
+						"responseHeaders": {
+							"connection": "keep-alive",
+							"content-length": "126",
+							"content-type": "application/json",
+							"date": "Fri, 25 Dec 2026 16:19:00 GMT",
+							"keep-alive": "timeout=5"
+						},
+						"responseBody": "{\"error\":{\"message\":\"Your account is not active, please check your billing details.\",\"type\":\"insufficient_quota\",\"code\":null}}",
+						"metadata": {
+							"url": "http://127.0.0.1:43595/v1/chat/completions"
+						}
+					}
+				}
+			}
+		}
+	}
+}

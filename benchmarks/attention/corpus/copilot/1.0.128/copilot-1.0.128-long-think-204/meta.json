@@ -1,0 +1,15 @@
+{
+	"id": "copilot-1.0.128-long-think-204",
+	"cli": "copilot",
+	"cliVersion": "1.0.128",
+	"tier": "scripted-model",
+	"repo": "plucky-ribbon-copilot-204",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GH_TOKEN -u GITHUB_TOKEN -u COPILOT_GITHUB_TOKEN /tmp/claude-0/s/559388172298/scratchpad/copilot/1.0.128/node_modules/.bin/copilot",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220293258,
+	"durationSec": 97.335,
+	"exitCode": 0
+}

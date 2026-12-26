@@ -1,0 +1,15 @@
+{
+	"id": "codex-0.150.0-slash-menus-s41-009",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "scripted-model",
+	"repo": "codex-violet-mailer",
+	"scenario": "slash-menus",
+	"origin": "phingoo",
+	"command": "/root/.cache/phingoo-attention/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798220791456,
+	"durationSec": 82.242,
+	"exitCode": 0
+}

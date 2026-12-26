@@ -1,0 +1,15 @@
+{
+	"id": "quota-retries-6yv",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-keen-jetty-svc",
+	"scenario": "quota-retries",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798219732439,
+	"durationSec": 20.071,
+	"exitCode": 129
+}

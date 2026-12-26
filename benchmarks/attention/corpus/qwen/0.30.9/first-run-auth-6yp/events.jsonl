@@ -1,0 +1,8 @@
+{"ts":1798221387803,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-ivory-beacon-cli"}}
+{"ts":1798221387926,"kind":"driver","name":"label","data":{"state":"waiting","basis":"screen.auth-dialog"}}
+{"ts":1798221387931,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=blocked:kind=auth:app=qwen-code:msg=QXV0aGVudGljYXRpb24gcmVxdWlyZWQ="}}
+{"ts":1798221406865,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798221406886,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=clear"}}
+{"ts":1798221406893,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798221406910,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798221406912,"kind":"driver","name":"machine-load","data":{"atStart":4.73,"atEnd":6.54}}

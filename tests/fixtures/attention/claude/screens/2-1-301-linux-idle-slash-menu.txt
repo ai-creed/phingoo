@@ -1,0 +1,55 @@
+
+ ▐▛███▛█   Claude Code v2.1.301
+▝▜██████▀  Haiku 5.5 · Claude API
+ ▝▝   ▝▝   /tmp/claude-0/s/559388172298/scratchpad/claude-bench-work/repos/tidy-drum-sh-w128d1
+
+
+> Without using any tools, explain in about 250 words what backpressure is.                                                                                                                             
+
+● Backpressure is a flow-control mechanism in which a slow consumer signals an upstream producer to slow down, so that work is paced to what the system can actually handle. Without it, a fast producer
+  can overwhelm a slow consumer, causing queues to grow without bound, memory to be exhausted, latency to spike, or data to be dropped silently.
+
+  The idea appears throughout computing. In a pipeline of components connected by queues, a bounded queue is the simplest form: when it fills, the producer blocks or its send fails, which pushes the
+  constraint back toward the source. In TCP, the receiver advertises a window size, and the sender stops transmitting once that window is full. Reactive streams libraries formalize this with a
+  request(n) call, where the subscriber tells the publisher how many items it is ready to accept. Message brokers and HTTP servers use similar mechanisms, such as limiting in-flight requests or
+  returning HTTP 429 or 503 responses to clients.
+
+  The alternative to backpressure is usually one of three things: unbounded buffering, which trades memory for time until the process crashes; dropping items, which may be acceptable for telemetry but
+  not for payments; or rejecting work early at the edge, which is often the healthiest choice.
+
+  Backpressure matters because it makes overload visible and controllable. Instead of failing unpredictably deep inside the system, the load is shaped at the boundary where capacity is known.
+  Designing for it means asking where queues exist, what their bounds are, and what should happen when they fill.
+
+✻ Brewed for 3s · done 5:47 PM
+
+> Without using any tools, explain in about 150 words what tail recursion is.                                                                                                                           
+
+● Tail recursion is a form of recursion where the recursive call is the very last operation a function performs. Nothing happens after the call returns except passing its result back unchanged.
+  Because of this, the current stack frame has no remaining work to do, so a compiler or runtime can reuse it for the next call instead of pushing a new one. This optimization, called tail call
+  optimization (TCO), turns the recursion into a loop in effect and keeps stack usage constant regardless of depth.
+
+  A common example is factorial. The naive version, fact(n) = n * fact(n - 1), is not tail recursive because it multiplies after the recursive call returns. Rewriting it with an accumulator, fact(n, 
+  acc) = fact(n - 1, n * acc), makes the recursive call the final step, so it can be optimized.
+
+  Languages differ in support. Scheme and other Scheme-family languages require TCO by specification, and many functional languages such as Haskell and OCaml optimize it routinely. Python and Java do
+  not, so deep tail recursion there can still overflow the stack, and programmers typically use loops instead.
+
+✻ Crunched for 1s · done 5:47 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents

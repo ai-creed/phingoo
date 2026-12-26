@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-y18610",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "brisk-jigsaw-go-y18610",
+	"scenario": "auto/seeded:ask,decoy,subagent,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.217/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode auto",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225833437,
+	"durationSec": 202.598,
+	"exitCode": 0
+}

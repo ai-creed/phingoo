@@ -1,0 +1,28 @@
+  shows the intended change.
+
+● Bash(rm sample.txt && git status --short && git diff)
+  ⎿   M count.sh
+     diff --git a/count.sh b/count.sh
+     index 6ca0216..54ed2bc 100644
+     … +8 lines (ctrl+o to expand)
+
+● bash test.sh now passes. The fix was one line in count.sh: grep -c "" counted every
+  line, including blank ones, so it printed 6 instead of 3. I changed it to grep -c .,
+  which counts only lines with at least one character.
+
+  I deleted the sample.txt that the test writes so the tree shows only the change to
+  count.sh.
+
+  Two things I left alone, both noted in the plan:
+  - grep -c exits 1 when the count is 0, so count.sh exits non-zero on an empty file or a
+  file of only blank lines. Adding || true would fix that if you want it.
+  - grep -c . counts whitespace-only lines as non-empty. If those should count as blank,
+  the pattern would be grep -c '[^[:space:]]'.
+
+✻ Baked for 25s
+
+───────────────────────────────────────────────────────────── fix-count-sh-grep-pattern ──
+>  
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+

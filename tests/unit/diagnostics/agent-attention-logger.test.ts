@@ -194,6 +194,49 @@ describe("AgentAttentionLogger", () => {
 		expect(sampledEvent.task).toBe("implement cache layer");
 	});
 
+	it("records detector verdicts with their rule id; sampled mode redacts the screen text", async () => {
+		const now = new Date("2026-12-25T10:00:00.000Z");
+		const event = {
+			type: "detector" as const,
+			ts: now.getTime(),
+			worktreeId: "wt-1",
+			terminalSessionId: "term-1",
+			provider: "claude",
+			adapter: "claude",
+			state: "waiting" as const,
+			source: "screen" as const,
+			rule: "claude.dialog",
+			detail: "Do you want to proceed?",
+		};
+		const read = (dir: string) =>
+			readFileSync(join(dir, localFile(now)), "utf8")
+				.split("\n")
+				.filter((l) => l.trim().length > 0)
+				.map((l) => JSON.parse(l))
+				.find((r) => r.type === "detector");
+
+		const full = new AgentAttentionLogger({
+			logsDir: tmpDir,
+			mode: "full",
+			now: () => now,
+		});
+		await full.append(event);
+		expect(read(tmpDir)).toEqual(event);
+
+		const sampledDir = mkdtempSync(join(tmpdir(), "agent-attn-log-d-"));
+		const sampled = new AgentAttentionLogger({
+			logsDir: sampledDir,
+			mode: "sampled",
+			now: () => now,
+		});
+		await sampled.append(event);
+		await sampled.append({ ...event, state: "working", detail: null });
+		expect(read(sampledDir)).toEqual({
+			...event,
+			detail: "<redacted, length=23>",
+		});
+	});
+
 	it("redacts inputSample and inputPrev when mode = sampled", async () => {
 		const logger = new AgentAttentionLogger({
 			logsDir: tmpDir,

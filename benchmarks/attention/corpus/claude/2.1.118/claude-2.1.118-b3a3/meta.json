@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-b3a3",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "eager-ember-py-b3a3",
+	"scenario": "acceptEdits/seeded:long-run,fix-tests,compact,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode acceptEdits",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798218351670,
+	"durationSec": 179.434,
+	"exitCode": 0
+}

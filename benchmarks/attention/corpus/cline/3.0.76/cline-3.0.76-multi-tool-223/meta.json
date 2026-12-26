@@ -1,0 +1,15 @@
+{
+	"id": "cline-3.0.76-multi-tool-223",
+	"cli": "cline",
+	"cliVersion": "3.0.76",
+	"tier": "scripted-model",
+	"repo": "lunar-falcon-cline-223",
+	"scenario": "multi-tool",
+	"origin": "phingoo",
+	"command": "/opt/node22/bin/node /tmp/claude-0/s/559388172298/scratchpad/cline/3.0.76/node_modules/cline/bin/cline -i --auto-approve false --config /tmp/claude-0/s/559388172298/scratchpad/_r/2zfh96/home/cfg --data-dir /tmp/claude-0/s/559388172298/scratchpad/_r/2zfh96/home/data",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220667580,
+	"durationSec": 84.987,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-y218d1",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "crisp-saddle-docs-y218d1",
+	"scenario": "auto/seeded:decoy,idle,ask,clear@linux",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode auto",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798223632790,
+	"durationSec": 185.191,
+	"exitCode": 129
+}

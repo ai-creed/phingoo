@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.172.0-a314sd",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "real-model",
+	"repo": "brisk-bucket-js-a314sd",
+	"scenario": "broken-model:prompt-fails,idle-plain,prompt-fails,idle-plain@quit",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798261431140,
+	"durationSec": 83.436,
+	"exitCode": 0
+}

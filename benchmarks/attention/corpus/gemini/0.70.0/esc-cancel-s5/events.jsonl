@@ -1,0 +1,23 @@
+{"ts":1798214990944,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-umber-nectar-web)"}}
+{"ts":1798214992930,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798214993017,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-umber-nectar-web)"}}
+{"ts":1798214993032,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798214993032,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798214993061,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"cancelled"}}
+{"ts":1798214993061,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798215002078,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-esc"}}
+{"ts":1798215002100,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-umber-nectar-web)"}}
+{"ts":1798215002118,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"cancelled","aborted":true}}
+{"ts":1798215008919,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215008961,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-umber-nectar-web)"}}
+{"ts":1798215008965,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798215008965,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798215008973,"kind":"model","name":"request","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215008973,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798215010507,"kind":"model","name":"response-start","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215010943,"kind":"model","name":"response-end","data":{"n":4,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215010943,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798215010958,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-umber-nectar-web)"}}
+{"ts":1798215017283,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215017342,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798215017368,"kind":"exit","name":"exit","data":{"exitCode":129}}

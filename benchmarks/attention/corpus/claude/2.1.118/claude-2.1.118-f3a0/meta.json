@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.118-f3a0",
+	"cli": "claude",
+	"cliVersion": "2.1.118",
+	"tier": "real-model",
+	"repo": "keen-quill-ts-f3a0",
+	"scenario": "default/trusted:edit,fix-tests,interrupt,idle@screen-256color",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.118/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798218909507,
+	"durationSec": 197.68,
+	"exitCode": 0
+}

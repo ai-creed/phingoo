@@ -1,0 +1,15 @@
+{
+	"id": "copilot-1.0.118-text-turn-012",
+	"cli": "copilot",
+	"cliVersion": "1.0.118",
+	"tier": "scripted-model",
+	"repo": "mellow-nectar-copilot-12",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GH_TOKEN -u GITHUB_TOKEN -u COPILOT_GITHUB_TOKEN /tmp/claude-0/s/559388172298/scratchpad/copilot/1.0.118/node_modules/.bin/copilot",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215342859,
+	"durationSec": 120.951,
+	"exitCode": 0
+}

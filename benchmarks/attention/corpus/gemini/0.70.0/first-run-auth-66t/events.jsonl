@@ -1,0 +1,6 @@
+{"ts":1798220661730,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-brisk-fjord-web)"}}
+{"ts":1798220662021,"kind":"driver","name":"label","data":{"state":"waiting","basis":"screen.auth-dialog"}}
+{"ts":1798220700334,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220700401,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798220700424,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798220700426,"kind":"driver","name":"machine-load","data":{"atStart":2.32,"atEnd":2.07}}

@@ -1,0 +1,22 @@
+{"ts":1798215100159,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-plucky-orchard-svc)"}}
+{"ts":1798215103105,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798215103226,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-plucky-orchard-svc)"}}
+{"ts":1798215103254,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent"}}
+{"ts":1798215103254,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1beta/models/gemini-3.5-flash-lite:generateContent","aborted":false}}
+{"ts":1798215103285,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"]}}
+{"ts":1798215103285,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798215105801,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"]}}
+{"ts":1798215105802,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"tool-calls","tag":"gated","tools":["run_shell_command"],"aborted":false}}
+{"ts":1798215105802,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798215106184,"kind":"driver","name":"terminal-title","data":{"title":"✋  Action Required (g-plucky-orchard-svc)"}}
+{"ts":1798215118001,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798215118322,"kind":"driver","name":"terminal-title","data":{"title":"✦  Working… (g-plucky-orchard-svc)"}}
+{"ts":1798215119675,"kind":"model","name":"request","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215119675,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798215122642,"kind":"model","name":"response-start","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final"}}
+{"ts":1798215124097,"kind":"model","name":"response-end","data":{"n":3,"step":1,"aux":false,"url":"/v1beta/models/gemini-3.8-flash:streamGenerateContent","kind":"text","tag":"final","aborted":false}}
+{"ts":1798215124097,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798215124181,"kind":"driver","name":"terminal-title","data":{"title":"◇  Ready (g-plucky-orchard-svc)"}}
+{"ts":1798215138663,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798215138725,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798215138804,"kind":"exit","name":"exit","data":{"exitCode":129}}

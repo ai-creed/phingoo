@@ -1,0 +1,15 @@
+{
+	"id": "long-stream-6y2",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-rustic-garnet-api",
+	"scenario": "long-stream",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220734774,
+	"durationSec": 33.167,
+	"exitCode": 129
+}

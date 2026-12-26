@@ -1,0 +1,15 @@
+{
+	"id": "cursor-2026.12.23-045d656-splash-login-fails-002",
+	"cli": "cursor",
+	"cliVersion": "2026.12.23-045d656",
+	"tier": "no-login",
+	"repo": "hollow-violet-cursor-2",
+	"scenario": "splash-login-fails",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u CURSOR_API_KEY -u CURSOR_API_KEY_FILE -u GROK_BUILD_API_KEY -u CURSOR_API_ENDPOINT /tmp/claude-0/s/559388172298/scratchpad/cursor/2026.12.23-045d656/cursor-agent",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798261990052,
+	"durationSec": 55.236,
+	"exitCode": 1
+}

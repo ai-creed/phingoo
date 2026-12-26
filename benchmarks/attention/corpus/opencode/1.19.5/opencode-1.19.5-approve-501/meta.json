@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.19.5-approve-501",
+	"cli": "opencode",
+	"cliVersion": "1.19.5",
+	"tier": "scripted-model",
+	"repo": "opal-kettle-opencode-501",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.19.5/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798226611973,
+	"durationSec": 48.696,
+	"exitCode": 0
+}

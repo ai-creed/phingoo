@@ -1,0 +1,15 @@
+{
+	"id": "retry-then-ok-6yf",
+	"cli": "qwen",
+	"cliVersion": "0.30.9",
+	"tier": "scripted-model",
+	"repo": "q-zesty-lagoon-svc",
+	"scenario": "retry-then-ok",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.30.9/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798217938701,
+	"durationSec": 17.932,
+	"exitCode": 129
+}

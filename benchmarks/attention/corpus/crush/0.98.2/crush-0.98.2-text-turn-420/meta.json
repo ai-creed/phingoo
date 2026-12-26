@@ -1,0 +1,15 @@
+{
+	"id": "crush-0.98.2-text-turn-420",
+	"cli": "crush",
+	"cliVersion": "0.98.2",
+	"tier": "scripted-model",
+	"repo": "ivory-garnet-crush-420",
+	"scenario": "text-turn",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/0.98.2/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225736037,
+	"durationSec": 47.246,
+	"exitCode": 0
+}

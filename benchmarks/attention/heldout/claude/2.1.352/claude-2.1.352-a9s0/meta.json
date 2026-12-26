@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-a9s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "eager-cactus-py-a9s0",
+	"scenario": "default/seeded:edit,edit,idle,idle,interrupt",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.352/node_modules/.bin/claude --model haiku --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798218414423,
+	"durationSec": 237.049,
+	"exitCode": 0
+}

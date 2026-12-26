@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.217-z36610",
+	"cli": "claude",
+	"cliVersion": "2.1.217",
+	"tier": "real-model",
+	"repo": "faint-tunnel-docs-z36610",
+	"scenario": "auto/trusted:decoy,idle,idle,ask@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798225461817,
+	"durationSec": 237.525,
+	"exitCode": 0
+}

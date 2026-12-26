@@ -1,0 +1,15 @@
+{
+	"id": "chat-idle-6y0",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-vivid-orchard-svc",
+	"scenario": "chat-idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220058704,
+	"durationSec": 66.333,
+	"exitCode": 129
+}

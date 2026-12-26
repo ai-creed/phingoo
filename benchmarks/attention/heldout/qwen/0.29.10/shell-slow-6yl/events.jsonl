@@ -1,0 +1,32 @@
+{"ts":1798220659810,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-lucid-orchard-app"}}
+{"ts":1798220659951,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=idle:app=qwen-code"}}
+{"ts":1798220662221,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220662249,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798220662249,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-lucid-orchard-app"}}
+{"ts":1798220662589,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["run_shell_command"],"offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798220662589,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220665545,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["run_shell_command"]}}
+{"ts":1798220665946,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["run_shell_command"],"aborted":false}}
+{"ts":1798220665946,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798220666143,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=blocked:kind=permission:app=qwen-code:msg=UGVybWlzc2lvbiBuZWVkZWQ6IFNoZWxs"}}
+{"ts":1798220666143,"kind":"driver","name":"terminal-title","data":{"title":"✳︎ Qwen - q-lucid-orchard-app"}}
+{"ts":1798220670276,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.approved-tool"}}
+{"ts":1798220670343,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=working:app=qwen-code"}}
+{"ts":1798220670343,"kind":"driver","name":"terminal-title","data":{"title":"◐︎ Qwen - q-lucid-orchard-app"}}
+{"ts":1798220693418,"kind":"model","name":"request","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798220693418,"kind":"driver","name":"label","data":{"state":"working","basis":"model.request-received"}}
+{"ts":1798220696581,"kind":"model","name":"response-start","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final"}}
+{"ts":1798220697055,"kind":"model","name":"response-end","data":{"n":2,"step":1,"aux":false,"url":"/v1/chat/completions","kind":"text","tag":"final","aborted":false}}
+{"ts":1798220697055,"kind":"driver","name":"label","data":{"state":"done","basis":"model.final-response-end"}}
+{"ts":1798220697088,"kind":"driver","name":"terminal-osc","data":{"code":7501,"text":"state=done:app=qwen-code"}}
+{"ts":1798220697088,"kind":"driver","name":"terminal-title","data":{"title":"Qwen - q-lucid-orchard-app"}}
+{"ts":1798220697280,"kind":"model","name":"request","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":["artifact","ask_user_question","display_image","edit","enter_plan_mode","exit_plan_mode","glob","grep_search","read_file","run_shell_command","skill","tool_call","tool_search","write_file"]}}
+{"ts":1798220697280,"kind":"model","name":"response-start","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798220697280,"kind":"model","name":"response-end","data":{"n":3,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798220697375,"kind":"model","name":"request","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":["read_file","grep_search","glob","write_file","edit"]}}
+{"ts":1798220697375,"kind":"model","name":"response-start","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798220697375,"kind":"model","name":"response-end","data":{"n":4,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798220703490,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220703518,"kind":"driver","name":"terminal-title","data":{"title":""}}
+{"ts":1798220703533,"kind":"exit","name":"exit","data":{"exitCode":129}}
+{"ts":1798220703556,"kind":"driver","name":"machine-load","data":{"atStart":2.32,"atEnd":2.22}}

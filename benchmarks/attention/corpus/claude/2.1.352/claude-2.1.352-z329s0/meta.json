@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-z329s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "lucid-yarn-docs-z329s0",
+	"scenario": "default/trusted:idle,edit,edit@xterm@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798223794039,
+	"durationSec": 175.935,
+	"exitCode": 0
+}

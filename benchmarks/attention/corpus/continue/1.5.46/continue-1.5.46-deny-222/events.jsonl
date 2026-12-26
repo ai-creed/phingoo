@@ -1,0 +1,9 @@
+{"ts":1798220134823,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798220134872,"kind":"model","name":"request","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["Bash"],"offered":["Read","Write","List","Bash","Fetch","Checklist","CheckBackgroundJob","AskQuestion","Search","Edit","Skills"]}}
+{"ts":1798220137004,"kind":"model","name":"response-start","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["Bash"]}}
+{"ts":1798220137004,"kind":"model","name":"response-end","data":{"n":1,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["Bash"],"aborted":false}}
+{"ts":1798220137006,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798220141358,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-deny-on-permission"}}
+{"ts":1798220171433,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798220171461,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798220171463,"kind":"driver","name":"machine-load","data":{"atStart":1.57,"atEnd":1.18}}

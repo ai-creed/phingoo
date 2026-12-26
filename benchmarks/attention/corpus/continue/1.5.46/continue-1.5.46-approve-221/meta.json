@@ -1,0 +1,15 @@
+{
+	"id": "continue-1.5.46-approve-221",
+	"cli": "continue",
+	"cliVersion": "1.5.46",
+	"tier": "scripted-model",
+	"repo": "nimble-violet-continue-221",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/continue/1.5.46/node_modules/.bin/cn --config /tmp/claude-0/s/559388172298/scratchpad/_r/zbbvtj/home/config.yaml",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798220061857,
+	"durationSec": 70.032,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "opencode-1.18.31-long-think-004",
+	"cli": "opencode",
+	"cliVersion": "1.18.31",
+	"tier": "scripted-model",
+	"repo": "opal-harbor-opencode-4",
+	"scenario": "long-think",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/opencode/1.18.31/node_modules/.bin/opencode",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798214952829,
+	"durationSec": 93.332,
+	"exitCode": 0
+}

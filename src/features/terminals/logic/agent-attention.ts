@@ -155,13 +155,16 @@ export function shouldReplaceAgentAttentionReason(
 ): boolean {
 	if (!current) return true;
 	// Same-source pushes from authoritative reporters (the agent's own MCP
-	// report, the whisper broker's workflow events) overwrite without the
+	// report, the whisper broker's workflow events, the attention detector's
+	// verdicts) overwrite without the
 	// rank gate: the latest authoritative report supersedes its prior one.
 	// Ties (equal reportedAt) replace too; an older report is ignored. The
 	// terminal/lifecycle classifiers stay on the rank gate — their
 	// heuristic "active" output must not clobber a live "waiting" prompt.
 	const authoritative =
-		current.source === "mcp" || current.source === "workflow";
+		current.source === "mcp" ||
+		current.source === "workflow" ||
+		current.source === "detector";
 	if (authoritative && next.source === current.source) {
 		return next.reportedAt >= current.reportedAt;
 	}

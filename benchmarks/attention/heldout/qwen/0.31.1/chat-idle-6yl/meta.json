@@ -1,0 +1,15 @@
+{
+	"id": "chat-idle-6yl",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "scripted-model",
+	"repo": "q-brisk-quarry-cli",
+	"scenario": "chat-idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798220807756,
+	"durationSec": 76.201,
+	"exitCode": 129
+}

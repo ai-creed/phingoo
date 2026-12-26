@@ -1,0 +1,15 @@
+{
+	"id": "first-run-auth-6yk",
+	"cli": "qwen",
+	"cliVersion": "0.31.1",
+	"tier": "no-login",
+	"repo": "q-vivid-lagoon-web",
+	"scenario": "first-run-auth",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.31.1/node_modules/.bin/qwen",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798220831077,
+	"durationSec": 20.935,
+	"exitCode": 129
+}

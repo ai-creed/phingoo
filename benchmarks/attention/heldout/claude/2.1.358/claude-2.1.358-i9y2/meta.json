@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.358-i9y2",
+	"cli": "claude",
+	"cliVersion": "2.1.358",
+	"tier": "real-model",
+	"repo": "umber-rocket-js-i9y2",
+	"scenario": "broken-model/seeded:prompt-fails,idle,prompt-fails",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.358/node_modules/.bin/claude --model claude-nonexistent-9 --permission-mode default",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798219410395,
+	"durationSec": 70.828,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "grok-0.0.34-deny-302",
+	"cli": "grok",
+	"cliVersion": "0.0.34",
+	"tier": "scripted-model",
+	"repo": "plucky-meadow-grok-302",
+	"scenario": "deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/grok/0.0.34/node_modules/.bin/grok",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222195132,
+	"durationSec": 50.264,
+	"exitCode": 0
+}

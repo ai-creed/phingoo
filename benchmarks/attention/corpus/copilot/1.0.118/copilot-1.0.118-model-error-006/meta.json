@@ -1,0 +1,15 @@
+{
+	"id": "copilot-1.0.118-model-error-006",
+	"cli": "copilot",
+	"cliVersion": "1.0.118",
+	"tier": "scripted-model",
+	"repo": "plucky-yonder-copilot-6",
+	"scenario": "model-error",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GH_TOKEN -u GITHUB_TOKEN -u COPILOT_GITHUB_TOKEN /tmp/claude-0/s/559388172298/scratchpad/copilot/1.0.118/node_modules/.bin/copilot",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798215244895,
+	"durationSec": 60.45,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "slash-menu-6yt",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-plucky-quarry-svc",
+	"scenario": "slash-menu",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 80,
+	"rows": 24,
+	"startedAtMs": 1798221413111,
+	"durationSec": 40.426,
+	"exitCode": null
+}

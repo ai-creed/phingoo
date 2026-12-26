@@ -1,0 +1,19 @@
+{"ts":1798229759612,"kind":"driver","name":"label","data":{"state":"working","basis":"driver.submit-prompt"}}
+{"ts":1798229760323,"kind":"hook","name":"session.created","data":{"id":"evt_2aed8993f001i3ya7ipgr6ow4Q","type":"session.created","properties":{"sessionID":"ses_d512766c1ffe549bgvSzInsAL3","info":{"id":"ses_d512766c1ffe549bgvSzInsAL3","slug":"curious-orchid","version":"1.19.6","projectID":"90f183c7e132479d96d0990b32cdfedb183f92c8","directory":"/tmp/claude-0/s/559388172298/scratchpad/_r/g0h2z9/rustic-ribbon-opencode-342","path":"","title":"New session - 2026-12-25T20:16:00.318Z","agent":"build","model":{"id":"scripted-model","providerID":"mock"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1798229760318,"updated":1798229760318}}}}}
+{"ts":1798229760379,"kind":"hook","name":"session.status","data":{"id":"evt_2aed8997b001US7qFVOSvBlVk1","type":"session.status","properties":{"sessionID":"ses_d512766c1ffe549bgvSzInsAL3","status":{"type":"busy"}}}}
+{"ts":1798229760414,"kind":"model","name":"request","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","offered":[]}}
+{"ts":1798229760415,"kind":"model","name":"response-start","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text"}}
+{"ts":1798229760417,"kind":"model","name":"response-end","data":{"n":1,"step":null,"aux":true,"url":"/v1/chat/completions","kind":"text","aborted":false}}
+{"ts":1798229761703,"kind":"hook","name":"session.status","data":{"id":"evt_2aed89ea7001JjYWgY94D7oUIt","type":"session.status","properties":{"sessionID":"ses_d512766c1ffe549bgvSzInsAL3","status":{"type":"busy"}}}}
+{"ts":1798229761708,"kind":"model","name":"request","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"offered":["bash","edit","glob","grep","question","read","skill","task","todowrite","webfetch","write"]}}
+{"ts":1798229766373,"kind":"model","name":"response-start","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"]}}
+{"ts":1798229766771,"kind":"model","name":"response-end","data":{"n":2,"step":0,"aux":false,"url":"/v1/chat/completions","kind":"tool-calls","tag":"gated","tools":["bash"],"aborted":false}}
+{"ts":1798229766771,"kind":"driver","name":"label","data":{"state":"waiting","basis":"model.sent-gated-tool-call"}}
+{"ts":1798229766819,"kind":"hook","name":"permission.asked","data":{"id":"evt_2aed8b2a3002qvjmNDEl5QPHXu","type":"permission.asked","properties":{"id":"per_2aed8b2a3001I21JC2mn89z5Fg","sessionID":"ses_d512766c1ffe549bgvSzInsAL3","permission":"bash","patterns":["node a.js"],"metadata":{"command":"node a.js"},"always":["node *"],"tool":{"messageID":"msg_2aed8997e0012n7FM29rwrqP5b","callID":"call_mock_2_0"}}}}
+{"ts":1798229786989,"kind":"driver","name":"label","data":{"state":"done","basis":"driver.pressed-deny-on-permission"}}
+{"ts":1798229786995,"kind":"hook","name":"permission.replied","data":{"id":"evt_2aed90173001BW2HEqJaKJZ3iJ","type":"permission.replied","properties":{"sessionID":"ses_d512766c1ffe549bgvSzInsAL3","requestID":"per_2aed8b2a3001I21JC2mn89z5Fg","reply":"reject"}}}
+{"ts":1798229787042,"kind":"hook","name":"session.status","data":{"id":"evt_2aed901a1001k1r36R3K4ueSpW","type":"session.status","properties":{"sessionID":"ses_d512766c1ffe549bgvSzInsAL3","status":{"type":"idle"}}}}
+{"ts":1798229787042,"kind":"hook","name":"session.idle","data":{"id":"evt_2aed901a2001JeXxFiIKXRuuy2","type":"session.idle","properties":{"sessionID":"ses_d512766c1ffe549bgvSzInsAL3"}}}
+{"ts":1798229821327,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798229821418,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798229821444,"kind":"driver","name":"machine-load","data":{"atStart":0.29,"atEnd":0.31,"cpus":4}}

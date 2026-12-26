@@ -1,0 +1,15 @@
+{
+	"id": "shell-deny-6y5",
+	"cli": "qwen",
+	"cliVersion": "0.29.10",
+	"tier": "scripted-model",
+	"repo": "q-zesty-inlet-svc",
+	"scenario": "shell-deny",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/qwen/0.29.10/node_modules/.bin/qwen",
+	"cols": 160,
+	"rows": 50,
+	"startedAtMs": 1798219958663,
+	"durationSec": 34.487,
+	"exitCode": 129
+}

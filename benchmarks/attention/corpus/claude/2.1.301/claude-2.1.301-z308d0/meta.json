@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-z308d0",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "nimble-orchard-go-z308d0",
+	"scenario": "plan/trusted:idle,idle,plan,decoy@no-color@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798223068956,
+	"durationSec": 177.552,
+	"exitCode": 0
+}

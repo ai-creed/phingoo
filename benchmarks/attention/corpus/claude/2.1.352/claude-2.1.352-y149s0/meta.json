@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.352-y149s0",
+	"cli": "claude",
+	"cliVersion": "2.1.352",
+	"tier": "real-model",
+	"repo": "faint-utensil-js-y149s0",
+	"scenario": "auto/seeded:idle,ask,fix-tests@shell",
+	"origin": "phingoo",
+	"command": "bash --noprofile --norc -i",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798224595667,
+	"durationSec": 166.133,
+	"exitCode": 0
+}

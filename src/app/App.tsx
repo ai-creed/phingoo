@@ -106,6 +106,8 @@ import { useRendererStartLog } from "./hooks/use-renderer-start-log";
 import { useGitActions } from "./hooks/use-git-actions";
 import { useProcessActions } from "./hooks/use-process-actions";
 import { useAgentPtyPublisher } from "./hooks/use-agent-pty-publisher";
+import { useAttentionPublisher } from "./hooks/use-attention-publisher";
+import { attention as attentionClient } from "../lib/attention-client";
 import { useWorktreeActions } from "./hooks/use-worktree-actions";
 import { useStartupRestore } from "./hooks/use-startup-restore";
 import { SettingsProvider, useSettings } from "./hooks/use-settings";
@@ -1006,6 +1008,13 @@ function AppContent() {
 	});
 
 	useAgentPtyPublisher(workspaceState, activeWorkspaceId);
+	useAttentionPublisher({
+		workspaceState,
+		workspaceId: activeWorkspaceId,
+		visibleProcessIds,
+		whisperStates,
+		worktrees,
+	});
 
 	const subscribeSessionExit = useCallback(
 		(sessionId: string, cb: (exitCode: number | null) => void) => {
@@ -2478,6 +2487,37 @@ function AppContent() {
 			createScopedWorkspaceDispatch(wsId)({
 				type: "session/selectWorktree",
 				worktreeId,
+			});
+		});
+		// Stable refs; subscribe once.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+
+	// A desktop notification of the attention detector was clicked: bring its
+	// session into view (workspace -> worktree -> process), like the Samantha
+	// focus handler above.
+	useEffect(() => {
+		return attentionClient.onFocusSession(({ terminalSessionId }) => {
+			const found = findProcessByTerminalSessionId(terminalSessionId);
+			if (!found) return;
+			const { process, workspaceId: wsId } = found;
+			if (wsId !== appWorkspacesRef.current.activeWorkspaceId) {
+				dispatchAppWorkspaces({ type: "workspace/select", workspaceId: wsId });
+			}
+			const scoped = createScopedWorkspaceDispatch(wsId);
+			scoped({
+				type: "session/selectWorktree",
+				worktreeId: process.worktreeId,
+			});
+			scoped({
+				type: "session/selectProcess",
+				worktreeId: process.worktreeId,
+				processId: process.id,
+			});
+			scoped({
+				type: "session/markProcessViewed",
+				worktreeId: process.worktreeId,
+				processId: process.id,
 			});
 		});
 		// Stable refs; subscribe once.

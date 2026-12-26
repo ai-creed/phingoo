@@ -1,0 +1,15 @@
+{
+	"id": "claude-2.1.301-y178d1",
+	"cli": "claude",
+	"cliVersion": "2.1.301",
+	"tier": "real-model",
+	"repo": "damp-ferry-js-y178d1",
+	"scenario": "default/fresh:question,idle,fix-tests,clear,idle",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/cc/2.1.301/node_modules/.bin/claude --model claude-haiku-5-5 --permission-mode default",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798225601316,
+	"durationSec": 231.493,
+	"exitCode": 129
+}

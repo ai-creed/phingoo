@@ -1,0 +1,15 @@
+{
+	"id": "aider-0.84.0-add-file-yes-403",
+	"cli": "aider",
+	"cliVersion": "0.84.0",
+	"tier": "scripted-model",
+	"repo": "nimble-violet-aider-403",
+	"scenario": "add-file-yes",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/aider/0.84.0/bin/aider --model openai/scripted-model --openai-api-base http://127.0.0.1:40393/v1 --openai-api-key sk-mock --no-check-update --analytics-disable --no-show-model-warnings --no-gitignore --no-auto-commits --edit-format diff",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798222373287,
+	"durationSec": 93.004,
+	"exitCode": 0
+}

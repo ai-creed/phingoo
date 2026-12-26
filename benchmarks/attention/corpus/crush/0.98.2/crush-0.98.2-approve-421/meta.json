@@ -1,0 +1,15 @@
+{
+	"id": "crush-0.98.2-approve-421",
+	"cli": "crush",
+	"cliVersion": "0.98.2",
+	"tier": "scripted-model",
+	"repo": "tidal-anchor-crush-421",
+	"scenario": "approve",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/crush/0.98.2/node_modules/.bin/crush",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798225783394,
+	"durationSec": 56.861,
+	"exitCode": 0
+}
