@@ -3,6 +3,7 @@ import type { MutableRefObject } from "react";
 import type { ProcessSession } from "../../../shared/models/process-session";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
 import type { Worktree } from "../../../shared/models/worktree";
+import { discardTerminal } from "../../features/terminals/logic/discard-terminal";
 import { notifyToast } from "../../features/ui/toast/ToastProvider";
 import { commandSubmitKey } from "../../lib/command-submit-key";
 import {
@@ -106,15 +107,9 @@ export function useFloatingShellActions(
 	const teardownOrphan = useCallback(
 		async (terminalSessionId: string | null) => {
 			if (!terminalSessionId) return;
-			try {
-				await stopSession(terminalSessionId);
-			} catch {
-				// best effort
-			}
-			outputPreviewBuffersRef.current.delete(terminalSessionId);
-			removeSession(terminalSessionId);
+			await discardTerminal({ stopSession, removeSession }, terminalSessionId);
 		},
-		[stopSession, removeSession, outputPreviewBuffersRef],
+		[stopSession, removeSession],
 	);
 
 	const handleAddFloatingShell = useCallback(async () => {

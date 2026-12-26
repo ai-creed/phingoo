@@ -38,6 +38,7 @@ type Options = {
 
 export type UseProcessActions = {
 	handleAddAdHoc: () => Promise<void>;
+	handleStartShellInSlot: (slotIndex: number) => Promise<void>;
 	/** Spawn an ad-hoc shell PTY + build its ProcessSession, or null on failure
 	 * (a toast is shown). When `command` is given it is RECORDED on the session
 	 * but NOT sent — the caller sends it after subscribing to exit. Caller places
@@ -46,6 +47,13 @@ export type UseProcessActions = {
 		command?: string;
 		label?: string;
 	}) => Promise<ProcessSession | null>;
+	/** Gives a started process its pane: in the slot it was started for, if that
+	 * is still free, else in the next one. Resolves to false, with its terminal
+	 * stopped, when there is none: its worktree is gone, or the layout is full. */
+	placeProcess: (
+		process: ProcessSession,
+		slotIndex?: number,
+	) => Promise<boolean>;
 	handleCloseProcess: (processId: string) => Promise<void>;
 	handleLaunchPreset: (presetId: string) => Promise<void>;
 	handleStopProcess: (processId: string) => Promise<void>;
@@ -130,18 +138,55 @@ export function useProcessActions(options: Options): UseProcessActions {
 		[worktree, workspaceId, createSession, getWorkspaceStateById],
 	);
 
+	const placeProcess = useCallback(
+		async (process: ProcessSession, slotIndex?: number): Promise<boolean> => {
+			const { workspaceId: ownerId, worktreeId, terminalSessionId } = process;
+			const session =
+				getWorkspaceStateById(ownerId)?.sessionsByWorktreeId[worktreeId];
+			createScopedWorkspaceDispatch(ownerId)(
+				slotIndex !== undefined && session?.slotProcessIds[slotIndex] === null
+					? {
+							type: "session/placeProcessInNewSlot",
+							worktreeId,
+							process,
+							layoutId: session.terminalLayoutId,
+							slotIndex,
+						}
+					: // Auto-places into the first empty slot, else promotes the layout
+						// bucket (see workspace-state reducer).
+						{ type: "session/registerProcess", worktreeId, process },
+			);
+			if (getWorkspaceStateById(ownerId)?.processSessionsById[process.id]) {
+				return true;
+			}
+			if (terminalSessionId) {
+				await discardTerminal(
+					{ stopSession, removeSession },
+					terminalSessionId,
+				);
+			}
+			return false;
+		},
+		[
+			getWorkspaceStateById,
+			createScopedWorkspaceDispatch,
+			stopSession,
+			removeSession,
+		],
+	);
+
 	const handleAddAdHoc = useCallback(async () => {
-		if (!workspaceId) return;
 		const process = await spawnAdHocProcess();
-		if (!process) return;
-		// registerProcess auto-places into the first empty slot, else promotes the
-		// layout bucket (see workspace-state reducer).
-		createScopedWorkspaceDispatch(workspaceId)({
-			type: "session/registerProcess",
-			worktreeId: process.worktreeId,
-			process,
-		});
-	}, [workspaceId, spawnAdHocProcess, createScopedWorkspaceDispatch]);
+		if (process) await placeProcess(process);
+	}, [spawnAdHocProcess, placeProcess]);
+
+	const handleStartShellInSlot = useCallback(
+		async (slotIndex: number) => {
+			const process = await spawnAdHocProcess();
+			if (process) await placeProcess(process, slotIndex);
+		},
+		[spawnAdHocProcess, placeProcess],
+	);
 
 	const handleCloseProcess = useCallback(
 		async (processId: string) => {
@@ -216,32 +261,29 @@ export function useProcessActions(options: Options): UseProcessActions {
 				notifyToast("Failed to launch preset");
 				return;
 			}
-			createScopedWorkspaceDispatch(targetWorkspaceId)({
-				type: "session/registerProcess",
+			const isPlaced = await placeProcess({
+				id: crypto.randomUUID(),
+				workspaceId: targetWorkspaceId,
 				worktreeId: targetWorktree.id,
-				process: {
-					id: crypto.randomUUID(),
-					workspaceId: targetWorkspaceId,
-					worktreeId: targetWorktree.id,
-					terminalSessionId: terminal.id,
-					origin: "preset",
-					presetId: preset.id,
-					label: preset.label,
-					command: preset.command,
-					status: "running",
-					lastActivityAt: null,
-					lastOutputPreview: null,
-					exitCode: null,
-					pinned: true,
-					attentionState: "idle",
-					agentAttentionReasons: {},
-					agentAttentionClearedAt: null,
-					agentDetected: isAgentProcess(preset.label, preset.command),
-					provider: detectAgentProvider(preset.command, preset.label, null),
-					resumeCommand: null,
-					resumePending: false,
-				},
+				terminalSessionId: terminal.id,
+				origin: "preset",
+				presetId: preset.id,
+				label: preset.label,
+				command: preset.command,
+				status: "running",
+				lastActivityAt: null,
+				lastOutputPreview: null,
+				exitCode: null,
+				pinned: true,
+				attentionState: "idle",
+				agentAttentionReasons: {},
+				agentAttentionClearedAt: null,
+				agentDetected: isAgentProcess(preset.label, preset.command),
+				provider: detectAgentProvider(preset.command, preset.label, null),
+				resumeCommand: null,
+				resumePending: false,
 			});
+			if (!isPlaced) return;
 			// Submit with the platform's Enter byte: `\r` on Windows (ConPTY only
 			// runs a line on CR), `\n` elsewhere — see commandSubmitKey.
 			await sendInput(terminal.id, `${preset.command}${commandSubmitKey()}`);
@@ -252,7 +294,7 @@ export function useProcessActions(options: Options): UseProcessActions {
 			workspaceState.commandPresets,
 			createSession,
 			sendInput,
-			createScopedWorkspaceDispatch,
+			placeProcess,
 		],
 	);
 
@@ -360,7 +402,9 @@ export function useProcessActions(options: Options): UseProcessActions {
 
 	return {
 		handleAddAdHoc,
+		handleStartShellInSlot,
 		spawnAdHocProcess,
+		placeProcess,
 		handleCloseProcess,
 		handleLaunchPreset,
 		handleStopProcess,

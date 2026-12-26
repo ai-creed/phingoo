@@ -968,7 +968,9 @@ function AppContent() {
 
 	const {
 		handleAddAdHoc,
+		handleStartShellInSlot,
 		spawnAdHocProcess,
+		placeProcess,
 		handleCloseProcess,
 		handleLaunchPreset,
 		handleRestartProcess,
@@ -1111,31 +1113,10 @@ function AppContent() {
 			};
 			// An empty-slot launcher passes a slotIndex to land in THAT slot; the
 			// chrome bar omits it and auto-places (fill first empty, else promote).
-			createScopedWorkspaceDispatch(targetWorkspaceId)(
-				slotIndex === undefined
-					? {
-							type: "session/registerProcess",
-							worktreeId: targetWorktree.id,
-							process,
-						}
-					: {
-							type: "session/placeProcessInNewSlot",
-							worktreeId: targetWorktree.id,
-							process,
-							layoutId: activeSession?.terminalLayoutId ?? "1",
-							slotIndex,
-						},
-			);
+			if (!(await placeProcess(process, slotIndex))) return;
 			await sendInput(terminal.id, `${command}${commandSubmitKey()}`);
 		},
-		[
-			activeWorktree,
-			activeWorkspaceId,
-			activeSession,
-			createSession,
-			sendInput,
-			createScopedWorkspaceDispatch,
-		],
+		[activeWorktree, activeWorkspaceId, createSession, sendInput, placeProcess],
 	);
 
 	const activeWhisperState = activeWorktree
@@ -1214,22 +1195,6 @@ function AppContent() {
 			});
 		},
 		[activeWorktree, dispatch],
-	);
-
-	const handleStartShellInSlot = useCallback(
-		async (slotIndex: number) => {
-			if (!activeWorktree || !activeSession) return;
-			const process = await spawnAdHocProcess();
-			if (!process) return; // spawn failed -> toast shown, no orphan
-			dispatch({
-				type: "session/placeProcessInNewSlot",
-				worktreeId: activeWorktree.id,
-				process,
-				layoutId: activeSession.terminalLayoutId,
-				slotIndex,
-			});
-		},
-		[activeWorktree, activeSession, spawnAdHocProcess, dispatch],
 	);
 
 	const handleSelectLayout = useCallback(

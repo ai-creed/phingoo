@@ -266,6 +266,8 @@ export function renderApp(
 			});
 			return replies[0];
 		},
+		/** Of the terminals, as the last render hands them out. */
+		actions: () => now().processes,
 		addShell: () => does(() => now().processes.handleAddAdHoc()),
 		restart: (processId: string) =>
 			does(() => now().processes.handleRestartProcess(processId)),
