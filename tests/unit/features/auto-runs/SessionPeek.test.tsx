@@ -178,7 +178,9 @@ const screenText = (term = terminals.at(-1)!) => {
 };
 
 const one = (selector: string) => document.querySelector<HTMLElement>(selector);
-const region = () => screen.getByRole("region", { name: LABEL });
+// By attribute: with a real xterm in the document, a role query takes hundreds
+// of milliseconds.
+const region = () => one(`[role="region"][aria-label="${LABEL}"]`)!;
 const shown = () => one(".rv-peek")!.textContent;
 const age = () => one(".rv-peek-age")?.textContent ?? null;
 const topRow = () => one(".rv-peek-window")!.dataset.topRow;

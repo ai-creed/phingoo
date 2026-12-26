@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-// Must stay ahead of anything that loads xterm.
-import { installXtermJsdomPolyfills } from "../../terminals/helpers/xterm-jsdom.js";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +13,8 @@ import type {
 import { RunsView } from "../../../../src/features/auto-runs/components/RunsView.js";
 import { InsightsOverlay } from "../../../../src/features/insights/InsightsOverlay.js";
 import { makeRow } from "../../plugins/helpers/make-auto-run-json.js";
+
+vi.mock("xterm", () => import("./fake-xterm.js"));
 
 const NOW = Date.parse("2026-12-09T20:00:00.000Z");
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -33,7 +33,6 @@ let listState: AutoRunsState;
 let pushState: (state: AutoRunsState) => void;
 
 beforeEach(() => {
-	installXtermJsdomPolyfills();
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
 	calls.length = 0;
@@ -259,8 +258,7 @@ describe("RunView", () => {
 		expect(factSub("watched by")).toBe("waiting on this run now");
 		expect(factValue("resumes")).toBe("2 of 2 by the supervisor");
 		expect(factSub("resumes")).toBe("1 by you · 3 restarts");
-		// Not the whole view: a peek's stylesheet is full of percentages.
-		expect(textOf(".rv-facts")).not.toContain("%");
+		expect(textOf("[data-testid=run-view]")).not.toContain("%");
 
 		rerender(view(ready([run({ run: { supervisor: null, turn: null } })])));
 		expect(factValue("whose turn")).toBe("no open turn");
@@ -718,12 +716,6 @@ describe("RunView keyboard and focus", () => {
 	describe("a peek that goes away", () => {
 		const peekRegion = () =>
 			pane("claude").querySelector<HTMLElement>(".rv-peek[tabindex]");
-		// By selector: a role query over xterm's DOM takes seconds.
-		const backControl = () => one(".rv-back");
-		const tab = () =>
-			all("button").find((el) =>
-				el.textContent!.startsWith("runs"),
-			) as HTMLElement;
 
 		function sendPeek(kind: "reset" | "unavailable") {
 			const of = { runId: "a", agent: "claude" };
@@ -776,7 +768,7 @@ describe("RunView keyboard and focus", () => {
 			expect(document.activeElement).toBe(peekRegion());
 
 			lose();
-			expect(document.activeElement).toBe(backControl());
+			expect(document.activeElement).toBe(back());
 			escape();
 			expect(runView()).toBeNull();
 			expect(onClose).not.toHaveBeenCalled();
@@ -786,9 +778,9 @@ describe("RunView keyboard and focus", () => {
 			"leaves the focus that is elsewhere when %s",
 			async (_name, lose) => {
 				await opened();
-				tab().focus();
+				runsTab().focus();
 				lose();
-				expect(document.activeElement).toBe(tab());
+				expect(document.activeElement).toBe(runsTab());
 			},
 		);
 
@@ -800,10 +792,10 @@ describe("RunView keyboard and focus", () => {
 
 			sendPeek("unavailable");
 			expect(peekRegion()).toBeNull();
-			tab().focus();
+			runsTab().focus();
 			sendPeek("reset");
 			expect(peekRegion()).not.toBeNull();
-			expect(document.activeElement).toBe(tab());
+			expect(document.activeElement).toBe(runsTab());
 		});
 	});
 
