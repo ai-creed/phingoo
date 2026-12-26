@@ -56,10 +56,12 @@ export function hasRepositoryMoved(
  * A saved workspace as it is opened at `rootPath` now. If its repository has
  * moved, the ids of its worktrees, which are paths, move along; `movedIds` has
  * the new id of each. An id that git still lists stays: after a move git can
- * go on naming a linked worktree by its old path.
+ * go on naming a linked worktree by its old path. So does one whose new id
+ * another session has.
  *
- * A linked worktree also moves without the main one. Nothing but the folder
- * that is opened tells where to, so only the one it was saved at is followed.
+ * A linked worktree also moves without the main one, and takes along those
+ * inside its folder. Nothing but the folder that is opened tells where to, so
+ * only the one it was saved at is followed.
  */
 export function relocateSnapshot(
 	saved: WorkspaceSnapshot,
@@ -70,30 +72,32 @@ export function relocateSnapshot(
 	const movedIds: Record<string, string> = {};
 	const currentId = (id: string) => movedIds[id] ?? id;
 	const isListed = (id: string) => worktrees.some((entry) => entry.id === id);
+	const hasSession = (id: string) => savedIds.map(currentId).includes(id);
+	const moveFolder = (from: string, to: string) => {
+		for (const savedId of new Set([saved.selectedWorktreeId, ...savedIds])) {
+			if (!savedId) continue;
+			const id = currentId(savedId);
+			if (isListed(id)) continue;
+			if (id !== from && !id.startsWith(`${from}/`)) continue;
+			const movedId = to + id.slice(from.length);
+			if (!hasSession(movedId)) movedIds[savedId] = movedId;
+		}
+	};
+
 	if (hasRepositoryMoved(saved.repositoryPath, savedIds, worktrees)) {
 		// Sessions are saved in git's order, the main worktree first.
 		const from = savedIds.includes(saved.repositoryPath)
 			? savedIds[0]
 			: saved.repositoryPath;
-		const to = worktrees.find(({ isMain }) => isMain)?.id ?? rootPath;
-		for (const id of [saved.selectedWorktreeId, ...savedIds]) {
-			if (!id || isListed(id)) continue;
-			if (id === from || id.startsWith(`${from}/`)) {
-				movedIds[id] = to + id.slice(from.length);
-			}
-		}
+		moveFolder(from, worktrees.find(({ isMain }) => isMain)?.id ?? rootPath);
 	}
+	const savedAt = currentId(saved.repositoryPath);
 	const wasLinked = savedIds.indexOf(saved.repositoryPath) > 0;
 	const isLinked = worktrees.some(
 		({ id, isMain }) => id === rootPath && !isMain,
 	);
-	if (
-		wasLinked &&
-		isLinked &&
-		!isListed(currentId(saved.repositoryPath)) &&
-		!savedIds.map(currentId).includes(rootPath)
-	) {
-		movedIds[saved.repositoryPath] = rootPath;
+	if (wasLinked && isLinked && !isListed(savedAt) && !hasSession(rootPath)) {
+		moveFolder(savedAt, rootPath);
 	}
 
 	return {

@@ -665,6 +665,15 @@ describe("a workspace saved at the folder of a linked worktree", () => {
 			{ "/repos/B-f": "/repos/C-f" },
 		],
 		[
+			"was moved with another one inside",
+			["/repos/B", "/repos/B-f", "/repos/B-f/.worktrees/g"],
+			["/repos/B", "/repos/C-f", "/repos/C-f/.worktrees/g"],
+			{
+				"/repos/B-f": "/repos/C-f",
+				"/repos/B-f/.worktrees/g": "/repos/C-f/.worktrees/g",
+			},
+		],
+		[
 			"was renamed with the folder that holds both",
 			["/repos/B", "/repos/B-f"],
 			["/work/B", "/work/B-f"],
@@ -694,17 +703,23 @@ describe("a workspace saved at the folder of a linked worktree", () => {
 
 				await app.add(is[1], {
 					opened: at(is[1]),
-					worktrees: treesAt(is[0], is[1]),
+					worktrees: is.map((path, index) => worktree(path, index === 0)),
 				});
 
 				expect(app.entry().workspaceState?.selectedWorktreeId).toBe(is[1]);
 				expect(app.note(is[1])).toBe(`saved ${was[1]}`);
 				expect(app.terminals(is[1])).toEqual(["t1"]);
-				expect(app.savedNote(is[0])).toBe(`saved ${was[0]}`);
-				expect(app.savedNote(is[1])).toBe(`saved ${was[1]}`);
+				expect(is.map((id) => app.savedNote(id))).toEqual(
+					was.map((id) => `saved ${id}`),
+				);
 				expect(app.savedNote(was[1])).toBeUndefined();
 				expect(backend.created).toEqual([is[1]]);
 				expect(backend.rebaseWorktreeIds.mock.calls).toEqual([[moved]]);
+
+				for (const inside of is.slice(2)) {
+					await app.selectRow(inside);
+					expect(app.terminals(inside)).toEqual(["t2"]);
+				}
 			},
 		);
 	});

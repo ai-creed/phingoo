@@ -631,6 +631,13 @@ describe("relocateSnapshot", () => {
 			["/new", "/older/f"],
 		],
 		[
+			"no worktree to where another one has a session",
+			wasIn("/old", "/old", "/new/f", "/old/f"),
+			"/new",
+			listed("/new", "/new/f"),
+			["/new", "/new/f", "/old/f"],
+		],
+		[
 			"both when it was saved at the linked one",
 			wasIn("/old/f", "/old", "/old/f"),
 			"/new",
@@ -669,6 +676,57 @@ describe("relocateSnapshot", () => {
 			["/repos/C/.bare", "/repos/C/main"],
 		],
 	])("follows the linked worktree it was saved at when %s", expectIds);
+
+	it.each<Move>([
+		[
+			"goes along",
+			wasIn("/r/B-f", "/r/B", "/r/B-f", "/r/B-f/.worktrees/g"),
+			"/r/C-f",
+			listed("/r/B", "/r/C-f", "/r/C-f/.worktrees/g"),
+			["/r/B", "/r/C-f", "/r/C-f/.worktrees/g"],
+		],
+		[
+			"goes along when the repository has moved too",
+			wasIn("/old/f", "/old", "/old/f", "/old/f/.worktrees/g"),
+			"/new/h",
+			listed("/new", "/new/h", "/new/h/.worktrees/g"),
+			["/new", "/new/h", "/new/h/.worktrees/g"],
+		],
+		[
+			"stays where git still lists it",
+			wasIn("/r/B-f", "/r/B", "/r/B-f", "/r/B-f/.worktrees/g"),
+			"/r/C-f",
+			listed("/r/B", "/r/C-f", "/r/B-f/.worktrees/g"),
+			["/r/B", "/r/C-f", "/r/B-f/.worktrees/g"],
+		],
+		[
+			"stays where git lists it since the repository has moved",
+			wasIn("/old/f", "/old", "/old/f", "/old/f/.worktrees/g"),
+			"/new/h",
+			listed("/new", "/new/h", "/new/f/.worktrees/g"),
+			["/new", "/new/h", "/new/f/.worktrees/g"],
+		],
+		[
+			"stays when another one has a session where it would go",
+			wasIn(
+				"/r/B-f",
+				"/r/B",
+				"/r/B-f",
+				"/r/C-f/.worktrees/g",
+				"/r/B-f/.worktrees/g",
+			),
+			"/r/C-f",
+			listed("/r/B", "/r/C-f", "/r/C-f/.worktrees/g"),
+			["/r/B", "/r/C-f", "/r/C-f/.worktrees/g", "/r/B-f/.worktrees/g"],
+		],
+		[
+			"stays when the worktree around it has not moved",
+			wasIn("/r/B-f", "/r/B", "/r/B-f", "/r/B-f/.worktrees/g"),
+			"/r/new",
+			listed("/r/B", "/r/B-f", "/r/new"),
+			["/r/B", "/r/B-f", "/r/B-f/.worktrees/g"],
+		],
+	])("a worktree inside the linked one it was saved at %s", expectIds);
 
 	it.each<Move>([
 		[
