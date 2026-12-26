@@ -44,6 +44,7 @@ let base: string;
 let root: string;
 /** What `show` says of each agent's log; a test changes it between shows. */
 let logs: { claude: AgentOver; codex: AgentOver };
+let restarts: number;
 const services: { stop(): void }[] = [];
 
 const logOf = (name: string) => join(root, `${name}.log`);
@@ -60,6 +61,7 @@ beforeEach(() => {
 		claude: { sessionLog: logOf("claude") },
 		codex: { sessionLog: logOf("codex") },
 	};
+	restarts = 0;
 });
 
 afterEach(() => {
@@ -68,7 +70,7 @@ afterEach(() => {
 });
 
 function shown(runId: string): ShowResult {
-	const show = makeShow(makeRun({ id: runId }));
+	const show = makeShow(makeRun({ id: runId, restarts }));
 	return {
 		ok: true,
 		data: {
@@ -138,9 +140,9 @@ function start(over: Over = {}) {
 }
 
 const summary = ([viewer, event]: [number, AutoRunPeekEvent]) =>
-	event.kind === "unavailable"
-		? `${viewer} ${event.agent} unavailable`
-		: `${viewer} ${event.agent} ${event.kind}:${Buffer.from(event.bytes)}`;
+	"bytes" in event
+		? `${viewer} ${event.agent} ${event.kind}:${Buffer.from(event.bytes)}`
+		: `${viewer} ${event.agent} ${event.kind}`;
 
 describe("createAutoRunsService: the session peek", () => {
 	it("peek status per agent", async () => {
@@ -302,6 +304,56 @@ describe("createAutoRunsService: the session peek", () => {
 		expect(statuses()).toEqual(["attached", "ended"]);
 		await until(() => expect(peeks).toHaveLength(3));
 		expect(summary(peeks[2])).toBe("1 claude reset:back");
+	});
+
+	it("an agent whose session ends closes its peek, and one that comes back is attached again", async () => {
+		const { opened, reread, peeks } = start({ follow: followSessionLog });
+		logs.codex = { alive: false };
+		await opened();
+		await until(() => expect(peeks).toHaveLength(1));
+		logs.claude = { alive: false };
+		await reread();
+		await reread();
+		expect(peeks.map(summary)).toEqual([
+			"1 claude reset:claude says",
+			"1 claude closed",
+		]);
+		logs.claude = { sessionLog: logOf("claude") };
+		await reread();
+		await until(() => expect(peeks).toHaveLength(3));
+		expect(summary(peeks[2])).toBe("1 claude reset:claude says");
+	});
+
+	it("a run restarted between two shows closes its peeks and attaches them again", async () => {
+		const { follow, followers, reading } = fakeFollow();
+		const { show, opened, reread, peeks } = start({ follow });
+		await opened();
+		restarts = 1;
+		show.mockResolvedValueOnce({ ok: false, reason: "failed", message: "no" });
+		await reread();
+		expect(peeks).toEqual([]);
+		await reread();
+		expect(peeks.map(summary)).toEqual(["1 claude closed", "1 codex closed"]);
+		expect(followers).toHaveLength(4);
+		expect(reading()).toEqual(followers.slice(2));
+		followers[2].onBytes("reset", Buffer.from("new"));
+		expect(summary(peeks[2])).toBe("1 claude reset:new");
+
+		await reread();
+		expect(followers).toHaveLength(4);
+		expect(peeks).toHaveLength(3);
+	});
+
+	it("a run opened again after a restart closes nothing", async () => {
+		const { follow, followers } = fakeFollow();
+		const { service, opened, reread, peeks } = start({ follow });
+		await opened();
+		service.setView(1, open(null));
+		restarts = 1;
+		service.setView(1, open(A));
+		await reread();
+		expect(followers).toHaveLength(4);
+		expect(peeks).toEqual([]);
 	});
 
 	it.each([

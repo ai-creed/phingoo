@@ -76,10 +76,9 @@ function PeekScreen({
 			setTopRow(peekTopRow(lowestRowWithText(term), term.rows));
 		};
 		const detach = stream.attach(agent, (event) => {
-			if (event.kind === "unavailable") return;
 			// Written, not `term.reset()`, which would overtake queued writes.
-			if (event.kind === "reset") term.write("\x1bc");
-			term.write(event.bytes, drawn);
+			if (event.kind !== "append") term.write("\x1bc");
+			term.write("bytes" in event ? event.bytes : "", drawn);
 		});
 		return () => {
 			disposed = true;
@@ -138,8 +137,10 @@ export function SessionPeek({
 		() =>
 			stream.attach(name, (event) =>
 				setLog((previous) => {
-					if (event.kind === "unavailable") {
-						return { ...previous, lost: true, started: false };
+					// The next bytes may be another session's.
+					if (!("bytes" in event)) {
+						const lost = event.kind === "unavailable";
+						return { lost, started: false, appendedAt: null };
 					}
 					const appendedAt =
 						event.kind === "append" ? event.at : previous.appendedAt;

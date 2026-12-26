@@ -174,6 +174,8 @@ export function createAutoRunsService(deps: {
 	>();
 	// The followers of each open run, by agent.
 	const peeks = new Map<string, Map<string, Peek>>();
+	// The restarts each open run's last show reported.
+	const restartsShown = new Map<string, number>();
 	const detailListeners = new Set<
 		(viewerId: number, event: AutoRunDetailEvent) => void
 	>();
@@ -217,9 +219,12 @@ export function createAutoRunsService(deps: {
 		}
 	}
 
-	function startPeek(runId: string, agent: string, sessionLog: string): void {
-		const ofRun = peeks.get(runId) ?? new Map<string, Peek>();
-		peeks.set(runId, ofRun);
+	function startPeek(
+		ofRun: Map<string, Peek>,
+		runId: string,
+		agent: string,
+		sessionLog: string,
+	): void {
 		const current = () => peeks.get(runId)?.get(agent) === peek;
 		const peek: Peek = {
 			sessionLog,
@@ -243,6 +248,7 @@ export function createAutoRunsService(deps: {
 		for (const { follower } of peeks.get(runId)?.values() ?? [])
 			follower.stop();
 		peeks.delete(runId);
+		restartsShown.delete(runId);
 	}
 
 	function stopAllPeeks(): void {
@@ -250,22 +256,33 @@ export function createAutoRunsService(deps: {
 	}
 
 	/** Makes the run's followers match the logs its latest show allows. */
-	function attachPeeks(runId: string, logs: Map<string, string>): void {
-		for (const [agent, { sessionLog, follower }] of peeks.get(runId) ?? []) {
-			if (logs.get(agent) === sessionLog) continue;
+	function attachPeeks(
+		runId: string,
+		logs: Map<string, string>,
+		restarts: number,
+	): void {
+		// whisper appends a restarted session to the same log.
+		const restarted = restarts > (restartsShown.get(runId) ?? restarts);
+		restartsShown.set(runId, restarts);
+		const ofRun = peeks.get(runId) ?? new Map<string, Peek>();
+		peeks.set(runId, ofRun);
+		for (const [agent, { sessionLog, follower }] of ofRun) {
+			if (!restarted && logs.get(agent) === sessionLog) continue;
 			follower.stop();
-			peeks.get(runId)?.delete(agent);
+			ofRun.delete(agent);
+			tellPeek({ runId, agent, kind: "closed" });
 		}
 		for (const [agent, sessionLog] of logs) {
-			if (!peeks.get(runId)?.has(agent)) startPeek(runId, agent, sessionLog);
+			if (!ofRun.has(agent)) startPeek(ofRun, runId, agent, sessionLog);
 		}
 	}
 
 	/** A viewer that joins has seen none of the bytes, so each log starts over. */
 	function restartPeeks(runId: string): void {
-		for (const [agent, { sessionLog, follower }] of peeks.get(runId) ?? []) {
+		const ofRun = peeks.get(runId) ?? new Map<string, Peek>();
+		for (const [agent, { sessionLog, follower }] of ofRun) {
 			follower.stop();
-			startPeek(runId, agent, sessionLog);
+			startPeek(ofRun, runId, agent, sessionLog);
 		}
 	}
 
@@ -381,7 +398,9 @@ export function createAutoRunsService(deps: {
 			for (const [viewerId, view] of views) {
 				if (view.runId === runId) tell(detailListeners, viewerId, event);
 			}
-			if (logs && openRunIds().has(runId)) attachPeeks(runId, logs);
+			if (event.ok && logs && openRunIds().has(runId)) {
+				attachPeeks(runId, logs, event.detail.run.restarts);
+			}
 		}
 		scheduleShow();
 	}

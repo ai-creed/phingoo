@@ -9,14 +9,14 @@ export type PeekStream = { attach(agent: string, sink: Sink): () => void };
 type Held = { events: AutoRunPeekEvent[]; bytes: number };
 
 const lengthOf = (event: AutoRunPeekEvent) =>
-	event.kind === "unavailable" ? 0 : event.bytes.length;
+	"bytes" in event ? event.bytes.length : 0;
 
 /** Cuts the oldest bytes, so a pane that is never drawn does not grow. */
 function trim(held: Held): void {
 	const { events } = held;
 	for (let i = 0; held.bytes > HELD_BYTES; ) {
 		const event = events[i];
-		if (event.kind === "unavailable") return;
+		if (!("bytes" in event)) return;
 		const cut = Math.min(held.bytes - HELD_BYTES, event.bytes.length);
 		held.bytes -= cut;
 		// The first stays even when empty: it is what clears the screen.
@@ -30,7 +30,7 @@ function trim(held: Held): void {
 }
 
 function createPeekStore() {
-	// Each agent's events since its last reset.
+	// Each agent's events since its last one that was not an append.
 	const held = new Map<string, Held>();
 	const sinks = new Map<string, Set<Sink>>();
 	return {

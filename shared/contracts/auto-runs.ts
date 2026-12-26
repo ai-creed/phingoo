@@ -92,7 +92,9 @@ export type AutoRunPeekEvent =
 			bytes: Uint8Array;
 			at: number;
 	  }
-	| { runId: string; agent: string; kind: "unavailable" }; // the log stopped being a file inside the root
+	// unavailable: the log stopped being a file inside the root
+	// closed: that session is over; bytes that follow are another one's
+	| { runId: string; agent: string; kind: "unavailable" | "closed" };
 export type AutoRunTurnResult =
 	| { ok: true; entries: AutoRunEntry[]; nextCursor: string | null }
 	| { ok: false; message: string };

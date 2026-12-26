@@ -167,6 +167,7 @@ const lost: AutoRunPeekEvent = {
 	agent: "claude",
 	kind: "unavailable",
 };
+const closed: AutoRunPeekEvent = { ...lost, kind: "closed" };
 
 const screenText = (term = terminals.at(-1)!) => {
 	const buffer = term.buffer.active;
@@ -434,6 +435,60 @@ describe("SessionPeek states", () => {
 		expect(age()).toBe("output 1m ago");
 		expect(health()).toBe(before.replace("2m", "3m"));
 		expect(one(".rv-state")!.className).toBe("rv-state hw hw--working");
+	});
+
+	it("a session that ended and started again counts from its own last output", async () => {
+		const { rerender } = await mount();
+		await push(bytes("reset", "old"));
+		await push(bytes("append", " output", { at: NOW - 5000 }));
+		await push(closed);
+		rerender(<Harness view={agent({ peek: "ended" })} />);
+		expect(shown()).toBe("session ended");
+
+		rerender(<Harness view={agent({ lastOutputAt: ago(30) })} />);
+		await flush();
+		expect(shown()).toContain("attaching to the session");
+		expect(screenText()).toBe("");
+		await push(bytes("reset", "new"));
+		expect(screenText()).toBe("new");
+		expect(age()).toBe("output 30s ago");
+		await push(bytes("append", " output", { at: NOW - 2000 }));
+		expect(age()).toBe("output 2s ago");
+	});
+
+	it("a session that is replaced while it is shown leaves neither its screen nor its time", async () => {
+		const { rerender } = await mount();
+		await push(bytes("reset", "old"));
+		await push(bytes("append", " output", { at: NOW - 5000 }));
+		rerender(<Harness view={agent({ lastOutputAt: ago(30) })} />);
+		await push(closed);
+		expect(shown()).toContain("attaching to the session");
+		expect(screenText()).toBe("");
+		await push(bytes("append", "late"));
+		await push(bytes("reset", "new"));
+		expect(screenText()).toBe("new");
+		expect(age()).toBe("output 30s ago");
+	});
+
+	it("a pane drawn after its session closed gets none of its bytes", async () => {
+		const { rerender } = render(<Harness view={agent()} drawn={false} />);
+		await push(bytes("reset", "old"));
+		await push(bytes("append", " output"));
+		await push(closed);
+		await push(bytes("append", " late"));
+		rerender(<Harness view={agent()} />);
+		await flush();
+		expect(shown()).toContain("attaching to the session");
+		expect(screenText()).toBe("");
+	});
+
+	it("a log that was lost counts from the last output again", async () => {
+		await mount(agent({ lastOutputAt: ago(30) }));
+		await push(bytes("reset", "old"));
+		await push(bytes("append", " output", { at: NOW - 5000 }));
+		await push(lost);
+		await push(bytes("reset", "new"));
+		expect(age()).toBe("output 30s ago");
 	});
 
 	it("says nothing of output when none is known", async () => {
