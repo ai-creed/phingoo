@@ -80,15 +80,19 @@ function deriveExitedContext(
 	return process.exitCode != null ? `exit ${process.exitCode}` : "exit 0";
 }
 
+export function formatShortAge(ageMs: number): string {
+	const secs = Math.max(1, Math.floor(ageMs / 1000));
+	if (secs < 60) return `${secs}s`;
+	const mins = Math.floor(secs / 60);
+	if (mins < 60) return `${mins}m`;
+	const hours = Math.floor(mins / 60);
+	if (hours < 24) return `${hours}h`;
+	return `${Math.floor(hours / 24)}d`;
+}
+
 // restarting intentionally shares the exited dot/state; context text disambiguates it
 export function formatRelativeQuiet(ageMs: number): string {
-	const secs = Math.max(1, Math.floor(ageMs / 1000));
-	if (secs < 60) return `quiet ${secs}s`;
-	const mins = Math.floor(secs / 60);
-	if (mins < 60) return `quiet ${mins}m`;
-	const hours = Math.floor(mins / 60);
-	if (hours < 24) return `quiet ${hours}h`;
-	return `quiet ${Math.floor(hours / 24)}d`;
+	return `quiet ${formatShortAge(ageMs)}`;
 }
 
 export function formatQuietAge(ageMs: number): string {

@@ -12,7 +12,19 @@ import type {
 const RUN_ID = "ar_20261209170705_e2aee85c";
 const TURN_ID = "t-1";
 
+const ENDED_STATES = ["done", "canceled", "setup_failed"];
+
 export function makeRun(over: Partial<AutoRun> = {}): AutoRun {
+	// whisper prints these as null for a run that has ended.
+	const ended: Partial<AutoRun> = ENDED_STATES.includes(over.state ?? "")
+		? {
+				lastEntryAt: null,
+				turn: null,
+				quiet: null,
+				progress: null,
+				supervisor: null,
+			}
+		: {};
 	return {
 		id: RUN_ID,
 		name: "project-alias",
@@ -43,6 +55,7 @@ export function makeRun(over: Partial<AutoRun> = {}): AutoRun {
 		startedBy: { origin: "phingoo:term-1" },
 		worktreePresent: true,
 		stateSince: "2026-12-09T17:07:05.000Z",
+		...ended,
 		...over,
 	};
 }
