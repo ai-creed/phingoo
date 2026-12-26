@@ -1489,6 +1489,7 @@ function AppContent() {
 		workspaceState,
 		appWorkspacesRef,
 		activeWorkspaceStateRef,
+		prevActiveWorkspaceIdRef,
 		pendingRestoreSessions,
 		setPendingRestoreSessions,
 		dispatch,

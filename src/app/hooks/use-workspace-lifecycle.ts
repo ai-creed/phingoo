@@ -473,10 +473,24 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					// late loop iterations still write to the workspace being hydrated.
 					const capturedId = openedId;
 					const localShadow = { current: nextWorkspaceState };
+					const stored = () =>
+						appWorkspacesRef.current.workspacesById[capturedId]?.workspaceState;
+					let seen = stored();
+					// The operator goes on using the workspace meanwhile, so each step
+					// has to build on their latest state. While it is not selected, a
+					// render since the last step shows it in the store; with none, only
+					// the shadow has the last step.
+					const latest = () => {
+						if (prevActiveWorkspaceIdRef.current === capturedId) {
+							return activeWorkspaceStateRef.current;
+						}
+						const rendered = stored();
+						const changed = rendered !== seen;
+						seen = rendered;
+						return (changed && rendered) || localShadow.current;
+					};
 					const scopedDispatch = (action: WorkspaceAction) => {
-						localShadow.current = workspaceReducer(localShadow.current, action);
-						// Otherwise the next selection builds on the state from before
-						// these terminals and drops them.
+						localShadow.current = workspaceReducer(latest(), action);
 						if (prevActiveWorkspaceIdRef.current === capturedId) {
 							activeWorkspaceStateRef.current = localShadow.current;
 						}

@@ -205,6 +205,7 @@ function setup(options: Setup = {}) {
 				workspaceState: workspaces.workspaceState,
 				appWorkspacesRef: workspaces.appWorkspacesRef,
 				activeWorkspaceStateRef: workspaces.activeWorkspaceStateRef,
+				prevActiveWorkspaceIdRef: workspaces.prevActiveWorkspaceIdRef,
 				pendingRestoreSessions: pending,
 				setPendingRestoreSessions: setPending,
 				dispatch: workspaces.dispatch,

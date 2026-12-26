@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { PersistedWorktreeSession } from "../../../shared/models/persisted-workspace-state";
 import type { Worktree } from "../../../shared/models/worktree";
@@ -30,6 +30,8 @@ type Options = {
 	workspaceState: WorkspaceState;
 	appWorkspacesRef: MutableRefObject<AppWorkspacesState>;
 	activeWorkspaceStateRef: MutableRefObject<WorkspaceState>;
+	/** The selected workspace, ahead of the render after a switch. */
+	prevActiveWorkspaceIdRef: MutableRefObject<string | null>;
 	pendingRestoreSessions: Record<string, PendingRestoreEntry>;
 	setPendingRestoreSessions: Dispatch<
 		SetStateAction<Record<string, PendingRestoreEntry>>
@@ -80,6 +82,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		workspaceState,
 		appWorkspacesRef,
 		activeWorkspaceStateRef,
+		prevActiveWorkspaceIdRef,
 		pendingRestoreSessions,
 		setPendingRestoreSessions,
 		dispatch,
@@ -87,6 +90,9 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		recreatePersistedProcesses,
 		agentResume,
 	} = options;
+	// An activation hands over its restores as they were when it began, and
+	// one of them may have been opened by hand before it finished.
+	const openedRestoresRef = useRef(new WeakSet<PersistedWorktreeSession>());
 
 	const handleSelectWorktree = useCallback(
 		async (worktreeId: string, targetContext?: TargetContext) => {
@@ -133,14 +139,16 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 
 			// The pending map value is tagged with its owning workspace id, but the
 			// fire path always dispatches through the GLOBAL `dispatch`, which routes
-			// to the active workspace. That is correct because visiting a worktree in
-			// a non-active (e.g. background-hydrated inactiveLive) workspace always
-			// goes through handleSelectSidebarWorktree, which calls activateWorkspace
-			// FIRST (making the target active) before delegating here — so by the time
-			// a pending session fires, its owning workspace IS the active one.
-			const pending = (targetContext?.pendingRestoreSessions ??
+			// to the active workspace. A worktree of another workspace is only
+			// reached through selectIn, which activates that workspace first and
+			// gives up if another one has been selected by the time it is loaded, so
+			// a pending session's owning workspace is the active one here.
+			const saved = (targetContext?.pendingRestoreSessions ??
 				pendingRestoreSessions)[worktreeId]?.session;
+			const pending =
+				saved && !openedRestoresRef.current.has(saved) ? saved : undefined;
 			if (pending) {
+				openedRestoresRef.current.add(pending);
 				dispatch({
 					type: "session/restoreSnapshot",
 					workspaceId: targetWorkspaceId,
@@ -273,14 +281,16 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 					nextBinding: { workspaceId, worktreeId: nextWorktreeId },
 				});
 			}
-			const targetContext =
-				workspaceId === appWorkspacesRef.current.activeWorkspaceId
-					? {
-							workspaceId,
-							worktrees,
-							workspaceState,
-						}
-					: await activateWorkspace(workspaceId);
+			let targetContext: TargetContext | null;
+			if (workspaceId === appWorkspacesRef.current.activeWorkspaceId) {
+				targetContext = { workspaceId, worktrees, workspaceState };
+			} else {
+				targetContext = await activateWorkspace(workspaceId);
+				// Loading can take long, and the operator may have moved on.
+				if (targetContext?.workspaceId !== prevActiveWorkspaceIdRef.current) {
+					return false;
+				}
+			}
 			if (!targetContext) return false;
 			const worktreeId = pick(targetContext.worktrees);
 			if (!worktreeId) return false;
@@ -289,6 +299,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		[
 			appWorkspacesRef,
 			activeWorkspaceStateRef,
+			prevActiveWorkspaceIdRef,
 			worktrees,
 			workspaceState,
 			activateWorkspace,
