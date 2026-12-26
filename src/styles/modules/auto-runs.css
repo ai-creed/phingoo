@@ -462,6 +462,215 @@
 		margin: 0 0 var(--space-2);
 		overflow-wrap: anywhere;
 	}
+	.rv .tm {
+		color: var(--muted-foreground);
+		flex: 0 0 auto;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	/* timeline: one solid rail with a node per phase and per turn; the node row
+	 * is the collapse control */
+	.rv-sec-hd {
+		flex-wrap: wrap;
+	}
+	.rv-tl-status {
+		white-space: nowrap;
+	}
+	.rv-tl-list {
+		padding: var(--space-3) var(--space-3) var(--space-3) 18px;
+		line-height: 1.6;
+	}
+	.tlx {
+		border-left: 2px solid var(--rail);
+	}
+	.tl-hd {
+		position: relative;
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		width: 100%;
+		min-width: 0;
+		padding: 3px 0 3px 16px;
+		background: none;
+		border: none;
+		text-align: left;
+		font-size: inherit;
+		cursor: pointer;
+	}
+	.tl-hd:hover,
+	.tl-hd:focus-visible {
+		background: var(--muted);
+	}
+	.tl-hd .node {
+		position: absolute;
+		left: -7px;
+		top: 6px;
+		width: 12px;
+		height: 12px;
+		background: var(--card);
+		border: 2px solid var(--foreground);
+	}
+	.tlp.closed > .tl-hd .node {
+		background: var(--foreground);
+	}
+	.tlt > .tl-hd .node {
+		left: -5px;
+		top: 8px;
+		width: 8px;
+		height: 8px;
+		border: none;
+		border-radius: 50%;
+		background: var(--muted-foreground);
+	}
+	.tlt.claude > .tl-hd .node {
+		background: var(--provider-claude);
+	}
+	.tlt.codex > .tl-hd .node {
+		background: var(--provider-codex);
+	}
+	.tl-hd .chev {
+		flex: 0 0 auto;
+		width: 10px;
+		color: var(--muted-foreground);
+	}
+	.tl-hd .nm {
+		flex: 0 0 auto;
+		font-weight: 600;
+		color: var(--foreground);
+	}
+	.tl-hd .nm.ag--claude {
+		color: var(--provider-claude);
+	}
+	.tl-hd .nm.ag--codex {
+		color: var(--provider-codex);
+	}
+	.tl-hd .nm.ag--ai-whisper {
+		color: var(--muted-foreground);
+	}
+	.tlp > .tl-hd .nm {
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		font-size: 10px;
+	}
+	.tl-hd .ti {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-secondary);
+	}
+	.tl-hd .meta {
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		color: var(--muted-foreground);
+	}
+	.tlp {
+		padding-bottom: var(--space-2);
+	}
+	.tlt-body {
+		padding: 2px 0 var(--space-2);
+	}
+	.tlt-body > .ld {
+		padding: 0 0 0 34px;
+	}
+	.tle {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-3);
+		padding-left: 34px;
+		font-family: var(--font-terminal);
+	}
+	.tle .who {
+		flex: 0 0 auto;
+		min-width: 10ch;
+		color: var(--muted-foreground);
+	}
+	.tle .who.ag--claude {
+		color: var(--provider-claude);
+	}
+	.tle .who.ag--codex {
+		color: var(--provider-codex);
+	}
+	.tle .x {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--muted-foreground);
+	}
+	.tle.said .x {
+		white-space: normal;
+		overflow-wrap: anywhere;
+		color: var(--foreground);
+	}
+	.tle.gap .x,
+	.tle.err .x {
+		color: var(--warning);
+	}
+	.tle.more {
+		width: 100%;
+		background: none;
+		border: none;
+		cursor: pointer;
+		text-align: left;
+		color: var(--info);
+		font-size: 11px;
+	}
+
+	/* halts and resumes */
+	.rv-hist-list {
+		padding: var(--space-2) var(--space-3);
+	}
+	.rv-hist-list > .ld {
+		padding: var(--space-2) 0;
+	}
+	.hx {
+		padding: var(--space-2) 0;
+		border-bottom: var(--shell-border-width) solid var(--border);
+	}
+	.hx:last-child {
+		border-bottom: none;
+	}
+	.hx-l1 {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+	}
+	.hx-k {
+		min-width: 0;
+		font-weight: 600;
+	}
+	.hx-k.halt {
+		color: var(--danger);
+	}
+	.hx-k.sup {
+		color: var(--foreground);
+	}
+	.hx-k.you,
+	.hx-k.limitw {
+		color: var(--info);
+	}
+	/* a park's reason shares its line */
+	.hx-k.open {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--warning);
+	}
+	.hx-who {
+		color: var(--muted-foreground);
+		overflow-wrap: anywhere;
+	}
+	.hx-t {
+		margin-top: 3px;
+		padding-left: var(--space-2);
+		border-left: 2px solid var(--rail);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		color: var(--text-secondary);
+	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.ld::after {

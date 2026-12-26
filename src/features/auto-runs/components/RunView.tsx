@@ -16,6 +16,8 @@ import { AgentPane } from "./AgentPane";
 import { HealthWord } from "./HealthWord";
 import { ReadingLine } from "./ReadingLine";
 import { RunFacts } from "./RunFacts";
+import { RunHistory } from "./RunHistory";
+import { RunTimeline } from "./RunTimeline";
 
 function PhaseStrip({
 	phases,
@@ -152,31 +154,45 @@ export function RunView({
 
 			<div className="rv-lower">
 				<div className="rv-tl">
-					<div className="rv-sec-hd">timeline · newest first</div>
-					<div className="rv-tl-list">
-						{reading && <ReadingLine>reading the timeline</ReadingLine>}
-						{!detail && failure && (
-							<div className="ld-err">
-								<p>Could not read this run's timeline.</p>
-								<p className="why">{failure.message}</p>
-								<button
-									type="button"
-									className="idb-act"
-									ref={retryRef}
-									onClick={retry}
-								>
-									retry
-								</button>
+					{detail ? (
+						<RunTimeline key={run.id} row={row} detail={detail} now={now} />
+					) : (
+						<>
+							<div className="rv-sec-hd">timeline · newest first</div>
+							<div className="rv-tl-list">
+								{reading && <ReadingLine>reading the timeline</ReadingLine>}
+								{failure && (
+									<div className="ld-err">
+										<p>Could not read this run's timeline.</p>
+										<p className="why">{failure.message}</p>
+										<button
+											type="button"
+											className="idb-act"
+											ref={retryRef}
+											onClick={retry}
+										>
+											retry
+										</button>
+									</div>
+								)}
 							</div>
-						)}
-					</div>
+						</>
+					)}
 				</div>
 				<div className="rv-hist">
-					<div className="rv-sec-hd">halts and resumes</div>
-					<div className="rv-hist-list">
-						{reading && <ReadingLine>reading halts and resumes</ReadingLine>}
-						{!detail && failure && <div className="hx-none">Not loaded.</div>}
-					</div>
+					{detail ? (
+						<RunHistory row={row} history={detail.history} />
+					) : (
+						<>
+							<div className="rv-sec-hd">halts and resumes</div>
+							<div className="rv-hist-list">
+								{reading && (
+									<ReadingLine>reading halts and resumes</ReadingLine>
+								)}
+								{failure && <div className="hx-none">Not loaded.</div>}
+							</div>
+						</>
+					)}
 				</div>
 			</div>
 		</section>
