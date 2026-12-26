@@ -122,10 +122,12 @@ export function SessionPeek({
 	stream,
 	agent,
 	now,
+	regionRef,
 }: {
 	stream: PeekStream;
 	agent: AutoRunAgentView;
 	now: number;
+	regionRef?: React.Ref<HTMLDivElement>;
 }): React.ReactElement {
 	const background = terminalThemeFor(useDocumentPalette()).background;
 	const [log, setLog] = useState({
@@ -179,6 +181,7 @@ export function SessionPeek({
 			</div>
 			<div
 				className="rv-peek"
+				ref={regionRef}
 				role="region"
 				aria-label={LABEL}
 				tabIndex={0}

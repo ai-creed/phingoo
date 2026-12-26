@@ -8,6 +8,7 @@ import type {
 	AutoRunAgentView,
 	AutoRunDetail,
 	AutoRunDetailEvent,
+	AutoRunPeekEvent,
 	AutoRunRow,
 	AutoRunsState,
 } from "../../../../shared/contracts/auto-runs.js";
@@ -27,6 +28,7 @@ const setView = vi.fn(async (view: { runId: string | null }) => {
 const retryRun = vi.fn().mockResolvedValue(undefined);
 const jump = vi.fn().mockResolvedValue(undefined);
 const listeners = new Set<(event: AutoRunDetailEvent) => void>();
+const peekListeners = new Set<(event: AutoRunPeekEvent) => void>();
 let listState: AutoRunsState;
 let pushState: (state: AutoRunsState) => void;
 
@@ -39,6 +41,7 @@ beforeEach(() => {
 	retryRun.mockClear();
 	jump.mockClear();
 	listeners.clear();
+	peekListeners.clear();
 	const no = vi.fn().mockResolvedValue({ ok: false, reason: "disabled" });
 	(window as unknown as { phingoo: unknown }).phingoo = {
 		autoRuns: {
@@ -55,6 +58,10 @@ beforeEach(() => {
 				calls.push("onRunDetail");
 				listeners.add(cb);
 				return () => listeners.delete(cb);
+			},
+			onPeek: (cb: (event: AutoRunPeekEvent) => void) => {
+				peekListeners.add(cb);
+				return () => peekListeners.delete(cb);
 			},
 		},
 		insights: {
@@ -706,6 +713,98 @@ describe("RunView keyboard and focus", () => {
 		runsTab().focus();
 		act(() => pushState(ready([run()])));
 		expect(document.activeElement).toBe(runsTab());
+	});
+
+	describe("a peek that goes away", () => {
+		const peekRegion = () =>
+			pane("claude").querySelector<HTMLElement>(".rv-peek[tabindex]");
+		// By selector: a role query over xterm's DOM takes seconds.
+		const backControl = () => one(".rv-back");
+		const tab = () =>
+			all("button").find((el) =>
+				el.textContent!.startsWith("runs"),
+			) as HTMLElement;
+
+		function sendPeek(kind: "reset" | "unavailable") {
+			const of = { runId: "a", agent: "claude" };
+			act(() => {
+				for (const listener of peekListeners) {
+					listener(
+						kind === "reset"
+							? { ...of, kind, bytes: new Uint8Array(), at: NOW }
+							: { ...of, kind },
+					);
+				}
+			});
+		}
+
+		const losses: [string, () => void][] = [
+			[
+				"the session ends",
+				() =>
+					sendDetail(
+						detailOf(run(), {
+							agents: [
+								agent("claude", { alive: false, peek: "ended" }),
+								agent("codex"),
+							],
+						}),
+					),
+			],
+			["the log is lost", () => sendPeek("unavailable")],
+			[
+				"the agent leaves the run",
+				() => sendDetail(detailOf(run(), { agents: [agent("codex")] })),
+			],
+			[
+				"the run turns out to have failed its setup",
+				() =>
+					act(() =>
+						pushState(ready([run({ run: { state: "setup_failed" } })])),
+					),
+			],
+		];
+
+		async function opened() {
+			await overlay("a");
+			sendDetail(detailOf(run()));
+		}
+
+		it.each(losses)("keeps Escape working when %s", async (_name, lose) => {
+			await opened();
+			peekRegion()!.focus();
+			expect(document.activeElement).toBe(peekRegion());
+
+			lose();
+			expect(document.activeElement).toBe(backControl());
+			escape();
+			expect(runView()).toBeNull();
+			expect(onClose).not.toHaveBeenCalled();
+		});
+
+		it.each(losses)(
+			"leaves the focus that is elsewhere when %s",
+			async (_name, lose) => {
+				await opened();
+				tab().focus();
+				lose();
+				expect(document.activeElement).toBe(tab());
+			},
+		);
+
+		it("moves no focus when the widget comes back", async () => {
+			await opened();
+			peekRegion()!.focus();
+			sendPeek("reset");
+			expect(document.activeElement).toBe(peekRegion());
+
+			sendPeek("unavailable");
+			expect(peekRegion()).toBeNull();
+			tab().focus();
+			sendPeek("reset");
+			expect(peekRegion()).not.toBeNull();
+			expect(document.activeElement).toBe(tab());
+		});
 	});
 
 	it("in the detached window Escape returns from a run and does nothing on the board", async () => {

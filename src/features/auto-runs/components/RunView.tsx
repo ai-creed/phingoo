@@ -77,6 +77,7 @@ export function RunView({
 		backRef.current?.focus();
 	}, []);
 	const retryRef = useFocusHandover(backRef);
+	const peekRef = useFocusHandover(backRef);
 
 	const fresh = failure ? null : detail;
 	const since = healthSince(run, fresh);
@@ -148,7 +149,12 @@ export function RunView({
 					{detail ? (
 						agents.map((agent) => (
 							<AgentPane key={agent.agent} row={row} agent={agent} now={now}>
-								<SessionPeek stream={peeks} agent={agent} now={now} />
+								<SessionPeek
+									stream={peeks}
+									agent={agent}
+									now={now}
+									regionRef={peekRef}
+								/>
 							</AgentPane>
 						))
 					) : (
