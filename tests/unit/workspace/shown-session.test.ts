@@ -1,12 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
 import { StrictMode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
 import { usePendingRestores } from "../../../src/app/hooks/use-pending-restores";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
 import { useWorkspaceRemoval } from "../../../src/app/hooks/use-workspace-removal";
 import { useWorktreeInventory } from "../../../src/app/hooks/use-worktree-inventory";
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
+import { registerInlineEditor } from "../../../src/features/viewer/inline-editor-registry";
 import type { PersistedSavedWorkspace } from "../../../shared/models/persisted-workspace-state";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
 import type { Worktree } from "../../../shared/models/worktree";
@@ -156,6 +157,7 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 		header: (workspaceId = B) => now().lifecycle.activateWorkspace(workspaceId),
 		row: (worktreeId: string) =>
 			now().selection.handleSelectSidebarWorktree(B, worktreeId),
+		jump: () => now().selection.handleSelectMainWorktree(B),
 	};
 	return {
 		does,
@@ -164,7 +166,7 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 		hydrate: () => does(() => now().lifecycle.hydrateWorkspace(B)),
 		header: (workspaceId = B) => does(() => events.header(workspaceId)),
 		row: (worktreeId: string) => does(() => events.row(worktreeId)),
-		jump: () => does(() => now().selection.handleSelectMainWorktree(B)),
+		jump: () => does(events.jump),
 		add: () => does(() => now().lifecycle.handleLoadPath(MAIN_B)),
 		/** As App does it for the voice assistant. */
 		focusByVoice: (worktreeId: string) =>
@@ -533,6 +535,115 @@ it.each<[string, (app: App) => Promise<void>]>([
 		expect(app.hidden()).toEqual([]);
 	},
 );
+
+describe("while a file of A is open in an editor", () => {
+	/** Each question to the editor, until it is answered. */
+	const questions: ((answer: "proceed" | "cancel") => void)[] = [];
+	let asked: number;
+	let hasEdits: boolean;
+	let close: () => void;
+
+	beforeEach(() => {
+		questions.length = asked = 0;
+		hasEdits = false;
+		close = registerInlineEditor(
+			{ workspaceId: A, worktreeId: "/repos/repoA", relativePath: "a.ts" },
+			{
+				isDirty: () => hasEdits,
+				requestSwitch: () => {
+					asked++;
+					return new Promise((resolve) => questions.push(resolve));
+				},
+			},
+		);
+	});
+	afterEach(() => close());
+
+	/** Each answer is rendered before the next question. */
+	const answer = async (app: App, ...answers: ("proceed" | "cancel")[]) => {
+		for (const each of answers) {
+			await app.does(() => {
+				if (each === "proceed") hasEdits = false;
+				questions.shift()?.(each);
+			});
+		}
+	};
+	const ways: ["a click on a row" | "a jump", (app: App) => Promise<void>][] = [
+		["a click on a row", (app) => app.row(MAIN_B)],
+		["a jump", (app) => app.jump()],
+	];
+	const editors: [string, boolean][] = [
+		["without edits", false],
+		["with edits", true],
+	];
+	const cases = ways.flatMap(([way, go]) =>
+		editors.map(([kind, edits]) => [way, kind, go, edits] as const),
+	);
+
+	it.each(cases)(
+		"%s of a loaded workspace asks once (%s) and opens only that session",
+		async (_way, _kind, go, edits) => {
+			hasEdits = edits;
+			const app = setup();
+			await app.hydrate();
+
+			await go(app);
+			await answer(app, "proceed", "proceed");
+
+			expect(backend.created).toEqual([MAIN_B]);
+			expect(app.shown()).toBe(MAIN_B);
+			expect(app.panes(MAIN_B)).toEqual(["t1"]);
+			expect(app.savedNote(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
+			expect(asked).toBe(1);
+		},
+	);
+
+	it.each(ways)(
+		"%s of a loaded workspace that is canceled changes nothing",
+		async (_way, go) => {
+			hasEdits = true;
+			const app = setup();
+			await app.hydrate();
+
+			await go(app);
+			await answer(app, "cancel");
+
+			expect(asked).toBe(1);
+			expect(app.shown()).toBeNull();
+			expect(backend.created).toEqual([]);
+			await app.header();
+			expect(app.shown()).toBe(FEATURE_B);
+		},
+	);
+
+	it.each(ways)(
+		"%s of a workspace that is not loaded asks again after the load",
+		async (_way, go) => {
+			const app = setup();
+
+			await go(app);
+			await answer(app, "proceed");
+			expect(app.shown()).toBe(FEATURE_B);
+			expect(asked).toBe(2);
+			await answer(app, "proceed");
+
+			expect(asked).toBe(2);
+			expect(app.shown()).toBe(MAIN_B);
+			expect(backend.created).toEqual([FEATURE_B, MAIN_B]);
+		},
+	);
+
+	it("a click on another row of the workspace on the screen asks once", async () => {
+		const app = setup();
+		await app.header();
+
+		await app.row(MAIN_B);
+		await answer(app, "proceed", "proceed");
+
+		expect(asked).toBe(1);
+		expect(app.shown()).toBe(MAIN_B);
+	});
+});
 
 it("a saved terminal without a pane is not started", async () => {
 	const saved = savedB();

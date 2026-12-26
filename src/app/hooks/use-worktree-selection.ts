@@ -55,21 +55,9 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		openSavedSession,
 	} = options;
 
-	const handleSelectWorktree = useCallback(
-		async (worktreeId: string, targetWorkspaceId = activeWorkspaceId) => {
-			if (!targetWorkspaceId) return false;
-
-			// Dirty inline editors must be resolved before unmounting them. The
-			// gate drives the per-editor Save/Discard/Cancel dialog and short-
-			// circuits the switch when the user cancels. Only await when an
-			// editor is actually mounted — otherwise an unconditional await
-			// would break React's synchronous event-handler batching and cause
-			// dependent effects (poll-on-worktree-change) to fire an extra time.
-			if (hasInlineEditorsRegistered()) {
-				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return false;
-			}
-
+	/** For a caller that has settled what happens to unsaved edits. */
+	const selectWorktree = useCallback(
+		async (worktreeId: string, targetWorkspaceId: string) => {
 			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
 			const previousWorktreeId =
 				getWorkspaceStateById(targetWorkspaceId)?.selectedWorktreeId ?? null;
@@ -128,12 +116,26 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			await reopened;
 			return true;
 		},
-		[
-			activeWorkspaceId,
-			getWorkspaceStateById,
-			createScopedWorkspaceDispatch,
-			openSavedSession,
-		],
+		[getWorkspaceStateById, createScopedWorkspaceDispatch, openSavedSession],
+	);
+
+	const handleSelectWorktree = useCallback(
+		async (worktreeId: string, targetWorkspaceId = activeWorkspaceId) => {
+			if (!targetWorkspaceId) return false;
+
+			// Dirty inline editors must be resolved before unmounting them. The
+			// gate drives the per-editor Save/Discard/Cancel dialog and short-
+			// circuits the switch when the user cancels. Only await when an
+			// editor is actually mounted — otherwise an unconditional await
+			// would break React's synchronous event-handler batching and cause
+			// dependent effects (poll-on-worktree-change) to fire an extra time.
+			if (hasInlineEditorsRegistered()) {
+				const gate = await runInlineEditorDirtyGate();
+				if (gate === "cancel") return false;
+			}
+			return selectWorktree(worktreeId, targetWorkspaceId);
+		},
+		[activeWorkspaceId, selectWorktree],
 	);
 
 	const selectIn = useCallback(
@@ -195,13 +197,18 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				selectedId && appWorkspacesRef.current.workspacesById[selectedId];
 			const worktreeId = selected && pick(selected.worktrees);
 			if (!worktreeId) return false;
-			return handleSelectWorktree(worktreeId, selectedId);
+			// Asked above, and nothing was waited for since. During a load the
+			// operator can have edited something again.
+			return isCrossWorkspace && isLoaded
+				? selectWorktree(worktreeId, workspaceId)
+				: handleSelectWorktree(worktreeId, selectedId);
 		},
 		[
 			appWorkspacesRef,
 			activeWorkspaceStateRef,
 			getWorkspaceStateById,
 			activateWorkspace,
+			selectWorktree,
 			handleSelectWorktree,
 		],
 	);
