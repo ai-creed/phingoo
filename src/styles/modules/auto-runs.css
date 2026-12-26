@@ -25,6 +25,7 @@
 		flex: 0 0 auto;
 	}
 	.hw .age {
+		white-space: nowrap;
 		font-weight: 400;
 		color: var(--muted-foreground);
 	}
@@ -137,6 +138,7 @@
 		padding: var(--space-2) var(--space-2) var(--space-2) 0;
 		font-size: 11px;
 		min-width: 0;
+		overflow-wrap: anywhere;
 		font-variant-numeric: tabular-nums;
 	}
 	:is(.rb-row, .tl-hd):is(:hover, :focus-visible) {
@@ -231,6 +233,7 @@
 		font-size: 11px;
 		color: var(--warning);
 	}
+	.rb-row .hw,
 	.rv-top .hw {
 		white-space: normal;
 		min-width: 0;
