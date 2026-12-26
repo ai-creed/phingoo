@@ -130,10 +130,14 @@ export function appWorkspacesReducer(
 					...existing,
 					repository,
 					// Any other change is for the next refresh, which also stops the
-					// terminals of the worktrees that are gone.
-					worktrees: existing.worktrees.map(
-						(was) => worktrees.find(({ id }) => id === movedIds[was.id]) ?? was,
-					),
+					// terminals of the worktrees that are gone. It finds them by these
+					// entries, so each keeps the id of its session, listed or not.
+					worktrees: existing.worktrees.map((was) => {
+						const id = movedIds[was.id];
+						if (!id) return was;
+						const moved = worktrees.find((worktree) => worktree.id === id);
+						return moved ?? { ...was, id, path: id };
+					}),
 					workspaceState:
 						existing.workspaceState &&
 						workspaceReducer(existing.workspaceState, {
