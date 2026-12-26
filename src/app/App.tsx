@@ -1383,7 +1383,8 @@ function AppContent() {
 	const { handleConfirmCreateWorktree, handleConfirmRemoveWorktree } =
 		useWorktreeActions({
 			workspaceId: activeWorkspaceId,
-			workspaceStateRef,
+			getWorkspaceStateById,
+			createScopedWorkspaceDispatch,
 			createPreview,
 			createName,
 			createBaseBranch: selectedBaseBranch,
@@ -1400,7 +1401,6 @@ function AppContent() {
 			setRemoveTargetId,
 			setRemovePreview,
 			setRemoveError,
-			dispatch,
 			stopSession,
 			removeSession,
 			forgetDefaultShellEnsuredForWorktree,

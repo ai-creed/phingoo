@@ -1,20 +1,18 @@
 import { useCallback } from "react";
-import type { MutableRefObject } from "react";
 import type {
 	CreateWorktreePreview,
 	RemoveWorktreePreview,
 } from "../../../shared/models/worktree-lifecycle";
 import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { repository as repositoryClient } from "../../lib/desktop-client";
-import {
-	worktreeTerminalProcessIds,
-	type WorkspaceAction,
-	type WorkspaceState,
-} from "../../features/workspace/logic/workspace-state";
+import { worktreeTerminalProcessIds } from "../../features/workspace/logic/workspace-state";
+import type { UseActiveWorkspace } from "./use-active-workspace";
 
-type Options = {
+type Options = Pick<
+	UseActiveWorkspace,
+	"getWorkspaceStateById" | "createScopedWorkspaceDispatch"
+> & {
 	workspaceId: string | null;
-	workspaceStateRef: MutableRefObject<WorkspaceState>;
 
 	// Create-worktree state + setters
 	createPreview: CreateWorktreePreview | null;
@@ -37,7 +35,6 @@ type Options = {
 	setRemoveError: (next: string | null) => void;
 
 	// Dependencies on other action surfaces
-	dispatch: (action: WorkspaceAction) => void;
 	stopSession: (sessionId: string) => Promise<void>;
 	removeSession: (sessionId: string) => void;
 	forgetDefaultShellEnsuredForWorktree: (worktreeId: string) => void;
@@ -56,11 +53,15 @@ export type UseWorktreeActions = {
 /**
  * Bundle of worktree-lifecycle handlers (create + remove + child-process
  * cleanup). Drives both dialogs end-to-end including state reset on success.
+ *
+ * The operator can select another workspace meanwhile, so every step names the
+ * workspace it began with.
  */
 export function useWorktreeActions(options: Options): UseWorktreeActions {
 	const {
 		workspaceId,
-		workspaceStateRef,
+		getWorkspaceStateById,
+		createScopedWorkspaceDispatch,
 		createPreview,
 		createName,
 		createBaseBranch,
@@ -77,7 +78,6 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 		setRemoveTargetId,
 		setRemovePreview,
 		setRemoveError,
-		dispatch,
 		stopSession,
 		removeSession,
 		forgetDefaultShellEnsuredForWorktree,
@@ -86,13 +86,15 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 
 	const closeProcessesForWorktree = useCallback(
 		async (worktreeId: string) => {
+			if (!workspaceId) return;
 			const session =
-				workspaceStateRef.current.sessionsByWorktreeId[worktreeId];
+				getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[worktreeId];
 			if (!session) return;
+			const dispatch = createScopedWorkspaceDispatch(workspaceId);
 			for (const processId of worktreeTerminalProcessIds(session)) {
 				claimPane(processId);
 				const process =
-					workspaceStateRef.current.processSessionsById[processId];
+					getWorkspaceStateById(workspaceId)?.processSessionsById[processId];
 				if (process?.terminalSessionId) {
 					try {
 						await stopSession(process.terminalSessionId);
@@ -113,8 +115,9 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 			forgetDefaultShellEnsuredForWorktree(worktreeId);
 		},
 		[
-			workspaceStateRef,
-			dispatch,
+			workspaceId,
+			getWorkspaceStateById,
+			createScopedWorkspaceDispatch,
 			stopSession,
 			removeSession,
 			forgetDefaultShellEnsuredForWorktree,
@@ -137,7 +140,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 				preferredSelectedWorktreeId: created.id,
 			});
 			if (createSessionTitle.trim()) {
-				dispatch({
+				createScopedWorkspaceDispatch(workspaceId)({
 					type: "session/setTitle",
 					worktreeId: created.id,
 					title: createSessionTitle,
@@ -159,7 +162,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 		createName,
 		createBaseBranch,
 		createSessionTitle,
-		dispatch,
+		createScopedWorkspaceDispatch,
 		refreshWorktreeInventory,
 		setCreateBusy,
 		setCreateDialogOpen,
