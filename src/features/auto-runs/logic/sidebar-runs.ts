@@ -52,26 +52,23 @@ function markWorkspace(
 	workspace: SessionSidebarWorkspace,
 	rows: AutoRunRow[],
 ): SessionSidebarWorkspace {
+	const own = rows.filter(
+		(row) => row.workspace?.workspaceId === workspace.workspaceId,
+	);
+	if (own.length === 0) return workspace;
 	const byWorktree: Record<string, AutoRunRow> = {};
-	const unplaced: AutoRunRow[] = [];
-	for (const row of rows) {
-		if (row.workspace?.workspaceId !== workspace.workspaceId) continue;
-		const { worktreeId } = row.workspace;
-		if (worktreeId === null) unplaced.push(row);
-		else byWorktree[worktreeId] = preferred(byWorktree[worktreeId], row);
+	for (const row of own) {
+		const worktreeId = row.workspace?.worktreeId;
+		if (!worktreeId) continue;
+		byWorktree[worktreeId] = preferred(byWorktree[worktreeId], row);
 	}
 	const markedIds = Object.keys(byWorktree);
-	if (markedIds.length === 0 && unplaced.length === 0) return workspace;
 
+	const tierOf = (row: AutoRunRow) => healthOf(row.run).tier ?? "idle";
 	const attention = { ...workspace.attentionByWorktreeId };
-	for (const id of markedIds) {
-		attention[id] = healthOf(byWorktree[id].run).tier ?? "idle";
-	}
-	const runTier = rollupWorkspaceAttention(
-		[...Object.values(byWorktree), ...unplaced].map(
-			(row) => healthOf(row.run).tier ?? "idle",
-		),
-	);
+	for (const id of markedIds) attention[id] = tierOf(byWorktree[id]);
+	// Of all its runs: a worktree's row shows only one of those on it.
+	const runTier = rollupWorkspaceAttention(own.map(tierOf));
 	return {
 		...workspace,
 		autoRunByWorktreeId: byWorktree,

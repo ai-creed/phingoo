@@ -202,16 +202,23 @@ describe("applyAutoRuns", () => {
 		}
 	});
 
-	it("leaves a run that another on the same worktree replaced out of the header", () => {
-		const [marked] = applyAutoRuns(
-			[workspace()],
-			[
-				rowAt({ state: "done", createdAt: "2026-12-09T00:00:00.000Z" }),
-				rowAt({ state: "running", createdAt: "2026-12-10T00:00:00.000Z" }),
-			],
-		);
-		expect(marked.runTier).toBeNull();
-	});
+	it.each([
+		["done", "ready"],
+		["setup_failed", "actionRequired"],
+	] as const)(
+		"the header signals a %s run whose worktree's row shows another run",
+		(state, tier) => {
+			const running = rowAt({ id: "running" });
+			const [marked] = applyAutoRuns(
+				[workspace()],
+				[rowAt({ id: "ended", state }), running],
+			);
+			expect(marked.runTier).toBe(tier);
+			expect(marked.collapsedSummary.attentionTier).toBe(tier);
+			expect(marked.autoRunByWorktreeId?.["wt-1"]).toBe(running);
+			expect(marked.attentionByWorktreeId["wt-1"]).toBe("idle");
+		},
+	);
 });
 
 describe("sidebarRunsOf", () => {
