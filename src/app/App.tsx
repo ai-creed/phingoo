@@ -9,7 +9,6 @@ import type {
 import {
 	buildSavedWorkspace,
 	mergePendingIntoSaved,
-	type PendingRestoreEntry,
 } from "../features/workspace/logic/workspace-persistence";
 import { RepositoryInput } from "../features/repository/RepositoryInput";
 import { RestorePrompt } from "../features/repository/RestorePrompt";
@@ -84,6 +83,7 @@ import { detectPlatform } from "./shortcut-registry";
 import { useWindowFocus } from "./hooks/use-window-focus";
 import { useWorkspacePersistence } from "./hooks/use-workspace-persistence";
 import { useWorkspaceLifecycle } from "./hooks/use-workspace-lifecycle";
+import { usePendingRestores } from "./hooks/use-pending-restores";
 import { useBackgroundHydration } from "./hooks/use-background-hydration";
 import { useWorkspaceRemoval } from "./hooks/use-workspace-removal";
 import { useWorktreeSelection } from "./hooks/use-worktree-selection";
@@ -582,9 +582,11 @@ function AppContent() {
 	// Tagged pending-restore map: worktreeId -> { workspaceId, session }. The tag
 	// lets the persist path re-serialise each pending session into its OWNING
 	// workspace snapshot, including background-hydrated (inactiveLive) workspaces.
-	const [pendingRestoreSessions, setPendingRestoreSessions] = useState<
-		Record<string, PendingRestoreEntry>
-	>({});
+	const {
+		pendingRestoreSessions,
+		pendingRestoreSessionsRef,
+		setPendingRestoreSessions,
+	} = usePendingRestores();
 
 	// ---------------------------------------------------------------------------
 	// Startup / restore effect
@@ -1490,7 +1492,7 @@ function AppContent() {
 		appWorkspacesRef,
 		activeWorkspaceStateRef,
 		prevActiveWorkspaceIdRef,
-		pendingRestoreSessions,
+		pendingRestoreSessionsRef,
 		setPendingRestoreSessions,
 		dispatch,
 		activateWorkspace,

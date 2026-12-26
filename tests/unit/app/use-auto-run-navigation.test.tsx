@@ -1,5 +1,4 @@
 import { act, renderHook } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	selectedOrScopedDispatch,
@@ -7,6 +6,7 @@ import {
 	useAutoRunNavigation,
 } from "../../../src/app/hooks/use-auto-run-navigation";
 import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
+import { usePendingRestores } from "../../../src/app/hooks/use-pending-restores";
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
 import {
 	__resetInlineEditorRegistry,
@@ -177,7 +177,7 @@ function setup(options: Setup = {}) {
 	const hook = renderHook(
 		({ rows }: { rows: AutoRunRow[] }) => {
 			const workspaces = useActiveWorkspace();
-			const [pending, setPending] = useState(options.pending ?? {});
+			const restores = usePendingRestores();
 			const activateWorkspace = async (workspaceId: string) => {
 				if (options.activate) return options.activate();
 				const target =
@@ -206,8 +206,8 @@ function setup(options: Setup = {}) {
 				appWorkspacesRef: workspaces.appWorkspacesRef,
 				activeWorkspaceStateRef: workspaces.activeWorkspaceStateRef,
 				prevActiveWorkspaceIdRef: workspaces.prevActiveWorkspaceIdRef,
-				pendingRestoreSessions: pending,
-				setPendingRestoreSessions: setPending,
+				pendingRestoreSessionsRef: restores.pendingRestoreSessionsRef,
+				setPendingRestoreSessions: restores.setPendingRestoreSessions,
 				dispatch: workspaces.dispatch,
 				activateWorkspace,
 				recreatePersistedProcesses: vi.fn(async () => {}),
@@ -216,7 +216,7 @@ function setup(options: Setup = {}) {
 			const navigation = useAutoRunNavigation({
 				rows,
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
-				pendingRestoreSessions: pending,
+				pendingRestoreSessions: restores.pendingRestoreSessions,
 				selectWorktree: selection.handleSelectSidebarWorktree,
 				selectMainWorktree: selection.handleSelectMainWorktree,
 				dispatchTo: selectedOrScopedDispatch(
@@ -228,12 +228,14 @@ function setup(options: Setup = {}) {
 					options.workAreaWidth === undefined ? 1200 : options.workAreaWidth,
 				...spies,
 			});
-			return { workspaces, navigation };
+			return { workspaces, restores, navigation };
 		},
 		{ initialProps: { rows: options.rows ?? [] } },
 	);
 	act(() => {
-		const { dispatchAppWorkspaces } = hook.result.current.workspaces;
+		const { workspaces: registry, restores } = hook.result.current;
+		const { dispatchAppWorkspaces } = registry;
+		restores.setPendingRestoreSessions(options.pending ?? {});
 		dispatchAppWorkspaces(registration("ws-1", loadedState("ws-1")));
 		dispatchAppWorkspaces(
 			registration("ws-2", options.dormant ? null : loadedState("ws-2")),
