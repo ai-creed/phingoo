@@ -574,10 +574,34 @@ describe("relocateSnapshot", () => {
 	/** As git lists them: the main worktree first. */
 	const listed = (...ids: string[]) =>
 		ids.map((id, index) => ({ id, isMain: index === 0 }));
+	type Move = [
+		name: string,
+		saved: WorkspaceSnapshot,
+		rootPath: string,
+		worktrees: ReturnType<typeof listed>,
+		ids: string[],
+	];
+	const expectIds = (...[, saved, rootPath, worktrees, ids]: Move) => {
+		const { snapshot, movedIds } = relocateSnapshot(saved, rootPath, worktrees);
 
-	it.each<
-		[string, WorkspaceSnapshot, string, ReturnType<typeof listed>, string[]]
-	>([
+		expect(snapshot.repositoryPath).toBe(rootPath);
+		expect(snapshot.selectedWorktreeId).toBe(ids.at(-1));
+		expect(snapshot.worktreeSessions).toEqual(
+			saved.worktreeSessions.map((session, index) => ({
+				...session,
+				worktreeId: ids[index],
+			})),
+		);
+		expect(movedIds).toEqual(
+			Object.fromEntries(
+				saved.worktreeSessions
+					.map(({ worktreeId }, index) => [worktreeId, ids[index]])
+					.filter(([before, after]) => before !== after),
+			),
+		);
+	};
+
+	it.each<Move>([
 		[
 			"worktrees inside the repository",
 			wasIn("/old", "/old", "/old/f"),
@@ -620,32 +644,83 @@ describe("relocateSnapshot", () => {
 			listed("/new", "/new/f"),
 			["/new", "/new/f"],
 		],
-	])(
-		"moves with its repository %s",
-		(_name, saved, rootPath, worktrees, ids) => {
-			const { snapshot, movedIds } = relocateSnapshot(
-				saved,
-				rootPath,
-				worktrees,
-			);
+	])("moves with its repository %s", expectIds);
 
-			expect(snapshot.repositoryPath).toBe(rootPath);
-			expect(snapshot.selectedWorktreeId).toBe(ids.at(-1));
-			expect(snapshot.worktreeSessions).toEqual(
-				saved.worktreeSessions.map((session, index) => ({
-					...session,
-					worktreeId: ids[index],
-				})),
-			);
-			expect(movedIds).toEqual(
-				Object.fromEntries(
-					saved.worktreeSessions
-						.map(({ worktreeId }, index) => [worktreeId, ids[index]])
-						.filter(([before, after]) => before !== after),
-				),
-			);
-		},
-	);
+	it.each<Move>([
+		[
+			"it was moved by itself",
+			wasIn("/repos/B-f", "/repos/B", "/repos/B-f"),
+			"/repos/C-f",
+			listed("/repos/B", "/repos/C-f"),
+			["/repos/B", "/repos/C-f"],
+		],
+		[
+			"the folder that holds it and the main one was renamed",
+			wasIn("/repos/B-f", "/repos/B", "/repos/B-f"),
+			"/work/B-f",
+			listed("/work/B", "/work/B-f"),
+			["/work/B", "/work/B-f"],
+		],
+		[
+			"its bare repository was renamed",
+			wasIn("/repos/B/main", "/repos/B/.bare", "/repos/B/main"),
+			"/repos/C/main",
+			listed("/repos/C/.bare", "/repos/C/main"),
+			["/repos/C/.bare", "/repos/C/main"],
+		],
+	])("follows the linked worktree it was saved at when %s", expectIds);
+
+	it.each<Move>([
+		[
+			"it was saved at the main one",
+			wasIn("/repos/B", "/repos/B", "/repos/B-f"),
+			"/repos/new",
+			listed("/repos/C", "/repos/new"),
+			["/repos/C", "/repos/B-f"],
+		],
+		[
+			"it was saved at a link to a folder",
+			wasIn("/link", "/repos/B", "/repos/B-f"),
+			"/repos/new",
+			listed("/repos/B", "/repos/new"),
+			["/repos/B", "/repos/B-f"],
+		],
+		[
+			"it is opened at a link to a folder",
+			wasIn("/repos/B-f", "/repos/B", "/repos/B-f"),
+			"/link",
+			listed("/repos/B", "/repos/C-f"),
+			["/repos/B", "/repos/B-f"],
+		],
+		[
+			"git still lists the saved one",
+			wasIn("/repos/B-f", "/repos/B", "/repos/B-f"),
+			"/repos/new",
+			listed("/repos/B", "/repos/B-f", "/repos/new"),
+			["/repos/B", "/repos/B-f"],
+		],
+		[
+			"git lists the saved one where the repository is now",
+			wasIn("/old/f", "/old", "/old/f"),
+			"/new/g",
+			listed("/new", "/new/f", "/new/g"),
+			["/new", "/new/f"],
+		],
+		[
+			"the opened one has a session of its own",
+			wasIn("/repos/B-f", "/repos/B", "/repos/B-g", "/repos/B-f"),
+			"/repos/B-g",
+			listed("/repos/B", "/repos/B-g"),
+			["/repos/B", "/repos/B-g", "/repos/B-f"],
+		],
+		[
+			"the opened one had a session where the repository was",
+			wasIn("/old/f", "/old", "/old/g", "/old/f"),
+			"/new/g",
+			listed("/new", "/new/g"),
+			["/new", "/new/g", "/new/f"],
+		],
+	])("does not take the opened worktree for the saved one when %s", expectIds);
 
 	it.each<[string, WorkspaceSnapshot, string, ReturnType<typeof listed>]>([
 		[

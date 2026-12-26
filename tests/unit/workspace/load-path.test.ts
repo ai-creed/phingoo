@@ -657,6 +657,58 @@ describe("a workspace saved at the folder of a linked worktree", () => {
 		},
 	);
 
+	describe.each([
+		[
+			"was moved by itself",
+			["/repos/B", "/repos/B-f"],
+			["/repos/B", "/repos/C-f"],
+			{ "/repos/B-f": "/repos/C-f" },
+		],
+		[
+			"was renamed with the folder that holds both",
+			["/repos/B", "/repos/B-f"],
+			["/work/B", "/work/B-f"],
+			{ "/repos/B": "/work/B", "/repos/B-f": "/work/B-f" },
+		],
+		[
+			"was renamed with its bare repository",
+			["/repos/B/.bare", "/repos/B/main"],
+			["/repos/C/.bare", "/repos/C/main"],
+			{
+				"/repos/B/.bare": "/repos/C/.bare",
+				"/repos/B/main": "/repos/C/main",
+			},
+		],
+	])("follows a worktree that %s", (_name, was, is, moved) => {
+		const saved = savedWithTerminals(B, was[1], was, was[1]);
+		saved.repoId = repoId;
+		saved.snapshot.repoId = repoId;
+
+		it.each([
+			["listed", { entries: [dormantWorkspace(saved)] }],
+			["known from the last start", { entries: [], atStartup: saved.snapshot }],
+		])(
+			"with its note, terminal and review comments (%s)",
+			async (_n, options) => {
+				const app = setup(options);
+
+				await app.add(is[1], {
+					opened: at(is[1]),
+					worktrees: treesAt(is[0], is[1]),
+				});
+
+				expect(app.entry().workspaceState?.selectedWorktreeId).toBe(is[1]);
+				expect(app.note(is[1])).toBe(`saved ${was[1]}`);
+				expect(app.terminals(is[1])).toEqual(["t1"]);
+				expect(app.savedNote(is[0])).toBe(`saved ${was[0]}`);
+				expect(app.savedNote(is[1])).toBe(`saved ${was[1]}`);
+				expect(app.savedNote(was[1])).toBeUndefined();
+				expect(backend.created).toEqual([is[1]]);
+				expect(backend.rebaseWorktreeIds.mock.calls).toEqual([[moved]]);
+			},
+		);
+	});
+
 	it("is selected as it is when it is loaded there and added at the main one", async () => {
 		const app = setup(isListed);
 		await app.run("header begins");

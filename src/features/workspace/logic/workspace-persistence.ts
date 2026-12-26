@@ -57,6 +57,9 @@ export function hasRepositoryMoved(
  * moved, the ids of its worktrees, which are paths, move along; `movedIds` has
  * the new id of each. An id that git still lists stays: after a move git can
  * go on naming a linked worktree by its old path.
+ *
+ * A linked worktree also moves without the main one. Nothing but the folder
+ * that is opened tells where to, so only the one it was saved at is followed.
  */
 export function relocateSnapshot(
 	saved: WorkspaceSnapshot,
@@ -65,6 +68,8 @@ export function relocateSnapshot(
 ): { snapshot: WorkspaceSnapshot; movedIds: Record<string, string> } {
 	const savedIds = saved.worktreeSessions.map(({ worktreeId }) => worktreeId);
 	const movedIds: Record<string, string> = {};
+	const currentId = (id: string) => movedIds[id] ?? id;
+	const isListed = (id: string) => worktrees.some((entry) => entry.id === id);
 	if (hasRepositoryMoved(saved.repositoryPath, savedIds, worktrees)) {
 		// Sessions are saved in git's order, the main worktree first.
 		const from = savedIds.includes(saved.repositoryPath)
@@ -72,14 +77,25 @@ export function relocateSnapshot(
 			: saved.repositoryPath;
 		const to = worktrees.find(({ isMain }) => isMain)?.id ?? rootPath;
 		for (const id of [saved.selectedWorktreeId, ...savedIds]) {
-			if (!id || worktrees.some((worktree) => worktree.id === id)) continue;
+			if (!id || isListed(id)) continue;
 			if (id === from || id.startsWith(`${from}/`)) {
 				movedIds[id] = to + id.slice(from.length);
 			}
 		}
 	}
+	const wasLinked = savedIds.indexOf(saved.repositoryPath) > 0;
+	const isLinked = worktrees.some(
+		({ id, isMain }) => id === rootPath && !isMain,
+	);
+	if (
+		wasLinked &&
+		isLinked &&
+		!isListed(currentId(saved.repositoryPath)) &&
+		!savedIds.map(currentId).includes(rootPath)
+	) {
+		movedIds[saved.repositoryPath] = rootPath;
+	}
 
-	const currentId = (id: string) => movedIds[id] ?? id;
 	return {
 		snapshot: {
 			...saved,
