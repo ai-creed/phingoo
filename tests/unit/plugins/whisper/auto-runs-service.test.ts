@@ -37,10 +37,11 @@ const broken: ListResult = {
 
 function deferred<T>() {
 	let resolve!: (value: T) => void;
-	const promise = new Promise<T>((r) => {
-		resolve = r;
+	let reject!: (reason: Error) => void;
+	const promise = new Promise<T>((...settle) => {
+		[resolve, reject] = settle;
 	});
-	return { promise, resolve };
+	return { promise, resolve, reject };
 }
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -477,6 +478,85 @@ describe("createAutoRunsService", () => {
 		await wait(30_000);
 		expect(list).toHaveBeenCalledTimes(2);
 		expect(service.getState().kind).toBe("ready");
+	});
+
+	it("a failed row build counts like a failed read until rows are shown again", async () => {
+		const { service, list, buildRows } = makeAutoRunsService();
+		const built = [makeRow()];
+		const gone = new Error("git failed");
+		buildRows
+			.mockResolvedValueOnce(built)
+			.mockRejectedValueOnce(gone)
+			.mockRejectedValueOnce(gone)
+			.mockResolvedValueOnce(built)
+			.mockRejectedValueOnce(gone);
+		const shown: unknown[] = [];
+		service.onState((state) =>
+			shown.push(
+				state.kind === "error" ? state.sidebarRuns.length : state.kind,
+			),
+		);
+		service.setPluginStatus(healthy());
+		await wait(120_000);
+		list.mockResolvedValueOnce(broken);
+		await wait(30_000);
+		expect(shown).toEqual(["ready", 1, 0, "ready", 1, 0]);
+	});
+
+	it("workspacesChanged builds the rows of a reading again, whose failures count once", async () => {
+		const { service, list, buildRows } = makeAutoRunsService();
+		service.setPluginStatus(healthy());
+		await settle();
+		for (let i = 0; i < 3; i++) {
+			buildRows.mockRejectedValueOnce(new Error("git failed"));
+			service.workspacesChanged();
+			await settle();
+			expect(service.getState()).toMatchObject({
+				kind: "error",
+				sidebarRuns: [makeRow()],
+			});
+		}
+		service.workspacesChanged();
+		await settle();
+		expect(service.getState().kind).toBe("ready");
+		expect(list).toHaveBeenCalledTimes(1);
+	});
+
+	it("a failed row build says nothing while a newer one runs", async () => {
+		const { service, buildRows } = makeAutoRunsService();
+		service.setPluginStatus(healthy());
+		await settle();
+		const listener = vi.fn();
+		service.onState(listener);
+		const older = deferred<AutoRunRow[]>();
+		const newer = deferred<AutoRunRow[]>();
+		buildRows
+			.mockReturnValueOnce(older.promise)
+			.mockReturnValueOnce(newer.promise);
+		service.workspacesChanged();
+		service.workspacesChanged();
+		older.reject(new Error("older"));
+		await settle();
+		expect(listener).not.toHaveBeenCalled();
+		newer.resolve([makeRow({ repoName: "newer" })]);
+		await settle();
+		expect(rows(service.getState())[0].repoName).toBe("newer");
+	});
+
+	it("row builds that outlast the interval and keep failing are shown as an error", async () => {
+		const { service, buildRows } = makeAutoRunsService();
+		service.setPluginStatus(healthy());
+		await settle();
+		buildRows.mockImplementation(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 45_000));
+			throw new Error("git timed out");
+		});
+		await wait(120_000);
+		expect(service.getState()).toMatchObject({
+			kind: "error",
+			message: "git timed out",
+			sidebarRuns: [],
+		});
 	});
 
 	it("shows the rows without a root when the root cannot be named", async () => {

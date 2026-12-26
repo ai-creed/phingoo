@@ -118,7 +118,12 @@ export type AutoRunsService = {
 };
 
 type Listed = { run: AutoRun; provisionalReadings: number };
-type Reading = { listed: Map<string, Listed>; readAt: number };
+type Reading = {
+	listed: Map<string, Listed>;
+	readAt: number;
+	/** Its rows could not be built. */
+	failed: boolean;
+};
 type Peek = { sessionLog: string; follower: LogFollower };
 
 /** A busy database hides the phase and may misreport the state for one call. */
@@ -183,6 +188,8 @@ export function createAutoRunsService(deps: {
 
 	let reading: Reading | null = null;
 	let rows: AutoRunRow[] = [];
+	let listFailed = false;
+	// Readings in a row that gave no rows, because the list or the rows failed.
 	let failures = 0;
 
 	let timer: NodeJS.Timeout | undefined;
@@ -294,11 +301,12 @@ export function createAutoRunsService(deps: {
 		listRunning = false;
 		if (startedIn === generation && !stopped) {
 			if (result.ok) {
-				failures = 0;
+				listFailed = false;
 				const before = reading;
 				reading = {
 					listed: holdProvisional(result.data, reading),
 					readAt: now(),
+					failed: false,
 				};
 				showChanged(before, reading);
 				void build(reading);
@@ -307,7 +315,12 @@ export function createAutoRunsService(deps: {
 				discardRuns();
 				publish({ kind: "too-old", version });
 			} else {
-				fail(result.message);
+				listFailed = true;
+				failures++;
+				if (failures > 1) reading = null;
+				// Builds still running belong to readings older than this failure.
+				buildApplied = ++buildsStarted;
+				publishError(result.message);
 			}
 		}
 		schedule();
@@ -415,14 +428,8 @@ export function createAutoRunsService(deps: {
 		}
 	}
 
-	function fail(message: string): void {
-		failures++;
-		// Builds still running belong to readings older than this failure.
-		buildApplied = ++buildsStarted;
-		if (failures > 1) {
-			reading = null;
-			rows = [];
-		}
+	function publishError(message: string): void {
+		if (failures > 1) rows = [];
 		publish({ kind: "error", message, failedAt: now(), sidebarRuns: rows });
 	}
 
@@ -438,11 +445,19 @@ export function createAutoRunsService(deps: {
 			]);
 			if (outdated()) return;
 			buildApplied = order;
+			failures = 0;
+			from.failed = false;
 			rows = built;
 			publish({ kind: "ready", runs: rows, readAt: from.readAt, shownRoot });
 		} catch (e) {
 			if (outdated()) return;
-			fail(messageOf(e));
+			// Changed workspaces build a reading more than once.
+			if (!from.failed) failures++;
+			from.failed = true;
+			// The newer build has the say, unless these keep failing one after another.
+			if (order < buildsStarted && failures < 2) return;
+			buildApplied = order;
+			publishError(messageOf(e));
 		}
 	}
 
@@ -490,8 +505,8 @@ export function createAutoRunsService(deps: {
 			probed = true;
 		},
 		workspacesChanged() {
-			// After a failed read the rows are no longer current.
-			if (reading !== null && failures === 0) void build(reading);
+			// After a failed list the reading is no longer current.
+			if (reading !== null && !listFailed) void build(reading);
 		},
 		refresh() {
 			lastStartedAt = null;
