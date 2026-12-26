@@ -555,13 +555,16 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	 * have not asked for another one since, or changed what is on the screen.
 	 */
 	const beginRequest = useCallback((): (() => boolean) => {
-		const onScreen = () => {
-			const id = appWorkspacesRef.current.activeWorkspaceId;
-			return `${id} ${id && getWorkspaceStateById(id)?.selectedWorktreeId}`;
-		};
+		const selectedIn = (id: string | null) =>
+			id && getWorkspaceStateById(id)?.selectedWorktreeId;
 		const request = ++requestRef.current;
-		const before = onScreen();
-		return () => request === requestRef.current && onScreen() === before;
+		const { activeWorkspaceId } = appWorkspacesRef.current;
+		const shownId = selectedIn(activeWorkspaceId);
+		return () =>
+			request === requestRef.current &&
+			activeWorkspaceId === appWorkspacesRef.current.activeWorkspaceId &&
+			// No session is shown while the selected workspace itself is not loaded.
+			(!shownId || shownId === selectedIn(activeWorkspaceId));
 	}, [appWorkspacesRef, getWorkspaceStateById]);
 
 	/**

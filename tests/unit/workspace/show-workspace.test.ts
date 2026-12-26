@@ -120,6 +120,23 @@ describe.each(ways)("%s", (_way, asked, go) => {
 });
 
 it.each(ways)(
+	"%s loads and shows the workspace that is left once another is removed",
+	async (_way, asked, go) => {
+		const app = start();
+		await app.remove(A);
+		expect([app.active(), app.state(B)]).toEqual([B, null]);
+		backend.holds = ["open"];
+
+		await go(app);
+		await releaseAll(app);
+
+		expect(onScreen(app)).toBe(asked);
+		expect(app.entry(B).hydrationState).toBe("active");
+		expect(backend.created).toEqual([asked]);
+	},
+);
+
+it.each(ways)(
 	"%s, then a click elsewhere while the workspace loads",
 	async (way, asked, go) => {
 		const app = start();
