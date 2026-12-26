@@ -402,8 +402,7 @@
 	.rv-state.hw .age {
 		margin-left: 0;
 	}
-	.rv-agent-hd .rv-state.hw,
-	.run-card .hw {
+	.rv-agent-hd .rv-state.hw {
 		white-space: normal;
 		overflow-wrap: anywhere;
 		min-width: 0;
@@ -735,46 +734,9 @@
 		color: var(--text-secondary);
 	}
 
-	/* the mark and run card on a sidebar row */
-	.shell-sidebar__auto-mark {
-		flex: 0 0 auto;
-		color: var(--muted-foreground);
-		font-size: 13px;
-	}
-	/* Weaker than the sidebar's attention rules, so a title that needs you keeps
-	 * its colour. */
-	.shell-sidebar__auto-mark + strong {
-		color: var(--text-secondary);
-	}
-	.run-card {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 2px;
-		/* Indented no further than the row's text: its lines have little room. */
-		margin: 0 var(--space-1) var(--space-2) var(--space-3);
-		padding: 0 0 0 var(--space-2);
-		border: none;
-		border-left: 2px solid var(--rail);
-		background: transparent;
-		color: var(--text-muted);
-		font: inherit;
-		font-size: 11px;
-		text-align: left;
-		cursor: pointer;
-	}
-	.run-card:hover {
-		background: var(--muted);
-	}
-	/* Wraps: an ellipsis would cut off the task number first. */
-	.run-card__position {
-		overflow-wrap: anywhere;
-		color: var(--text-secondary);
-	}
-
-	/* The browser's own ring is under 3:1 on light. Inset, because sidebar rows
-	 * and segmented controls clip whatever is drawn outside them. */
-	:is(.rb-row, .rv-back, .tl-hd, .tle.more, .rv-peek, .run-card):focus-visible,
+	/* The browser's own ring is under 3:1 on light. Inset, because segmented
+	 * controls clip whatever is drawn outside them. */
+	:is(.rb-row, .rv-back, .tl-hd, .tle.more, .rv-peek):focus-visible,
 	:is(.rv-hist-list, .idb-body[tabindex]):focus-visible,
 	:is(.rv .idb-act, .rv .idb-seg button, .rb-state .idb-act):focus-visible {
 		outline: 1px solid var(--ring);
