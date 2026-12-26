@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phingoo: auto-runs board prototype</title>
+<style>
+/* ============================================================
+   Token blocks mirrored VERBATIM from src/styles/tokens.css
+   (lines 10-345 at the time of writing, 2026-12-25): :root is
+   the dark default, then the light, warm and tui override blocks.
+   Do not edit values here; re-copy from the live file instead.
+   ============================================================ */
+:root {
+	/* Sharp, square corners across all themes (docs/superpowers/specs/
+	 * 2026-06-23-tui-traits-to-all-themes-design.md §3.1). light/warm inherit
+	 * this; tui already declares 0. Zeros every border-radius: var(--radius*)
+	 * and rounded-sm/md/lg utility. Pills (rounded-full/999px) and dots (50%)
+	 * are deliberate shapes and keep their radius. */
+	--radius: 0rem;
+	--background: oklch(0.129 0.042 264.695);
+	--foreground: oklch(0.984 0.003 247.858);
+	--card: oklch(0.208 0.042 265.755);
+	--card-foreground: oklch(0.984 0.003 247.858);
+	--popover: oklch(0.208 0.042 265.755);
+	--popover-foreground: oklch(0.984 0.003 247.858);
+	--primary: oklch(0.929 0.013 255.508);
+	--primary-foreground: oklch(0.208 0.042 265.755);
+	--secondary: oklch(0.279 0.041 260.031);
+	--secondary-foreground: oklch(0.984 0.003 247.858);
+	--muted: oklch(0.279 0.041 260.031);
+	--muted-foreground: oklch(0.704 0.04 256.788);
+	--accent: oklch(0.279 0.041 260.031);
+	--accent-foreground: oklch(0.984 0.003 247.858);
+	--destructive: oklch(0.704 0.191 22.216);
+	--border: oklch(1 0 0 / 10%);
+	--input: oklch(1 0 0 / 15%);
+	--ring: oklch(0.551 0.027 264.364);
+
+	/* ---- legacy bridge: existing shell.css names -> shadcn tokens ---- */
+	--app-bg: var(--background);
+	--panel-bg: var(--card);
+	--panel-bg-elevated: var(--popover);
+	--panel-border: var(--border);
+	--panel-border-strong: var(--ring);
+	--text-primary: var(--foreground);
+	--text-secondary: var(--muted-foreground);
+	--text-muted: var(--muted-foreground);
+	--accent-strong: var(--secondary);
+	--warning: oklch(0.828 0.122 75);
+	--info: oklch(0.72 0.13 235);
+	--success: oklch(0.72 0.15 155);
+	--danger: var(--destructive);
+	--ready: oklch(0.72 0.1 220);
+	--accent: var(--primary);
+
+	--radius-sm: max(0px, calc(var(--radius) - 4px));
+	--radius-md: max(0px, calc(var(--radius) - 3px));
+	--radius-lg: max(0px, calc(var(--radius) - 2px));
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+
+	/* Chrome border + pane separator + provider identity tokens. Defaults
+	 * live here WITH their per-theme overrides (spec §4.1: a custom property
+	 * overridden by any theme is a theme token). */
+	--shell-border-width: 1px;
+	--pane-border-sessions: var(--panel-border);
+	--pane-border-session-info: var(--panel-border);
+	--pane-border-terminal: var(--panel-border);
+	--pane-border-review: var(--panel-border);
+	/* Inline comment-thread textarea surface (review module, slice 6):
+	 * tokenized out of shell.css's `[data-theme="light"] .shell-inline-thread__
+	 * textarea` rule — a real per-theme color swap (dark/warm/tui write on the
+	 * app background; light instead uses the elevated popover surface for
+	 * contrast against its flat-white body), which spec §4.2 reserves for
+	 * tokens.css rather than a module's [data-theme] block. */
+	--inline-thread-textarea-bg: var(--app-bg);
+	--sha-color: #a78bfa;
+	--provider-claude: #d97706;
+	--provider-codex: #2563eb;
+	--provider-other: var(--muted-foreground);
+	--provider-cursor: #0891b2;
+	--provider-antigravity: #7c3aed;
+
+	/* Character-grid tokens: defaults mirror the tui values (1ch/1lh are
+	 * theme-agnostic units; no non-tui consumer exists today), so every
+	 * [data-theme]-declared token has its :root default here. */
+	--cell-w: 1ch;
+	--cell-h: 1lh;
+
+	/* Workspace panel type ladder (docs/design-specs/2026-06-24-workspace-panel-rework-design.md §5) */
+	--ws-fs-header: 11px;
+	--ws-fs-repo: 15px;
+	--ws-fs-branch: 13px;
+	--ws-fs-path: 12px;
+	--ws-fs-chip: 11px;
+	--rail: oklch(0.42 0.02 256); /* solid tree-rail (dark default) */
+
+	/* Syntax-highlighting tokens for markdown code blocks (spec D15/D16):
+	 * the GitHub-dark palette on the themed --popover code background.
+	 * --hljs-section lifted #1f6feb → #58a6ff (3.9:1 → 7.0:1) to clear the
+	 * 4.5:1 gate (hljs-contrast.test.ts); all others carried verbatim. */
+	--hljs-fg: #c9d1d9;
+	--hljs-comment: #8b949e;
+	--hljs-keyword: #ff7b72;
+	--hljs-entity: #d2a8ff;
+	--hljs-constant: #79c0ff;
+	--hljs-string: #a5d6ff;
+	--hljs-builtin: #ffa657;
+	--hljs-name: #7ee787;
+	--hljs-section: #58a6ff;
+	--hljs-bullet: #f2cc60;
+	--hljs-addition-fg: #aff5b4;
+	--hljs-addition-bg: #033a16;
+	--hljs-deletion-fg: #ffdcd7;
+	--hljs-deletion-bg: #67060c;
+
+	/* Companion viewer: left-falling edge shadow and the terminal dim level
+	 * while focus is inside the viewer (contrast-gated by
+	 * viewer-dim-contrast.test.ts). */
+	--viewer-edge-shadow: rgb(0 0 0 / 60%);
+	--viewer-dim-opacity: 0.45;
+
+	color: var(--foreground);
+	background: var(--background);
+}
+
+/* ---- shadcn default tokens: LIGHT ---- */
+[data-theme="light"] {
+	--background: oklch(1 0 0);
+	--foreground: oklch(0.129 0.042 264.695);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.129 0.042 264.695);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.129 0.042 264.695);
+	--primary: oklch(0.208 0.042 265.755);
+	--primary-foreground: oklch(0.984 0.003 247.858);
+	--secondary: oklch(0.968 0.007 247.896);
+	--secondary-foreground: oklch(0.208 0.042 265.755);
+	--muted: oklch(0.968 0.007 247.896);
+	/* WCAG AAA (docs/theme-wcag-aaa-spec.md): secondary text — labels,
+	 * placeholders, timestamps, metadata. 0.5 was 5.99:1 (AA only); 0.42 ->
+	 * 8.46:1 on the flat-white surface, clearing AAA's 7:1. Most pervasive muted
+	 * text, so the highest-impact legibility fix; also lifts placeholders,
+	 * blockquotes and table headers (which bridge to it). */
+	--muted-foreground: oklch(0.42 0.046 257.417);
+	--accent-foreground: oklch(0.208 0.042 265.755);
+	/* AAA: 0.52 was ~6.26:1 (AA); 0.45 -> 8.48:1. --danger bridges to this. */
+	--destructive: oklch(0.45 0.24 27.325);
+	--border: oklch(0.929 0.013 255.508);
+	/* control border (inputs/textareas via border-input): 0.929 was 1.23:1.
+	 * 0.6 -> ~3.9:1 (WCAG 1.4.11). --border (decorative pane dividers) is left
+	 * lighter on purpose so the UI does not turn boxy. */
+	--input: oklch(0.6 0.04 257);
+	/* focus ring: 0.704 was 2.63:1; 0.55 -> 4.85:1 (WCAG 2.4.11). */
+	--ring: oklch(0.55 0.04 256.788);
+	--rail: oklch(0.8 0.012 256);
+	--accent: var(--primary);
+	/* AAA: 0.52 was ~5.54:1 (AA); 0.42 -> 8.58:1. */
+	--info: oklch(0.42 0.17 250);
+	/* light did NOT define --warning, so it inherited dark's gold (0.828) =
+	 * 1.73:1. AAA accessible amber: 0.55 was ~5.07:1 on white but only 4.31:1 on
+	 * the old gradient top (sub-AA); 0.43 -> 8.51:1 on the flat-white surface. */
+	--warning: oklch(0.43 0.14 60);
+	/* AAA: darker green for the reviewed marker on the flat-white surface. */
+	--success: oklch(0.52 0.15 155);
+	--ready: oklch(0.55 0.11 230);
+
+	/* GitHub-light palette (migrated from the deleted hljs-light.css).
+	 * --hljs-builtin darkened #e36209 → #953800 (3.5:1 → 7.4:1) and
+	 * --hljs-addition-fg #22863a → #116329 (4.5:1 → 7.1:1 on its bg) to
+	 * clear the gate; all others carried verbatim. Keyword (4.57:1) and
+	 * name (4.65:1) pass with slim margin — do not darken the background. */
+	--hljs-fg: #24292e;
+	--hljs-comment: #6a737d;
+	--hljs-keyword: #d73a49;
+	--hljs-entity: #6f42c1;
+	--hljs-constant: #005cc5;
+	--hljs-string: #032f62;
+	--hljs-builtin: #953800;
+	--hljs-name: #22863a;
+	--hljs-section: #005cc5;
+	--hljs-bullet: #735c0f;
+	--hljs-addition-fg: #116329;
+	--hljs-addition-bg: #f0fff4;
+	--hljs-deletion-fg: #b31d28;
+	--hljs-deletion-bg: #ffeef0;
+
+	/* Neutral pane separators — match --panel-border (like the tui theme). */
+	--pane-border-sessions: var(--panel-border);
+	--pane-border-session-info: var(--panel-border);
+	--pane-border-terminal: var(--panel-border);
+	--pane-border-review: var(--panel-border);
+	/* Elevated popover surface reads better than the flat-white app background
+	 * for the inline-thread textarea (review module, slice 6). */
+	--inline-thread-textarea-bg: var(--panel-bg-elevated);
+	--sha-color: #6d4cbc;
+	--provider-claude: #b45309;
+	--provider-codex: #1d4ed8;
+	--provider-other: var(--muted-foreground);
+	--provider-cursor: #0e7490;
+	--provider-antigravity: #6d28d9;
+	--viewer-edge-shadow: oklch(0.129 0.042 264.695 / 22%);
+	--viewer-dim-opacity: 0.15;
+}
+
+/* ---- warm theme: existing palette via shadcn token names ---- */
+[data-theme="warm"] {
+	--background: #221c15;
+	--foreground: #f6efe4;
+	--card: #2a231b;
+	--card-foreground: #f6efe4;
+	--popover: #342c22;
+	--popover-foreground: #f6efe4;
+	--border: #4a3f31;
+	/* focus ring: #6d5b46 was 2.60:1; #9a8266 -> 4.63:1 (WCAG 2.4.11). Control
+	 * borders (--input) are inherited white/15% = 3.38:1, already AA. */
+	--ring: #9a8266;
+	--rail: #6b5d48;
+	--primary: #e58a5e;
+	--primary-foreground: #221c15;
+	--secondary: #3d2817;
+	--secondary-foreground: #f6efe4;
+	--muted: #3d2817;
+	--muted-foreground: #cab999;
+	--accent: #e58a5e;
+	--accent-foreground: #221c15;
+	--destructive: #d97058;
+	--warning: #dda85e;
+	--success: oklch(0.74 0.14 150);
+	--danger: #d97058;
+	--ready: #4f9d8f;
+	/* warm did not define --info -> inherited dark's blue. Pinned explicitly so
+	 * a future :root edit cannot silently change it (passes at 6.95:1). */
+	--info: oklch(0.72 0.13 235);
+
+	/* Warm-native code palette (spec D16): amber keyword family around
+	 * --primary #e58a5e, sand strings, khaki comments — every value picked
+	 * ≥ 4.5:1 on the warm --popover #342c22 (hljs-contrast.test.ts). */
+	--hljs-fg: #f6efe4;
+	--hljs-comment: #cab999;
+	--hljs-keyword: #e58a5e;
+	--hljs-entity: #e8a9a0;
+	--hljs-constant: #7cc0b0;
+	--hljs-string: #d9c39a;
+	--hljs-builtin: #dda85e;
+	--hljs-name: #a3c585;
+	--hljs-section: #f0a06c;
+	--hljs-bullet: #d9b573;
+	--hljs-addition-fg: #b8e0b9;
+	--hljs-addition-bg: #1e3620;
+	--hljs-deletion-fg: #f0c4b8;
+	--hljs-deletion-bg: #4a201a;
+
+	/* Warm theme: a dark espresso/umber take on the terminal surfaces — keeps
+	 * the terminal-ish dark feel but trades the cool blue-grey for warm
+	 * browns, ivory text, and a terracotta accent. Preview with
+	 * document.documentElement.setAttribute("data-theme", "warm"). */
+	/* Neutral pane separators — match --panel-border (like the tui theme). */
+	--pane-border-sessions: var(--panel-border);
+	--pane-border-session-info: var(--panel-border);
+	--pane-border-terminal: var(--panel-border);
+	--pane-border-review: var(--panel-border);
+	--sha-color: #c4a0db;
+	--provider-claude: #e58a5e;
+	--provider-codex: #5a9bd6;
+	--provider-other: var(--muted-foreground);
+	--provider-cursor: #22b8d0;
+	--provider-antigravity: #8b5cf6;
+	--viewer-edge-shadow: rgb(0 0 0 / 60%);
+	--viewer-dim-opacity: 0.45;
+}
+
+/* ---- Terminal UI theme: WebTUI-style stepped ladder on shadcn token names
+ * (docs/tui-css-spec.md §4). Dark-launch palette — opt-in via the Theme menu;
+ * preview with document.documentElement.setAttribute("data-theme", "tui").
+ * Ladder mapping: background=bg0, card/popover=bg1, muted/secondary/accent=bg2,
+ * border=bg3 (solid, never alpha), foreground=fg0, muted-foreground=fg2.
+ * --primary is the xterm dark cursor teal so chrome matches the terminal. ---- */
+[data-theme="tui"] {
+	--radius: 0rem;
+	--background: oklch(0.16 0.015 240);
+	--foreground: oklch(0.96 0.01 200);
+	--card: oklch(0.2 0.015 240);
+	--card-foreground: var(--foreground);
+	--popover: oklch(0.2 0.015 240);
+	--popover-foreground: var(--foreground);
+	--primary: oklch(0.78 0.13 175);
+	--primary-foreground: oklch(0.16 0.015 240);
+	--secondary: oklch(0.26 0.015 240);
+	--secondary-foreground: var(--foreground);
+	--muted: oklch(0.26 0.015 240);
+	--muted-foreground: oklch(0.68 0.02 230);
+	--accent: oklch(0.26 0.015 240);
+	--accent-foreground: var(--foreground);
+	--destructive: oklch(0.704 0.191 22.216);
+	/* tui did not define these -> inherited dark's values (both pass on the tui
+	 * dark surface). Pinned explicitly so a future :root edit can't break tui. */
+	--warning: oklch(0.828 0.122 75);
+	--info: oklch(0.72 0.13 235);
+	--success: oklch(0.74 0.13 165);
+	--ready: oklch(0.75 0.1 200);
+	--border: oklch(0.34 0.015 240);
+	--input: oklch(0.26 0.015 240);
+	--ring: var(--primary);
+	--rail: oklch(0.44 0.015 240);
+
+	/* Ladder-conformant code palette (spec D16, docs/tui-css-spec.md):
+	 * cursor-teal keywords + xterm-style accents on the bg1 --popover.
+	 * Literal oklch values (no var() — the contrast test parses literals);
+	 * keyword deliberately equals --primary's value. */
+	--hljs-fg: oklch(0.96 0.01 200);
+	--hljs-comment: oklch(0.7 0.02 230);
+	--hljs-keyword: oklch(0.78 0.13 175);
+	--hljs-entity: oklch(0.85 0.08 300);
+	--hljs-constant: oklch(0.8 0.1 235);
+	--hljs-string: oklch(0.87 0.06 140);
+	--hljs-builtin: oklch(0.8 0.11 65);
+	--hljs-name: oklch(0.85 0.12 145);
+	--hljs-section: oklch(0.75 0.12 210);
+	--hljs-bullet: oklch(0.83 0.1 90);
+	--hljs-addition-fg: oklch(0.85 0.1 150);
+	--hljs-addition-bg: oklch(0.3 0.05 150);
+	--hljs-deletion-fg: oklch(0.85 0.08 25);
+	--hljs-deletion-bg: oklch(0.3 0.08 25);
+
+	/* Character-grid tokens (spec §4.6): pin line-height so 1lh is
+	 * deterministic for cell-sized layout and box-drawing borders. */
+	line-height: 1.4;
+	--cell-w: 1ch;
+	--cell-h: 1lh;
+
+	/* Pane accent borders become solid full-opacity lines instead of rgba
+	 * washes — crisp 1px lines read as box-drawing (spec D3). */
+	--pane-border-sessions: var(--panel-border);
+	--pane-border-session-info: var(--panel-border);
+	--pane-border-terminal: var(--panel-border);
+	--pane-border-review: var(--panel-border);
+	/* Heavier chrome borders read as box-drawing rules. The 1px default for
+	 * `--shell-border-width` is declared above in :root block, and chrome
+	 * borders draw with `var(--shell-border-width) solid …`; here it widens to 2px. */
+	--shell-border-width: 2px;
+	--viewer-edge-shadow: rgb(0 0 0 / 60%);
+	--viewer-dim-opacity: 0.45;
+}
+
+/* ---- prototype-only page scaffolding (NOT app tokens) ---- */
+:root {
+  --font-ui: "SF Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, monospace;
+  --font-terminal: "MesloLGS NF", "Meslo LG S", Menlo, Monaco, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; font-family: var(--font-ui); font-size: 13px;
+  background: var(--background); color: var(--foreground);
+  display: flex; gap: 28px; padding: 24px; align-items: stretch; overflow: hidden;
+}
+[data-theme="dark"] body { background: radial-gradient(circle at top, #10181f 0%, var(--background) 55%); }
+[data-theme="warm"] body { background: radial-gradient(circle at top, #2c2318 0%, var(--background) 60%); }
+[data-theme="tui"] body { background: var(--background); line-height: 1.4; }
+button { font: inherit; color: inherit; }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: 0s !important; animation-duration: 0s !important; } }
+[data-theme="tui"] * { transition-duration: 0s !important; animation-duration: 0s !important; }
+
+/* Icon glyphs: the app's own bundled icon font, loaded from the repo (open this file from inside the
+   repo). Same .app-nf utility as src/styles/base.css. */
+@font-face { font-family: "Symbols Nerd Font"; src: url("../../src/assets/fonts/SymbolsNerdFontMono-Regular.ttf") format("truetype"); }
+.app-nf { font-family: "Symbols Nerd Font", var(--font-ui); font-style: normal; font-weight: 400; line-height: 1; }
+.app-nf::before { content: attr(data-nf); }
+.sb-ico { flex: 0 0 auto; color: var(--muted-foreground); font-size: 13px; width: 14px; text-align: center; }
+.ld { color: var(--muted-foreground); font-size: 11px; padding: var(--space-3) 0; }
+.ld::after { content: "▌"; margin-left: 4px; animation: ldblink 1s steps(1) infinite; }
+@keyframes ldblink { 50% { opacity: 0; } }
+.ld-err { color: var(--danger); font-size: 11px; padding: var(--space-3) 0; display: flex; gap: var(--space-3); align-items: center; }
+
+/* ---------------- Controls column (prototype only) ---------------- */
+.controls { width: 250px; flex-shrink: 0; font-size: 12px; line-height: 1.5; overflow-y: auto; }
+.controls h1 { font-size: 15px; margin: 0 0 4px; letter-spacing: .02em; }
+.controls .sub { color: var(--muted-foreground); margin: 0 0 18px; }
+.controls .group { margin-bottom: 18px; }
+.controls .lbl { text-transform: uppercase; letter-spacing: .08em; font-size: 10px; color: var(--muted-foreground); margin-bottom: 6px; }
+.controls .row { display: flex; flex-wrap: wrap; gap: 4px; }
+.ctl-btn {
+  background: none; color: var(--muted-foreground);
+  border: var(--shell-border-width) solid var(--border); border-radius: 0;
+  padding: 3px 10px; font-size: 11px; cursor: pointer;
+}
+.ctl-btn:hover { color: var(--foreground); border-color: var(--muted-foreground); }
+.ctl-btn.on { background: var(--muted); color: var(--foreground); }
+.controls .note { color: var(--muted-foreground); font-size: 11px; }
+.controls .note b { color: var(--foreground); font-weight: 600; }
+.controls .note p { margin: 0 0 8px; }
+
+/* ---------------- Stage: main window = sidebar + overlay ---------------- */
+.stage { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.stage-cap { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground); }
+.app { flex: 1; min-height: 0; display: flex; gap: 0; }
+.app.is-window .sb { display: none; }
+
+/* ---- sidebar fragment (simplified from src/styles/modules/sidebar.css) ---- */
+.sb {
+  width: 268px; flex-shrink: 0; overflow-y: auto;
+  background: var(--panel-bg); border: var(--shell-border-width) solid var(--border); border-right: none;
+  padding: var(--space-2) 0; font-size: 12px;
+}
+.sb-ws { padding: var(--space-2) var(--space-3) 2px; display: flex; align-items: center; gap: 6px;
+  font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); }
+.sb-ws .grow { flex: 1; }
+.sb-row { display: block; width: 100%; text-align: left; background: none; border: none; cursor: pointer;
+  padding: 5px var(--space-3) 5px 20px; border-left: 2px solid transparent; }
+.sb-row:hover { background: var(--muted); }
+.sb-row.is-active { border-left-color: var(--primary); background: var(--muted); }
+.sb-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sb-name { color: var(--foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-row.is-auto .sb-name { color: var(--text-secondary); }
+.sb-branch { color: var(--muted-foreground); font-size: 10px; }
+.sb-tag { flex: 0 0 auto; font-size: 9px; letter-spacing: .06em; text-transform: uppercase;
+  padding: 0 4px; border: 1px solid var(--muted-foreground); color: var(--muted-foreground); }
+.sb-sig { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; margin-left: auto; }
+.sb-sig.needs { background: var(--warning); }
+.sb-sig.bad { background: var(--danger); }
+.sb-sig.ready { background: var(--ready); }
+.sb-shell { margin-left: 12px; color: var(--muted-foreground); font-size: 11px; padding-top: 2px; }
+.sb-card { margin: 3px 0 0 12px; padding-left: 10px; border-left: 2px solid var(--rail); font-size: 11px; color: var(--text-muted); }
+.sb-card .l1 { color: var(--text-secondary); }
+
+/* ---------------- Insights shell (from the 2026-07-28 prototype) ---------------- */
+.idb-shell { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.idb-titlebar { display: none; align-items: center; gap: var(--space-2); padding: 5px var(--space-3);
+  background: var(--popover); border: var(--shell-border-width) solid var(--border); border-bottom: none;
+  font-size: 10px; color: var(--muted-foreground); letter-spacing: .04em; }
+.app.is-window .idb-titlebar { display: flex; }
+.idb-titlebar .tb-title { flex: 1; text-align: center; }
+.idb-frame { background: var(--card); border: var(--shell-border-width) solid var(--border); border-radius: 0;
+  display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.idb-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3);
+  border-bottom: var(--shell-border-width) solid var(--border); }
+.idb-title { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); }
+.idb-title b { color: var(--foreground); font-weight: 600; }
+.idb-head .spacer { flex: 1; }
+.idb-seg { display: inline-flex; background: var(--background); border: var(--shell-border-width) solid var(--border); overflow: hidden; }
+.idb-seg button { padding: 3px 10px; font-size: 10px; letter-spacing: .04em; color: var(--muted-foreground); background: none; border: none; cursor: pointer; }
+.idb-seg button.on { background: var(--popover); color: var(--foreground); }
+.idb-seg button:hover:not(.on) { color: var(--foreground); }
+.idb-seg .n { color: var(--warning); font-weight: 700; margin-left: 4px; }
+.idb-act { background: none; border: var(--shell-border-width) solid var(--border); color: var(--muted-foreground);
+  padding: 2px var(--space-2); font-size: 10px; cursor: pointer; white-space: nowrap; }
+.idb-act:hover { border-color: var(--muted-foreground); color: var(--foreground); }
+.idb-act.primary { color: var(--foreground); border-color: var(--muted-foreground); }
+.idb-act[disabled] { cursor: default; color: var(--muted-foreground); border-color: var(--border); }
+.app.is-window .idb-act--detach { display: none; }
+.idb-body { flex: 1; min-height: 0; overflow: auto; }
+.idb-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-2) var(--space-3); border-top: var(--shell-border-width) solid var(--border);
+  font-size: 10px; color: var(--muted-foreground); }
+.idb-state { padding: var(--space-6) var(--space-4); text-align: center; }
+.idb-state .glyph { font-size: 26px; color: var(--muted-foreground); display: block; margin-bottom: var(--space-2); }
+.idb-state .h { font-size: 13px; color: var(--foreground); font-weight: 600; margin-bottom: 4px; }
+.idb-state .p { font-size: 11px; color: var(--muted-foreground); margin: 0 auto var(--space-3); max-width: 440px; line-height: 1.5; }
+.idb-state--error .glyph, .idb-state--error .h { color: var(--danger); }
+
+/* ---------------- health word: dot + word + age, one colour ---------------- */
+.hw { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; }
+.hw::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.hw .age { font-weight: 400; color: var(--muted-foreground); }
+.hw--working { color: var(--success); }
+.hw--quiet, .hw--parked { color: var(--warning); }
+.hw--halted, .hw--lost { color: var(--danger); }
+.hw--finished { color: var(--ready); }
+.hw--limit { color: var(--info); }
+.hw--stalled, .hw--setup { color: var(--danger); }
+.hw--waiting { color: var(--muted-foreground); }
+
+/* ---------------- Runs board ---------------- */
+.rb { padding: var(--space-3); }
+.rb-sum { font-size: 12px; color: var(--muted-foreground); margin-bottom: var(--space-3); }
+.rb-sum b { color: var(--foreground); }
+.rb-sum .warn { color: var(--warning); font-weight: 700; }
+.rb-group { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground);
+  padding: var(--space-3) 0 6px; border-bottom: var(--shell-border-width) solid var(--border); }
+.rb-group.needs { color: var(--warning); }
+.rb-grid { display: grid; grid-template-columns: 208px minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 62px; }
+.rb-hd > div { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); padding: 0 var(--space-2) 6px 0; }
+.rb-row { display: contents; cursor: pointer; }
+.rb-row > div { padding: 8px var(--space-2) 8px 0; border-bottom: var(--shell-border-width) solid var(--border);
+  font-size: 11px; min-width: 0; font-variant-numeric: tabular-nums; }
+.rb-row:hover > div { background: var(--muted); }
+.rb-row:focus-visible > div { background: var(--muted); }
+.rb-name { font-size: 12px; font-weight: 600; color: var(--foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-sub { font-size: 10px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-reason { font-size: 10px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-r { text-align: right; color: var(--muted-foreground); }
+.ag--claude { color: var(--provider-claude); font-weight: 600; }
+.ag--codex { color: var(--provider-codex); font-weight: 600; }
+.unwatched { color: var(--warning); }
+
+/* ---------------- Run view (drill-in) ---------------- */
+.rv { padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); min-height: 100%; }
+.rv-top { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.rv-back { background: none; border: none; color: var(--muted-foreground); cursor: pointer; padding: 0; font-size: 11px; }
+.rv-back:hover { color: var(--foreground); }
+.rv-name { font-size: 15px; font-weight: 600; }
+.rv-meta { font-size: 11px; color: var(--muted-foreground); }
+.rv-top .spacer { flex: 1; }
+.rv-banner { border: var(--shell-border-width) solid var(--danger); padding: var(--space-2) var(--space-3); font-size: 11px; line-height: 1.5; }
+.rv-banner.warn { border-color: var(--warning); }
+.rv-banner.info { border-color: var(--info); }
+.rv-banner b { color: var(--foreground); }
+.rv-banner .why { color: var(--text-secondary); }
+.rv-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: var(--shell-border-width) solid var(--border); }
+.rv-fact { padding: var(--space-2) var(--space-3); border-right: var(--shell-border-width) solid var(--border); min-width: 0; }
+.rv-fact:last-child { border-right: none; }
+.rv-fact .k { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); margin-bottom: 4px; }
+.rv-fact .v { font-size: 12px; color: var(--foreground); }
+.rv-fact .s { font-size: 10px; color: var(--muted-foreground); margin-top: 2px; }
+.rv-phases { display: flex; flex-wrap: wrap; gap: 0; font-size: 11px; }
+.rv-phase { padding: 4px var(--space-3) 4px 0; color: var(--muted-foreground); white-space: nowrap; }
+.rv-phase::after { content: "›"; margin-left: var(--space-3); color: var(--border); }
+.rv-phase:last-child::after { content: ""; }
+.rv-phase.done { color: var(--text-secondary); }
+.rv-phase.now { color: var(--foreground); font-weight: 600; }
+.rv-cells { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; }
+.rv-cells i { width: 8px; height: 8px; background: var(--border); }
+.rv-cells i.d { background: var(--success); }
+.rv-cells i.n { background: var(--foreground); }
+.rv-agents { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.rv-agent { border: var(--shell-border-width) solid var(--border); display: flex; flex-direction: column; min-width: 0; }
+.rv-agent.turn { border-color: var(--muted-foreground); }
+.rv-agent-hd { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3);
+  border-bottom: var(--shell-border-width) solid var(--border); font-size: 11px; }
+.rv-agent-hd .role { color: var(--muted-foreground); }
+.rv-agent-hd .spacer { flex: 1; }
+.rv-turn { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--foreground); border: 1px solid var(--muted-foreground); padding: 0 4px; }
+.rv-said { padding: var(--space-2) var(--space-3); font-size: 11px; line-height: 1.5; color: var(--text-secondary); min-height: 54px; }
+.rv-said .t { color: var(--muted-foreground); margin-right: 6px; }
+.rv-peek-lbl { display: flex; gap: var(--space-2); padding: 4px var(--space-3); font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted-foreground); border-top: var(--shell-border-width) solid var(--border); }
+.rv-peek-lbl .spacer { flex: 1; }
+.rv-peek-lbl .live { color: var(--success); }
+.rv-peek-lbl .stale { color: var(--warning); }
+.rv-peek { background: var(--background); font-family: var(--font-terminal); font-size: 11px; line-height: 1.45;
+  padding: var(--space-2) var(--space-3); white-space: pre; overflow: hidden; height: 118px; color: var(--text-secondary); }
+.rv-peek .dim { color: var(--muted-foreground); }
+.rv-peek .hi { color: var(--foreground); }
+.rv-peek .sp { color: var(--provider-claude); }
+.rv-agent.codex .rv-peek .sp { color: var(--provider-codex); }
+.rv-lower { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--space-3); flex: 1; min-height: 240px; }
+.rv-tl, .rv-hist { border: var(--shell-border-width) solid var(--border); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.rv-sec-hd { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3);
+  border-bottom: var(--shell-border-width) solid var(--border); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted-foreground); }
+.rv-sec-hd .spacer { flex: 1; }
+.rv-tl-list { flex: 1; overflow: auto; padding: var(--space-3) var(--space-3) var(--space-3) 18px; font-size: 11px; line-height: 1.6; }
+/* vertical strip: one solid rail, a node per phase and per turn; the node row is the collapse control */
+.tlx { border-left: 2px solid var(--rail); }
+.tl-hd { position: relative; display: flex; align-items: baseline; gap: var(--space-2); width: 100%; text-align: left;
+  background: none; border: none; cursor: pointer; padding: 3px 0 3px 16px; min-width: 0; }
+.tl-hd:hover { background: var(--muted); }
+.tl-hd .node { position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; background: var(--card); border: 2px solid var(--foreground); }
+.tlt > .tl-hd .node { left: -5px; top: 8px; width: 8px; height: 8px; border-radius: 50%; border: none; background: var(--muted-foreground); }
+.tlt.claude > .tl-hd .node { background: var(--provider-claude); }
+.tlt.codex > .tl-hd .node { background: var(--provider-codex); }
+.tlp.closed > .tl-hd .node { background: var(--foreground); }
+.tl-hd .chev { color: var(--muted-foreground); flex: 0 0 auto; width: 10px; }
+.tl-hd .nm { font-weight: 600; color: var(--foreground); flex: 0 0 auto; }
+.tlp > .tl-hd .nm { text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+.tl-hd .ti { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tl-hd .meta { color: var(--muted-foreground); flex: 0 0 auto; }
+.tl-hd .spacer, .tle .spacer { flex: 1; }
+.tm { color: var(--muted-foreground); flex: 0 0 auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tlp { padding-bottom: var(--space-2); }
+.tlp.closed > .tlp-body, .tlt.closed > .tlt-body { display: none; }
+.tlt-body { padding: 2px 0 var(--space-2); }
+.tle { display: flex; align-items: baseline; gap: var(--space-3); padding-left: 34px; font-family: var(--font-terminal); }
+.tle .x { color: var(--muted-foreground); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tle.said .x { color: var(--foreground); white-space: normal; }
+.tle.gap .x { color: var(--warning); }
+.tle.more { background: none; border: none; cursor: pointer; color: var(--info); width: 100%; text-align: left; font-size: 11px; }
+.rv-tl.said-only .tle.run, .rv-tl.said-only .tle.gap { display: none; }
+/* halts and resumes */
+.rv-hist-list { flex: 1; overflow: auto; padding: var(--space-2) var(--space-3); font-size: 11px; line-height: 1.5; }
+.hx { padding: var(--space-2) 0; border-bottom: var(--shell-border-width) solid var(--border); }
+.hx:last-child { border-bottom: none; }
+.hx-l1 { display: flex; align-items: baseline; gap: var(--space-2); }
+.hx-l1 .spacer { flex: 1; }
+.hx-k { font-weight: 600; }
+.hx-k.halt { color: var(--danger); } .hx-k.sup { color: var(--foreground); } .hx-k.you { color: var(--info); } .hx-k.open { color: var(--warning); } .hx-k.limitw { color: var(--info); }
+.hx-who { color: var(--muted-foreground); }
+.hx-t { margin-top: 3px; padding-left: var(--space-2); border-left: 2px solid var(--rail); color: var(--text-secondary); }
+.hx-none { color: var(--muted-foreground); padding: var(--space-3) 0; }
+.hide { display: none !important; }
+</style>
+</head>
+<body>
+
+<aside class="controls">
+  <h1>Auto-runs board</h1>
+  <p class="sub">Prototype, 2026-12-25. Runs view inside insights, run drill-in, marked sidebar rows.</p>
+  <div class="group"><div class="lbl">Theme</div><div class="row" id="themes">
+    <button class="ctl-btn on" data-v="dark">dark</button><button class="ctl-btn" data-v="light">light</button>
+    <button class="ctl-btn" data-v="warm">warm</button><button class="ctl-btn" data-v="tui">tui</button></div></div>
+  <div class="group"><div class="lbl">Scenario</div><div class="row" id="scen">
+    <button class="ctl-btn on" data-v="now">as of now</button><button class="ctl-btn" data-v="trouble">with trouble</button></div></div>
+  <div class="group"><div class="lbl">Host</div><div class="row" id="host">
+    <button class="ctl-btn on" data-v="overlay">main window</button><button class="ctl-btn" data-v="window">detached</button></div></div>
+  <div class="group"><div class="lbl">Auto-run mark in sidebar</div><div class="row" id="mark">
+    <button class="ctl-btn on" data-v="robot">robot</button><button class="ctl-btn" data-v="loop">loop</button>
+    <button class="ctl-btn" data-v="play">play</button><button class="ctl-btn" data-v="tag">text tag</button></div></div>
+  <div class="group"><div class="lbl">Opening a run</div><div class="row" id="load">
+    <button class="ctl-btn on" data-v="900">loads</button><button class="ctl-btn" data-v="4000">slow</button>
+    <button class="ctl-btn" data-v="-1">fails</button></div></div>
+  <div class="group"><div class="lbl">Data state</div><div class="row" id="dstate">
+    <button class="ctl-btn on" data-v="ok">loaded</button><button class="ctl-btn" data-v="empty">no runs</button>
+    <button class="ctl-btn" data-v="error">whisper unreachable</button></div></div>
+  <div class="note">
+    <p><b>Try:</b> click a board row or a marked auto-run row in the sidebar to open its run view. Switch to <b>with trouble</b> to see every state: parked, halted, stalled, lost its agents, setup failed, finished, quiet and usage limit.</p>
+    <p><b>Real:</b> the four runs, their phases and rounds, and every number and timeline line for <b>halt-judgement</b>.</p>
+    <p><b>Made up:</b> last-activity ages and turns for the other three, every "with trouble" state, the session peeks, the wording of earlier turns, and the halt and resume texts.</p>
+    <p>Opening a run shows what the board already knows at once; the agents, timeline and halts are read only then.</p>
+    <p>The sidebar is a simplified sketch to show the mark, the card line and the signal only.</p>
+  </div>
+</aside>
+
+<main class="stage">
+  <div class="stage-cap" id="cap">main window: sidebar + insights overlay</div>
+  <div class="app" id="app">
+    <nav class="sb" id="sb" aria-label="Workspaces"></nav>
+    <section class="idb-shell">
+      <div class="idb-titlebar"><span>● ● ●</span><span class="tb-title">Phingoo insights</span><span></span></div>
+      <div class="idb-frame">
+        <div class="idb-head">
+          <div class="idb-title"><b>Insights</b></div>
+          <div class="idb-seg" role="tablist">
+            <button>overview</button><button>by workspace</button>
+            <button class="on" id="tab-runs">runs<span class="n" id="tab-n"></span></button><button>memory</button>
+          </div>
+          <div class="spacer"></div>
+          <button class="idb-act idb-act--detach">detach ↗</button>
+          <button class="idb-act">esc</button>
+        </div>
+        <div class="idb-body" id="body"></div>
+        <div class="idb-foot"><span id="foot-l"></span><span id="foot-r">live from whisper · refreshed 3s ago</span></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+/* display word <- whisper's run state: running -> working (or quiet when whisper's quiet flag is set),
+   limit_wait -> limit, pair_lost -> lost, setup_failed -> setup, done with its worktree present -> finished */
+const HEALTH = { working:'working', quiet:'quiet', limit:'usage limit', stalled:'stalled', halted:'halted', lost:'lost its agents',
+  parked:'parked for you', setup:'setup failed', finished:'finished', waiting:'waiting' };
+const NEEDS = new Set(['halted','lost','parked','stalled','setup','finished']);
+
+const BASE = [
+  { id:'hj', ws:'desmondos', name:'halt-judgement', type:'sdd', phase:'plan execution', where:'task 61 of 66', health:'working', age:'2m',
+    turn:'claude', doing:'building task 61', sup:'desmondos · claude', watched:true, elapsed:'1d 1h', inApp:true, branch:'feat/halt-judgement',
+    phases:[['spec refining','15m','done'],['plan writing','46m','done'],['plan execution','24h','now'],['code review','','']], task:[61,66],
+    resumes:'0 of 2', mine:0, restarts:0 },
+  { id:'ms', ws:'piirax', name:'moving-scenes-test', type:'sdd', phase:'code review', where:'round 3', health:'working', age:'6m',
+    turn:'claude', doing:'fixing review findings', sup:'piirax · claude', watched:true, elapsed:'1d 4h', inApp:true, branch:'feat/moving-scenes-test',
+    phases:[['plan writing','27m','done'],['plan execution','14h','done'],['code review','13h','now']], resumes:'1 of 2', mine:0, restarts:0 },
+  { id:'cb', ws:'creedify', name:'creedify-build', type:'sdd', phase:'code review', where:'round 3', health:'working', age:'1m',
+    turn:'codex', doing:'reviewing the fixes', sup:'ai-skills · claude', watched:true, elapsed:'1d 6h', inApp:false, branch:'feat/creedify-build',
+    phases:[['spec refining','5m','done'],['plan writing','22m','done'],['plan execution','13h','done'],['code review','16h','now']], resumes:'1 of 2', mine:0, restarts:0 },
+  { id:'rs', ws:'ai-cortex', name:'rust-support', type:'sdd', phase:'code review', where:'round 1', health:'working', age:'11m',
+    turn:'claude', doing:'fixing review findings', sup:'desmondos · claude', supNote:'took over from ai-cortex', watched:true, elapsed:'2d 10h', inApp:true, branch:'feat/rust-support',
+    phases:[['plan writing','1h','done'],['plan execution','26h','done'],['code review','31h','now']], resumes:'2 of 2', mine:1, restarts:0 },
+];
+const TROUBLE = {
+  ms:{ health:'parked', age:'41m', reason:'Halted: the builder went silent for 15 minutes while waiting on slow test reruns.', resumes:'2 of 2',
+       note:'Both judgement resumes are used, so the supervisor parked it. It needs your instruction.' },
+  cb:{ health:'quiet', age:'22m', watched:false, sup:null, reason:'No timeline entry for 22 minutes, and no session is waiting on this run.' },
+  rs:{ health:'finished', age:'3h', turn:null, doing:'', where:'approved in round 2', reason:'The reviewer approved the branch. It waits for your review and merge.',
+       phases:[['plan writing','1h','done'],['plan execution','26h','done'],['code review','34h','done']] },
+};
+const MORE = [
+  { id:'rd', ws:'desmondos', name:'report-digest', type:'sdd', phase:'plan writing', where:'round 5', health:'halted', age:'9m',
+    turn:'codex', doing:'', sup:'desmondos · claude', watched:true, elapsed:'3h', inApp:true, branch:'feat/report-digest',
+    reason:'max-rounds-reached (5/5)', note:'The supervisor has not judged this halt yet.',
+    phases:[['spec refining','12m','done'],['plan writing','2h 40m','now']], resumes:'0 of 2', mine:0, restarts:0 },
+  { id:'ic', ws:'ai-cortex', name:'index-contract-v4', type:'sdd', phase:'plan execution', where:'task 9 of 22', health:'stalled', age:'52m',
+    turn:'claude', doing:'building task 9', sup:'ai-cortex · claude', watched:true, elapsed:'7h', inApp:true, branch:'feat/index-contract-v4', task:[9,22],
+    reason:'No activity for 45 minutes. The session is open but nothing has been written.',
+    phases:[['spec refining','9m','done'],['plan writing','31m','done'],['plan execution','6h','now'],['code review','','']], resumes:'0 of 2', mine:0, restarts:0 },
+  { id:'bp', ws:'piirax', name:'blender-pro-tier', type:'sdd', phase:'plan execution', where:'task 12 of 40', health:'limit', age:'38m',
+    turn:'claude', doing:'paused at task 12', sup:'piirax · claude', watched:true, elapsed:'5h', inApp:true, branch:'feat/blender-pro-tier', task:[12,40],
+    reason:'claude reached its usage limit. It resets at 02:15 and the run resumes by itself.',
+    phases:[['plan writing','44m','done'],['plan execution','4h','now'],['code review','','']], resumes:'0 of 2', mine:0, restarts:0 },
+  { id:'ip', ws:'ai-skills', name:'installer-parts', type:'sdd', phase:'not started', where:'setup', health:'setup', age:'6m',
+    turn:null, doing:'', sup:'ai-skills · claude', watched:true, elapsed:'6m', inApp:true, branch:'feat/installer-parts',
+    reason:'The setup command failed: pnpm install exited with code 1.', phases:[], resumes:'0 of 2', mine:0, restarts:0 },
+];
+const EXTRA = { id:'ar', ws:'ai-whisper', name:'auto-run-remove', type:'sdd', phase:'code review', where:'round 3', health:'lost', age:'1h 12m',
+  turn:'codex', doing:'', sup:'desmondos · claude', watched:true, elapsed:'2d 3h', inApp:true, branch:'feat/auto-run-remove',
+  reason:"The reviewer's session ended and was not replaced. The run cannot hand off until it is restarted.",
+  phases:[['plan writing','18m','done'],['plan execution','9h','done'],['code review','41h','now']], resumes:'1 of 2', mine:0, restarts:1 };
+
+/* halt-judgement: timeline lines as whisper printed them, paths trimmed */
+const TL_HJ = [
+  ['00:02:02','claude','said','Task 59 is approved, with three small items carried forward. Next is Task 60, which shows these entries in the daily report.'],
+  ['00:02:23','claude','run','Agent  Implement Task 60: the day\'s resumes in the report'],
+  ['00:02:23','claude','run','Bash   wait.sh task-60-report.md 570'],
+  ['','','gap','9m 14s with no entry: a subagent was building'],
+  ['00:11:37','claude','run','Bash   note.sh …'],
+  ['00:18:49','claude','said','Task 60 is green (2,187 passed). It goes to review now, and I\'ll read ahead for Task 61.'],
+  ['00:18:55','claude','run','Agent  Review Task 60 (spec + quality)'],
+  ['00:19:22','claude','run','Bash   sed -n 1,130p tests/support/halt.rs'],
+  ['00:20:50','claude','run','Bash   sleep 58'],
+  ['00:21:50','claude','said','Task 60 is approved; its one carried item is the one I recorded for Task 57. Task 61 cuts every halt step off midway and checks that the next tick recovers.'],
+  ['00:22:07','claude','run','Agent  Implement Task 61: cut off after every step'],
+  ['00:22:08','claude','run','Bash   wait.sh task-61-report.md 570'],
+];
+const tlGeneric = r => [
+  ['07:20:11', r.turn||'claude','said', r.turn==='codex' ? 'Reading the fixes for the round\'s findings against the spec.' : 'Reproduced the round\'s findings. Fixing them test-first.'],
+  ['07:22:40', r.turn||'claude','run','Bash   git diff --stat'],
+  ['07:24:03', r.turn||'claude','run','Bash   pnpm test'],
+];
+
+
+/* halts and resumes, oldest first; made up except the counts and causes named in the notes */
+const HIST = {
+  hj: [],
+  ms: [
+    ['halt','Dec 24 08:21','', 'The builder went silent for 15 minutes while waiting on slow test reruns.'],
+    ['sup','Dec 24 08:58','piirax · claude · judgement resume 1 of 2', 'Continue from Task 13. The silence was test reruns, not a hang. Run the nine failing tests in commands.test.ts on their own before the full suite.'],
+  ],
+  cb: [
+    ['halt','Dec 23 23:10','', 'The implementer asked whether rules for an agent that is not installed should be written anyway.'],
+    ['sup','Dec 23 23:14','ai-skills · claude · judgement resume 1 of 2', 'The spec answers this in section 4.2: skip agents that are not detected and list them in the summary. Carry on.'],
+  ],
+  rs: [
+    ['halt','Dec 22 17:02','', 'Three commands were refused by the permission settings while the builder wrote its summary.'],
+    ['sup','Dec 22 17:05','ai-cortex · claude · judgement resume 1 of 2', 'Use the read-only git forms that are allowed. Do not retry the refused commands.'],
+    ['halt','Dec 22 23:38','', 'Three more refused commands, two of them harmless git lookups.'],
+    ['sup','Dec 22 23:41','ai-cortex · claude · judgement resume 2 of 2', 'Skip the lookups and finish the summary from the check logs.'],
+    ['halt','Dec 24 07:40','', 'The reviewer could not run the release check: the benchmark repo was missing.'],
+    ['you','Dec 24 07:55','you, from desmondos · claude', 'Fix and resume.'],
+  ],
+  bp: [['limitw','Dec 25 01:37','claude', 'Usage limit reached. It resets at 02:15 and the host resumes the run by itself.']],
+  ar: [
+    ['halt','Dec 23 14:00','', "The agents' handoff commands were refused: the run's broker was on 0.23.0 and the installed CLI on 0.24.0."],
+    ['sup','Dec 23 14:20','desmondos · claude · restart 1', 'Restarted the run so the broker matches the installed version.'],
+  ],
+};
+const HIST_OPEN = {
+  ms: [['halt','Dec 25 00:02','', 'The builder went silent for 15 minutes while waiting on slow test reruns.'],
+       ['open','','waiting for your instruction', 'Both judgement resumes are used. The supervisor parked the run.']],
+  rd: [['halt','Dec 25 00:34','', 'max-rounds-reached (5/5): the plan was not approved in five rounds.'],
+       ['open','','waiting for the supervisor or you', 'No resume has been tried yet.']],
+  ar: [['halt','Dec 24 23:31','', "The reviewer's session ended and was not replaced."],
+       ['open','','waiting for a restart', 'A restart brings up a new pair for this run.']],
+};
+const other = a => a==='claude' ? 'codex' : 'claude';
+function groups(r) {
+  if (r.id==='hj') return [
+    { name:'plan execution', dur:'24h · round 1', range:'Dec 24 00:43 → now', turns:[
+      { agent:'claude', title:'building the plan task by task: 60 done, task 61 in progress', range:'Dec 24 00:43 → now', more:1412, entries:[...TL_HJ].reverse() } ]},
+    { name:'plan writing', dur:'46m · 4 rounds', range:'Dec 23 23:57 → 00:43', turns:[
+      { agent:'codex', title:'Approved. Both crash-test blockers are resolved, and all 39 acceptance criteria have planned coverage.', range:'00:41 → 00:43', more:16 },
+      { agent:'claude', title:'Round 4: reworked the two crash tests the reviewer blocked on.', range:'00:40 → 00:41', more:9 },
+      { agent:'codex', title:'Round 3 review: two blockers left, both in the crash tests.', range:'00:37 → 00:40', more:21 },
+      { agent:'claude', title:'Round 3: split the halt step into ordered, repeatable writes.', range:'00:36 → 00:37', more:12 },
+      { agent:'codex', title:'Round 2 review: five findings on coverage of the acceptance criteria.', range:'00:27 → 00:36', more:34 },
+      { agent:'claude', title:'Wrote the plan: 66 tasks, each tied to a spec requirement and a test.', range:'23:57 → 00:26', more:188 } ]},
+    { name:'spec refining', dur:'15m · 3 rounds', range:'Dec 23 23:42 → 23:57', turns:[
+      { agent:'codex', title:'Approved the spec after three rounds.', range:'23:55 → 23:57', more:11 },
+      { agent:'claude', title:'Answered the reviewer\'s questions and amended two sections.', range:'23:44 → 23:55', more:57 } ]},
+  ];
+  const ph = [...r.phases].reverse();
+  return ph.map((p, i) => ({ name:p[0], dur:p[1] + (i===0 && r.where.startsWith('round') ? ' · ' + r.where : ''), range: i===0 ? '→ now' : '', turns: i===0 && r.turn ? [
+      { agent:r.turn, title:r.doing, range:'→ now', more:212, entries:[...tlGeneric(r)].reverse() },
+      { agent:other(r.turn), title: r.turn==='codex' ? 'Fixed the findings of the last round and handed back.' : 'Review of the last round: findings handed to the implementer.', range:'', more:64 } ]
+    : [ { agent:'codex', title:'Approved this phase.', range:'', more:20 }, { agent:'claude', title:'Did the work of this phase.', range:'', more:140 } ] }));
+}
+function timeline(r) {
+  const turn = (t, open) => `<div class="tlt ${t.agent} ${open?'':'closed'}">
+    <button class="tl-hd" data-tog><span class="node"></span><span class="chev">${open?'▾':'▸'}</span>${ag(t.agent)}<span class="ti">${esc(t.title)}</span><span class="spacer"></span><span class="tm">${t.range}</span></button>
+    <div class="tlt-body">${(t.entries||[[ '', t.agent, 'said', t.title ]]).map(x => `<div class="tle ${x[2]}"><span class="x">${esc(x[3])}</span><span class="spacer"></span><span class="tm">${x[0]}</span></div>`).join('')}
+      ${t.more?`<button class="tle more">show ${t.more.toLocaleString()} earlier entries of this turn</button>`:''}</div></div>`;
+  if (!r.phases.length) return '<div class="hx-none">No timeline yet: the workflow never started.</div>';
+  return `<div class="tlx">${groups(r).map((g, i) => `<div class="tlp ${i===0?'':'closed'}">
+    <button class="tl-hd" data-tog><span class="node"></span><span class="chev">${i===0?'▾':'▸'}</span><span class="nm">${g.name}</span><span class="meta">${g.dur}</span><span class="spacer"></span><span class="tm">${g.range}</span></button>
+    <div class="tlp-body">${g.turns.map((t, j) => turn(t, i===0 && j===0)).join('')}</div></div>`).join('')}</div>`;
+}
+function history(r) {
+  const open = scen==='trouble' && HIST_OPEN[r.id] ? HIST_OPEN[r.id] : [];
+  const list = [...(HIST[r.id]||[]), ...open].reverse();
+  const word = { halt:'halted', sup:'resumed by the supervisor', you:'resumed by you', open:'open', limitw:'usage limit wait' };
+  return { n:list.filter(x => x[0]==='halt').length, html: list.length ? list.map(x => `<div class="hx">
+    <div class="hx-l1"><span class="hx-k ${x[0]}">${word[x[0]]}</span><span class="spacer"></span><span class="tm">${x[1]}</span></div>${x[2]?`<div class="hx-who">${esc(x[2])}</div>`:''}
+    <div class="hx-t">${esc(x[3])}</div></div>`).join('') : `<div class="hx-none">No halts so far. This run has not needed anyone.</div>` };
+}
+
+let scen='now', view='board', sel=null, dstate='ok', mark='robot', loadMs=900, loading=false, loadErr=false, loadTimer=null;
+const MARKS = { robot:'\u{F167A}', loop:'\u{F006A}', play:'\u{F040D}' };
+const runs = () => scen==='now' ? BASE : [...BASE.map(r => TROUBLE[r.id] ? {...r, ...TROUBLE[r.id]} : r), EXTRA, ...MORE];
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const hw = (h, age) => `<span class="hw hw--${h}">${HEALTH[h]}<span class="age">· ${age} ago</span></span>`;
+const ag = a => a ? `<span class="ag--${a}">${a}</span>` : '';
+
+function board() {
+  const all = runs(), needs = all.filter(r => NEEDS.has(r.health)), rest = all.filter(r => !NEEDS.has(r.health));
+  const unw = all.filter(r => !r.watched).length;
+  const row = r => `<div class="rb-row" tabindex="0" role="button" data-run="${r.id}">
+    <div>${hw(r.health, r.age)}</div>
+    <div><div class="rb-name">${esc(r.name)}</div><div class="rb-sub">${esc(r.ws)} · ${r.type}${r.inApp?'':' · not a workspace'}</div></div>
+    <div><div>${esc(r.phase)} · ${esc(r.where)}</div>${r.reason?`<div class="rb-reason" title="${esc(r.reason)}">${esc(r.reason)}</div>`:''}</div>
+    <div>${r.turn ? `${ag(r.turn)} <span class="rb-sub">${esc(r.doing||'')}</span>` : '<span class="rb-sub">no open turn</span>'}</div>
+    <div>${r.watched ? `${esc(r.sup)}${r.supNote?`<div class="rb-sub">${esc(r.supNote)}</div>`:''}` : '<span class="unwatched">nobody is watching</span>'}</div>
+    <div class="rb-r">${r.elapsed}</div></div>`;
+  const head = `<div class="rb-grid rb-hd"><div>status</div><div>run</div><div>where it is</div><div>whose turn</div><div>watched by</div><div class="rb-r">running</div></div>`;
+  const grp = (cls, label, list) => list.length ? `<div class="rb-group ${cls}">${label} (${list.length})</div><div class="rb-grid">${list.map(row).join('')}</div>` : '';
+  return `<div class="rb">
+    <div class="rb-sum"><b>${all.length} runs</b> in flight or waiting on you · ${needs.length ? `<span class="warn">${needs.length} need you</span>` : 'none need you'}${unw?` · <span class="unwatched">${unw} unwatched</span>`:''}</div>
+    ${head}${grp('needs','needs you',needs)}${grp('','in flight',rest)}</div>`;
+}
+
+function peek(r, a) {
+  const isTurn = r.turn === a, dead = r.health==='lost' && isTurn, halted = ['halted','parked','stalled'].includes(r.health) && isTurn;
+  if (r.health==='limit' && isTurn) return `<span class="hi">⏺ Agent(Implement Task 12)</span>\n  <span class="dim">⎿ Interrupted</span>\n\n<span class="hi">You've hit your usage limit</span> <span class="dim">· resets 02:15</span>`;
+  if (dead) return `<span class="dim">[session ended 1h 12m ago]</span>`;
+  if (!isTurn || r.health==='finished') return `<span class="dim">›\n\n  idle · waiting for the next handoff</span>`;
+  if (halted) return `<span class="hi">⏺ Bash(pnpm vitest run commands.test.ts)</span>\n  <span class="dim">⎿ Running… (16m 02s)</span>\n\n<span class="dim">  no output since ${r.health==='stalled'?'23:40':'08:21'}</span>`;
+  if (a==='codex') return `<span class="hi">• Reviewing fix for finding 3 of 5</span>\n  <span class="dim">└ git diff a41c..e07b -- src/rules/remove.ts</span>\n\n<span class="sp">⠹</span> <span class="hi">Working</span> <span class="dim">(2m 41s · esc to interrupt)</span>`;
+  return `<span class="hi">⏺ Agent(Implement Task 61: cut off after every step)</span>\n  <span class="dim">⎿ Running… 14 tool uses · 38.2k tokens</span>\n<span class="hi">⏺ Bash(wait.sh task-61-report.md 570)</span>\n  <span class="dim">⎿ Running…</span>\n\n<span class="sp">✻</span> <span class="hi">Forming…</span> <span class="dim">(4m 12s · ↓ 2.1k tokens · esc to interrupt)</span>`;
+}
+
+function agent(r, a, role, said) {
+  const isTurn = r.turn === a;
+  let h, age, live;
+  if (r.health==='lost' && isTurn) { h='lost'; age=r.age; live='<span class="stale">no session</span>'; }
+  else if (['halted','parked','stalled','limit'].includes(r.health) && isTurn) { h=r.health; age=r.age; live=`<span class="stale">last output ${r.age} ago</span>`; }
+  else if (r.health==='quiet' && isTurn) { h='quiet'; age=r.age; live='<span class="stale">last output 22m ago</span>'; }
+  else if (isTurn && r.health!=='finished') { h='working'; age=r.age; live='<span class="live">output 4s ago</span>'; }
+  else { h='waiting'; age = a==='codex' && r.id==='hj' ? '1d' : '38m'; live='<span>output 50s ago · idle screen</span>'; }
+  return `<div class="rv-agent ${a} ${isTurn?'turn':''}">
+    <div class="rv-agent-hd">${ag(a)}<span class="role">${role}</span>${isTurn?'<span class="rv-turn">its turn</span>':''}<span class="spacer"></span>
+      <span class="hw hw--${h}">${h==='waiting'?'waiting for its turn':HEALTH[h]}<span class="age">· last acted ${age} ago</span></span></div>
+    <div class="rv-said">${loading ? '<span class="ld">reading what it said</span>' : loadErr ? '' : said.map(s => `<div><span class="t">${s[0]}</span>${esc(s[1])}</div>`).join('') || (loading||loadErr ? '' : '<span class="t">nothing said in this phase yet</span>')}</div>
+    <div class="rv-peek-lbl"><span>live session · last screen · read-only</span><span class="spacer"></span>${loading||loadErr ? '' : live}</div>
+    <div class="rv-peek">${loading ? '<span class="ld">attaching to the session</span>' : loadErr ? '<span class="dim">not attached</span>' : peek(r, a)}</div></div>`;
+}
+
+function runView(r) {
+  const tl = r.id==='hj' ? TL_HJ : tlGeneric(r), hist = history(r);
+  const said = a => tl.filter(x => x[1]===a && x[2]==='said').slice(-2).map(x => [x[0], x[3]]);
+  const codexSaid = r.id==='hj' ? [['Dec 24 00:43','Approved. Both crash-test blockers are resolved, and all 39 acceptance criteria have planned coverage.']] : said('codex');
+  const banner = r.health==='parked' ? `<div class="rv-banner warn"><b>Parked for you ${r.age} ago.</b> <span class="why">${esc(r.reason)}</span><br>${esc(r.note||'')}</div>`
+    : r.health==='stalled' ? `<div class="rv-banner"><b>Stalled.</b> <span class="why">${esc(r.reason)}</span></div>`
+    : r.health==='setup' ? `<div class="rv-banner"><b>Setup failed ${r.age} ago.</b> <span class="why">${esc(r.reason)}</span> The agents were never started.</div>`
+    : r.health==='limit' ? `<div class="rv-banner info"><b>Waiting on a usage limit.</b> <span class="why">${esc(r.reason)}</span> Nothing to do.</div>`
+    : r.health==='halted' ? `<div class="rv-banner"><b>Halted ${r.age} ago.</b> <span class="why">${esc(r.reason)}</span><br>${esc(r.note||'')}</div>`
+    : r.health==='lost' ? `<div class="rv-banner"><b>Lost its agents ${r.age} ago.</b> <span class="why">${esc(r.reason)}</span></div>`
+    : r.health==='quiet' ? `<div class="rv-banner warn"><b>Quiet for ${r.age}.</b> <span class="why">${esc(r.reason)}</span></div>`
+    : r.health==='finished' ? `<div class="rv-banner info"><b>Finished ${r.age} ago.</b> <span class="why">${esc(r.reason)}</span></div>` : '';
+  const cells = r.task ? `<div class="rv-cells" title="${r.task[0]-1} done, 1 in progress, ${r.task[1]-r.task[0]} to go">${Array.from({length:r.task[1]},(_,i)=>`<i class="${i<r.task[0]-1?'d':i===r.task[0]-1?'n':''}"></i>`).join('')}</div>` : '';
+  const jump = r.watched ? (r.inApp || r.sup ? `<button class="idb-act primary">go to ${esc(r.sup)} ↵</button>` : '') : `<button class="idb-act" disabled>no supervisor to go to</button>`;
+  return `<div class="rv">
+    <div class="rv-top"><button class="rv-back" id="back">‹ runs</button><span class="rv-name">${esc(r.name)}</span>
+      <span class="rv-meta">${esc(r.ws)} · ${r.type} · ${esc(r.branch)} · running ${r.elapsed}</span><span class="spacer"></span>${hw(r.health, r.age)}${jump}</div>
+    ${banner}
+    <div class="rv-phases ${r.phases.length?'':'hide'}">${r.phases.map(p => `<span class="rv-phase ${p[2]}">${p[2]==='done'?'✓ ':p[2]==='now'?'▸ ':''}${p[0]}${p[1]?` <span class="rv-meta">${p[1]}</span>`:''}</span>`).join('')}</div>
+    <div class="rv-facts">
+      <div class="rv-fact"><div class="k">where it is</div><div class="v">${esc(r.phase)} · ${esc(r.where)}</div>${cells}</div>
+      <div class="rv-fact"><div class="k">whose turn</div><div class="v">${r.turn ? ag(r.turn) : 'no open turn'}</div><div class="s">${esc(r.doing||'')}</div></div>
+      <div class="rv-fact"><div class="k">watched by</div><div class="v">${r.watched ? esc(r.sup) : '<span class="unwatched">nobody</span>'}</div><div class="s">${r.watched ? esc(r.supNote||'waiting on this run now') : 'no session is waiting on this run'}</div></div>
+      <div class="rv-fact"><div class="k">resumes</div><div class="v">${r.resumes} by the supervisor</div><div class="s">${r.mine} by you · ${r.restarts} restarts</div></div>
+    </div>
+    ${r.health==='setup' ? '' : `<div class="rv-agents">${agent(r,'claude','implementer',said('claude'))}${agent(r,'codex','reviewer',codexSaid)}</div>`}
+    <div class="rv-lower">
+      <div class="rv-tl" id="tl"><div class="rv-sec-hd"><span>timeline · newest first</span>
+          <div class="idb-seg" id="tlf"><button class="on" data-f="all">everything</button><button data-f="said">what they said</button></div>
+          <span class="spacer"></span><button class="idb-act" id="tlc">collapse all</button>
+          <span class="${NEEDS.has(r.health)||r.health==='quiet'?'':'hw hw--working'}">${NEEDS.has(r.health)||r.health==='quiet'?'nothing new':'following'}</span></div>
+        <div class="rv-tl-list">${loading ? '<div class="ld">reading the timeline</div>' : loadErr ? '<div class="ld-err">Could not read this run\'s timeline.<button class="idb-act" id="retry">retry</button></div>' : timeline(r)}</div></div>
+      <div class="rv-hist"><div class="rv-sec-hd"><span>halts and resumes${loading||loadErr ? '' : ` (${hist.n})`}</span></div>
+        <div class="rv-hist-list">${loading ? '<div class="ld">reading halts and resumes</div>' : loadErr ? '<div class="hx-none">Not loaded.</div>' : hist.html}</div></div>
+    </div>
+  </div>`;
+}
+
+function sidebar() {
+  const all = runs(), by = id => all.find(r => r.id===id);
+  const tree = [['desmondos',['main','master','claude · active'],['hj','rd']], ['piirax',['main','master','claude · active'],['ms','bp']],
+    ['ai-cortex',['main','master','2 shells idle'],['rs','ic']], ['ai-whisper',['main','master','codex · idle'],['ar']], ['ai-skills',['main','master','claude · waiting'],['ip']]];
+  const sig = r => r.health==='finished' ? 'ready' : ['halted','lost','stalled','setup'].includes(r.health) ? 'bad' : r.health==='parked' ? 'needs' : '';
+  return tree.map(([ws, m, ids]) => {
+    const rs = ids.map(by).filter(Boolean), wsSig = rs.map(sig).find(Boolean);
+    return `<div class="sb-ws"><span>▾ ${ws}</span><span class="grow"></span>${wsSig?`<span class="sb-sig ${wsSig}" title="a run here needs you"></span>`:''}</div>
+      <button class="sb-row"><div class="sb-line"><span class="sb-name">${m[0]}</span><span class="sb-branch">${m[1]}</span></div><div class="sb-shell">${m[2]}</div></button>
+      ${rs.map(r => `<button class="sb-row is-auto ${sel===r.id&&view==='run'?'is-active':''}" data-run="${r.id}" title="Auto-run: opens the run view. Its agents run in the background.">
+        <div class="sb-line">${mark==='tag' ? '' : `<i class="app-nf sb-ico" data-nf="${MARKS[mark]}" aria-label="auto-run"></i>`}<span class="sb-name">${esc(r.name)}</span>${mark==='tag' ? '<span class="sb-tag">auto</span>' : ''}${sig(r)?`<span class="sb-sig ${sig(r)}"></span>`:''}</div>
+        <div class="sb-card"><div class="l1">${esc(r.phase)} · ${esc(r.where.replace(' of ','/'))}</div><div>${hw(r.health, r.age)}</div></div></button>`).join('')}`;
+  }).join('');
+}
+
+function openRun() {
+  clearTimeout(loadTimer); loading = true; loadErr = false; render();
+  loadTimer = setTimeout(() => { loading = false; loadErr = loadMs < 0; render(); }, loadMs < 0 ? 1200 : loadMs);
+}
+function render() {
+  const all = runs(), needs = all.filter(r => NEEDS.has(r.health)).length, body = document.getElementById('body');
+  document.getElementById('tab-n').textContent = needs && dstate==='ok' ? needs : '';
+  document.getElementById('foot-l').textContent = dstate==='ok' ? '76 finished and cleared in the last 7 days' : '';
+  document.getElementById('foot-r').textContent = dstate==='error' ? 'last read failed 12s ago · retrying' : 'live from whisper · refreshed 3s ago';
+  document.getElementById('sb').innerHTML = dstate==='ok' ? sidebar() : sidebar().replace(/<button class="sb-row is-auto[\s\S]*?<\/button>/g,'');
+  if (dstate==='empty') body.innerHTML = `<div class="idb-state"><span class="glyph">◌</span><div class="h">No auto-runs in flight</div><div class="p">Runs appear here when you start one with whisper, and stay until their worktree is removed.</div></div>`;
+  else if (dstate==='error') body.innerHTML = `<div class="idb-state idb-state--error"><span class="glyph">×</span><div class="h">Can't read runs from whisper</div><div class="p">The last read failed, so nothing is shown instead of stale rows. Check that whisper is installed and its version matches.</div><button class="idb-act">retry now</button></div>`;
+  else if (view==='run' && all.find(r => r.id===sel)) body.innerHTML = runView(all.find(r => r.id===sel));
+  else { view='board'; body.innerHTML = board(); }
+}
+document.addEventListener('click', e => {
+  const run = e.target.closest('[data-run]');
+  if (run && dstate==='ok') { sel = run.dataset.run; view='run'; return openRun(); }
+  if (e.target.closest('#retry')) return openRun();
+  if (e.target.closest('#back, #tab-runs')) { view='board'; return render(); }
+  const tog = e.target.closest('[data-tog]');
+  if (tog) { const g = tog.parentNode, c = g.classList.toggle('closed'); tog.querySelector('.chev').textContent = c ? '▸' : '▾'; return; }
+  if (e.target.closest('#tlc')) { document.querySelectorAll('#tl .tlp, #tl .tlt').forEach(g => { g.classList.add('closed'); g.querySelector('.chev').textContent = '▸'; }); return; }
+  const f = e.target.closest('#tlf button');
+  if (f) { f.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b===f));
+    document.getElementById('tl').classList.toggle('said-only', f.dataset.f==='said'); }
+});
+document.addEventListener('keydown', e => { if (e.key==='Enter' && e.target.matches('.rb-row')) e.target.click(); if (e.key==='Escape') { view='board'; render(); } });
+const group = (id, fn) => document.getElementById(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x===b)); fn(b.dataset.v); render(); });
+group('themes', v => document.documentElement.dataset.theme = v);
+group('scen', v => scen = v);
+group('dstate', v => dstate = v);
+group('mark', v => mark = v);
+group('load', v => loadMs = +v);
+group('host', v => { document.getElementById('app').classList.toggle('is-window', v==='window');
+  document.getElementById('cap').textContent = v==='window' ? 'detached insights window (second monitor)' : 'main window: sidebar + insights overlay'; });
+render();
+</script>
+</body>
+</html>
