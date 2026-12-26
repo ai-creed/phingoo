@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import type {
+	AutoRunFacts,
 	AutoRunJump,
 	AutoRunRow,
 } from "../../../../shared/contracts/auto-runs.js";
@@ -92,16 +93,26 @@ export function jumpFor(
 	};
 }
 
+/** The run without its paths, which never leave the main process. */
+export function factsOf(run: AutoRun): AutoRunFacts {
+	const {
+		repoRoot: _repoRoot,
+		worktree: _worktree,
+		baseCommit: _base,
+		...facts
+	} = run;
+	return facts;
+}
+
 export function buildRow(
 	run: AutoRun,
 	workspace: RunWorkspace | null,
 	origins: Origins,
 ): AutoRunRow {
-	const { repoRoot, worktree: _worktree, baseCommit: _base, ...facts } = run;
 	const jump = jumpFor(run, workspace, origins);
 	return {
-		run: facts,
-		repoName: basename(repoRoot),
+		run: factsOf(run),
+		repoName: basename(run.repoRoot),
 		workspace,
 		supervisorName: run.supervisor ? origins.name(run.supervisor.origin) : null,
 		startedByName: run.startedBy ? origins.name(run.startedBy.origin) : null,

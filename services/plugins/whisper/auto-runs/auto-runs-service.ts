@@ -1,15 +1,68 @@
 import type {
+	AutoRunDetail,
+	AutoRunDetailEvent,
+	AutoRunJump,
 	AutoRunRow,
 	AutoRunsState,
+	AutoRunTurnResult,
 } from "../../../../shared/contracts/auto-runs.js";
-import type { AutoRun } from "../../../../shared/models/auto-run.js";
+import type {
+	AutoRun,
+	AutoRunShow,
+} from "../../../../shared/models/auto-run.js";
 import type { PluginRuntimeStatus } from "../../../../shared/models/ecosystem-plugin.js";
 import type { AutoRunCli } from "./auto-run-cli.js";
 import { supportsAutoRunFacts } from "./auto-run-version.js";
+import { factsOf, jumpFor, type Origins } from "./origins.js";
 
 const VISIBLE_INTERVAL_MS = 10_000;
 const HIDDEN_INTERVAL_MS = 30_000;
 const MAX_PROVISIONAL_READINGS = 2;
+const SHOW_INTERVAL_MS = 10_000;
+const BUSY_RETRY_MS = 1_000;
+// whisper's own words for a turn read that a lock stopped.
+const BUSY_TURN_MESSAGE = "The database is busy";
+
+const UNREADABLE_TURN: AutoRunTurnResult = {
+	ok: false,
+	message: "auto-runs can't be read right now",
+};
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function tell<A extends unknown[]>(
+	listeners: Set<(...args: A) => void>,
+	...args: A
+): void {
+	for (const cb of listeners) {
+		try {
+			cb(...args);
+		} catch (e) {
+			console.error("[auto-runs] listener failed", e);
+		}
+	}
+}
+
+function toDetail(show: AutoRunShow, origins: Origins): AutoRunDetail {
+	return {
+		run: factsOf(show.run),
+		agents: show.agents.map(({ sessionLog, ...agent }) => {
+			let peek: AutoRunDetail["agents"][number]["peek"] = "unavailable";
+			if (!agent.alive) peek = "ended";
+			else if (sessionLog === null) peek = "no-log";
+			return { ...agent, peek };
+		}),
+		phases: show.phases,
+		history: show.history.map((item) => ({
+			kind: item.kind,
+			at: item.at,
+			reason: item.reason ?? null,
+			message: item.message ?? null,
+			number: item.number ?? null,
+			originName: origins.name(item.origin ?? null),
+		})),
+	};
+}
 
 export type AutoRunsService = {
 	getState(): AutoRunsState;
@@ -25,6 +78,17 @@ export type AutoRunsService = {
 		view: { visible: boolean; runId: string | null },
 	): void;
 	dropViewer(viewerId: number): void;
+	onRunDetail(
+		cb: (viewerId: number, event: AutoRunDetailEvent) => void,
+	): () => void;
+	retryRun(viewerId: number, runId: string): void;
+	readTurn(
+		runId: string,
+		turnId: string,
+		before: string | null,
+	): Promise<AutoRunTurnResult>;
+	/** Built from the terminals of this moment, not from the last reading. */
+	jumpTarget(runId: string): Promise<AutoRunJump | null>;
 	stop(): void;
 };
 
@@ -61,9 +125,17 @@ export function createAutoRunsService(deps: {
 	cli: AutoRunCli;
 	buildRows: (runs: AutoRun[]) => Promise<AutoRunRow[]>;
 	shownRoot: () => Promise<string | null>;
+	origins: () => Promise<Origins>;
 	now?: () => number;
+	wait?: (ms: number) => Promise<void>;
 }): AutoRunsService {
 	const now = deps.now ?? (() => Date.now());
+	const wait =
+		deps.wait ??
+		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+	const detailListeners = new Set<
+		(viewerId: number, event: AutoRunDetailEvent) => void
+	>();
 	const listeners = new Set<(state: AutoRunsState) => void>();
 	const views = new Map<number, { visible: boolean; runId: string | null }>();
 
@@ -85,9 +157,15 @@ export function createAutoRunsService(deps: {
 	let buildsStarted = 0;
 	let buildApplied = 0;
 
+	let showTimer: NodeJS.Timeout | undefined;
+	let showing: string | null = null;
+	// When each open run's last show started; a run without an entry is due now.
+	const shownAt = new Map<string, number>();
+	let lastTurnRead: Promise<unknown> = Promise.resolve();
+
 	function publish(next: AutoRunsState): void {
 		state = next;
-		for (const cb of listeners) cb(state);
+		tell(listeners, state);
 	}
 
 	function discardRuns(): void {
@@ -96,7 +174,10 @@ export function createAutoRunsService(deps: {
 		rows = [];
 		failures = 0;
 		lastStartedAt = null;
+		shownAt.clear();
 	}
+
+	const readable = () => !stopped && version !== null && !tooOld;
 
 	function schedule(): void {
 		clearTimeout(timer);
@@ -135,6 +216,90 @@ export function createAutoRunsService(deps: {
 		schedule();
 	}
 
+	function openRunIds(): Set<string> {
+		return new Set([...views.values()].flatMap((view) => view.runId ?? []));
+	}
+
+	/** Starts the show that is due first, or sets the timer for it. */
+	function scheduleShow(): void {
+		clearTimeout(showTimer);
+		const open = openRunIds();
+		for (const runId of shownAt.keys()) {
+			// A run reopened during its own show gets that show's answer.
+			if (!open.has(runId) && runId !== showing) shownAt.delete(runId);
+		}
+		if (!readable() || showing !== null) return;
+		let next: { runId: string; dueAt: number } | undefined;
+		for (const runId of open) {
+			const startedAt = shownAt.get(runId);
+			const dueAt =
+				startedAt === undefined ? -Infinity : startedAt + SHOW_INTERVAL_MS;
+			if (!next || dueAt < next.dueAt) next = { runId, dueAt };
+		}
+		if (!next) return;
+		const delay = next.dueAt - now();
+		if (delay > 0) showTimer = setTimeout(scheduleShow, delay);
+		else void show(next.runId);
+	}
+
+	async function show(runId: string): Promise<void> {
+		showing = runId;
+		shownAt.set(runId, now());
+		const startedIn = generation;
+		const event = await readDetail(runId);
+		showing = null;
+		if (startedIn === generation && !stopped) {
+			for (const [viewerId, view] of views) {
+				if (view.runId === runId) tell(detailListeners, viewerId, event);
+			}
+		}
+		scheduleShow();
+	}
+
+	async function readDetail(runId: string): Promise<AutoRunDetailEvent> {
+		const failure = (message: string): AutoRunDetailEvent => ({
+			runId,
+			ok: false,
+			failedAt: now(),
+			message,
+		});
+		try {
+			const result = await deps.cli.show(runId);
+			if (!result.ok) return failure(result.message);
+			// whisper exits 0 on a busy database and leaves the phases out.
+			if (result.data.phases.length === 0)
+				return failure("whisper's database is busy");
+			const detail = toDetail(result.data, await deps.origins());
+			return { runId, ok: true, readAt: now(), detail };
+		} catch (e) {
+			return failure(messageOf(e));
+		}
+	}
+
+	async function turnPage(
+		startedIn: number,
+		runId: string,
+		turnId: string,
+		before: string | null,
+	): Promise<AutoRunTurnResult> {
+		const outdated = () => !readable() || startedIn !== generation;
+		try {
+			if (outdated()) return UNREADABLE_TURN;
+			let result = await deps.cli.turn(runId, turnId, before);
+			if (!result.ok && result.message.includes(BUSY_TURN_MESSAGE)) {
+				await wait(BUSY_RETRY_MS);
+				if (outdated()) return UNREADABLE_TURN;
+				result = await deps.cli.turn(runId, turnId, before);
+			}
+			if (outdated()) return UNREADABLE_TURN;
+			return result.ok
+				? { ok: true, ...result.data }
+				: { ok: false, message: result.message };
+		} catch (e) {
+			return { ok: false, message: messageOf(e) };
+		}
+	}
+
 	function fail(message: string): void {
 		failures++;
 		// Builds still running belong to readings older than this failure.
@@ -162,7 +327,7 @@ export function createAutoRunsService(deps: {
 			publish({ kind: "ready", runs: rows, readAt: from.readAt, shownRoot });
 		} catch (e) {
 			if (outdated()) return;
-			fail(e instanceof Error ? e.message : String(e));
+			fail(messageOf(e));
 		}
 	}
 
@@ -183,6 +348,7 @@ export function createAutoRunsService(deps: {
 				discardRuns();
 				if (!same) publish({ kind: "plugin", status });
 				schedule();
+				scheduleShow();
 				return;
 			}
 			const wasHealthy = version !== null;
@@ -203,6 +369,7 @@ export function createAutoRunsService(deps: {
 					publish({ kind: "loading" });
 			}
 			schedule();
+			scheduleShow();
 		},
 		pluginProbed() {
 			probed = true;
@@ -216,17 +383,52 @@ export function createAutoRunsService(deps: {
 			schedule();
 		},
 		setView(viewerId, view) {
+			const { runId } = view;
+			// A run this viewer newly opened is read at once.
+			if (
+				runId !== null &&
+				runId !== views.get(viewerId)?.runId &&
+				runId !== showing
+			)
+				shownAt.delete(runId);
 			views.set(viewerId, view);
 			schedule();
+			scheduleShow();
 		},
 		dropViewer(viewerId) {
 			views.delete(viewerId);
 			schedule();
+			scheduleShow();
+		},
+		onRunDetail(cb) {
+			detailListeners.add(cb);
+			return () => detailListeners.delete(cb);
+		},
+		retryRun(viewerId, runId) {
+			if (views.get(viewerId)?.runId !== runId) return;
+			shownAt.delete(runId);
+			scheduleShow();
+		},
+		readTurn(runId, turnId, before) {
+			const startedIn = generation;
+			const result = lastTurnRead.then(() =>
+				turnPage(startedIn, runId, turnId, before),
+			);
+			lastTurnRead = result;
+			return result;
+		},
+		async jumpTarget(runId) {
+			const row = rows.find((candidate) => candidate.run.id === runId);
+			if (!row) return null;
+			const origins = await deps.origins();
+			return jumpFor(row.run, row.workspace, origins)?.target ?? null;
 		},
 		stop() {
 			stopped = true;
 			clearTimeout(timer);
+			clearTimeout(showTimer);
 			listeners.clear();
+			detailListeners.clear();
 		},
 	};
 }
