@@ -5,6 +5,8 @@
 // `all`-range six-stub regression (AC3) and the total run-status projection
 // rendered-equality regression (AC5/§4.9). Stubbing pattern copied from
 // tests/unit/usage/usage-popover.test.tsx.
+// Must stay ahead of anything that loads xterm.
+import "../../terminals/helpers/canvas-stub.js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InsightsDashboard } from "../../../../src/features/insights/InsightsDashboard.js";

@@ -8,6 +8,7 @@ import { formatShortAge } from "../../workspace/logic/sidebar-shell-summary";
 import { workflowTypeLabel } from "../../workflows/logic/workflow-lens";
 import { useFocusHandover } from "../hooks/use-focus-handover";
 import { useNow } from "../hooks/use-now";
+import { usePeekStream } from "../hooks/use-peek-stream";
 import { useRunDetail } from "../hooks/use-run-detail";
 import { formatElapsed } from "../logic/ages";
 import { bannerOf } from "../logic/banner";
@@ -18,6 +19,7 @@ import { ReadingLine } from "./ReadingLine";
 import { RunFacts } from "./RunFacts";
 import { RunHistory } from "./RunHistory";
 import { RunTimeline } from "./RunTimeline";
+import { SessionPeek } from "./SessionPeek";
 
 function PhaseStrip({
 	phases,
@@ -69,6 +71,7 @@ export function RunView({
 	const { run, workspace } = row;
 	const now = useNow();
 	const { detail, readAt, failure, retry } = useRunDetail(run.id);
+	const peeks = usePeekStream(run.id);
 	const backRef = useRef<HTMLButtonElement>(null);
 	useEffect(() => {
 		backRef.current?.focus();
@@ -144,7 +147,9 @@ export function RunView({
 				<div className="rv-agents">
 					{detail ? (
 						agents.map((agent) => (
-							<AgentPane key={agent.agent} row={row} agent={agent} now={now} />
+							<AgentPane key={agent.agent} row={row} agent={agent} now={now}>
+								<SessionPeek stream={peeks} agent={agent} now={now} />
+							</AgentPane>
 						))
 					) : (
 						<ReadingLine>reading what they said</ReadingLine>

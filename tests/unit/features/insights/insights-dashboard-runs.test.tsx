@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+// Must stay ahead of anything that loads xterm.
+import "../../terminals/helpers/canvas-stub.js";
 import {
 	act,
 	fireEvent,

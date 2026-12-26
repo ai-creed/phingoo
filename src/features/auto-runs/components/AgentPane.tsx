@@ -27,7 +27,10 @@ export function AgentPane({
 		state = { word: health.word, className: `rv-state hw hw--${health.key}` };
 	}
 	return (
-		<div className={itsTurn ? "rv-agent turn" : "rv-agent"}>
+		<div
+			className={itsTurn ? "rv-agent turn" : "rv-agent"}
+			data-turn-health={itsTurn ? health.key : undefined}
+		>
 			<div className="rv-agent-hd">
 				<span className={`ag--${agent.agent}`}>{agent.agent}</span>
 				<span className="rv-role">{agent.role}</span>

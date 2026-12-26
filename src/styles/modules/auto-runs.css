@@ -420,6 +420,74 @@
 		color: var(--muted-foreground);
 		margin-right: 6px;
 	}
+	/* live session peek */
+	.rv-live {
+		margin-top: auto;
+		border-top: var(--shell-border-width) solid var(--border);
+		min-width: 0;
+	}
+	.rv-peek-lbl {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		padding: 4px var(--space-3);
+		font-size: 9px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--muted-foreground);
+	}
+	.rv-agent[data-turn-health="working"] .rv-peek-age {
+		color: var(--success);
+	}
+	.rv-agent:is(
+			[data-turn-health="quiet"],
+			[data-turn-health="limit"],
+			[data-turn-health="parked"],
+			[data-turn-health="halted"],
+			[data-turn-health="stalled"],
+			[data-turn-health="lost"]
+		)
+		.rv-peek-age {
+		color: var(--warning);
+	}
+	.rv-peek {
+		position: relative;
+		box-sizing: border-box;
+		padding: var(--space-2) var(--space-3);
+		overflow-x: auto;
+		overflow-y: hidden;
+	}
+	.rv-peek:focus-visible {
+		outline: 1px solid var(--ring);
+		outline-offset: -1px;
+	}
+	.rv-peek--none {
+		/* as tall as the labelled screen, so a change of state moves nothing */
+		min-height: 188px;
+		background: var(--background);
+		font-family: var(--font-terminal);
+		font-size: 11px;
+		color: var(--muted-foreground);
+	}
+	.rv-peek > .ld {
+		position: absolute;
+		padding: 0;
+	}
+	/* nothing is drawn yet; xterm would paint its cursor over the line */
+	.rv-peek > .ld + .rv-peek-window {
+		visibility: hidden;
+	}
+	.rv-peek-window {
+		width: max-content;
+		overflow: hidden;
+	}
+	/* xterm's own sheet is unlayered and would give the screen a scrollbar */
+	.rv-peek .xterm-viewport {
+		overflow: hidden !important;
+	}
+	.rv-peek .xterm-cursor {
+		animation: none !important;
+	}
 	.rv-lower {
 		display: grid;
 		grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);

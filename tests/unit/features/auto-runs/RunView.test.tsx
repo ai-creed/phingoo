@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+// Must stay ahead of anything that loads xterm.
+import { installXtermJsdomPolyfills } from "../../terminals/helpers/xterm-jsdom.js";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +31,7 @@ let listState: AutoRunsState;
 let pushState: (state: AutoRunsState) => void;
 
 beforeEach(() => {
+	installXtermJsdomPolyfills();
 	vi.useFakeTimers();
 	vi.setSystemTime(NOW);
 	calls.length = 0;
@@ -249,7 +252,8 @@ describe("RunView", () => {
 		expect(factSub("watched by")).toBe("waiting on this run now");
 		expect(factValue("resumes")).toBe("2 of 2 by the supervisor");
 		expect(factSub("resumes")).toBe("1 by you · 3 restarts");
-		expect(textOf("[data-testid=run-view]")).not.toContain("%");
+		// Not the whole view: a peek's stylesheet is full of percentages.
+		expect(textOf(".rv-facts")).not.toContain("%");
 
 		rerender(view(ready([run({ run: { supervisor: null, turn: null } })])));
 		expect(factValue("whose turn")).toBe("no open turn");
