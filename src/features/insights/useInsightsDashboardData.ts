@@ -230,7 +230,7 @@ function toUsageRangeData(r: { ok: true } & UsageRangeData): UsageRangeData {
 	};
 }
 
-export type DashboardView = "overview" | "workspaces" | "memory";
+export type DashboardView = "overview" | "workspaces" | "runs" | "memory";
 
 export function useInsightsDashboardData(
 	workspaces: WorkspaceIndex,

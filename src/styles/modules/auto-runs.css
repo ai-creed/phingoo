@@ -1,0 +1,192 @@
+/* Auto-runs module: the insights dashboard's runs tab. Component rules in
+ * app.components; per-theme structural overrides in app.themes. Theme COLOR
+ * variance belongs in tokens.css, not here. */
+@layer app.components {
+	.idb-seg .n {
+		color: var(--warning);
+		font-weight: 700;
+		margin-left: 4px;
+	}
+
+	/* health word: dot, word and age in one colour */
+	.hw {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		white-space: nowrap;
+		font-weight: 600;
+	}
+	.hw::before {
+		content: "";
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: currentColor;
+		flex: 0 0 auto;
+	}
+	.hw .age {
+		font-weight: 400;
+		color: var(--muted-foreground);
+	}
+	.hw--starting,
+	.hw--canceled {
+		color: var(--muted-foreground);
+	}
+	.hw--working {
+		color: var(--success);
+	}
+	.hw--quiet,
+	.hw--parked,
+	.hw--unknown {
+		color: var(--warning);
+	}
+	.hw--halted,
+	.hw--stalled,
+	.hw--lost,
+	.hw--setup {
+		color: var(--danger);
+	}
+	.hw--finished {
+		color: var(--ready);
+	}
+	.hw--limit {
+		color: var(--info);
+	}
+
+	/* "reading…" line with a block cursor */
+	.ld {
+		color: var(--muted-foreground);
+		font-size: 11px;
+		padding: var(--space-3);
+	}
+	.ld::after {
+		content: "▌";
+		margin-left: 4px;
+		animation: ld-blink 1s steps(1) infinite;
+	}
+	@keyframes ld-blink {
+		50% {
+			opacity: 0;
+		}
+	}
+
+	/* .idb-state is hidden until a .state-* class on the shell reveals it;
+	 * the runs tab renders its states conditionally instead. */
+	.idb-state.rb-state {
+		display: block;
+	}
+	.idb-state.rb-state .p {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	/* board */
+	.rb {
+		padding: var(--space-3);
+	}
+	.rb-sum {
+		font-size: 12px;
+		color: var(--muted-foreground);
+		margin-bottom: var(--space-3);
+	}
+	.rb-sum b {
+		color: var(--foreground);
+	}
+	.rb-sum .warn {
+		color: var(--warning);
+		font-weight: 700;
+	}
+	.rb-grid {
+		display: grid;
+		grid-template-columns:
+			208px minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1fr)
+			minmax(0, 1fr) 62px;
+	}
+	.rb-hd,
+	.rb-section,
+	.rb-row {
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: subgrid;
+	}
+	.rb-hd > div {
+		font-size: 9px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--muted-foreground);
+		padding: 0 var(--space-2) 6px 0;
+	}
+	.rb-group {
+		grid-column: 1 / -1;
+		font-size: 9px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--muted-foreground);
+		padding: var(--space-3) 0 6px;
+		border-bottom: var(--shell-border-width) solid var(--border);
+	}
+	.rb-group.needs {
+		color: var(--warning);
+	}
+	.rb-row {
+		cursor: pointer;
+		border-bottom: var(--shell-border-width) solid var(--border);
+	}
+	.rb-row > div {
+		padding: 8px var(--space-2) 8px 0;
+		font-size: 11px;
+		min-width: 0;
+		font-variant-numeric: tabular-nums;
+	}
+	.rb-row:hover,
+	.rb-row:focus-visible {
+		background: var(--muted);
+	}
+	.rb-name {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--foreground);
+	}
+	.rb-sub {
+		font-size: 10px;
+		color: var(--muted-foreground);
+	}
+	.rb-reason {
+		font-size: 10px;
+		color: var(--text-secondary);
+	}
+	.rb-name,
+	.rb-row div.rb-sub,
+	.rb-reason {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.rb .rb-r {
+		text-align: right;
+		color: var(--muted-foreground);
+	}
+	.rb .unwatched {
+		color: var(--warning);
+	}
+	.ag--claude {
+		color: var(--provider-claude);
+		font-weight: 600;
+	}
+	.ag--codex {
+		color: var(--provider-codex);
+		font-weight: 600;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ld::after {
+			animation: none;
+		}
+	}
+}
+
+@layer app.themes {
+	[data-theme="tui"] .ld::after {
+		animation: none;
+	}
+}

@@ -7,6 +7,7 @@
 // preferences to their current storage keys before any other module is
 // evaluated or reads them.
 import "./lib/run-legacy-storage-migration";
+import type { InsightsShowView } from "../shared/contracts/auto-runs";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { InsightsDashboard } from "./features/insights/InsightsDashboard";
@@ -23,14 +24,14 @@ import "./styles/index.css";
 // Subscribed at module top level so a view pushed on did-finish-load (before
 // React mounts) is buffered instead of dropped; DashboardRoot seeds from it.
 interface ViewRequest {
-	view: "memory" | undefined;
+	view: InsightsShowView | undefined;
 	seq: number;
 }
 let bufferedRequest: ViewRequest = { view: undefined, seq: 0 };
 const viewListeners = new Set<(request: ViewRequest) => void>();
 window.phingoo?.insights?.onShowView((view) => {
 	// A view this window cannot show must not remount the dashboard.
-	if (view !== "memory") return;
+	if (view !== "memory" && view?.view !== "runs") return;
 	// seq increments on every event so a repeat request for the same view
 	// still remounts the dashboard (key={seq}).
 	bufferedRequest = { view, seq: bufferedRequest.seq + 1 };

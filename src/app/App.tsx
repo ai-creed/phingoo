@@ -3008,6 +3008,7 @@ function AppContent() {
 									onClose={closeInsights}
 									onDetach={handleInsightsDetach}
 									onOpenSettings={() => setSettingsDialogOpen(true)}
+									onOpenPlugins={openPlugins}
 								/>
 							)}
 						</section>

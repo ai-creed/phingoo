@@ -3,6 +3,7 @@ import type {
 	PluginSnapshot,
 } from "../../../../shared/models/ecosystem-plugin";
 import { Icon } from "@/components/ui/icon";
+import { pluginStatusLabel } from "../logic/plugin-status-label";
 
 export type PluginDescriptor = {
 	title: string;
@@ -11,24 +12,6 @@ export type PluginDescriptor = {
 	/** Project homepage, shown as the card's "Read more" link. */
 	repoUrl: string;
 };
-
-function chipLabel(snapshot: PluginSnapshot): string {
-	const s = snapshot.status;
-	switch (s.state) {
-		case "not-installed":
-			return "not installed";
-		case "installed-off":
-			return "installed, off";
-		case "on-healthy":
-			return s.limited ? "on — limited (upgrade for live events)" : "on";
-		case "degraded":
-			return `degraded — ${s.reason}`;
-		case "incompatible":
-			return `incompatible — found ${s.found}, requires ${s.required}`;
-		case "unsupported":
-			return s.reason;
-	}
-}
 
 export function PluginCard(props: {
 	descriptor: PluginDescriptor;
@@ -59,7 +42,7 @@ export function PluginCard(props: {
 			<div className="plugin-card-header">
 				<h3>{descriptor.title}</h3>
 				<span className="plugin-chip" data-state={status.state}>
-					{chipLabel(snapshot)}
+					{pluginStatusLabel(status)}
 				</span>
 			</div>
 			<p className="plugin-pitch">{descriptor.pitch}</p>
