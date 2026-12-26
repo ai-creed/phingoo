@@ -21,10 +21,7 @@ type Options = Pick<
 
 /** Each handler resolves to false when the selection did not happen. */
 export type UseWorktreeSelection = {
-	handleSelectWorktree: (
-		worktreeId: string,
-		targetWorkspaceId?: string | null,
-	) => Promise<boolean>;
+	handleSelectWorktree: (worktreeId: string) => Promise<boolean>;
 	handleSelectSidebarWorktree: (
 		workspaceId: string,
 		worktreeId: string,
@@ -35,12 +32,11 @@ export type UseWorktreeSelection = {
 /**
  * Worktree-selection handlers. Three entry points:
  *
- * - `handleSelectWorktree` switches the selected worktree within a (possibly
- *   non-active) workspace, applying any pending session restore and emitting
+ * - `handleSelectWorktree` switches the selected worktree within the workspace
+ *   on the screen, applying any pending session restore and emitting
  *   binding-change telemetry.
- * - `handleSelectSidebarWorktree` is the sidebar wrapper that first activates
- *   the target workspace if the user crossed a workspace boundary, then
- *   selects the worktree in it.
+ * - `handleSelectSidebarWorktree` is the sidebar wrapper that also shows the
+ *   workspace of the worktree, loading it first if need be.
  * - `handleSelectMainWorktree` does the same for a workspace's main worktree,
  *   which is only known once the workspace is loaded.
  */
@@ -114,14 +110,24 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			}
 
 			await reopened;
-			return true;
+			// That can take long, and the operator may have moved on.
+			return (
+				appWorkspacesRef.current.activeWorkspaceId === targetWorkspaceId &&
+				getWorkspaceStateById(targetWorkspaceId)?.selectedWorktreeId ===
+					worktreeId
+			);
 		},
-		[getWorkspaceStateById, createScopedWorkspaceDispatch, openSavedSession],
+		[
+			appWorkspacesRef,
+			getWorkspaceStateById,
+			createScopedWorkspaceDispatch,
+			openSavedSession,
+		],
 	);
 
 	const handleSelectWorktree = useCallback(
-		async (worktreeId: string, targetWorkspaceId = activeWorkspaceId) => {
-			if (!targetWorkspaceId) return false;
+		async (worktreeId: string) => {
+			if (!activeWorkspaceId) return false;
 
 			// Dirty inline editors must be resolved before unmounting them. The
 			// gate drives the per-editor Save/Discard/Cancel dialog and short-
@@ -133,7 +139,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				const gate = await runInlineEditorDirtyGate();
 				if (gate === "cancel") return false;
 			}
-			return selectWorktree(worktreeId, targetWorkspaceId);
+			return selectWorktree(worktreeId, activeWorkspaceId);
 		},
 		[activeWorkspaceId, selectWorktree],
 	);
@@ -141,92 +147,64 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 	const selectIn = useCallback(
 		async (
 			workspaceId: string,
-			nextWorktreeId: string | null,
 			pick: (worktrees: Worktree[]) => string | undefined,
 		): Promise<boolean> => {
-			// Checked before the gate: nobody should be asked to discard edits for
-			// a workspace this window cannot switch to.
-			if (!appWorkspacesRef.current.workspacesById[workspaceId]) return false;
-			const isCrossWorkspace =
-				workspaceId !== appWorkspacesRef.current.activeWorkspaceId;
-			// Run the dirty gate BEFORE activateWorkspace so a dirty editor in
-			// the outgoing workspace cannot be unmounted (and thus unregistered)
-			// before the user has confirmed Save/Discard/Cancel. Same-workspace
-			// switches still hit handleSelectWorktree's gate below; this is the
-			// extra cross-workspace guard.
-			if (isCrossWorkspace && hasInlineEditorsRegistered()) {
-				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return false;
-			}
-			if (isCrossWorkspace) {
-				void logRendererShellEvent({
-					event: "workspace-select",
-					windowId: null,
-					reasonKind: "user_action",
-					reason: "workspace_switch",
-					data: {
-						activeWorkspaceId: appWorkspacesRef.current.activeWorkspaceId,
-						nextWorkspaceId: workspaceId,
-					},
-				});
-				void logBindingChange({
-					reasonKind: "user_action",
-					reason: "workspace_switch",
-					isExpected: true,
-					expectedBecause: "user_explicit_workspace_select",
-					previousBinding: {
-						workspaceId: appWorkspacesRef.current.activeWorkspaceId,
-						worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
-					},
-					nextBinding: { workspaceId, worktreeId: nextWorktreeId },
-				});
-			}
-			let selectedId: string | null = workspaceId;
-			const isLoaded = !!getWorkspaceStateById(workspaceId);
-			if (!isLoaded || isCrossWorkspace) {
-				const activation = activateWorkspace(workspaceId);
-				// A loaded one is selected at once. Waiting would show, and so open,
-				// the session that was selected there before.
-				if (!isLoaded) selectedId = await activation;
-				// Loading can take long, and the operator may have moved on.
-				if (selectedId !== appWorkspacesRef.current.activeWorkspaceId) {
-					return false;
+			let selection: Promise<boolean> | null = null;
+			await activateWorkspace(workspaceId, (loadedId) => {
+				const { activeWorkspaceId: previousId, workspacesById } =
+					appWorkspacesRef.current;
+				const worktreeId = pick(workspacesById[loadedId].worktrees);
+				if (loadedId !== previousId) {
+					void logRendererShellEvent({
+						event: "workspace-select",
+						windowId: null,
+						reasonKind: "user_action",
+						reason: "workspace_switch",
+						data: {
+							activeWorkspaceId: previousId,
+							nextWorkspaceId: loadedId,
+						},
+					});
+					void logBindingChange({
+						reasonKind: "user_action",
+						reason: "workspace_switch",
+						isExpected: true,
+						expectedBecause: "user_explicit_workspace_select",
+						previousBinding: {
+							workspaceId: previousId,
+							worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
+						},
+						nextBinding: {
+							workspaceId: loadedId,
+							worktreeId: worktreeId ?? null,
+						},
+					});
 				}
-			}
-			const selected =
-				selectedId && appWorkspacesRef.current.workspacesById[selectedId];
-			const worktreeId = selected && pick(selected.worktrees);
-			if (!worktreeId) return false;
-			// Asked above, and nothing was waited for since. Waiting for a second
-			// answer would show, and so open, the session selected there before.
-			return isCrossWorkspace && isLoaded
-				? selectWorktree(worktreeId, workspaceId)
-				: handleSelectWorktree(worktreeId, selectedId);
+				if (worktreeId) selection = selectWorktree(worktreeId, loadedId);
+			});
+			return selection ?? false;
 		},
 		[
 			appWorkspacesRef,
 			activeWorkspaceStateRef,
-			getWorkspaceStateById,
 			activateWorkspace,
 			selectWorktree,
-			handleSelectWorktree,
 		],
 	);
 
 	const handleSelectSidebarWorktree = useCallback(
 		(workspaceId: string, worktreeId: string) =>
-			selectIn(workspaceId, worktreeId, () => worktreeId),
+			selectIn(workspaceId, () => worktreeId),
 		[selectIn],
 	);
 
 	const handleSelectMainWorktree = useCallback(
-		(workspaceId: string) => {
-			const mainOf = (entries: Worktree[] | undefined) =>
-				entries?.find((entry) => entry.isMain)?.id;
-			const known = appWorkspacesRef.current.workspacesById[workspaceId];
-			return selectIn(workspaceId, mainOf(known?.worktrees) ?? null, mainOf);
-		},
-		[appWorkspacesRef, selectIn],
+		(workspaceId: string) =>
+			selectIn(
+				workspaceId,
+				(worktrees) => worktrees.find((entry) => entry.isMain)?.id,
+			),
+		[selectIn],
 	);
 
 	return {

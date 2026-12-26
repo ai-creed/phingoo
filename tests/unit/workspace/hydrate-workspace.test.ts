@@ -219,19 +219,13 @@ describe("while a dormant workspace reopens its terminals", () => {
 
 	type App = ReturnType<typeof setup>;
 
-	function setup(
-		selectedInB: string | null = FEATURE_B,
-		{ featureHasTerminal = true } = {},
-	) {
+	function setup(selectedInB: string | null = FEATURE_B) {
 		const saved = savedWithTerminals(
 			B,
 			MAIN_B,
 			[MAIN_B, FEATURE_B],
 			selectedInB,
 		);
-		if (!featureHasTerminal) {
-			saved.snapshot.worktreeSessions[1].processSessions = [];
-		}
 		const closeInsights = vi.fn();
 		const requestTerminalFocus = vi.fn();
 		const setWorkspacePickerOpen = vi.fn();
@@ -456,7 +450,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 			expect(app.requestTerminalFocus).not.toHaveBeenCalled();
 
 			await app.selectRow(B, MAIN_B);
-			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t1");
 		},
 	);
 
@@ -464,18 +458,19 @@ describe("while a dormant workspace reopens its terminals", () => {
 		const app = setup();
 		await app.jump(B);
 
-		await app.selectRow(B, MAIN_B);
+		await act(async () => void app.selectRow(B, MAIN_B));
 		app.type(MAIN_B, "typed");
 		await app.finish();
 
-		app.expectSession(MAIN_B, "typed", "t2");
-		expect(createSessionMock).toHaveBeenCalledTimes(2);
+		app.expectSession(MAIN_B, "typed", "t1");
+		expect(createSessionMock).toHaveBeenCalledTimes(1);
 		expect(app.closeInsights).toHaveBeenCalledTimes(1);
 	});
 
-	it.each<[string, (app: App) => Promise<void>]>([
+	it.each<[string, string, (app: App) => Promise<void>]>([
 		[
 			"restored at the start, then removed and added again",
+			"t4",
 			async (app) => {
 				await app.restore();
 				await app.finish();
@@ -486,6 +481,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 		],
 		[
 			"opened by a jump, then removed and added again",
+			"t3",
 			async (app) => {
 				await app.jump(B);
 				await app.finish();
@@ -495,12 +491,12 @@ describe("while a dormant workspace reopens its terminals", () => {
 		],
 	])(
 		"a session opens again once its workspace was %s",
-		async (_name, openAndReturn) => {
+		async (_name, terminal, openAndReturn) => {
 			const app = setup();
 			await openAndReturn(app);
 
 			await app.selectRow(B, MAIN_B);
-			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t4");
+			app.expectSession(MAIN_B, `saved ${MAIN_B}`, terminal);
 
 			app.type(MAIN_B, "typed later");
 			expect(app.savedNote(MAIN_B)).toBe("typed later");
@@ -546,22 +542,21 @@ describe("while a dormant workspace reopens its terminals", () => {
 
 			await act(async () => openLate());
 
-			app.expectSession(MAIN_B, "typed", "t2");
-			app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
-			expect(createSessionMock).toHaveBeenCalledTimes(2);
+			app.expectSession(MAIN_B, "typed", "t1");
+			expect(app.savedNote(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
+			expect(createSessionMock).toHaveBeenCalledTimes(1);
 		},
 	);
 
-	it("two jumps that load the workspace at once open each saved session once", async () => {
+	it("two jumps that load the workspace at once open the main session once", async () => {
 		const app = setup();
 		await app.jump(B, B);
-		app.type(FEATURE_B, "typed");
+		app.type(MAIN_B, "typed");
 		await app.finish();
 
-		app.expectSession(FEATURE_B, "typed", "t1");
-		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+		app.expectSession(MAIN_B, "typed", "t1");
 		expect(app.stored(B).selectedWorktreeId).toBe(MAIN_B);
-		expect(createSessionMock).toHaveBeenCalledTimes(2);
+		expect(createSessionMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("a jump to the selected workspace keeps what is typed but not rendered yet", async () => {
@@ -573,8 +568,9 @@ describe("while a dormant workspace reopens its terminals", () => {
 			await app.load(B);
 			app.setNote(FEATURE_B, "typed too");
 		});
-		app.expectSession(MAIN_B, "typed", "t2");
-		app.expectSession(FEATURE_B, "typed too", "t1");
+		app.expectSession(MAIN_B, "typed", "t1");
+		await app.selectRow(B, FEATURE_B);
+		app.expectSession(FEATURE_B, "typed too", "t2");
 	});
 
 	/** Holds the next opening of a repository until it is told how to end. */
@@ -608,19 +604,20 @@ describe("while a dormant workspace reopens its terminals", () => {
 		await done;
 
 		app.expectSession(FEATURE_B, "typed", "t1");
-		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
-		expect(createSessionMock).toHaveBeenCalledTimes(2);
+		expect(createSessionMock).toHaveBeenCalledTimes(1);
 		expect(app.active()).toBe(B);
 		expect(app.listed()).toEqual([A, B]);
 		expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
+		await app.selectRow(B, MAIN_B);
+		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
 	});
 
 	it.each([
-		["opens the repository", true],
-		["reopens the terminals", false],
+		["opens the repository", true, FEATURE_B, MAIN_B],
+		["reopens the terminals", false, MAIN_B, FEATURE_B],
 	])(
 		"a workspace whose load begins while its path is being added gets its saved sessions once (the load %s)",
-		async (_name, stillOpening) => {
+		async (_name, stillOpening, shown, other) => {
 			const trees = [worktree(MAIN_B, true), worktree(FEATURE_B, false)];
 			let list!: () => void;
 			listWorktreesMock.mockImplementationOnce(
@@ -633,15 +630,16 @@ describe("while a dormant workspace reopens its terminals", () => {
 
 			await act(async () => list());
 			await opening?.succeed(B, MAIN_B);
-			app.type(FEATURE_B, "typed");
+			app.type(shown, "typed");
 			await app.finish();
 			await done;
 
-			app.expectSession(FEATURE_B, "typed", "t1");
-			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
-			expect(createSessionMock).toHaveBeenCalledTimes(2);
+			app.expectSession(shown, "typed", "t1");
+			expect(createSessionMock).toHaveBeenCalledTimes(1);
 			expect(app.active()).toBe(B);
 			expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
+			await app.selectRow(B, other);
+			app.expectSession(other, `saved ${other}`, "t2");
 		},
 	);
 
@@ -733,47 +731,28 @@ describe("while a dormant workspace reopens its terminals", () => {
 		expect(app.listed()).toEqual([A]);
 	});
 
-	it.each([
-		["before the background begins", false],
-		["while the background loads it", true],
-	])(
-		"a background load goes on when the operator's load fails (%s)",
-		async (_name, backgroundFirst) => {
-			const app = setup();
-			let operatorsOpening!: ReturnType<typeof holdOpening>;
-			let backgroundsOpening: ReturnType<typeof holdOpening> | undefined;
-			let done!: Promise<boolean>;
-			let reported: unknown;
-			const operator = () =>
-				act(async () => {
-					operatorsOpening = holdOpening();
-					void app.load(B).catch((error) => (reported = error));
-				});
-			const background = () =>
-				act(async () => {
-					if (backgroundFirst) backgroundsOpening = holdOpening();
-					done = app.hydrate(B);
-				});
-			for (const begin of backgroundFirst
-				? [background, operator]
-				: [operator, background]) {
-				await begin();
-			}
-			await backgroundsOpening?.succeed(B, MAIN_B);
+	it("a background load goes on when the operator's load fails before it", async () => {
+		const opening = holdOpening();
+		const app = setup();
+		let done!: Promise<boolean>;
+		let reported: unknown;
+		await act(async () => {
+			void app.load(B).catch((error) => (reported = error));
+			done = app.hydrate(B);
+		});
 
-			await operatorsOpening.fail("busy");
+		await opening.fail("busy");
 
-			await expect(done).resolves.toBe(true);
-			expect(reported).toEqual(new Error("busy"));
-			expect(app.entry(B).loadError).toBeNull();
-			expect(app.active()).toBe(A);
-			expect(app.savedNote(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
-			await app.jump(B);
-			await app.finish();
-			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t1");
-			expect(createSessionMock).toHaveBeenCalledTimes(1);
-		},
-	);
+		await expect(done).resolves.toBe(true);
+		expect(reported).toEqual(new Error("busy"));
+		expect(app.entry(B).loadError).toBeNull();
+		expect(app.active()).toBe(A);
+		expect(app.savedNote(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
+		await app.jump(B);
+		await app.finish();
+		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t1");
+		expect(createSessionMock).toHaveBeenCalledTimes(1);
+	});
 
 	it("a load that fails is reported to everyone who waits for it, and can be tried again", async () => {
 		let fail!: () => void;
@@ -796,7 +775,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 
 		await app.jump(B);
 		await app.finish();
-		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t1");
 	});
 
 	it("two workspaces that load at once each keep their own sessions", async () => {
@@ -829,7 +808,11 @@ describe("while a dormant workspace reopens its terminals", () => {
 				.filter((process) => process.terminalSessionId !== null)
 				.map((process) => process.id)
 				.sort();
+		expect(app.active()).toBe(C);
 		expect(opened(C)).toEqual([`p:${MAIN_C}`]);
+		expect(opened(B)).toEqual([]);
+		await app.jump(B);
+		await app.selectRow(B, FEATURE_B);
 		expect(opened(B)).toEqual([`p:${MAIN_B}`, `p:${FEATURE_B}`]);
 		expect(createSessionMock).toHaveBeenCalledTimes(3);
 	});
@@ -860,8 +843,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 	);
 
 	it("a jump opens the main session before the loaded workspace has rendered", async () => {
-		// With no terminal in the selected session, the load ends without a wait.
-		const app = setup(FEATURE_B, { featureHasTerminal: false });
+		const app = setup();
 		await act(async () => {
 			pushJump({ kind: "workspace", workspaceId: B });
 			// Nothing renders until this callback is done.

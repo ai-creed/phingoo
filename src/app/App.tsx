@@ -65,10 +65,7 @@ import {
 	git as gitClient,
 } from "../lib/desktop-client";
 import type { TerminalLinkTarget } from "../features/terminals/logic/terminal-link-provider";
-import {
-	hasInlineEditorsRegistered,
-	runInlineEditorDirtyGate,
-} from "../features/viewer/inline-editor-registry";
+import { runInlineEditorDirtyGate } from "../features/viewer/inline-editor-registry";
 import { countOpenCommentsInFiles } from "../features/git/logic/commit-list-badge";
 import { commandSubmitKey } from "../lib/command-submit-key";
 import { useTheme } from "../lib/use-theme";
@@ -1538,18 +1535,10 @@ function AppContent() {
 					: (idx - 1 + order.length) % order.length;
 			const nextId = order[nextIdx];
 			if (!nextId) return false;
-			if (!hasInlineEditorsRegistered()) {
-				void activateWorkspace(nextId);
-				return true;
-			}
-			void (async () => {
-				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return;
-				void activateWorkspace(nextId);
-			})();
+			void activateWorkspace(nextId);
 			return true;
 		},
-		[],
+		[appWorkspacesRef, activateWorkspace],
 	);
 	const selectAdjacentTerminal = useCallback(
 		(direction: "next" | "prev"): boolean => {

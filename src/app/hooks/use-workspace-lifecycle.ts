@@ -35,6 +35,10 @@ import { describeRepositoryLoadError } from "../../features/repository/describe-
 import { discardTerminal } from "../../features/terminals/logic/discard-terminal";
 import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
+import {
+	hasInlineEditorsRegistered,
+	runInlineEditorDirtyGate,
+} from "../../features/viewer/inline-editor-registry";
 import { logBindingChange } from "../logging/log-binding-change";
 import type { AgentResumeMode } from "../../../shared/models/persisted-settings";
 import {
@@ -91,10 +95,15 @@ type Options = Pick<
 
 export type UseWorkspaceLifecycle = {
 	/**
-	 * Selects a workspace, loading it first if need be. Resolves to the id it is
-	 * registered under by then, or to null when there is no such workspace.
+	 * The way to a workspace: loads it if need be, asks about unsaved edits and
+	 * shows it. `select` can select a worktree of it in the same step. Resolves to
+	 * the id it is registered under by then, or to null when it is not shown: the
+	 * operator canceled or asked for something else meanwhile, or it is gone.
 	 */
-	activateWorkspace: (workspaceId: string) => Promise<string | null>;
+	activateWorkspace: (
+		workspaceId: string,
+		select?: (workspaceId: string) => void,
+	) => Promise<string | null>;
 	/**
 	 * Hydrate a dormant workspace in the background WITHOUT selecting it: opens
 	 * the repository, restores its snapshot into a fresh workspace state, and
@@ -135,6 +144,10 @@ async function openRepositoryAt(path: string): Promise<OpenedRepository> {
 	const worktrees = await repositoryClient.listWorktrees(workspaceId);
 	return { workspaceId, repository, worktrees };
 }
+
+/** What was restored, if anything was saved. Undefined: nothing was registered. */
+type Restored = WorkspaceSnapshot | null | undefined;
+type Loaded = { workspaceId: string; restored: Restored };
 
 /** What was saved of a repository, moved to the folder it is opened in now. */
 async function restoreInto(
@@ -406,17 +419,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		],
 	);
 
-	/** Selects a workspace if it is loaded, and tells whether it is. */
-	const selectLoaded = useCallback(
-		(workspaceId: string): boolean => {
-			const { workspacesById } = appWorkspacesRef.current;
-			if (!workspacesById[workspaceId]?.workspaceState) return false;
-			dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
-			return true;
-		},
-		[appWorkspacesRef, dispatchAppWorkspaces],
-	);
-
 	// The sessions whose terminals are opening, by workspace and worktree.
 	const openingsRef = useRef(new Map<string, Promise<void>>());
 
@@ -466,22 +468,25 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	}, [appWorkspaces, openSavedSession]);
 
 	/**
-	 * Selects the workspace of an opened repository, with its sessions as they
-	 * were saved in `original`, and resolves to what it has restored. `entry` is
-	 * its place in the sidebar, if it has one.
+	 * Registers the workspace of an opened repository without showing it, with
+	 * its sessions as they were saved in `original`, and resolves to what it has
+	 * restored. All of them stay pending: a terminal starts when its session
+	 * comes on the screen. `entry` is its place in the sidebar, if it has one.
 	 */
-	const selectOpened = useCallback(
+	const registerOpened = useCallback(
 		async (
 			opened: OpenedRepository,
 			original: WorkspaceSnapshot | null | undefined,
 			entry: AppWorkspace | undefined,
-		): Promise<WorkspaceSnapshot | null> => {
+		): Promise<Restored> => {
 			const { workspaceId, repository, worktrees } = opened;
 			const { state, snapshot } = await restoreInto(opened, original);
 
 			// Loaded by other means during the awaits up to here: it may have been
 			// used since, and the saved snapshot would undo that.
-			if (selectLoaded(workspaceId)) return null;
+			if (getWorkspaceStateById(workspaceId)) return undefined;
+			const { workspacesById } = appWorkspacesRef.current;
+			if (entry && !workspacesById[entry.workspaceId]) return undefined;
 
 			dispatchAppWorkspaces({
 				type: "workspace/register",
@@ -491,148 +496,137 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					worktrees,
 					workspaceState: state,
 					persistedSnapshot: entry?.persistedSnapshot ?? null,
-					hydrationState: "active",
+					hydrationState: "inactiveLive",
 					loadError: null,
 				},
 			});
-			dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
 			if (entry && entry.workspaceId !== workspaceId) {
 				dispatchAppWorkspaces({
 					type: "workspace/remove",
 					workspaceId: entry.workspaceId,
 				});
 			}
-			if (snapshot) setSavedSnapshot(snapshot);
-			else resetDefaultShellEnsured();
 			return snapshot;
 		},
-		[
-			dispatchAppWorkspaces,
-			setSavedSnapshot,
-			selectLoaded,
-			resetDefaultShellEnsured,
-		],
-	);
-
-	/** Resolves to the id that the workspace is registered under. */
-	const loadDormantWorkspace = useCallback(
-		async (target: AppWorkspace): Promise<string> => {
-			const opened = await openRepositoryAt(target.repository.rootPath);
-			const { workspaceId } = opened;
-			await selectOpened(opened, target.persistedSnapshot?.snapshot, target);
-			// A jump goes on to another session once this one has its terminals.
-			const shownId = getWorkspaceStateById(workspaceId)?.selectedWorktreeId;
-			if (shownId) await openSavedSession(workspaceId, shownId);
-			return workspaceId;
-		},
-		[selectOpened, getWorkspaceStateById, openSavedSession],
+		[appWorkspacesRef, dispatchAppWorkspaces, getWorkspaceStateById],
 	);
 
 	// The loads that are running, by the workspace they were asked for. Each
 	// restores the saved sessions, so whoever comes second waits for the first.
-	const loadsRef = useRef(new Map<string, Promise<string>>());
+	const loadsRef = useRef(new Map<string, Promise<Loaded>>());
 
-	const activateWorkspace = useCallback(
-		async (workspaceId: string): Promise<string | null> => {
-			if (selectLoaded(workspaceId)) return workspaceId;
-			const target = appWorkspacesRef.current.workspacesById[workspaceId];
-			if (!target) return null;
-
+	const loadWorkspace = useCallback(
+		(target: AppWorkspace): Promise<Loaded> => {
+			const { workspaceId } = target;
 			const running = loadsRef.current.get(workspaceId);
 			if (running) return running;
-			const load = loadDormantWorkspace(target).finally(() =>
+			const load = async () => {
+				const opened = await openRepositoryAt(target.repository.rootPath);
+				const saved = target.persistedSnapshot?.snapshot;
+				const restored = await registerOpened(opened, saved, target);
+				return { workspaceId: opened.workspaceId, restored };
+			};
+			const loading = load().finally(() =>
 				loadsRef.current.delete(workspaceId),
 			);
-			loadsRef.current.set(workspaceId, load);
-			return load;
+			loadsRef.current.set(workspaceId, loading);
+			return loading;
 		},
-		[appWorkspacesRef, selectLoaded, loadDormantWorkspace],
+		[registerOpened],
 	);
 
-	/**
-	 * Waits for the load of a workspace that somebody else has asked for, if one
-	 * is running. True when it is loaded; a failure is only theirs to report.
-	 */
-	const loadedByAnother = useCallback(
-		async (workspaceId: string): Promise<boolean> => {
-			const running = loadsRef.current.get(workspaceId);
-			if (!running) return false;
-			return running.then(
-				() => true,
-				() => false,
-			);
+	/** After something that the operator has loaded, not the background. */
+	const noteLoaded = useCallback(
+		(restored: Restored) => {
+			if (restored) setSavedSnapshot(restored);
+			else if (restored === null) resetDefaultShellEnsured();
 		},
-		[],
+		[setSavedSnapshot, resetDefaultShellEnsured],
+	);
+
+	const requestRef = useRef(0);
+
+	/**
+	 * Begins a request of the operator to see a workspace that may have to be
+	 * loaded first. The result tells whether that is still what they want: they
+	 * have not asked for another one since, or changed what is on the screen.
+	 */
+	const beginRequest = useCallback((): (() => boolean) => {
+		const onScreen = () => {
+			const id = appWorkspacesRef.current.activeWorkspaceId;
+			return `${id} ${id && getWorkspaceStateById(id)?.selectedWorktreeId}`;
+		};
+		const request = ++requestRef.current;
+		const before = onScreen();
+		return () => request === requestRef.current && onScreen() === before;
+	}, [appWorkspacesRef, getWorkspaceStateById]);
+
+	/**
+	 * Shows a loaded workspace, once it is settled what happens to unsaved edits
+	 * in what it replaces. Nothing is waited for after the answer, and `select`
+	 * runs in the same step, so no other session of it comes on the screen.
+	 */
+	const showWorkspace = useCallback(
+		async (
+			workspaceId: string,
+			select?: (workspaceId: string) => void,
+		): Promise<boolean> => {
+			const isShown =
+				workspaceId === appWorkspacesRef.current.activeWorkspaceId;
+			// Only awaited with an editor mounted: otherwise the click's updates
+			// would no longer be rendered in one go.
+			if ((select || !isShown) && hasInlineEditorsRegistered()) {
+				const gate = await runInlineEditorDirtyGate();
+				if (gate === "cancel") return false;
+			}
+			if (!appWorkspacesRef.current.workspacesById[workspaceId]) return false;
+			select?.(workspaceId);
+			dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
+			return true;
+		},
+		[appWorkspacesRef, dispatchAppWorkspaces],
+	);
+
+	const activateWorkspace = useCallback(
+		async (
+			workspaceId: string,
+			select?: (workspaceId: string) => void,
+		): Promise<string | null> => {
+			const isWanted = beginRequest();
+			const target = appWorkspacesRef.current.workspacesById[workspaceId];
+			if (!target) return null;
+			let shownId = workspaceId;
+			if (!target.workspaceState) {
+				const loaded = await loadWorkspace(target);
+				noteLoaded(loaded.restored);
+				if (!isWanted()) return null;
+				shownId = loaded.workspaceId;
+			}
+			return (await showWorkspace(shownId, select)) ? shownId : null;
+		},
+		[appWorkspacesRef, beginRequest, loadWorkspace, noteLoaded, showWorkspace],
 	);
 
 	const hydrateWorkspace = useCallback(
 		async (workspaceId: string): Promise<boolean> => {
-			const target = appWorkspacesRef.current.workspacesById[workspaceId];
+			const entry = () => appWorkspacesRef.current.workspacesById[workspaceId];
+			// A failure of a load that the operator has asked for is theirs to see.
+			await loadsRef.current.get(workspaceId)?.catch(() => {});
+			const target = entry();
 			if (!target) return false;
-			// Already live (active or previously-hydrated inactiveLive) — nothing to do.
 			if (target.workspaceState) return true;
 
 			try {
-				// An activation owns the workspace, whether it began before or, as
-				// below, meanwhile.
-				if (await loadedByAnother(workspaceId)) return true;
-				const opened = await openRepositoryAt(target.repository.rootPath);
-				const { workspaceId: openedId, repository, worktrees } = opened;
-				const { state } = await restoreInto(
-					opened,
-					target.persistedSnapshot?.snapshot,
-				);
-
-				// Race hardening: between the awaits above, a user click can run
-				// activateWorkspace on this same workspace (matched either by the
-				// original `workspaceId` or the possibly-drifted `openedId`). If it
-				// already registered live state, registering here as inactiveLive
-				// would downgrade the now-active workspace and clobber its state.
-				// Bail out without registering or removing — activateWorkspace owns this
-				// workspace now.
-				if (await loadedByAnother(workspaceId)) return true;
-				const liveNow =
-					appWorkspacesRef.current.workspacesById[workspaceId]
-						?.workspaceState ??
-					appWorkspacesRef.current.workspacesById[openedId]?.workspaceState;
-				if (liveNow) return true;
-
-				// Register as inactiveLive — deliberately NO workspace/select: this
-				// workspace is hydrated in the background and must not become active.
-				dispatchAppWorkspaces({
-					type: "workspace/register",
-					workspace: {
-						workspaceId: openedId,
-						repository,
-						worktrees,
-						workspaceState: state,
-						persistedSnapshot: target.persistedSnapshot,
-						hydrationState: "inactiveLive",
-						loadError: null,
-					},
-				});
-				// Canonical-id drift: the reopened workspace resolved to a different
-				// id than the dormant stub — drop the stale entry, as `selectOpened`
-				// does.
-				if (openedId !== workspaceId) {
-					dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
-				}
-				return true;
+				const loaded = await loadWorkspace(target);
+				return !!getWorkspaceStateById(loaded.workspaceId);
 			} catch (err) {
-				// Race hardening (mirrors the success-path check above): a transient
-				// failure in THIS call (e.g. listWorktrees rejecting) can race a
-				// concurrent activateWorkspace that already won and registered the
-				// workspace live. Re-registering dormant+loadError here would
-				// downgrade that now-active workspace. Bail without touching the
-				// registry — activateWorkspace owns this workspace now.
-				const current = appWorkspacesRef.current.workspacesById[workspaceId];
-				if (current?.workspaceState) return true;
-				// Removed by the operator, or by a load that found its new id.
-				if (!current) return false;
+				const current = entry();
+				// Removed, or loaded by its path, meanwhile.
+				if (!current || current.workspaceState) return !!current;
 				dispatchAppWorkspaces({
 					type: "workspace/register",
 					workspace: {
-						...target,
+						...current,
 						loadError: String(err),
 						hydrationState: "dormant",
 					},
@@ -640,34 +634,23 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				return false;
 			}
 		},
-		[appWorkspacesRef, dispatchAppWorkspaces, loadedByAnother],
+		[
+			appWorkspacesRef,
+			dispatchAppWorkspaces,
+			getWorkspaceStateById,
+			loadWorkspace,
+		],
 	);
 
 	const handleLoadPath = useCallback(
 		async (path: string) => {
-			const { workspaceId, repository } = await workspace.openRepository(path);
-			const finish = () => {
-				setError(null);
-				setStartupError(null);
-				setWorkspacePickerOpen(false);
-			};
-
-			// If the same workspace is already active, just close the picker without
-			// re-loading — preserve all in-progress session state.
+			const opened = await openRepositoryAt(path);
+			const { workspaceId, repository, worktrees } = opened;
 			const { activeWorkspaceId, workspacesById } = appWorkspacesRef.current;
-			if (
-				workspaceId === activeWorkspaceId &&
-				workspacesById[workspaceId]?.workspaceState
-			) {
-				finish();
-				return;
-			}
-
-			const worktrees = await repositoryClient.listWorktrees(workspaceId);
-			const opened = { workspaceId, repository, worktrees };
-			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+			const entry = workspacesById[workspaceId];
 			const hasMoved =
 				entry?.workspaceState &&
+				workspaceId !== activeWorkspaceId &&
 				hasRepositoryMoved(
 					entry.repository.rootPath,
 					Object.keys(entry.workspaceState.sessionsByWorktreeId),
@@ -685,19 +668,30 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				shouldReattachSnapshot(repository, savedSnapshot)
 					? savedSnapshot
 					: null;
-			const restored = await selectOpened(
+			const restored = await registerOpened(
 				opened,
 				found ?? entry?.persistedSnapshot?.snapshot,
 				entry,
 			);
-			setRestoreWarning(found && restored && recoveryWarning(opened, restored));
-			finish();
+			noteLoaded(restored);
+			setRestoreWarning(
+				found && restored ? recoveryWarning(opened, restored) : null,
+			);
+			// What was added is shown, whatever else was asked for meanwhile.
+			beginRequest();
+			await showWorkspace(workspaceId);
+			setError(null);
+			setStartupError(null);
+			setWorkspacePickerOpen(false);
 		},
 		[
 			appWorkspacesRef,
 			savedSnapshot,
 			dispatchAppWorkspaces,
-			selectOpened,
+			beginRequest,
+			registerOpened,
+			noteLoaded,
+			showWorkspace,
 			setError,
 			setStartupError,
 			setRestoreWarning,

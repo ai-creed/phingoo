@@ -598,30 +598,33 @@ describe("while a file of A is open in an editor", () => {
 			expect(app.shown()).toBeNull();
 			expect(backend.created).toEqual([]);
 			await app.header();
+			await answer(app, "proceed");
 			expect(app.shown()).toBe(FEATURE_B);
 		},
 	);
 
 	it.each(ways)(
-		"%s of a workspace that is not loaded asks again after the load",
+		"%s of a workspace that is not loaded asks once, after the load",
 		async (_way, go) => {
 			const app = setup();
 
 			await go(app);
-			await answer(app, "proceed");
-			expect(app.shown()).toBe(FEATURE_B);
-			expect(asked).toBe(2);
-			await answer(app, "proceed");
+			expect(app.savedNote(MAIN_B)).toBe(`saved ${MAIN_B}`);
+			expect(app.shown()).toBeNull();
+			expect(asked).toBe(1);
+			await answer(app, "proceed", "proceed");
 
-			expect(asked).toBe(2);
+			expect(asked).toBe(1);
 			expect(app.shown()).toBe(MAIN_B);
-			expect(backend.created).toEqual([FEATURE_B, MAIN_B]);
+			expect(backend.created).toEqual([MAIN_B]);
 		},
 	);
 
 	it("a click on another row of the workspace on the screen asks once", async () => {
 		const app = setup();
 		await app.header();
+		await answer(app, "proceed");
+		asked = 0;
 
 		await app.row(MAIN_B);
 		await answer(app, "proceed", "proceed");

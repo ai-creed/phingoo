@@ -185,29 +185,25 @@ function setup(options: Setup = {}) {
 	const hook = renderHook(
 		({ rows, whisper = [] }: Props) => {
 			const workspaces = useActiveWorkspace();
-			const activateWorkspace = async (workspaceId: string) => {
+			const lifecycle = useWorkspaceLifecycle(lifecycleOptions(workspaces));
+			const activateWorkspace: typeof lifecycle.activateWorkspace = async (
+				workspaceId,
+				select,
+			) => {
 				if (options.activate) return options.activate();
 				const target =
 					workspaces.appWorkspacesRef.current.workspacesById[workspaceId];
-				if (!target) return null;
-				if (!target.workspaceState) {
+				if (target && !target.workspaceState) {
 					workspaces.dispatchAppWorkspaces(
 						registration(workspaceId, loadedState(workspaceId)),
 					);
 				}
-				workspaces.dispatchAppWorkspaces({
-					type: "workspace/select",
-					workspaceId,
-				});
-				return workspaceId;
+				return lifecycle.activateWorkspace(workspaceId, select);
 			};
-			const { openSavedSession } = useWorkspaceLifecycle(
-				lifecycleOptions(workspaces),
-			);
 			const selection = useWorktreeSelection({
 				...workspaces,
+				...lifecycle,
 				activateWorkspace,
-				openSavedSession,
 			});
 			const navigation = useAutoRunNavigation({
 				rows,
