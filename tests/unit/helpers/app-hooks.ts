@@ -214,6 +214,9 @@ export function renderApp(
 			await does(() => now().fill((form) => ({ ...form, removed })));
 			await does(() => now().worktreeActions.handleConfirmRemoveWorktree());
 		},
+		/** In a workspace on the screen, by other means than its row. */
+		select: (workspaceId: string, worktreeId: string) =>
+			dispatch(workspaceId, { type: "session/selectWorktree", worktreeId }),
 		type: (workspaceId: string, worktreeId: string, note: string) =>
 			dispatch(workspaceId, { type: "session/setNote", worktreeId, note }),
 		rename: (workspaceId: string, worktreeId: string, title: string) =>

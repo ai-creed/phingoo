@@ -1050,19 +1050,23 @@ describe("reviewSidebarWidth persistence", () => {
 
 describe("buildWorkspaceSnapshot of sessions that are not opened yet", () => {
 	const saveWith = (...pending: WorkspaceSnapshot["worktreeSessions"]) =>
-		buildWorkspaceSnapshot("/repos/b", null, {
-			...createWorkspaceState([
-				{
-					id: "/repos/b",
-					repositoryId: "repo-1",
-					branchName: "main",
-					path: "/repos/b",
-					label: "main",
-					isMain: true,
-				},
-			]),
-			pendingRestoreSessions: pending,
-		}).worktreeSessions;
+		buildWorkspaceSnapshot(
+			"/repos/b",
+			null,
+			createWorkspaceState(
+				[
+					{
+						id: "/repos/b",
+						repositoryId: "repo-1",
+						branchName: "main",
+						path: "/repos/b",
+						label: "main",
+						isMain: true,
+					},
+				],
+				pending,
+			),
+		).worktreeSessions;
 
 	it("appends sessions whose worktree is missing from the state", () => {
 		const orphan = makeSession("/repos/b-deleted-worktree");
@@ -1083,7 +1087,7 @@ describe("buildWorkspaceSnapshot of sessions that are not opened yet", () => {
 		const saved = saveWith(richPending);
 
 		expect(saved).toHaveLength(1);
-		expect(saved[0]).toBe(richPending);
+		expect(saved[0]).toEqual(richPending);
 	});
 });
 

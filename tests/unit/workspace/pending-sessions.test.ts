@@ -200,6 +200,110 @@ describe("a session ends with its worktree", () => {
 	});
 });
 
+describe("title and note of a session that is not opened yet", () => {
+	const row = makeRow({
+		workspace: { workspaceId: B, name: "B", worktreeId: LINKED },
+	});
+	const start = () => {
+		backend.folders = { [MAIN_B]: B };
+		backend.worktrees = { [B]: trees(MAIN_B, LINKED) };
+		const ofB = savedWithTerminals(B, MAIN_B, [MAIN_B, LINKED], MAIN_B);
+		const [, linked] = ofB.snapshot.worktreeSessions;
+		linked.title = "saved title";
+		linked.note = "saved note";
+		linked.processSessions = [];
+		linked.reviewMode = "changes";
+		return renderApp([dormantWorkspace(ofB)], { rows: [row] });
+	};
+	type App = ReturnType<typeof start>;
+	const loads = {
+		"by a click": (app: App) => app.header(B),
+		"in the background": (app: App) => app.hydrate(B),
+	};
+	const changes: [string, (app: App) => Promise<unknown>, object][] = [
+		["nothing", async () => {}, { title: "saved title", note: "saved note" }],
+		[
+			"a rename",
+			(app) => app.rename(B, LINKED, "new title"),
+			{ title: "new title", note: "saved note" },
+		],
+		[
+			"an agent's note",
+			(app) => app.askForNote(LINKED, "from the agent"),
+			{
+				title: "saved title",
+				note: expect.stringMatching(
+					/^saved note\n\n## T .*\n\nfrom the agent$/s,
+				),
+			},
+		],
+	];
+
+	describe.each(Object.entries(loads))("loaded %s", (_way, load) => {
+		it.each(changes)(
+			"are shown, saved and opened as they are after %s",
+			async (_change, make, expected) => {
+				const app = start();
+				await load(app);
+				await make(app);
+
+				expect(app.session(B, LINKED)).toMatchObject(expected);
+				expect(app.saved(B, LINKED)).toMatchObject({
+					...expected,
+					reviewMode: "changes",
+				});
+
+				await app.header(B);
+				await app.select(B, LINKED);
+				expect(app.session(B, LINKED)).toMatchObject({
+					...expected,
+					reviewMode: "changes",
+				});
+				expect(app.saved(B, LINKED)).toMatchObject(expected);
+			},
+		);
+	});
+
+	it("an agent reads the saved note", async () => {
+		const app = start();
+		await app.header(B);
+
+		expect(await app.askForNote(LINKED)).toMatchObject({
+			ok: true,
+			note: "saved note",
+		});
+	});
+
+	it("a renamed row of a run still opens the run", async () => {
+		const app = start();
+		await app.header(B);
+		await app.rename(B, LINKED, "new title");
+
+		await app.row(B, LINKED);
+
+		expect(app.openedRuns).toEqual([row.run.id]);
+		expect(app.state(B)?.selectedWorktreeId).toBe(MAIN_B);
+	});
+
+	it("come back with a worktree that was missing at the load", async () => {
+		const app = start();
+		backend.worktrees = { [B]: trees(MAIN_B) };
+		await app.header(B);
+		expect(app.saved(B, LINKED)).toMatchObject({
+			title: "saved title",
+			note: "saved note",
+		});
+
+		backend.worktrees = { [B]: trees(MAIN_B, LINKED) };
+		await app.refresh();
+
+		expect(app.session(B, LINKED)).toMatchObject({
+			title: "saved title",
+			note: "saved note",
+		});
+	});
+});
+
 it("what waited in a removed workspace does not come back with another one", async () => {
 	backend.folders = { [MAIN_A]: A, [MAIN_B]: B };
 	backend.worktrees = { [A]: trees(MAIN_A), [B]: trees(MAIN_B, LINKED) };

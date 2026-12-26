@@ -360,12 +360,16 @@ export type WorkspaceAction =
 			processId: string;
 	  };
 
-function createSession(worktree: Worktree): WorktreeSession {
+/** `saved` is still to be opened. Only its title and note do not wait for that. */
+function createSession(
+	worktree: Worktree,
+	saved?: PersistedWorktreeSession,
+): WorktreeSession {
 	return {
 		id: worktree.id,
 		worktreeId: worktree.id,
-		title: "",
-		note: "",
+		title: saved?.title ?? "",
+		note: saved?.note ?? "",
 		reviewMode: "files",
 		viewerOpen: false,
 		viewerFull: false,
@@ -403,28 +407,46 @@ function createSession(worktree: Worktree): WorktreeSession {
 	};
 }
 
-export function createWorkspaceState(worktrees: Worktree[]): WorkspaceState {
+export function createWorkspaceState(
+	worktrees: Worktree[],
+	saved: PersistedWorktreeSession[] = [],
+): WorkspaceState {
 	return {
 		selectedWorktreeId: worktrees[0]?.id ?? null,
 		commandPresets: DEFAULT_COMMAND_PRESETS.map((preset) => ({ ...preset })),
 		processSessionsById: {},
 		sessionsByWorktreeId: Object.fromEntries(
-			worktrees.map((worktree) => [worktree.id, createSession(worktree)]),
+			worktrees.map((worktree) => [
+				worktree.id,
+				createSession(
+					worktree,
+					saved.find(({ worktreeId }) => worktreeId === worktree.id),
+				),
+			]),
 		),
 		nextAdHocNumberByWorktreeId: Object.fromEntries(
 			worktrees.map((worktree) => [worktree.id, 1]),
 		),
-		pendingRestoreSessions: [],
+		pendingRestoreSessions: saved,
 	};
 }
 
-export const pendingSessionOf = (
-	state: WorkspaceState,
+/**
+ * The saved session of a worktree if it is still to be opened, with the title
+ * and the note that it has by now.
+ */
+export function pendingSessionOf(
+	{ pendingRestoreSessions, sessionsByWorktreeId }: WorkspaceState,
 	worktreeId: string,
-): PersistedWorktreeSession | undefined =>
-	state.pendingRestoreSessions.find(
+): PersistedWorktreeSession | undefined {
+	const saved = pendingRestoreSessions.find(
 		(session) => session.worktreeId === worktreeId,
 	);
+	const session = sessionsByWorktreeId[worktreeId];
+	return saved && session
+		? { ...saved, title: session.title, note: session.note }
+		: saved;
+}
 
 const attentionRank: Record<ProcessAttentionState, number> = {
 	idle: 0,
@@ -613,7 +635,10 @@ export function workspaceReducer(
 	action: WorkspaceAction,
 ): WorkspaceState {
 	if (action.type === "workspace/restoreSnapshot") {
-		const base = createWorkspaceState(action.worktrees);
+		const base = createWorkspaceState(
+			action.worktrees,
+			action.snapshot.worktreeSessions,
+		);
 		const selectedWorktreeId =
 			action.snapshot.selectedWorktreeId &&
 			base.sessionsByWorktreeId[action.snapshot.selectedWorktreeId]
@@ -624,7 +649,6 @@ export function workspaceReducer(
 			...base,
 			selectedWorktreeId,
 			commandPresets: pruneRetiredDefaults(action.snapshot.commandPresets),
-			pendingRestoreSessions: action.snapshot.worktreeSessions,
 		};
 
 		const selectedSession = action.snapshot.worktreeSessions.find(
@@ -657,7 +681,8 @@ export function workspaceReducer(
 		const nextSessionsByWorktreeId = Object.fromEntries(
 			action.worktrees.map((worktree) => {
 				const existing =
-					state.sessionsByWorktreeId[worktree.id] ?? createSession(worktree);
+					state.sessionsByWorktreeId[worktree.id] ??
+					createSession(worktree, pendingSessionOf(state, worktree.id));
 				return [worktree.id, existing];
 			}),
 		);
