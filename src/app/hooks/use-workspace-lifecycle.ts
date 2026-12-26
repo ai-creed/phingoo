@@ -1,5 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import type {
 	PersistedSavedWorkspace,
 	PersistedWorkspaceStateV2,
@@ -362,23 +363,34 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[dispatch, adoptSession, createSession, sendInput],
 	);
 
-	const activateWorkspace = useCallback(
-		async (workspaceId: string): Promise<ActivationResult | null> => {
-			const target = appWorkspacesRef.current.workspacesById[workspaceId];
-			if (!target) return null;
-
-			if (target.workspaceState) {
+	/** Selects a workspace that is loaded; null when it is not. */
+	const selectLoaded = useCallback(
+		(workspaceId: string): ActivationResult | null => {
+			const loaded = appWorkspacesRef.current.workspacesById[workspaceId];
+			if (!loaded?.workspaceState) return null;
+			// The state of the selected one can be ahead of the last render.
+			if (prevActiveWorkspaceIdRef.current !== workspaceId) {
 				prevActiveWorkspaceIdRef.current = workspaceId;
-				activeWorkspaceStateRef.current = target.workspaceState;
-				dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
-				return {
-					workspaceId,
-					worktrees: target.worktrees,
-					workspaceState: target.workspaceState,
-				};
+				activeWorkspaceStateRef.current = loaded.workspaceState;
 			}
+			dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
+			return {
+				workspaceId,
+				worktrees: loaded.worktrees,
+				workspaceState: activeWorkspaceStateRef.current,
+			};
+		},
+		[
+			appWorkspacesRef,
+			prevActiveWorkspaceIdRef,
+			activeWorkspaceStateRef,
+			dispatchAppWorkspaces,
+		],
+	);
 
-			// Dormant — hydrate it
+	const loadDormantWorkspace = useCallback(
+		async (target: AppWorkspace): Promise<ActivationResult> => {
+			const { workspaceId } = target;
 			const { workspaceId: openedId, repository } =
 				await workspace.openRepository(target.repository.rootPath);
 			const newWorktrees = await repositoryClient.listWorktrees(openedId);
@@ -419,6 +431,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					}
 				}
 			}
+
+			// Loaded by other means during the awaits above: it may have been used
+			// since, and the saved snapshot would undo that.
+			const loaded = selectLoaded(openedId);
+			if (loaded) return loaded;
 
 			dispatchAppWorkspaces({
 				type: "workspace/register",
@@ -517,9 +534,32 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			dispatchAppWorkspaces,
 			setPendingRestoreSessions,
 			setSavedSnapshot,
+			selectLoaded,
 			recreatePersistedProcesses,
 			agentResumeSetting,
 		],
+	);
+
+	// The loads that are running, by the workspace they were asked for. Each
+	// restores the saved sessions, so whoever comes second waits for the first.
+	const loadsRef = useRef(new Map<string, Promise<ActivationResult>>());
+
+	const activateWorkspace = useCallback(
+		async (workspaceId: string): Promise<ActivationResult | null> => {
+			const loaded = selectLoaded(workspaceId);
+			if (loaded) return loaded;
+			const target = appWorkspacesRef.current.workspacesById[workspaceId];
+			if (!target) return null;
+
+			const running = loadsRef.current.get(workspaceId);
+			if (running) return running;
+			const load = loadDormantWorkspace(target).finally(() =>
+				loadsRef.current.delete(workspaceId),
+			);
+			loadsRef.current.set(workspaceId, load);
+			return load;
+		},
+		[appWorkspacesRef, selectLoaded, loadDormantWorkspace],
 	);
 
 	const hydrateWorkspace = useCallback(
@@ -529,7 +569,14 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			// Already live (active or previously-hydrated inactiveLive) — nothing to do.
 			if (target.workspaceState) return true;
 
+			// An activation owns the workspace, whether it began before or meanwhile.
+			const activated = async () => {
+				const load = loadsRef.current.get(workspaceId);
+				await load;
+				return load !== undefined;
+			};
 			try {
+				if (await activated()) return true;
 				const { workspaceId: openedId, repository } =
 					await workspace.openRepository(target.repository.rootPath);
 				const newWorktrees = await repositoryClient.listWorktrees(openedId);
@@ -578,6 +625,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				// would downgrade the now-active workspace and clobber its state.
 				// Bail out without registering, removing, or touching the pending
 				// map — activateWorkspace owns this workspace now.
+				if (await activated()) return true;
 				const liveNow =
 					appWorkspacesRef.current.workspacesById[workspaceId]
 						?.workspaceState ??

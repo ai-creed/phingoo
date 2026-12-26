@@ -257,7 +257,8 @@ describe("while a dormant workspace reopens its terminals", () => {
 	let created: number;
 
 	beforeEach(() => {
-		vi.clearAllMocks();
+		// Not cleared only: an answer a test did not use must not reach the next.
+		vi.resetAllMocks();
 		created = 0;
 		const session = (worktreeId: string) => ({
 			id: `t${++created}`,
@@ -303,8 +304,11 @@ describe("while a dormant workspace reopens its terminals", () => {
 
 	type App = ReturnType<typeof setup>;
 
-	function setup(selectedInB: string | null = FEATURE_B) {
-		const saved = savedWorkspace(B, MAIN_B, [MAIN_B, FEATURE_B], selectedInB);
+	/** Each saved session has a note and one terminal. */
+	function savedWithTerminals(
+		...args: Parameters<typeof savedWorkspace>
+	): PersistedSavedWorkspace {
+		const saved = savedWorkspace(...args);
 		for (const session of saved.snapshot.worktreeSessions) {
 			session.note = `saved ${session.worktreeId}`;
 			session.processSessions = [
@@ -320,6 +324,16 @@ describe("while a dormant workspace reopens its terminals", () => {
 				},
 			];
 		}
+		return saved;
+	}
+
+	function setup(selectedInB: string | null = FEATURE_B) {
+		const saved = savedWithTerminals(
+			B,
+			MAIN_B,
+			[MAIN_B, FEATURE_B],
+			selectedInB,
+		);
 		const closeInsights = vi.fn();
 		const requestTerminalFocus = vi.fn();
 		const hook = renderHook(() => {
@@ -381,6 +395,19 @@ describe("while a dormant workspace reopens its terminals", () => {
 			return { workspaces, lifecycle, removal, navigation, pending };
 		});
 		const now = () => hook.result.current;
+		const registerDormant = (persistedSnapshot: PersistedSavedWorkspace) =>
+			now().workspaces.dispatchAppWorkspaces({
+				type: "workspace/register",
+				workspace: {
+					workspaceId: persistedSnapshot.workspaceId,
+					repository: repo(persistedSnapshot.repositoryPath),
+					worktrees: [],
+					workspaceState: null,
+					persistedSnapshot,
+					hydrationState: "dormant",
+					loadError: null,
+				},
+			});
 		act(() => {
 			const { dispatchAppWorkspaces } = now().workspaces;
 			const trees = [worktree(MAIN_A, true), worktree(OTHER_A, false)];
@@ -396,28 +423,30 @@ describe("while a dormant workspace reopens its terminals", () => {
 					loadError: null,
 				},
 			});
-			dispatchAppWorkspaces({
-				type: "workspace/register",
-				workspace: {
-					workspaceId: B,
-					repository: repo(MAIN_B),
-					worktrees: [],
-					workspaceState: null,
-					persistedSnapshot: saved,
-					hydrationState: "dormant",
-					loadError: null,
-				},
-			});
+			registerDormant(saved);
 			dispatchAppWorkspaces({ type: "workspace/select", workspaceId: A });
 		});
 		const stored = (workspaceId: string) =>
 			now().workspaces.appWorkspaces.workspacesById[workspaceId]
 				.workspaceState!;
+		const setNote = (worktreeId: string, note: string) =>
+			now().workspaces.dispatch({ type: "session/setNote", worktreeId, note });
 		return {
 			closeInsights,
 			requestTerminalFocus,
+			setNote,
 			stored,
 			active: () => now().workspaces.appWorkspaces.activeWorkspaceId,
+			addDormant: (id: string, rootPath: string, worktreeIds: string[]) =>
+				act(() =>
+					registerDormant(
+						savedWithTerminals(id, rootPath, worktreeIds, worktreeIds[0]),
+					),
+				),
+			load: (workspaceId: string) =>
+				now().lifecycle.activateWorkspace(workspaceId),
+			hydrate: (workspaceId: string) =>
+				now().lifecycle.hydrateWorkspace(workspaceId),
 			activate: () =>
 				act(async () => {
 					void now().lifecycle.activateWorkspace(B);
@@ -441,13 +470,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 			selectRow: (workspaceId: string, worktreeId: string) =>
 				act(() => now().navigation.selectRow(workspaceId, worktreeId)),
 			type: (worktreeId: string, note: string) =>
-				act(() =>
-					now().workspaces.dispatch({
-						type: "session/setNote",
-						worktreeId,
-						note,
-					}),
-				),
+				act(() => setNote(worktreeId, note)),
 			finish: () => act(async () => finishReopening()),
 			/** What the next save writes for a worktree of B. */
 			savedNote: (worktreeId: string) =>
@@ -601,36 +624,166 @@ describe("while a dormant workspace reopens its terminals", () => {
 		},
 	);
 
-	it("a jump that loads the workspace after another has finished opens its main session again", async () => {
+	it.each([
+		["the first", 0],
+		["the second", 1],
+	])(
+		"a jump whose repository is slow to open does not undo what was typed (%s of two)",
+		async (_name, slow) => {
+			const opened = { workspaceId: B, repository: repo(MAIN_B) };
+			let openLate = () => {};
+			const late = () =>
+				new Promise((resolve) => {
+					openLate = () => resolve(opened);
+				});
+			if (slow === 1) openRepositoryMock.mockResolvedValueOnce(opened);
+			openRepositoryMock.mockImplementationOnce(late);
+			const app = setup();
+			await app.jump(B, B);
+			if (slow === 0) await act(async () => openLate());
+			await app.finish();
+			app.type(MAIN_B, "typed");
+
+			await act(async () => openLate());
+
+			app.expectSession(MAIN_B, "typed", "t2");
+			app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
+			expect(createSessionMock).toHaveBeenCalledTimes(2);
+		},
+	);
+
+	it("two jumps that load the workspace at once open each saved session once", async () => {
+		const app = setup();
+		await app.jump(B, B);
+		app.type(FEATURE_B, "typed");
+		await app.finish();
+
+		app.expectSession(FEATURE_B, "typed", "t1");
+		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+		expect(app.stored(B).selectedWorktreeId).toBe(MAIN_B);
+		expect(createSessionMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("a jump to the selected workspace keeps what is typed but not rendered yet", async () => {
+		const app = setup();
+		await app.jump(B);
+		await app.finish();
+		await act(async () => {
+			app.setNote(MAIN_B, "typed");
+			const result = await app.load(B);
+			expect(result?.workspaceState.sessionsByWorktreeId[MAIN_B].note).toBe(
+				"typed",
+			);
+			app.setNote(FEATURE_B, "typed too");
+		});
+		app.expectSession(MAIN_B, "typed", "t2");
+		app.expectSession(FEATURE_B, "typed too", "t1");
+	});
+
+	it("a load that ends after the repository was added by its path keeps what was typed since", async () => {
 		const opened = { workspaceId: B, repository: repo(MAIN_B) };
 		let openLate!: () => void;
-		openRepositoryMock.mockResolvedValueOnce(opened).mockImplementationOnce(
+		openRepositoryMock.mockImplementationOnce(
 			() =>
 				new Promise((resolve) => {
 					openLate = () => resolve(opened);
 				}),
 		);
 		const app = setup();
-		await app.jump(B, B);
-		await app.finish();
-		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+		await app.jump(B);
+		await app.add();
+		app.type(MAIN_B, "typed");
 
 		await act(async () => openLate());
 
-		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t4");
+		expect(app.stored(B).sessionsByWorktreeId[MAIN_B].note).toBe("typed");
+		expect(app.active()).toBe(B);
+		expect(createSessionMock).not.toHaveBeenCalled();
 	});
 
-	it("two jumps that load the workspace at once open its main session once", async () => {
+	it("a load that fails is reported to everyone who waits for it, and can be tried again", async () => {
+		let fail!: () => void;
+		openRepositoryMock.mockImplementationOnce(
+			() =>
+				new Promise((_resolve, reject) => {
+					fail = () => reject(new Error("gone"));
+				}),
+		);
 		const app = setup();
-		await app.jump(B, B);
-		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t3");
+		const reported: unknown[] = [];
+		await act(async () => {
+			for (let i = 0; i < 2; i++) {
+				void app.load(B).catch((error) => reported.push(error));
+			}
+			fail();
+		});
+		expect(reported).toEqual([new Error("gone"), new Error("gone")]);
+		expect(app.active()).toBe(A);
 
-		app.type(MAIN_B, "typed");
+		await app.jump(B);
 		await app.finish();
+		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+	});
 
-		app.expectSession(MAIN_B, "typed", "t3");
+	it("two workspaces that load at once each keep their own sessions", async () => {
+		const C = "workspace:repoC";
+		const MAIN_C = "/repos/repoC";
+		const app = setup();
+		app.addDormant(C, MAIN_C, [MAIN_C]);
+		let openB!: () => void;
+		openRepositoryMock.mockImplementation((path: string) =>
+			path === MAIN_C
+				? Promise.resolve({ workspaceId: C, repository: repo(MAIN_C) })
+				: new Promise((resolve) => {
+						openB = () => resolve({ workspaceId: B, repository: repo(MAIN_B) });
+					}),
+		);
+		listWorktreesMock.mockImplementation(async (workspaceId: string) =>
+			workspaceId === C
+				? [worktree(MAIN_C, true)]
+				: [worktree(MAIN_B, true), worktree(FEATURE_B, false)],
+		);
+
+		await app.jump(B, C);
+		await app.finish();
+		expect(app.active()).toBe(C);
+		expect(app.stored(B)).toBeNull();
+		await act(async () => openB());
+
+		const opened = (workspaceId: string) =>
+			Object.values(app.stored(workspaceId).processSessionsById)
+				.filter((process) => process.terminalSessionId !== null)
+				.map((process) => process.id)
+				.sort();
+		expect(opened(C)).toEqual([`p:${MAIN_C}`]);
+		expect(opened(B)).toEqual([`p:${MAIN_B}`, `p:${FEATURE_B}`]);
 		expect(createSessionMock).toHaveBeenCalledTimes(3);
 	});
+
+	it.each([
+		["the background begins first", true],
+		["the operator begins first", false],
+	])(
+		"a load by the operator and one in the background open the workspace once (%s)",
+		async (_name, backgroundFirst) => {
+			const app = setup();
+			const background = () => app.hydrate(B);
+			let done!: Promise<unknown>;
+			await act(async () => {
+				if (backgroundFirst) done = background();
+				void app.load(B);
+				if (!backgroundFirst) done = background();
+			});
+			app.type(FEATURE_B, "typed");
+			await app.finish();
+
+			await expect(done).resolves.toBe(true);
+			expect(app.active()).toBe(B);
+			app.expectSession(FEATURE_B, "typed", "t1");
+			await app.selectRow(B, MAIN_B);
+			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+		},
+	);
 
 	it("a jump opens the main session before the loaded workspace has rendered", async () => {
 		// With no selected session to reopen, the load ends without a wait.
