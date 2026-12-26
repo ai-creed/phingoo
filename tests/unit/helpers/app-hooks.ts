@@ -24,6 +24,7 @@ import type {
 	NoteBridgeRequest,
 } from "../../../shared/contracts/note-bridge";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
+import type { WorkspaceSnapshot } from "../../../shared/models/persisted-workspace-state";
 import type {
 	CreateWorktreePreview,
 	RemoveWorktreePreview,
@@ -89,8 +90,15 @@ export function renderApp(
 				null,
 			outputPreviewBuffersRef: { current: new Map() },
 		});
+		const [savedSnapshot, setSavedSnapshot] =
+			useState<WorkspaceSnapshot | null>(null);
 		const lifecycle = useWorkspaceLifecycle(
-			lifecycleOptions({ ...workspaces, ...terminals }),
+			lifecycleOptions({
+				...workspaces,
+				...terminals,
+				savedSnapshot,
+				setSavedSnapshot,
+			}),
 		);
 		const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
 		const refresh = useWorktreeInventory({ ...workspaces, ...terminals });

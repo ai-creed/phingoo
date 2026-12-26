@@ -46,6 +46,9 @@ async function answered(call: Call): Promise<void> {
 
 const silent = () => () => {};
 
+type Exit = (event: { sessionId: string; exitCode: null }) => void;
+const exitListeners = new Set<Exit>();
+
 export const desktopClient = {
 	workspace: {
 		openRepository: async (path: string) => {
@@ -105,13 +108,17 @@ export const desktopClient = {
 		},
 		stop: async (id: string) => {
 			await answered("stop terminal");
-			backend.running.delete(id);
+			if (!backend.running.delete(id)) return;
+			for (const tell of exitListeners) tell({ sessionId: id, exitCode: null });
 		},
 		sendInput: async (id: string, data: string) =>
 			void backend.sent.push(`${id}: ${data.trim()}`),
 		onOutput: silent,
 		onState: silent,
-		onExit: silent,
+		onExit: (listener: Exit) => {
+			exitListeners.add(listener);
+			return () => exitListeners.delete(listener);
+		},
 		onError: silent,
 		onReplay: silent,
 	},

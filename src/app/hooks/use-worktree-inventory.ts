@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { repository as repositoryClient } from "../../lib/desktop-client";
+import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { worktreeTerminalProcessIds } from "../../features/workspace/logic/workspace-state";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 
@@ -60,6 +61,7 @@ export function useWorktreeInventory(
 					];
 				if (!removedSession) continue;
 				for (const processId of worktreeTerminalProcessIds(removedSession)) {
+					claimPane(processId);
 					const process =
 						getWorkspaceStateById(workspaceId)?.processSessionsById[processId];
 					if (!process?.terminalSessionId) continue;

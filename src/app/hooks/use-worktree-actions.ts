@@ -4,6 +4,7 @@ import type {
 	CreateWorktreePreview,
 	RemoveWorktreePreview,
 } from "../../../shared/models/worktree-lifecycle";
+import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { repository as repositoryClient } from "../../lib/desktop-client";
 import {
 	worktreeTerminalProcessIds,
@@ -89,6 +90,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 				workspaceStateRef.current.sessionsByWorktreeId[worktreeId];
 			if (!session) return;
 			for (const processId of worktreeTerminalProcessIds(session)) {
+				claimPane(processId);
 				const process =
 					workspaceStateRef.current.processSessionsById[processId];
 				if (process?.terminalSessionId) {

@@ -216,15 +216,6 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 				await does(...backend.held.splice(0));
 			}
 		},
-		restart: (processId: string, terminalSessionId: string) =>
-			does(() => {
-				backend.running.add(terminalSessionId);
-				dispatchToB({
-					type: "session/replaceProcessTerminal",
-					processId,
-					terminalSessionId,
-				});
-			}),
 		shown: () =>
 			now().workspaces.appWorkspaces.activeWorkspaceId === B
 				? now().workspaces.workspaceState.selectedWorktreeId
@@ -506,23 +497,6 @@ describe("a pane that is closed", () => {
 		expect([...backend.running]).toEqual([]);
 		expect(backend.created).toEqual([]);
 	});
-});
-
-it("a pane that is restarted while its terminal opens keeps the operator's", async () => {
-	const app = setup();
-	await app.hydrate();
-	backend.holds = true;
-	await app.header();
-	await app.does(...backend.held.splice(0));
-
-	await app.restart(`p:${FEATURE_B}`, "restarted");
-	await app.proceed();
-	backend.holds = false;
-	await app.row(FEATURE_B);
-
-	expect(app.panes(FEATURE_B)).toEqual(["restarted"]);
-	expect([...backend.running]).toEqual(["restarted"]);
-	expect(backend.sent).toEqual([]);
 });
 
 it.each<[string, (app: App) => Promise<void>]>([

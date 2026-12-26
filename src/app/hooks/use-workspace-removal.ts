@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { agentPtys } from "../../lib/desktop-client";
 import type {
 	AppWorkspacesAction,
@@ -31,20 +32,24 @@ export function useWorkspaceRemoval(options: Options): {
 				dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
 				return;
 			}
-			const liveSessions = Object.values(
-				ws.workspaceState.processSessionsById,
-			).filter((p) => p.status === "running" && p.terminalSessionId !== null);
+			const processes = Object.values(ws.workspaceState.processSessionsById);
+			const liveSessions = processes.filter(
+				(p) => p.status === "running" && p.terminalSessionId !== null,
+			);
 			if (liveSessions.length > 0) {
 				const confirmed = window.confirm(
 					`"${ws.repository.name}" has ${liveSessions.length} active terminal(s). Remove it and stop all running terminals?`,
 				);
 				if (!confirmed) return;
-				await Promise.all(
-					liveSessions.flatMap((p) =>
-						p.terminalSessionId ? [stopSession(p.terminalSessionId)] : [],
-					),
-				);
 			}
+			// The workspace can be added again, with these panes, while a terminal is
+			// still being created for one of them.
+			for (const { id } of processes) claimPane(id);
+			await Promise.all(
+				liveSessions.flatMap((p) =>
+					p.terminalSessionId ? [stopSession(p.terminalSessionId)] : [],
+				),
+			);
 			// The renderer's publisher (use-agent-pty-publisher.ts) only diffs the
 			// currently ACTIVE workspace's processSessionsById, so it can never
 			// notice a removed workspace's catalog entries — publish the removes
@@ -52,7 +57,7 @@ export function useWorkspaceRemoval(options: Options): {
 			// workspace itself disappears from state.
 			// Exited sessions keep their terminal-registry entry until removal, so
 			// release every session this workspace owns, not only the live ones.
-			for (const p of Object.values(ws.workspaceState.processSessionsById)) {
+			for (const p of processes) {
 				if (p.terminalSessionId) removeSession(p.terminalSessionId);
 				void agentPtys.remove(p.worktreeId, p.id).catch(() => {});
 			}

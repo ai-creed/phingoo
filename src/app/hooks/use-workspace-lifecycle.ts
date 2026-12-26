@@ -32,6 +32,8 @@ import {
 } from "../../features/workspace/logic/workspace-state";
 import { commandSubmitKey } from "../../lib/command-submit-key";
 import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
+import { discardTerminal } from "../../features/terminals/logic/discard-terminal";
+import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import { logBindingChange } from "../logging/log-binding-change";
 import type { AgentResumeMode } from "../../../shared/models/persisted-settings";
@@ -226,19 +228,14 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		) => {
 			// Not the selected workspace's: the operator can leave meanwhile.
 			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
-			// Its pane can be closed, or restarted, at any time.
-			const needsTerminal = ({ id }: PersistedProcessSession) =>
-				getWorkspaceStateById(targetWorkspaceId)?.processSessionsById[id]
-					?.terminalSessionId === null;
-			const discard = async (terminalSessionId: string) => {
-				try {
-					await stopSession(terminalSessionId);
-				} catch {
-					// best effort
-				}
-				removeSession(terminalSessionId);
-			};
-			const processes = sessionSnapshot.processSessions.filter(needsTerminal);
+			const hasPane = ({ id }: PersistedProcessSession) =>
+				!!getWorkspaceStateById(targetWorkspaceId)?.processSessionsById[id];
+			const discard = (terminalSessionId: string) =>
+				discardTerminal({ stopSession, removeSession }, terminalSessionId);
+			// The operator can close or restart a pane at any time.
+			const panes = sessionSnapshot.processSessions
+				.filter(hasPane)
+				.map((process) => ({ process, isClaimed: claimPane(process.id) }));
 			let liveSessions: Map<string, TerminalSession> = new Map();
 			try {
 				void logRendererShellEvent({
@@ -260,12 +257,13 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				// Fall back to fresh creation when the backend cannot enumerate sessions.
 			}
 
-			for (const process of processes) {
+			for (const { process, isClaimed } of panes) {
+				const isMine = () => isClaimed() && hasPane(process);
 				try {
 					const liveSession = process.terminalSessionId
 						? liveSessions.get(process.terminalSessionId)
 						: undefined;
-					if (!needsTerminal(process)) {
+					if (!isMine()) {
 						if (liveSession) await discard(liveSession.id);
 						continue;
 					}
@@ -326,7 +324,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 							worktree.id,
 							worktree.path,
 						);
-						if (!needsTerminal(process)) {
+						if (!isMine()) {
 							await discard(terminal.id);
 							continue;
 						}
@@ -384,6 +382,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 						}
 					}
 				} catch {
+					if (!isMine()) continue;
 					// `at` intentionally omitted: reducer falls back to lastActivityAt.
 					// Passing Date.now() here would over-retire reasons from the disconnect gap.
 					dispatch({

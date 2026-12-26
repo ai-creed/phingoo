@@ -25,11 +25,13 @@ function makeOptions(
 	const options = {
 		workspaceId: "ws1",
 		worktree: { id: "wt1", path: "/wt1" } as never,
-		workspaceState: { commandPresets: [], processSessionsById: {} } as never,
-		workspaceStateRef: { current: {} } as never,
+		workspaceState: {
+			commandPresets: [],
+			processSessionsById: {},
+			nextAdHocNumberByWorktreeId: { wt1: 1 },
+		} as never,
 		outputPreviewBuffersRef: { current: new Map() } as never,
-		getWorkspaceStateById: () =>
-			({ nextAdHocNumberByWorktreeId: { wt1: 1 } }) as never,
+		getWorkspaceStateById: () => options.workspaceState,
 		createScopedWorkspaceDispatch: () => dispatch,
 		sessions: [],
 		createSession: createSession as never,

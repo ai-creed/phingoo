@@ -976,7 +976,6 @@ function AppContent() {
 		workspaceId: activeWorkspaceId,
 		worktree: activeWorktree,
 		workspaceState,
-		workspaceStateRef,
 		outputPreviewBuffersRef,
 		getWorkspaceStateById,
 		createScopedWorkspaceDispatch,
