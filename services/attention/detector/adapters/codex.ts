@@ -3,7 +3,8 @@ import type { AgentAdapter, ScreenFrame, ScreenReading } from "../types.js";
 import { DEFAULT_SETTLE, UNKNOWN, reading } from "./shared.js";
 
 // OpenAI Codex CLI (Rust TUI). Calibrated on recordings of codex-cli
-// 0.150.0, 0.160.0 and 0.172.0 (benchmarks/attention/corpus/codex).
+// 0.150.0, 0.160.0 and 0.172.0 (benchmarks/attention/corpus/codex), with a
+// scripted model and with a real one (ChatGPT login).
 //
 // Codex draws its live chrome at the bottom of the content, top to bottom:
 //
@@ -45,9 +46,36 @@ const QUESTION_HINT = /\benter to submit (?:answer|all)\b/;
 const ERROR_CELL = /^■ (?!Conversation interrupted\b|Usage: \/)\S/;
 const TURN_BOUNDARY = /^(?:› |• |■ |✔ |✗ |✘ |─)/;
 const BRAILLE_TITLE = /^[⠁-⣿] /;
+/**
+ * The TUI lost its background server and is reconnecting (seen with a real
+ * login on 0.160.0, for a frame or two every few seconds). It is drawn in
+ * the status line's place and, for that moment, REPLACES whatever was there,
+ * an open approval dialog included. It says nothing about the turn.
+ */
+const RECONNECTING = /^[•◦] Reconnecting to server…/;
+/** The cell that closes a turn: `  Worked for 12s • 5:31 AM`, or `■ …`. */
+const TURN_END_CELL =
+	/^(?:■ \S|\s{2}Worked for (?:\d+[hms] ?){1,3}(?: •|$)|─ Worked for )/;
+// Not `› /…`: that is the slash-command popup (0.172.0 draws it above the
+// composer, cursor row first), and a slash command is not a prompt.
+const PROMPT_CELL = /^› [^/\s]/;
+const PROMPT_CONTINUATION = /^\s{2}\S/;
 
 function isBlank(line: string): boolean {
 	return line.trim() === "";
+}
+
+/**
+ * The last transcript cell is the user's own prompt (`› text`, wrapped lines
+ * indented under it): it was submitted and nothing has answered it yet.
+ * Codex 0.160.0 takes about a second to draw its status line after Enter.
+ */
+function promptPending(lines: readonly string[], above: number): boolean {
+	let i = above;
+	for (let n = 0; i >= 0 && n < 8 && PROMPT_CONTINUATION.test(lines[i]); n++) {
+		i--;
+	}
+	return i >= 0 && PROMPT_CELL.test(lines[i]);
 }
 
 /**
@@ -185,6 +213,9 @@ export function readCodexScreen(frame: ScreenFrame): ScreenReading {
 		status--;
 		details++;
 	}
+	if (status >= 0 && RECONNECTING.test(lines[status])) {
+		return reading("unknown", "codex.reconnecting");
+	}
 	if (status >= 0 && STATUS_LINE.test(lines[status])) {
 		return reading("working", "codex.status-line");
 	}
@@ -202,7 +233,14 @@ export function readCodexScreen(frame: ScreenFrame): ScreenReading {
 			return reading("working", "codex.status-line-truncated");
 		}
 	}
-	if (frame.title && BRAILLE_TITLE.test(frame.title)) {
+	const turnEnded = above >= 0 && TURN_END_CELL.test(lines[above]);
+	if (!turnEnded && promptPending(lines, above)) {
+		return reading("working", "codex.prompt-pending");
+	}
+	// The title also spins while the TUI reconnects to its server, turn or
+	// no turn: it only counts when the transcript does not end on a closed
+	// turn.
+	if (!turnEnded && frame.title && BRAILLE_TITLE.test(frame.title)) {
 		return reading("working", "codex.title-spinner");
 	}
 
@@ -226,6 +264,10 @@ export const codexAdapter: AgentAdapter = {
 	// the whole turn, tool calls included: across the corpus no stretch of a
 	// running turn longer than 0.12 s reads as idle, so "done" needs far
 	// less than the default 900 ms to be believed.
-	settle: { ...DEFAULT_SETTLE, done: 400 },
+	// "working" must survive one frame: when 0.160.0 reconnects to its
+	// server it redraws from history and shows `Working (0s • esc to
+	// interrupt)` for about 10 ms before the approval dialog it had open
+	// comes back. Believed at once, that made an open dialog flicker.
+	settle: { ...DEFAULT_SETTLE, working: 50, done: 250 },
 	readScreen: readCodexScreen,
 };

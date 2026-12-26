@@ -129,6 +129,43 @@ describe("codex adapter rules", () => {
 		expect(readCodexScreen(frame(f, { title: null })).state).toBe("done");
 	});
 
+	// Real-model recordings (ChatGPT login), codex-cli 0.160.0 / 0.172.0.
+	it("does not read the reconnect notice that covers an open approval as working", () => {
+		// For a frame or two the dialog is replaced by the composer with
+		// "Reconnecting to server…" above it and a spinning title.
+		const got = readCodexScreen(
+			frame(fixture("real-reconnecting-over-approval-0.160.0")),
+		);
+		expect(got).toMatchObject({ state: "unknown", rule: "codex.reconnecting" });
+	});
+
+	it("ignores a spinning title once the transcript ends on a closed turn", () => {
+		const f = fixture("real-idle-title-spinner-0.160.0");
+		expect(f.title).toMatch(/^[⠁-⣿] /);
+		expect(readCodexScreen(frame(f))).toMatchObject({
+			state: "done",
+			rule: "codex.idle-composer",
+		});
+	});
+
+	it("reads a submitted prompt with nothing after it as working", () => {
+		// 0.160.0 draws its status line about a second after Enter.
+		const got = readCodexScreen(
+			frame(fixture("real-working-prompt-pending-0.160.0")),
+		);
+		expect(got).toMatchObject({
+			state: "working",
+			rule: "codex.prompt-pending",
+		});
+	});
+
+	it("does not take the slash popup above the composer for a pending prompt", () => {
+		const got = readCodexScreen(
+			frame(fixture("real-slash-popup-above-composer-0.172.0")),
+		);
+		expect(got.state).toBe("done");
+	});
+
 	it("returns unknown for an empty screen", () => {
 		const f = fixture("idle-composer-0.150.0");
 		const blank = frame(f, { lines: Array.from({ length: f.rows }, () => "") });
@@ -143,7 +180,9 @@ describe("codex adapter registration", () => {
 			"codex",
 		);
 		expect(resolveAdapter("codex-helper").id).not.toBe("codex");
-		expect(codexAdapter.settle.working).toBe(0);
+		// One frame (50 ms): 0.160.0 flashes "Working (0s …)" for ~10 ms when
+		// it redraws an open approval after reconnecting to its server.
+		expect(codexAdapter.settle.working).toBe(50);
 		expect(codexAdapter.settle.done).toBeLessThan(900);
 	});
 });

@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.178.0-a344y3",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "real-model",
+	"repo": "tidy-anvil-docs-a344y3",
+	"scenario": "workspace-write:text,long-command,fix-tests,idle-plain,idle-resize,multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798264206099,
+	"durationSec": 235.244,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.180.0-a32501",
+	"cli": "codex",
+	"cliVersion": "0.180.0",
+	"tier": "real-model",
+	"repo": "mellow-easel-py-a32501",
+	"scenario": "workspace-write:interrupt,idle-draft,idle-plain,long-command,command",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.180.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798261515189,
+	"durationSec": 194.722,
+	"exitCode": 0
+}

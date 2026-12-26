@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.172.0-a314sc",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "real-model",
+	"repo": "zesty-orchard-go-a314sc",
+	"scenario": "read-only/trust:approve-patch=yes,idle-draft,command@quit",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798261308205,
+	"durationSec": 122.736,
+	"exitCode": 0
+}

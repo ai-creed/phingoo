@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.172.0-a424s0",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "real-model",
+	"repo": "glad-pebble-sh-a424s0",
+	"scenario": "read-only:approve-patch=yes,idle-plain,approve-patch=yes",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798266785299,
+	"durationSec": 128.396,
+	"exitCode": 0
+}

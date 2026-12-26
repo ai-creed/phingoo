@@ -2,6 +2,7 @@ import {
 	parseTerminalState,
 	parseTerminalStateReport,
 } from "../terminal-state.js";
+import { parseCodexRolloutLine } from "../../transcript/codex.js";
 import type { AgentSignal, AgentSignalKind } from "../types.js";
 
 // Codex's own zero-token signals, as observed from codex-cli 0.150.0,
@@ -24,8 +25,12 @@ import type { AgentSignal, AgentSignalKind } from "../types.js";
 //    thread a few milliseconds after the first prompt), which is not the
 //    end of the user's turn and is dropped here.
 //
-// Not signalled by either: an interrupted turn (Esc) and a model/API error.
-// Neither Stop nor notify fires; the screen or the rollout must cover them.
+// Not signalled by either: an interrupted turn (Esc), a denied approval and a
+// model/API error. Neither Stop nor notify fires; the screen or the rollout
+// must cover them. The rollout does (checked on real-model recordings of
+// 0.160.0 and 0.172.0): `turn_aborted` for Esc and for a denied approval,
+// and `task_complete` with an `error` object for a request the API refused.
+// See `normalizeCodexTranscript` below.
 
 const TITLE_REQUEST = /^Generate a concise, single-line task title\b/;
 
@@ -143,4 +148,19 @@ export function parseCodexTerminalState(
 	const report = parseTerminalStateReport(payload);
 	if (!report || (report.app !== null && report.app !== "codex")) return null;
 	return parseTerminalState(payload, at);
+}
+
+/**
+ * One rollout record (a line of a `rollout-….jsonl` under `$CODEX_HOME/sessions`, already
+ * parsed) to an AgentSignal, through the same reader the app tails rollouts
+ * with (`services/attention/transcript/codex.ts`). `at` replaces the
+ * record's own timestamp: the caller's clock is the one the detector runs on.
+ */
+export function normalizeCodexTranscript(
+	payload: unknown,
+	at: number,
+): AgentSignal | null {
+	if (!record(payload)) return null;
+	const entry = parseCodexRolloutLine(JSON.stringify(payload));
+	return entry?.signal ? { ...entry.signal, at } : null;
 }

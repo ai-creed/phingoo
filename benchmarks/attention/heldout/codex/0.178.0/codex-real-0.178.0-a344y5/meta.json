@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.178.0-a344y5",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "real-model",
+	"repo": "brisk-jigsaw-docs-a344y5",
+	"scenario": "read-only:multi-tool,approve-patch=yes,idle-plain,approve-patch=yes,approve-command=yes",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798264441566,
+	"durationSec": 153.755,
+	"exitCode": 0
+}

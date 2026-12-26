@@ -442,8 +442,19 @@ var QUESTION_HINT = /\benter to submit (?:answer|all)\b/;
 var ERROR_CELL = /^■ (?!Conversation interrupted\b|Usage: \/)\S/;
 var TURN_BOUNDARY = /^(?:› |• |■ |✔ |✗ |✘ |─)/;
 var BRAILLE_TITLE = /^[⠁-⣿] /;
+var RECONNECTING = /^[•◦] Reconnecting to server…/;
+var TURN_END_CELL = /^(?:■ \S|\s{2}Worked for (?:\d+[hms] ?){1,3}(?: •|$)|─ Worked for )/;
+var PROMPT_CELL = /^› [^/\s]/;
+var PROMPT_CONTINUATION = /^\s{2}\S/;
 function isBlank(line) {
   return line.trim() === "";
+}
+function promptPending(lines, above2) {
+  let i = above2;
+  for (let n = 0; i >= 0 && n < 8 && PROMPT_CONTINUATION.test(lines[i]); n++) {
+    i--;
+  }
+  return i >= 0 && PROMPT_CELL.test(lines[i]);
 }
 function readQuestion(lines, end) {
   if (!QUESTION_HINT.test(lines[end])) return null;
@@ -534,6 +545,9 @@ function readCodexScreen(frame) {
     status--;
     details++;
   }
+  if (status >= 0 && RECONNECTING.test(lines[status])) {
+    return reading("unknown", "codex.reconnecting");
+  }
   if (status >= 0 && STATUS_LINE.test(lines[status])) {
     return reading("working", "codex.status-line");
   }
@@ -543,7 +557,11 @@ function readCodexScreen(frame) {
       return reading("working", "codex.status-line-truncated");
     }
   }
-  if (frame.title && BRAILLE_TITLE.test(frame.title)) {
+  const turnEnded = above2 >= 0 && TURN_END_CELL.test(lines[above2]);
+  if (!turnEnded && promptPending(lines, above2)) {
+    return reading("working", "codex.prompt-pending");
+  }
+  if (!turnEnded && frame.title && BRAILLE_TITLE.test(frame.title)) {
     return reading("working", "codex.title-spinner");
   }
   for (let i = above2; i >= Math.max(0, above2 - 6); i--) {
@@ -564,7 +582,11 @@ var codexAdapter = {
   // the whole turn, tool calls included: across the corpus no stretch of a
   // running turn longer than 0.12 s reads as idle, so "done" needs far
   // less than the default 900 ms to be believed.
-  settle: { ...DEFAULT_SETTLE, done: 400 },
+  // "working" must survive one frame: when 0.160.0 reconnects to its
+  // server it redraws from history and shows `Working (0s • esc to
+  // interrupt)` for about 10 ms before the approval dialog it had open
+  // comes back. Believed at once, that made an open dialog flicker.
+  settle: { ...DEFAULT_SETTLE, working: 50, done: 250 },
   readScreen: readCodexScreen
 };
 
@@ -837,6 +859,60 @@ var ampAdapter = {
   readScreen: readAmpScreen
 };
 
+// services/attention/detector/adapters/antigravity.ts
+var MENU_TITLE = /^\s*Select login method:\s*$/;
+var MENU_ITEM = /^\s*(?:>\s+|\s{2})[12]\.\s+(?:Continue with Google|Use enterprise SSO)\s*$/;
+var MENU_CURSOR2 = /^\s*>\s+[12]\.\s/;
+var MENU_HINT = /^\s*↑\/↓ Navigate\s+·\s+enter Select\s*$/;
+var CODE_PROMPT = /\bpaste the authorization code below:\s*$/;
+var CODE_HINT = /^\s*shift\+up\/down Navigate\s*$/;
+var SSO_TITLE = /^\s*Workforce Identity Federation URL\s*$/;
+var SSO_HINT = /^\s*enter Sign in with SSO\s+·\s+esc Back\s*$/;
+var EXIT_HINT = /^\s*press ctrl\+c again to exit\s*$/;
+function readAntigravityScreen(frame) {
+  const tail = bottomLines(frame, 10).filter(
+    (l) => l.trim() !== "" && !EXIT_HINT.test(l)
+  );
+  const footer = tail[tail.length - 1] ?? "";
+  const above2 = tail.slice(0, -1);
+  if (MENU_HINT.test(footer)) {
+    const title = above2.findIndex((l) => MENU_TITLE.test(l));
+    const items = title < 0 ? [] : above2.slice(title + 1);
+    if (items.length === 2 && items.every((l) => MENU_ITEM.test(l)) && items.filter((l) => MENU_CURSOR2.test(l)).length === 1) {
+      return reading(
+        "waiting",
+        "antigravity.login-menu",
+        "Select login method"
+      );
+    }
+  } else if (CODE_HINT.test(footer)) {
+    if (above2.slice(-2).some((l) => CODE_PROMPT.test(l))) {
+      return reading(
+        "waiting",
+        "antigravity.auth-code",
+        "Paste the authorization code"
+      );
+    }
+  } else if (SSO_HINT.test(footer)) {
+    if (above2.slice(-2).some((l) => SSO_TITLE.test(l))) {
+      return reading(
+        "waiting",
+        "antigravity.sso-url",
+        "Workforce Identity Federation URL"
+      );
+    }
+  }
+  return readGenericScreen(frame);
+}
+var antigravityAdapter = {
+  id: "antigravity",
+  label: "Antigravity CLI",
+  binaries: ["agy"],
+  titlePattern: null,
+  settle: DEFAULT_SETTLE,
+  readScreen: readAntigravityScreen
+};
+
 // services/attention/detector/adapters/auggie.ts
 var TRUST_HINT = /↑↓ navigate\s+enter select\b/;
 var TRUST_QUESTION = /^\s*Do you trust this folder\?\s*$/;
@@ -1105,16 +1181,57 @@ var crushAdapter = {
   readScreen: readCrushScreen
 };
 
+// services/attention/detector/adapters/cursor.ts
+var SPLASH_PROMPT = /^\s*Press any key to log in\.\.\.\s*$/;
+var SPLASH_VERSION = /^\s*v\d{4}\.\d{1,2}\.\d{1,2}(?:-[0-9a-z.]+)?\s*$/;
+var SPLASH_NAME = /^\s*Cursor Agent\s*$/;
+var LINK_INTRO = /^\s*If your browser didn't open, click this link to log in:\s*$/;
+var LINK_QR = /^\s*Press q to show a QR code to log in from another device\s*$/;
+var SIGNING_IN = /^\s*Signing in\s*$/;
+var FAILED_MARK = /^\s*✗ Login failed\s*$/;
+var FAILED_TEXT = /^\s*Login failed or timed out\.\s*$/;
+var AUTH_REQUIRED = /^\s*Authentication required to use Cursor Agent\./;
+function readCursorScreen(frame) {
+  const tail = bottomLines(frame, 12).filter((l) => l.trim() !== "");
+  const n = tail.length;
+  if (n >= 3 && SPLASH_PROMPT.test(tail[n - 1]) && SPLASH_VERSION.test(tail[n - 2]) && SPLASH_NAME.test(tail[n - 3])) {
+    return reading("waiting", "cursor.login-splash", "Press any key to log in");
+  }
+  if (n >= 3 && LINK_QR.test(tail[n - 1])) {
+    const intro = tail.findIndex((l) => LINK_INTRO.test(l));
+    if (intro >= 1 && SIGNING_IN.test(tail[intro - 1])) {
+      return reading("waiting", "cursor.login-link", "Log in in your browser");
+    }
+  }
+  const end = n >= 1 && AUTH_REQUIRED.test(tail[n - 1]) ? n - 1 : n;
+  if (end >= 2 && FAILED_TEXT.test(tail[end - 1]) && FAILED_MARK.test(tail[end - 2])) {
+    return reading(
+      "failed",
+      "cursor.login-failed",
+      "Login failed or timed out."
+    );
+  }
+  return readGenericScreen(frame);
+}
+var cursorAdapter = {
+  id: "cursor",
+  label: "Cursor CLI",
+  binaries: ["agent", "cursor-agent"],
+  titlePattern: null,
+  settle: DEFAULT_SETTLE,
+  readScreen: readCursorScreen
+};
+
 // services/attention/detector/adapters/droid.ts
 var LOGIN_NOTICE = /^\s*Please login with your Factory account\b/;
-var MENU_ITEM = /^\s*(?:>\s+|\s{2})(?:Login|Sign in to a Factory Custom Deployment|Exit)\s*$/;
+var MENU_ITEM2 = /^\s*(?:>\s+|\s{2})(?:Login|Sign in to a Factory Custom Deployment|Exit)\s*$/;
 var CURSOR2 = /^\s*>\s+\S/;
 function readDroidScreen(frame) {
   const tail = bottomLines(frame, 8);
   const notice = tail.findIndex((l) => LOGIN_NOTICE.test(l));
   if (notice >= 0) {
     const menu = tail.slice(notice + 1).filter((l) => l.trim() !== "");
-    if (menu.length >= 2 && menu.every((l) => MENU_ITEM.test(l)) && menu.some((l) => CURSOR2.test(l))) {
+    if (menu.length >= 2 && menu.every((l) => MENU_ITEM2.test(l)) && menu.some((l) => CURSOR2.test(l))) {
       return reading(
         "waiting",
         "droid.login-menu",
@@ -1372,7 +1489,9 @@ var MORE_AGENT_ADAPTERS = [
   grokAdapter,
   ampAdapter,
   auggieAdapter,
-  droidAdapter
+  droidAdapter,
+  antigravityAdapter,
+  cursorAdapter
 ];
 
 // services/attention/detector/adapters/qwen.ts

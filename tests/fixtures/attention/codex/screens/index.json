@@ -433,5 +433,65 @@
 			"state": "done",
 			"rule": "codex.idle-composer"
 		}
+	},
+	{
+		"name": "real-reconnecting-over-approval-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-real-0.160.0-a334g3",
+		"atSec": 164.12,
+		"cols": 116,
+		"rows": 26,
+		"title": "⠴ Create timestamp file | even-nectar-sh-a334g3",
+		"truth": "waiting",
+		"truthBasis": "hook.PermissionRequest",
+		"expect": {
+			"state": "unknown",
+			"rule": "codex.reconnecting"
+		}
+	},
+	{
+		"name": "real-idle-title-spinner-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-real-0.160.0-a334g3",
+		"atSec": 125.9,
+		"cols": 103,
+		"rows": 29,
+		"title": "⠹ Create timestamp file | even-nectar-sh-a334g3",
+		"truth": "done",
+		"truthBasis": "driver.denied-approval",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
+	},
+	{
+		"name": "real-working-prompt-pending-0.160.0",
+		"cliVersion": "0.160.0",
+		"session": "codex-real-0.160.0-a334g3",
+		"atSec": 195.9,
+		"cols": 150,
+		"rows": 49,
+		"title": "Create timestamp file | even-nectar-sh-a334g3",
+		"truth": "working",
+		"truthBasis": "driver.submit-prompt",
+		"expect": {
+			"state": "working",
+			"rule": "codex.prompt-pending"
+		}
+	},
+	{
+		"name": "real-slash-popup-above-composer-0.172.0",
+		"cliVersion": "0.172.0",
+		"session": "codex-real-0.172.0-a314s5",
+		"atSec": 90,
+		"cols": 169,
+		"rows": 24,
+		"title": "Add review comment to range.ts | fuzzy-beacon-ts-a314s5",
+		"truth": "done",
+		"truthBasis": "hook.Stop",
+		"expect": {
+			"state": "done",
+			"rule": "codex.idle-composer"
+		}
 	}
 ]

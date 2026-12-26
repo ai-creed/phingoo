@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { normalizeCodexHook } from "../../../../services/attention/detector/hooks/codex";
+import {
+	normalizeCodexHook,
+	normalizeCodexTranscript,
+} from "../../../../services/attention/detector/hooks/codex";
 
 // Payloads are real: cut from recorded codex-cli sessions (see each
 // fixture's `session`), unmodified.
@@ -65,6 +68,42 @@ describe("normalizeCodexHook", () => {
 	it("returns null for payloads that are not objects", () => {
 		for (const bad of [null, undefined, "x", 3, [], true]) {
 			expect(normalizeCodexHook(bad, 1)).toBeNull();
+		}
+	});
+});
+
+// Rollout records of real-model sessions (ChatGPT login), unmodified.
+describe("normalizeCodexTranscript", () => {
+	it.each([
+		["rollout-task-started", "turn-start"],
+		["rollout-task-complete", "turn-end"],
+		["rollout-turn-aborted", "turn-end"],
+		["rollout-task-complete-error", "error"],
+	])("maps the real %s record to %s", (fixture, kind) => {
+		const signal = normalizeCodexTranscript(payload(fixture), 4321);
+		// `at` is the caller's clock, not the record's own timestamp.
+		expect(signal).toMatchObject({ source: "transcript", kind, at: 4321 });
+	});
+
+	it("says why a turn was aborted and what the API refused", () => {
+		expect(
+			normalizeCodexTranscript(payload("rollout-turn-aborted"), 1)?.detail,
+		).toBe("interrupted");
+		expect(
+			normalizeCodexTranscript(payload("rollout-task-complete-error"), 1)
+				?.detail,
+		).toMatch(/model is not supported/);
+	});
+
+	it("returns null for records that say nothing and for non-objects", () => {
+		expect(
+			normalizeCodexTranscript(
+				{ type: "event_msg", payload: { type: "token_count" } },
+				1,
+			),
+		).toBeNull();
+		for (const bad of [null, undefined, "x", 3, []]) {
+			expect(normalizeCodexTranscript(bad, 1)).toBeNull();
 		}
 	});
 });

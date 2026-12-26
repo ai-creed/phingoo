@@ -102,7 +102,7 @@ function heldLanes(): string[] {
 
 // Real-model sessions cost money and are the only ones that count toward
 // the targets, so they get the larger share; scripted lanes share the rest.
-const REAL_MODEL_LANES = new Set(["claude"]);
+const REAL_MODEL_LANES = new Set(["claude", "codex"]);
 const SCRIPTED_TOTAL = Number(process.env.ATTENTION_BENCH_SCRIPTED_SLOTS ?? 2);
 
 function laneHasRoom(lane: string): boolean {

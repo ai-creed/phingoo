@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.178.0-a344y2",
+	"cli": "codex",
+	"cliVersion": "0.178.0",
+	"tier": "real-model",
+	"repo": "jolly-yarn-py-a344y2",
+	"scenario": "read-only:approve-patch=yes,idle-plain,idle-plain,approve-patch=yes",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.178.0/node_modules/.bin/codex",
+	"cols": 200,
+	"rows": 55,
+	"startedAtMs": 1798264118612,
+	"durationSec": 219.822,
+	"exitCode": 0
+}

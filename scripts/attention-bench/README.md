@@ -129,6 +129,12 @@ it to the detector, through the same xterm OSC handler the app's pty mirror
 uses, at the time of the chunk that carried it (`lib/replay.ts`). The parser
 and its hold times live in `services/attention/detector/terminal-state.ts`.
 
+Antigravity CLI (`agy`, `app=antigravity`) sends the reports only to a
+terminal that answers its `OSC 7501 ; ?` check, or with `AGY_CLI_OSC7501=on`
+in its environment. The recorder answers no terminal queries, so the
+antigravity driver's `-osc` scenarios set the variable and its other
+scenarios record the default (no reports).
+
 `--terminal-state off` replays the rendered screen alone (results are saved
 with a `-no-osc` suffix and carry a note), to show what the reports add and
 to keep the screen adapters honest for versions that do not send them.
@@ -160,6 +166,24 @@ tree (`lib/kill-tree.ts`): descendants of the pty child, its process group
 and session, and — on Linux — every process that inherited the recording's
 marker environment variable, which also finds helpers that detached into a
 session of their own. The same sweep runs when the CLI exits by itself.
+
+## Real Codex sessions (`drivers/codex-real.ts`)
+
+Tier `real-model`: the real `codex` binary, a ChatGPT login and a real model
+(the cheapest listed one at low reasoning effort), one throwaway repo and one
+private `CODEX_HOME` per session. The login is copied file to file from
+`PHINGOO_CODEX_LOGIN_HOME` and deleted with the session's home; a recording
+that contains an e-mail address or the account's ids is deleted instead of
+kept. At most two sessions run at once and the run stops when Codex reports
+a rate limit or `--max-used` percent of the usage window.
+
+Labels (see `drivers/codex-real-session.ts`): `working` = the driver's Enter
+plus Codex's `UserPromptSubmit` hook; `waiting` = the `PermissionRequest`
+hook; `done` = the `Stop` hook, or the driver's Esc confirmed by
+`turn_aborted` in the rollout; `failed` = the rollout's `task_complete` for a
+turn whose `Stop` hook never ran (forced with a model name the API refuses).
+Turn-level rollout records are kept as `kind: "transcript"` events and feed
+`normalizeCodexTranscript` in the `hooks` / `screen+hooks` modes.
 
 ## Baseline
 

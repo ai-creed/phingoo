@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.160.0-a414g1",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "real-model",
+	"repo": "jolly-orchard-go-a414g1",
+	"scenario": "read-only:approve-patch=yes,idle-draft,approve-command=always,approve-patch=yes,idle-plain,command",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 110,
+	"rows": 35,
+	"startedAtMs": 1798266208786,
+	"durationSec": 216.649,
+	"exitCode": 0
+}

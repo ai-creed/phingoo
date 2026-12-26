@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.160.0-a334gc",
+	"cli": "codex",
+	"cliVersion": "0.160.0",
+	"tier": "real-model",
+	"repo": "amber-ember-js-a334gc",
+	"scenario": "read-only:approve-command=yes,approve-command=no,idle-draft,command,command",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.160.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798263696498,
+	"durationSec": 142.445,
+	"exitCode": 0
+}

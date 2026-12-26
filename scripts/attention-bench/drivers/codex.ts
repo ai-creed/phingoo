@@ -1,6 +1,7 @@
 // Records OpenAI Codex CLI sessions for the attention benchmark.
 //
-// No Codex login exists on the bench machine, so two tiers are recorded:
+// This driver needs no Codex login (real-model sessions: codex-real.ts).
+// Two tiers are recorded:
 //   scripted-model  the real `codex` binary talking to the scripted Responses
 //                   API in ../mock-llm/openai-responses.ts
 //   no-login        the real binary with no provider: sign-in / config-error

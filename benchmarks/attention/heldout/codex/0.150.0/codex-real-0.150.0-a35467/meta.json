@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.150.0-a35467",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "real-model",
+	"repo": "crisp-tunnel-js-a35467",
+	"scenario": "workspace-write:fix-tests,idle-plain,fix-tests,text,text@quit",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798265655419,
+	"durationSec": 152.827,
+	"exitCode": 0
+}

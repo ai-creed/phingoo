@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.172.0-a314sa",
+	"cli": "codex",
+	"cliVersion": "0.172.0",
+	"tier": "real-model",
+	"repo": "lucid-compass-docs-a314sa",
+	"scenario": "workspace-write:long-command,fix-tests,long-command,multi-tool,idle-plain@quit",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.172.0/node_modules/.bin/codex",
+	"cols": 100,
+	"rows": 30,
+	"startedAtMs": 1798261130209,
+	"durationSec": 177.788,
+	"exitCode": 0
+}

@@ -1,0 +1,15 @@
+{
+	"id": "codex-real-0.150.0-a35468",
+	"cli": "codex",
+	"cliVersion": "0.150.0",
+	"tier": "real-model",
+	"repo": "eager-yarn-sh-a35468",
+	"scenario": "read-only:approve-command=always,idle-draft,approve-command=no,idle-plain,multi-tool",
+	"origin": "phingoo",
+	"command": "/tmp/claude-0/s/559388172298/scratchpad/codex/0.150.0/node_modules/.bin/codex",
+	"cols": 140,
+	"rows": 45,
+	"startedAtMs": 1798265662473,
+	"durationSec": 289.277,
+	"exitCode": 0
+}

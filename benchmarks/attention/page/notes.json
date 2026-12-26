@@ -1,12 +1,8 @@
 {
 	"needs": [
 		{
-			"title": "Antigravity and Cursor: network access or recordings",
-			"html": "Their CLIs (<code>agy</code>, <code>agent</code>) cannot be downloaded where I work: <code>antigravity.google</code> and <code>cursor.com</code> are blocked. Antigravity is one of your three primary agents, so either allow those hosts in this cloud environment's network settings, or record a few sessions on your machine with the recorder on the branch. Until then those two get the generic reader only, unmeasured."
-		},
-		{
-			"title": "Logins for Codex, Gemini and the other CLIs, with a spending cap",
-			"html": "Only Claude Code is signed in here. Every other CLI is recorded as the real binary against a scripted stand-in for its model, which proves the screen readers work but is not proof of accuracy. Real numbers need each CLI's login (or API key saved as an environment secret, never pasted in chat) and a cap you are comfortable with. Also allow <code>api.openai.com</code> for Codex."
+			"title": "Sign-ins for Antigravity, Cursor and Gemini",
+			"html": "Claude Code and Codex are measured on real models. Gemini is skipped for now and stays on a scripted stand-in. Cursor can sign in with a link you open in your browser once <code>api2.cursor.sh</code> is allowed. Antigravity signs in with Google and expects a code pasted back into its terminal, which cannot be done safely through chat; the alternative is a Gemini API key saved as an environment secret."
 		},
 		{
 			"title": "A day of your own opt-in recordings",
@@ -52,6 +48,14 @@
 		},
 		{
 			"state": "done",
+			"html": "<b>Codex on a real model</b>, signed in with your ChatGPT subscription. 66 recorded sessions on five versions. On the 35 held-out sessions (versions 0.178 and 0.180 and repos the builders never saw, 1.65 agent-hours): 99.17% of agent-seconds agree from the screen alone, 99.75% with hooks; no false needs-you, none of 40 waits missed, 95% noticed within 0.32 s. Still short of 99.9%."
+		},
+		{
+			"state": "done",
+			"html": "<b>Antigravity and Cursor readers</b>, from their signed-out screens only (10 sessions each). Nothing past sign-in is measured for either."
+		},
+		{
+			"state": "done",
 			"html": "<b>Hooks and outside-Phingoo sessions connected to the app.</b> Settings can install or remove each agent’s hooks; agents started in another terminal show up through their hooks."
 		},
 		{
@@ -64,7 +68,7 @@
 		},
 		{
 			"state": "open",
-			"html": "<b>Not done.</b> Antigravity, Cursor and Codebuff readers (blocked downloads), real-model recordings for anything but Claude Code, the 5,000-session and 3,000-hour corpus (about 770 sessions and 6 held-out hours so far), nightly re-runs against new releases, marketplace publishing, an end-to-end test of the self-announced state in the app."
+			"html": "<b>Not done.</b> Signed-in recordings for Antigravity, Cursor and every CLI except Claude Code and Codex; the Codebuff reader (blocked download); the 5,000-session and 3,000-hour corpus (about 900 sessions and 4.3 held-out real-model hours so far); setting the variable that makes Antigravity announce its state in Phingoo terminals; nightly re-runs against new releases; marketplace publishing."
 		}
 	]
 }
