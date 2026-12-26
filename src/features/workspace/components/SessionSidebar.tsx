@@ -347,15 +347,16 @@ export function SessionSidebar({
 													? sessionAttentionContext.replace(/^ready:\s*/i, "")
 													: null;
 
+											const autoRun =
+												workspace.autoRunByWorktreeId?.[worktree.id];
 											// Mirrored on the wrapper so CSS can frame the title button + process
 											// list as a single card; tests still read the attributes off the button.
 											const rowAttentionProps = {
 												"data-selected": String(selected),
 												"data-attention": attentionTier,
+												"data-auto-run": autoRun ? "true" : undefined,
 											};
 
-											const autoRun =
-												workspace.autoRunByWorktreeId?.[worktree.id];
 											const rowName =
 												worktree.branchName !== shownTitle
 													? `${shownTitle} ${worktree.branchName}`
@@ -396,6 +397,13 @@ export function SessionSidebar({
 														<span
 															className="shell-sidebar__row-ready-dot"
 															data-testid="row-ready-dot"
+															aria-hidden="true"
+														/>
+													)}
+													{autoRun && attentionTier === "actionRequired" && (
+														<span
+															className="shell-sidebar__row-action-dot"
+															data-testid="row-action-dot"
 															aria-hidden="true"
 														/>
 													)}

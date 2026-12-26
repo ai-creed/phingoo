@@ -202,6 +202,39 @@ describe("SessionSidebar auto-runs", () => {
 		expect(rowButton(container).textContent).toBe("F");
 	});
 
+	it.each([
+		["a halted run", { state: "halted" }, 1],
+		["a finished run", { state: "done" }, 0],
+		["a working run", {}, 0],
+	])(
+		"on the collapsed rail only a run that needs you has the action dot: %s",
+		(_name, run, count) => {
+			renderSidebar(marked(run), { collapsed: true });
+			expect(screen.queryAllByTestId("row-action-dot")).toHaveLength(count);
+		},
+	);
+
+	it("another row that needs you has no action dot", () => {
+		const workspaces = marked({ state: "halted" });
+		delete workspaces[0].autoRunByWorktreeId;
+		const { container } = renderSidebar(workspaces, { collapsed: true });
+		expect(rowButton(container).getAttribute("data-attention")).toBe(
+			"actionRequired",
+		);
+		expect(screen.queryByTestId("row-action-dot")).toBeNull();
+	});
+
+	it("only a marked row is styled as an auto-run's", () => {
+		const workspaces = marked({}, {});
+		delete workspaces[0].autoRunByWorktreeId!["wt-2"];
+		const { container } = renderSidebar(workspaces);
+		const rows = container.querySelectorAll(".shell-sidebar__row");
+		expect([...rows].map((row) => row.hasAttribute("data-auto-run"))).toEqual([
+			true,
+			false,
+		]);
+	});
+
 	it("the collapsed rail has the signal and neither icon nor card", () => {
 		const { container } = renderSidebar(marked({ state: "halted" }), {
 			collapsed: true,

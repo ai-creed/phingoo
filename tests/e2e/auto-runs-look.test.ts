@@ -1,8 +1,9 @@
 /**
  * What auto-runs look like in the built app, in every theme: where a board
- * row's text is drawn.
+ * row's text is drawn, and the signal, contrast and motion of a sidebar row.
  */
 import { test, expect, type Page } from "@playwright/test";
+import type { PhingooDesktopApi } from "../../shared/contracts/commands";
 import {
 	answers,
 	boardRow,
@@ -16,7 +17,16 @@ import {
 	tearDown,
 	type Harness,
 } from "./helpers/auto-runs";
-import { setTheme, THEMES } from "./helpers/companion";
+import {
+	featureSessionButton,
+	mainSessionButton,
+	selectSession,
+	sessionNav,
+	setTheme,
+	THEMES,
+	visibleTerminalSessionId,
+} from "./helpers/companion";
+import { lookOf } from "./helpers/look";
 
 let h: Harness;
 
@@ -38,6 +48,69 @@ function textPastCells(page: Page, id: string): Promise<number[]> {
 		}),
 	);
 }
+
+const sidebarButton = (page: Page, name: string) =>
+	sessionNav(page).getByRole("button", { name });
+const markedRow = (page: Page) =>
+	page.locator('.shell-sidebar__row:has([aria-label^="auto-run"])');
+
+/** The feature worktree with a terminal, so that its row can be selected. */
+async function startWithTerminal(): Promise<void> {
+	h = setUp();
+	h.stub.writeAutoRuns(answers([]));
+	await launch(h);
+	await openRepo(h);
+	await selectSession(h.page, featureSessionButton(h.page));
+	await visibleTerminalSessionId(h.page);
+}
+
+/** Makes the feature worktree that of a run in `state`. */
+async function mark(state: string, tier: string): Promise<void> {
+	const run = runIn(h.repo, { id: runId("a1"), name: "marked", state });
+	h.stub.writeAutoRuns(answers([run]));
+	await h.page.evaluate(() =>
+		(
+			window as unknown as { phingoo: Pick<PhingooDesktopApi, "autoRuns"> }
+		).phingoo.autoRuns.refresh(),
+	);
+	await expect(markedRow(h.page)).toHaveAttribute("data-attention", tier);
+}
+
+async function select(marked: boolean): Promise<void> {
+	const row = markedRow(h.page);
+	const item = row.locator("button.shell-sidebar__item");
+	await (marked ? item : mainSessionButton(h.page)).click();
+	await expect(row).toHaveAttribute("data-selected", String(marked));
+	await h.page.mouse.move(700, 500);
+}
+
+test("a halted run's row on the collapsed rail differs from a working one's", async () => {
+	await startWithTerminal();
+	const row = markedRow(h.page);
+	const shots = new Map<string, Buffer>();
+	await sidebarButton(h.page, "Collapse sidebar").click();
+	for (const [state, tier] of [
+		["running", "idle"],
+		["halted", "actionRequired"],
+	]) {
+		await mark(state, tier);
+		for (const selected of [true, false]) {
+			await select(selected);
+			for (const theme of THEMES) {
+				await setTheme(h.page, theme);
+				const name = `${theme} ${selected ? "selected" : "not selected"}`;
+				const shot = await row.screenshot({ animations: "disabled" });
+				if (state === "running") {
+					shots.set(name, shot);
+				} else {
+					expect.soft(shot.equals(shots.get(name)!), name).toBe(false);
+					const { marks } = await lookOf(row);
+					expect.soft(marks["row-action-dot"], name).toBeGreaterThanOrEqual(3);
+				}
+			}
+		}
+	}
+});
 
 test("a board row's text stays in its cells", async () => {
 	h = setUp();
