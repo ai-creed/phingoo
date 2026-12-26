@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+	act,
 	render,
 	screen,
 	fireEvent,
@@ -165,6 +166,8 @@ import { App } from "../../../src/app/App";
 import { CommandRegistryProvider } from "../../../src/features/command-palette/components/CommandRegistryProvider";
 import { DEFAULT_PERSISTED_SETTINGS } from "../../../shared/models/persisted-settings";
 import type { RestorePreference } from "../../../shared/models/persisted-workspace-state";
+import { plugins } from "../../../src/lib/desktop-client";
+import { repo, savedWithTerminals, worktree } from "../helpers/saved-workspace";
 
 // The settings store (Task 4), not the legacy workspace-state file, now
 // decides startup restore behavior — `useStartupRestore` reads
@@ -1675,6 +1678,44 @@ describe("App — Phase 5 restore flow", () => {
 
 		await userEvent.click(screen.getByRole("button", { name: "repo-b" }));
 		expect(openRepositoryMock).toHaveBeenCalledWith("/repo-b");
+	});
+
+	it("starts only the saved terminal of a session that a voice request brings on the screen", async () => {
+		const workspaces = [
+			savedWithTerminals("ws-a", "/repo-a", ["/repo-a"], "/repo-a"),
+			savedWithTerminals("ws-b", "/repo-b", ["/repo-b", "/b-x"], "/repo-b"),
+		];
+		readRestoreStateMock.mockResolvedValue({
+			version: 2,
+			restorePreference: "alwaysRestore",
+			activeWorkspaceId: "ws-a",
+			workspaceOrder: ["ws-a", "ws-b"],
+			workspaces,
+		});
+		openRepositoryMock.mockImplementation(async (path: string) => ({
+			workspaceId: path === "/repo-a" ? "ws-a" : "ws-b",
+			repository: repo(path),
+		}));
+		listWorktreesMock.mockImplementation(async (workspaceId: string) =>
+			workspaceId === "ws-a"
+				? [worktree("/repo-a", true)]
+				: [worktree("/repo-b", true), worktree("/b-x", false)],
+		);
+		installSettingsBridge("alwaysRestore");
+		render(<App />, { wrapper: CommandRegistryProvider });
+		const created = () =>
+			createMock.mock.calls.map(([, worktreeId]) => worktreeId);
+		await screen.findByRole("button", { name: /b-x/ });
+		await waitFor(() => expect(created()).toEqual(["/repo-a"]));
+
+		const [focusWorktree] = vi.mocked(plugins.onSamanthaFocusWorktree).mock
+			.lastCall!;
+		await act(async () => focusWorktree({ worktreeId: "/b-x" }));
+
+		expect(
+			await screen.findByTestId("terminal-pane-terminal-/b-x-/b-x"),
+		).toBeVisible();
+		expect(created()).toEqual(["/repo-a", "/b-x"]);
 	});
 
 	it("registers non-active saved workspaces as dormant sidebar groups after user confirms restore", async () => {

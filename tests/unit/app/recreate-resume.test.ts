@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
-import type { WorkspaceAction } from "../../../src/features/workspace/logic/workspace-state";
+import {
+	createWorkspaceState,
+	workspaceReducer,
+	type WorkspaceAction,
+} from "../../../src/features/workspace/logic/workspace-state";
 import {
 	PersistedWorktreeSessionSchema,
 	type PersistedWorktreeSession,
@@ -88,6 +92,11 @@ function makeHarness(
 	const dispatch = (action: WorkspaceAction) => {
 		dispatchLog.push(action);
 	};
+	const opened = workspaceReducer(createWorkspaceState([worktree]), {
+		type: "session/restoreSnapshot",
+		workspaceId: "ws-1",
+		snapshot: session,
+	});
 
 	const options = lifecycleOptions({
 		appWorkspacesRef: {
@@ -101,6 +110,7 @@ function makeHarness(
 			current: { "wt-1": { workspaceId: "ws-1", session } },
 		},
 		createScopedWorkspaceDispatch: () => dispatch,
+		getWorkspaceStateById: () => opened,
 		createSession: createSessionMock,
 		sendInput: sendInputMock,
 		agentResume,

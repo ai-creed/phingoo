@@ -7,7 +7,6 @@ import {
 	mergePendingIntoSaved,
 	relocateSnapshot,
 	shouldReattachSnapshot,
-	splitPendingRestores,
 } from "../../../src/features/workspace/logic/workspace-persistence";
 import {
 	createWorkspaceState,
@@ -458,101 +457,6 @@ it("includes terminalSessionId in buildWorkspaceSnapshot output", () => {
 	).toBe("terminal-live-123");
 });
 
-describe("splitPendingRestores", () => {
-	it("keeps only non-selected worktrees in the pending restore map", () => {
-		const snapshot = {
-			repositoryPath: "/repo",
-			repoId: null,
-			selectedWorktreeId: "feature-a",
-			commandPresets: [],
-			worktreeSessions: [
-				{
-					worktreeId: "main",
-					title: "",
-					note: "main note",
-					reviewMode: "files" as const,
-					viewerOpen: false,
-					viewerFull: false,
-					filesPaneMode: "files" as const,
-					viewerMode: "file" as const,
-					selectedFilePath: "README.md",
-					selectedChangedFilePath: null,
-					selectedCommitSha: null,
-					selectedCommitFilePath: null,
-					reviewSidebarWidth: 280,
-					reviewedFiles: [],
-					reviewOverviewExpanded: false,
-					activeProcessSessionId: null,
-					nextAdHocNumber: 1,
-					processSessions: [],
-				},
-				{
-					worktreeId: "feature-a",
-					title: "",
-					note: "feature note",
-					reviewMode: "changes" as const,
-					viewerOpen: false,
-					viewerFull: false,
-					filesPaneMode: "files" as const,
-					viewerMode: "diff" as const,
-					selectedFilePath: null,
-					selectedChangedFilePath: "src/index.ts",
-					selectedCommitSha: null,
-					selectedCommitFilePath: null,
-					reviewSidebarWidth: 280,
-					reviewedFiles: [],
-					reviewOverviewExpanded: false,
-					activeProcessSessionId: "process-2",
-					nextAdHocNumber: 3,
-					processSessions: [],
-				},
-			],
-		};
-
-		expect(splitPendingRestores(snapshot)).toEqual({
-			selectedSession: snapshot.worktreeSessions[1],
-			pendingByWorktreeId: { main: snapshot.worktreeSessions[0] },
-		});
-	});
-
-	it("puts all sessions in pendingByWorktreeId when selectedWorktreeId is null", () => {
-		const snapshot = {
-			repositoryPath: "/repo",
-			repoId: null,
-			selectedWorktreeId: null,
-			commandPresets: [],
-			worktreeSessions: [
-				{
-					worktreeId: "main",
-					title: "",
-					note: "",
-					reviewMode: "files" as const,
-					viewerOpen: false,
-					viewerFull: false,
-					filesPaneMode: "files" as const,
-					viewerMode: "file" as const,
-					selectedFilePath: null,
-					selectedChangedFilePath: null,
-					selectedCommitSha: null,
-					selectedCommitFilePath: null,
-					reviewSidebarWidth: 280,
-					reviewedFiles: [],
-					reviewOverviewExpanded: false,
-					activeProcessSessionId: null,
-					nextAdHocNumber: 1,
-					processSessions: [],
-				},
-			],
-		};
-
-		const result = splitPendingRestores(snapshot);
-		expect(result.selectedSession).toBeNull();
-		expect(result.pendingByWorktreeId).toEqual({
-			main: snapshot.worktreeSessions[0],
-		});
-	});
-});
-
 function makeMinimalSnapshot(
 	overrides: Partial<WorkspaceSnapshot> = {},
 ): WorkspaceSnapshot {
@@ -855,10 +759,6 @@ it("treeExpandedPaths does not survive a snapshot round-trip", () => {
 
 	// Serialize to snapshot
 	const snapshot = buildWorkspaceSnapshot("/repo", null, state);
-	const { selectedSession } = splitPendingRestores({
-		...snapshot,
-		selectedWorktreeId: "main",
-	});
 
 	// Restore snapshot into fresh state
 	let restored = createWorkspaceState([
@@ -874,7 +774,7 @@ it("treeExpandedPaths does not survive a snapshot round-trip", () => {
 	restored = workspaceReducer(restored, {
 		type: "session/restoreSnapshot",
 		workspaceId: "ws-1",
-		snapshot: selectedSession!,
+		snapshot: snapshot.worktreeSessions[0],
 	});
 
 	// treeExpandedPaths must be reset to [] — it is never persisted
@@ -992,16 +892,11 @@ describe("reviewSidebarWidth persistence", () => {
 		const snapshot = buildWorkspaceSnapshot("/repo", null, state);
 		expect(snapshot.worktreeSessions[0].reviewSidebarWidth).toBe(360);
 
-		const { selectedSession } = splitPendingRestores({
-			...snapshot,
-			selectedWorktreeId: "main",
-		});
-
 		let restored = createWorkspaceState(worktrees);
 		restored = workspaceReducer(restored, {
 			type: "session/restoreSnapshot",
 			workspaceId: "ws-1",
-			snapshot: selectedSession!,
+			snapshot: snapshot.worktreeSessions[0],
 		});
 
 		expect(restored.sessionsByWorktreeId["main"].reviewSidebarWidth).toBe(360);

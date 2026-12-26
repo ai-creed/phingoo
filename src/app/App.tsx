@@ -1278,7 +1278,9 @@ function AppContent() {
 		startupMode,
 		activeWorktreeId: activeWorktree?.id,
 		activeSessionProcessCount: activeSession?.processSessionIds.length ?? 0,
-		hasActiveSession: !!activeSession,
+		// One that is not opened yet has its saved terminals still to come.
+		hasActiveSession:
+			!!activeSession && !pendingRestoreSessions[activeSession.worktreeId],
 		// null while the agent-CLI probe is still loading, so the hook defers
 		// rather than racing a default shell in before detection resolves.
 		agentsAvailable:
@@ -1294,13 +1296,16 @@ function AppContent() {
 		handleRestoreDecision,
 		openSavedSession,
 	} = useWorkspaceLifecycle({
+		appWorkspaces,
 		appWorkspacesRef,
 		dispatchAppWorkspaces,
 		createScopedWorkspaceDispatch,
+		getWorkspaceStateById,
 		savedSnapshot,
 		savedDormantWorkspaces,
 		setSavedSnapshot,
 		setRestorePreference,
+		pendingRestoreSessions,
 		pendingRestoreSessionsRef,
 		setPendingRestoreSessions,
 		persistRestorePreference: (preference) => {
@@ -1314,6 +1319,8 @@ function AppContent() {
 		createSession,
 		sendInput,
 		adoptSession,
+		stopSession,
+		removeSession,
 		resetDefaultShellEnsured,
 		agentResume: settings.agentResume,
 	});

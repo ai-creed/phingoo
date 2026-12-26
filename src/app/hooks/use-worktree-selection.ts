@@ -180,11 +180,12 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				});
 			}
 			let selectedId: string | null = workspaceId;
-			if (
-				workspaceId !== appWorkspacesRef.current.activeWorkspaceId ||
-				!getWorkspaceStateById(workspaceId)
-			) {
-				selectedId = await activateWorkspace(workspaceId);
+			const isLoaded = !!getWorkspaceStateById(workspaceId);
+			if (!isLoaded || isCrossWorkspace) {
+				const activation = activateWorkspace(workspaceId);
+				// A loaded one is selected at once. Waiting would show, and so open,
+				// the session that was selected there before.
+				if (!isLoaded) selectedId = await activation;
 				// Loading can take long, and the operator may have moved on.
 				if (selectedId !== appWorkspacesRef.current.activeWorkspaceId) {
 					return false;

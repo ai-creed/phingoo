@@ -391,6 +391,10 @@ describe("a listed workspace is added by its path", () => {
 			"the background loads it",
 			[loaded("background"), notOpened("background"), notListed("background")],
 		],
+		[
+			"the operator opens it after the background has loaded it",
+			[[...loaded("background"), "header begins"]],
+		],
 	])(
 		"it keeps notes and opens each terminal once in every order when %s",
 		async (_name, loads) => {

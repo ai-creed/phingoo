@@ -17,8 +17,6 @@ import type {
 export type PendingRestoreEntry = {
 	workspaceId: string;
 	session: PersistedWorktreeSession;
-	/** The load selected it, which has put it into the state as well. */
-	selectedByLoad?: boolean;
 };
 
 /**
@@ -211,22 +209,4 @@ export function findSavedWorkspaceMatch(
 ): boolean {
 	if (saved.repoId || repo.repoId) return saved.repoId === repo.repoId;
 	return saved.repositoryPath === repo.rootPath;
-}
-
-export function splitPendingRestores(snapshot: WorkspaceSnapshot): {
-	selectedSession: PersistedWorktreeSession | null;
-	pendingByWorktreeId: Record<string, PersistedWorktreeSession>;
-} {
-	const pendingByWorktreeId: Record<string, PersistedWorktreeSession> = {};
-	let selectedSession: PersistedWorktreeSession | null = null;
-
-	for (const session of snapshot.worktreeSessions) {
-		if (session.worktreeId === snapshot.selectedWorktreeId) {
-			selectedSession = session;
-		} else {
-			pendingByWorktreeId[session.worktreeId] = session;
-		}
-	}
-
-	return { selectedSession, pendingByWorktreeId };
 }

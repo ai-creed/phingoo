@@ -442,9 +442,11 @@ describe("while a dormant workspace reopens its terminals", () => {
 			app.type(FEATURE_B, "typed");
 			await app.selectRow(A, OTHER_A);
 
-			if (early) await app.selectRow(B, FEATURE_B);
+			if (!early) await app.finish();
+			await act(async () => {
+				void app.selectRow(B, FEATURE_B);
+			});
 			await app.finish();
-			if (!early) await app.selectRow(B, FEATURE_B);
 
 			app.expectSession(FEATURE_B, "typed", "t1");
 		},

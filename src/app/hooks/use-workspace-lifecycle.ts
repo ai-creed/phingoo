@@ -1,8 +1,9 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import type { Repository } from "../../../shared/models/repository";
 import type {
+	PersistedProcessSession,
 	PersistedSavedWorkspace,
 	PersistedWorkspaceStateV2,
 	PersistedWorktreeSession,
@@ -22,7 +23,6 @@ import {
 	hasRepositoryMoved,
 	relocateSnapshot,
 	shouldReattachSnapshot,
-	splitPendingRestores,
 	type PendingRestoreEntry,
 } from "../../features/workspace/logic/workspace-persistence";
 import {
@@ -46,13 +46,18 @@ type StartupMode = "loading" | "prompt" | "ready";
 
 type Options = Pick<
 	UseActiveWorkspace,
-	"appWorkspacesRef" | "dispatchAppWorkspaces" | "createScopedWorkspaceDispatch"
+	| "appWorkspaces"
+	| "appWorkspacesRef"
+	| "dispatchAppWorkspaces"
+	| "createScopedWorkspaceDispatch"
+	| "getWorkspaceStateById"
 > & {
 	// Saved-snapshot / restore state
 	savedSnapshot: WorkspaceSnapshot | null;
 	savedDormantWorkspaces: PersistedSavedWorkspace[];
 	setSavedSnapshot: Dispatch<SetStateAction<WorkspaceSnapshot | null>>;
 	setRestorePreference: Dispatch<SetStateAction<RestorePreference>>;
+	pendingRestoreSessions: UsePendingRestores["pendingRestoreSessions"];
 	pendingRestoreSessionsRef: UsePendingRestores["pendingRestoreSessionsRef"];
 	setPendingRestoreSessions: UsePendingRestores["setPendingRestoreSessions"];
 	// Settings-store write-through (Task 4): called whenever the user makes a
@@ -76,6 +81,8 @@ type Options = Pick<
 	) => Promise<TerminalSession>;
 	sendInput: (terminalSessionId: string, data: string) => Promise<void>;
 	adoptSession: (session: TerminalSession) => void;
+	stopSession: (terminalSessionId: string) => Promise<void>;
+	removeSession: (terminalSessionId: string) => void;
 
 	// Default-shell housekeeping (from useDefaultShellOnEmptyWorktree)
 	resetDefaultShellEnsured: () => void;
@@ -112,7 +119,9 @@ export type UseWorkspaceLifecycle = {
 	}) => Promise<void>;
 	/**
 	 * Opens a saved session if that is still to be done: its content at once, its
-	 * terminals by the time this resolves.
+	 * terminals by the time this resolves. A session on the screen is opened by
+	 * itself; this is for those who cannot wait for the render, or who wait for
+	 * the terminals.
 	 */
 	openSavedSession: (workspaceId: string, worktreeId: string) => Promise<void>;
 };
@@ -185,17 +194,12 @@ function recoveryWarning(
  */
 function pendingEntries(
 	workspaceId: string,
-	sessions: PersistedWorktreeSession[],
-	state: WorkspaceState,
+	snapshot: WorkspaceSnapshot | null,
 ): Record<string, PendingRestoreEntry> {
 	return Object.fromEntries(
-		sessions.map((session) => [
+		(snapshot?.worktreeSessions ?? []).map((session) => [
 			session.worktreeId,
-			{
-				workspaceId,
-				session,
-				selectedByLoad: session.worktreeId === state.selectedWorktreeId,
-			},
+			{ workspaceId, session },
 		]),
 	);
 }
@@ -231,15 +235,18 @@ function prunePendingForWorkspace(
  */
 export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	const {
+		appWorkspaces,
 		appWorkspacesRef,
 		dispatchAppWorkspaces,
 		createScopedWorkspaceDispatch,
+		getWorkspaceStateById,
 		savedSnapshot,
 		savedDormantWorkspaces,
 		setSavedSnapshot,
 		setRestorePreference,
-		setPendingRestoreSessions,
+		pendingRestoreSessions,
 		pendingRestoreSessionsRef,
+		setPendingRestoreSessions,
 		persistRestorePreference,
 		setStartupMode,
 		setStartupError,
@@ -249,6 +256,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		createSession,
 		sendInput,
 		adoptSession,
+		stopSession,
+		removeSession,
 		resetDefaultShellEnsured,
 		agentResume,
 	} = options;
@@ -261,6 +270,19 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		) => {
 			// Not the selected workspace's: the operator can leave meanwhile.
 			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
+			// Its pane can be closed, or restarted, at any time.
+			const needsTerminal = ({ id }: PersistedProcessSession) =>
+				getWorkspaceStateById(targetWorkspaceId)?.processSessionsById[id]
+					?.terminalSessionId === null;
+			const discard = async (terminalSessionId: string) => {
+				try {
+					await stopSession(terminalSessionId);
+				} catch {
+					// best effort
+				}
+				removeSession(terminalSessionId);
+			};
+			const processes = sessionSnapshot.processSessions.filter(needsTerminal);
 			let liveSessions: Map<string, TerminalSession> = new Map();
 			try {
 				void logRendererShellEvent({
@@ -282,11 +304,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				// Fall back to fresh creation when the backend cannot enumerate sessions.
 			}
 
-			for (const process of sessionSnapshot.processSessions) {
+			for (const process of processes) {
 				try {
 					const liveSession = process.terminalSessionId
 						? liveSessions.get(process.terminalSessionId)
 						: undefined;
+					if (!needsTerminal(process)) {
+						if (liveSession) await discard(liveSession.id);
+						continue;
+					}
 
 					if (liveSession) {
 						void logRendererShellEvent({
@@ -344,6 +370,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 							worktree.id,
 							worktree.path,
 						);
+						if (!needsTerminal(process)) {
+							await discard(terminal.id);
+							continue;
+						}
 						dispatch({
 							type: "session/replaceProcessTerminal",
 							processId: process.id,
@@ -411,9 +441,12 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		},
 		[
 			createScopedWorkspaceDispatch,
+			getWorkspaceStateById,
 			adoptSession,
 			createSession,
 			sendInput,
+			stopSession,
+			removeSession,
 			agentResume,
 		],
 	);
@@ -429,28 +462,33 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[appWorkspacesRef, dispatchAppWorkspaces],
 	);
 
-	/** Opens a session as it was saved, for whoever comes first. */
+	// The sessions whose terminals are opening, by worktree.
+	const openingsRef = useRef(new Map<string, Promise<void>>());
+
+	/** Whoever comes first opens the session, the others wait for its terminals. */
 	const openSavedSession = useCallback(
 		async (workspaceId: string, worktreeId: string) => {
-			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
-			const worktree = entry?.worktrees.find(({ id }) => id === worktreeId);
+			const worktree = appWorkspacesRef.current.workspacesById[
+				workspaceId
+			]?.worktrees.find(({ id }) => id === worktreeId);
 			const pending = pendingRestoreSessionsRef.current[worktreeId];
-			if (!worktree || !pending) return;
+			const openings = openingsRef.current;
+			if (!worktree || !pending) return openings.get(worktreeId);
 
-			const { session, selectedByLoad } = pending;
 			setPendingRestoreSessions(({ [worktreeId]: _opened, ...rest }) => rest);
-			// Selected ever since its load, it may have been used without terminals.
-			const isInUse =
-				selectedByLoad &&
-				entry.workspaceState?.selectedWorktreeId === worktreeId;
-			if (!isInUse) {
-				createScopedWorkspaceDispatch(workspaceId)({
-					type: "session/restoreSnapshot",
-					workspaceId,
-					snapshot: session,
-				});
-			}
-			await recreatePersistedProcesses(worktree, session, workspaceId);
+			createScopedWorkspaceDispatch(workspaceId)({
+				type: "session/restoreSnapshot",
+				workspaceId,
+				snapshot: pending.session,
+			});
+			const opening = recreatePersistedProcesses(
+				worktree,
+				pending.session,
+				workspaceId,
+			);
+			openings.set(worktreeId, opening);
+			await opening;
+			if (openings.get(worktreeId) === opening) openings.delete(worktreeId);
 		},
 		[
 			appWorkspacesRef,
@@ -461,15 +499,17 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		],
 	);
 
-	const openSelectedSession = useCallback(
-		async (workspaceId: string) => {
-			const { workspaceState } =
-				appWorkspacesRef.current.workspacesById[workspaceId] ?? {};
-			if (!workspaceState?.selectedWorktreeId) return;
-			await openSavedSession(workspaceId, workspaceState.selectedWorktreeId);
-		},
-		[appWorkspacesRef, openSavedSession],
-	);
+	// Whichever way a session comes on the screen. Before the paint: opening it
+	// replaces its content, so nothing may be typed into it until then.
+	useLayoutEffect(() => {
+		const { activeWorkspaceId, workspacesById } = appWorkspaces;
+		if (!activeWorkspaceId) return;
+		const shownId =
+			workspacesById[activeWorkspaceId]?.workspaceState?.selectedWorktreeId;
+		if (shownId && pendingRestoreSessions[shownId]) {
+			void openSavedSession(activeWorkspaceId, shownId);
+		}
+	}, [appWorkspaces, pendingRestoreSessions, openSavedSession]);
 
 	/**
 	 * Selects the workspace of an opened repository, with its sessions as they
@@ -510,7 +550,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			}
 			setPendingRestoreSessions((prev) => ({
 				...prunePendingForWorkspace(prev, workspaceId),
-				...pendingEntries(workspaceId, snapshot?.worktreeSessions ?? [], state),
+				...pendingEntries(workspaceId, snapshot),
 			}));
 			if (snapshot) setSavedSnapshot(snapshot);
 			else resetDefaultShellEnsured();
@@ -529,11 +569,14 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	const loadDormantWorkspace = useCallback(
 		async (target: AppWorkspace): Promise<string> => {
 			const opened = await openRepositoryAt(target.repository.rootPath);
+			const { workspaceId } = opened;
 			await selectOpened(opened, target.persistedSnapshot?.snapshot, target);
-			await openSelectedSession(opened.workspaceId);
-			return opened.workspaceId;
+			// A jump goes on to another session once this one has its terminals.
+			const shownId = getWorkspaceStateById(workspaceId)?.selectedWorktreeId;
+			if (shownId) await openSavedSession(workspaceId, shownId);
+			return workspaceId;
 		},
-		[selectOpened, openSelectedSession],
+		[selectOpened, getWorkspaceStateById, openSavedSession],
 	);
 
 	// The loads that are running, by the workspace they were asked for. Each
@@ -631,12 +674,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				// user first visits a worktree. Entries are tagged with the owning
 				// workspace id so persist writes re-serialise them into the right
 				// snapshot even while this workspace is not active (spec §4.4).
-				if (snapshot) {
-					setPendingRestoreSessions((prev) => ({
-						...prev,
-						...pendingEntries(openedId, snapshot.worktreeSessions, state),
-					}));
-				}
+				setPendingRestoreSessions((prev) => ({
+					...prev,
+					...pendingEntries(openedId, snapshot),
+				}));
 				return true;
 			} catch (err) {
 				// Race hardening (mirrors the success-path check above): a transient
@@ -675,7 +716,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				setError(null);
 				setStartupError(null);
 				setWorkspacePickerOpen(false);
-				return openSelectedSession(workspaceId);
 			};
 
 			// If the same workspace is already active, just close the picker without
@@ -685,7 +725,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				workspaceId === activeWorkspaceId &&
 				workspacesById[workspaceId]?.workspaceState
 			) {
-				return finish();
+				finish();
+				return;
 			}
 
 			const worktrees = await repositoryClient.listWorktrees(workspaceId);
@@ -716,14 +757,13 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				entry,
 			);
 			setRestoreWarning(found && restored && recoveryWarning(opened, restored));
-			await finish();
+			finish();
 		},
 		[
 			appWorkspacesRef,
 			savedSnapshot,
 			dispatchAppWorkspaces,
 			selectOpened,
-			openSelectedSession,
 			setError,
 			setStartupError,
 			setRestoreWarning,
@@ -791,46 +831,24 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					});
 				}
 
-				const { selectedSession, pendingByWorktreeId } =
-					splitPendingRestores(snapshot);
+				// Those of missing worktrees as well: only a pending session is saved
+				// again when the workspace has no worktree for it.
 				setPendingRestoreSessions(
-					pendingEntries(
-						restoredWorkspaceId,
-						Object.values(pendingByWorktreeId),
-						stateWithSnapshot,
-					),
+					pendingEntries(restoredWorkspaceId, snapshot),
 				);
 				setRestorePreference(nextPreference);
 				setSavedSnapshot(snapshot);
 				setStartupMode("ready");
 				setStartupError(null);
 
-				const selectedWorktree = wts.find(
-					(worktree) => worktree.id === (snapshot.selectedWorktreeId ?? ""),
-				);
-				if (selectedWorktree && selectedSession) {
-					await recreatePersistedProcesses(
-						selectedWorktree,
-						selectedSession,
-						restoredWorkspaceId,
-					);
-				} else if (snapshot.selectedWorktreeId && !selectedWorktree) {
+				const { selectedWorktreeId } = snapshot;
+				if (
+					selectedWorktreeId &&
+					!wts.some(({ id }) => id === selectedWorktreeId)
+				) {
 					setRestoreWarning(
 						"Previously selected worktree is no longer available. Opened the first available session instead.",
 					);
-					// Keep the saved session in pending so the next persist write
-					// re-serialises it. Without this the session is permanently lost
-					// after the first write because buildWorkspaceSnapshot only reads
-					// from workspaceState, which has no entry for a missing worktree.
-					if (selectedSession) {
-						setPendingRestoreSessions((prev) => ({
-							...prev,
-							[selectedSession.worktreeId]: {
-								workspaceId: restoredWorkspaceId,
-								session: selectedSession,
-							},
-						}));
-					}
 				}
 			} catch (err) {
 				const reason = describeRepositoryLoadError(err);
@@ -869,7 +887,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			setStartupMode,
 			setStartupError,
 			setRestoreWarning,
-			recreatePersistedProcesses,
 		],
 	);
 

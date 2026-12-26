@@ -4,6 +4,7 @@ type Options = {
 	startupMode: string;
 	activeWorktreeId: string | null | undefined;
 	activeSessionProcessCount: number;
+	/** False as well while the saved session of the worktree waits to be opened. */
 	hasActiveSession: boolean;
 	/**
 	 * Tri-state agent-CLI detection:
@@ -67,6 +68,7 @@ export function useDefaultShellOnEmptyWorktree(
 		startupMode,
 		activeWorktreeId,
 		activeSessionProcessCount,
+		hasActiveSession,
 		agentsAvailable,
 	]);
 

@@ -60,6 +60,29 @@ describe("useDefaultShellOnEmptyWorktree", () => {
 		expect(createDefaultShell).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["with a terminal", 1, 0],
+		["without one", 0, 1],
+	])(
+		"waits for a saved session to open, then goes by what it holds (%s)",
+		(_name, savedProcesses, shells) => {
+			const createDefaultShell = vi.fn(() => Promise.resolve());
+			const { rerender } = renderHook(
+				(over: Partial<typeof base>) =>
+					useDefaultShellOnEmptyWorktree({
+						...base,
+						...over,
+						createDefaultShell,
+					}),
+				{ initialProps: { hasActiveSession: false } as Partial<typeof base> },
+			);
+			expect(createDefaultShell).not.toHaveBeenCalled();
+
+			rerender({ activeSessionProcessCount: savedProcesses });
+			expect(createDefaultShell).toHaveBeenCalledTimes(shells);
+		},
+	);
+
 	it("does not create a default shell before startup is ready", () => {
 		const createDefaultShell = vi.fn(() => Promise.resolve());
 		renderHook(() =>
