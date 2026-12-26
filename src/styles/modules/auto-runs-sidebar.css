@@ -1,7 +1,7 @@
-/* Auto-runs sidebar module: the mark and run card on the sidebar row of an
- * auto-run's worktree. Component rules in app.components; per-theme structural
- * overrides in app.themes. Theme COLOR variance belongs in tokens.css, not
- * here. */
+/* Auto-runs sidebar module: the sidebar row of an auto-run's worktree, its
+ * mark, run card and signal. Component rules in app.components; per-theme
+ * structural overrides in app.themes. Theme COLOR variance belongs in
+ * tokens.css, not here. */
 @layer app.components {
 	.shell-sidebar__auto-mark {
 		flex: 0 0 auto;
@@ -12,6 +12,32 @@
 	 * its colour. */
 	.shell-sidebar__auto-mark + strong {
 		color: var(--text-secondary);
+	}
+
+	/* The sidebar's needs-you signal, but still: in auto-runs only the cursor of
+	 * a "reading…" line blinks. Nor may a terminal's dot in the row. */
+	.shell-sidebar__row[data-auto-run],
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__process-indicator {
+		animation: none;
+	}
+	.shell-sidebar__row[data-auto-run]::before {
+		animation: none;
+		opacity: 1;
+	}
+	/* The bare token is under 4.5:1 on the needs-you tint in warm. */
+	.shell-sidebar__row[data-auto-run][data-attention="actionRequired"] {
+		--attention-color: color-mix(in srgb, var(--danger) 80%, var(--foreground));
+	}
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__needs-you {
+		background: var(--attention-color);
+	}
+	/* The providers' own colours are under 4.5:1 on their tints. */
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__provider-badge {
+		color: var(--text-primary);
+	}
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__process-resume {
+		background: var(--primary);
+		color: var(--primary-foreground);
 	}
 
 	/* On the collapsed rail, where a selected row has no ring in tui. Lies in the
@@ -58,10 +84,44 @@
 		flex-wrap: wrap;
 	}
 
-	/* The browser's own ring is under 3:1 on light. Inset, because the row clips
-	 * whatever is drawn outside it. */
-	.run-card:focus-visible {
+	/* The browser's own ring is under 3:1 on light. */
+	.shell-sidebar__row[data-auto-run] button:focus-visible {
 		outline: 1px solid var(--ring);
+		outline-offset: 1px;
+	}
+	/* Inset: the row clips whatever is drawn outside it. */
+	.shell-sidebar__row[data-auto-run]
+		:is(.shell-sidebar__item, .run-card):focus-visible {
 		outline-offset: -1px;
+	}
+}
+
+@layer app.themes {
+	/* A selected row keeps the selection's border. */
+	[data-theme="tui"]
+		.shell-sidebar__row[data-auto-run][data-selected="false"][data-attention="actionRequired"] {
+		border-color: var(--attention-color);
+		animation: none;
+	}
+	[data-theme="tui"]
+		.shell-sidebar__row[data-auto-run]
+		.shell-sidebar__process-indicator {
+		animation: none;
+	}
+	/* Dimmed like another row that is not selected, its text falls under 4.5:1.
+	 * It recedes by colour instead. */
+	[data-theme="tui"]
+		.shell-sidebar__row[data-auto-run]
+		:is(
+			.shell-sidebar__item,
+			.shell-sidebar__card-task,
+			.shell-sidebar__processes
+		) {
+		opacity: 1;
+	}
+	[data-theme="tui"]
+		.shell-sidebar__row[data-auto-run][data-selected="false"]
+		:is(.shell-sidebar__marker, .shell-sidebar__process-label) {
+		color: var(--text-secondary);
 	}
 }

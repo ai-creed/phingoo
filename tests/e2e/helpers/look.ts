@@ -105,7 +105,10 @@ export function lookOf(target: Locator): Promise<Look> {
 					}
 				}
 				if (el === document.activeElement && style.outlineStyle !== "none") {
-					lowest(marks, "focus", ratio(el, style.outlineColor));
+					// An inset ring lies on the element, any other on what is around it.
+					const under =
+						parseFloat(style.outlineOffset) < 0 ? el : el.parentElement!;
+					lowest(marks, "focus", ratio(under, style.outlineColor));
 				}
 			}
 			return {

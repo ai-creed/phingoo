@@ -26,7 +26,7 @@ import {
 	THEMES,
 	visibleTerminalSessionId,
 } from "./helpers/companion";
-import { lookOf } from "./helpers/look";
+import { flawsOf, lookOf } from "./helpers/look";
 
 let h: Harness;
 
@@ -109,6 +109,70 @@ test("a halted run's row on the collapsed rail differs from a working one's", as
 				}
 			}
 		}
+	}
+});
+
+test("an auto-run's sidebar row is still and legible in every state", async () => {
+	test.setTimeout(120_000);
+	await startWithTerminal();
+	const row = markedRow(h.page);
+	const terminalDot = row.locator(".shell-sidebar__process-indicator");
+	for (const [state, tier] of [
+		["halted", "actionRequired"],
+		["done", "ready"],
+		["running", "idle"],
+	]) {
+		await mark(state, tier);
+		for (const selected of [true, false]) {
+			await select(selected);
+			for (const rail of [false, true]) {
+				if (rail) await sidebarButton(h.page, "Collapse sidebar").click();
+				// So that a focus set by script shows as one set by the keyboard.
+				await h.page.keyboard.press("Shift");
+				for (const theme of THEMES) {
+					await setTheme(h.page, theme);
+					const name = [
+						theme,
+						state,
+						selected ? "selected" : "not selected",
+						rail ? "rail" : "open",
+					].join(", ");
+					// The terminal's own signal is part of the row.
+					for (const process of rail ? [""] : ["actionRequired", "exited"]) {
+						if (process) {
+							await terminalDot.evaluate(
+								(dot, value) => dot.setAttribute("data-state", value),
+								process,
+							);
+						}
+						expect.soft(flawsOf(await lookOf(row)), name).toEqual([]);
+					}
+					for (const control of await row.locator("button").all()) {
+						await control.focus();
+						const { marks } = await lookOf(control);
+						expect
+							.soft(marks.focus, `${name}, focus`)
+							.toBeGreaterThanOrEqual(3);
+					}
+				}
+				if (rail) await sidebarButton(h.page, "Expand sidebar").click();
+			}
+		}
+	}
+});
+
+test("a row that is not an auto-run's keeps its moving signal", async () => {
+	await startWithTerminal();
+	const row = h.page.locator(".shell-sidebar__row").first();
+	for (const [theme, moving] of [
+		["dark", ["shell-sidebar-action-glow", "shell-sidebar-action-ring"]],
+		["tui", ["tui-attention-border-action"]],
+	] as const) {
+		await setTheme(h.page, theme);
+		await row.evaluate((el) =>
+			el.setAttribute("data-attention", "actionRequired"),
+		);
+		expect((await lookOf(row)).moving.sort()).toEqual(moving);
 	}
 });
 
