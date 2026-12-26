@@ -16,6 +16,8 @@ import type {
 export type PendingRestoreEntry = {
 	workspaceId: string;
 	session: PersistedWorktreeSession;
+	/** The load selected it, which has put it into the state as well. */
+	selectedByLoad?: boolean;
 };
 
 /**

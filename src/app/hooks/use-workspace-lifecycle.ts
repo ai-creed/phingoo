@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
+import type { Repository } from "../../../shared/models/repository";
 import type {
 	PersistedSavedWorkspace,
 	PersistedWorkspaceStateV2,
@@ -28,6 +29,7 @@ import {
 import {
 	createWorkspaceState,
 	workspaceReducer,
+	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
 import { commandSubmitKey } from "../../lib/command-submit-key";
 import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
@@ -39,6 +41,7 @@ import {
 	validateResumeCommand,
 } from "../../../shared/models/resume-command";
 import type { UseActiveWorkspace } from "./use-active-workspace";
+import type { UsePendingRestores } from "./use-pending-restores";
 
 type StartupMode = "loading" | "prompt" | "ready";
 
@@ -51,9 +54,8 @@ type Options = Pick<
 	savedDormantWorkspaces: PersistedSavedWorkspace[];
 	setSavedSnapshot: Dispatch<SetStateAction<WorkspaceSnapshot | null>>;
 	setRestorePreference: Dispatch<SetStateAction<RestorePreference>>;
-	setPendingRestoreSessions: Dispatch<
-		SetStateAction<Record<string, PendingRestoreEntry>>
-	>;
+	pendingRestoreSessionsRef: UsePendingRestores["pendingRestoreSessionsRef"];
+	setPendingRestoreSessions: UsePendingRestores["setPendingRestoreSessions"];
 	// Settings-store write-through (Task 4): called whenever the user makes a
 	// new restore-preference decision, alongside the existing legacy
 	// workspace-state write, so the settings store stays authoritative for the
@@ -79,10 +81,7 @@ type Options = Pick<
 	// Default-shell housekeeping (from useDefaultShellOnEmptyWorktree)
 	resetDefaultShellEnsured: () => void;
 
-	// Task 13: agent-resume setting, read once via useSettings() and threaded
-	// through so every internal recreatePersistedProcesses call site (activate,
-	// load-path, restore) shares the same current value without each needing
-	// its own useSettings() call.
+	// Task 13: agent-resume setting, for every saved terminal that is reopened.
 	agentResume: AgentResumeMode;
 };
 
@@ -112,28 +111,106 @@ export type UseWorkspaceLifecycle = {
 		shouldRestore: boolean;
 		rememberChoice: boolean;
 	}) => Promise<void>;
-	recreatePersistedProcesses: (
-		worktree: Worktree,
-		sessionSnapshot: PersistedWorktreeSession,
-		targetWorkspaceId: string,
-		agentResume: AgentResumeMode,
-	) => Promise<void>;
+	/**
+	 * Opens a saved session if that is still to be done: its content at once, its
+	 * terminals by the time this resolves.
+	 */
+	openSavedSession: (workspaceId: string, worktreeId: string) => Promise<void>;
 };
 
-/**
- * Tags a `worktreeId -> session` restore map with the id of the owning
- * workspace, so the persist path can route each pending session back into the
- * correct workspace snapshot (spec §4.4) — even for non-active workspaces.
- */
-function tagPendingEntries(
-	workspaceId: string,
-	byWorktreeId: Record<string, PersistedWorktreeSession>,
-): Record<string, PendingRestoreEntry> {
-	const tagged: Record<string, PendingRestoreEntry> = {};
-	for (const [worktreeId, session] of Object.entries(byWorktreeId)) {
-		tagged[worktreeId] = { workspaceId, session };
+type OpenedRepository = {
+	workspaceId: string;
+	repository: Repository;
+	worktrees: Worktree[];
+};
+
+async function openRepositoryAt(path: string): Promise<OpenedRepository> {
+	const { workspaceId, repository } = await workspace.openRepository(path);
+	const worktrees = await repositoryClient.listWorktrees(workspaceId);
+	return { workspaceId, repository, worktrees };
+}
+
+/** What was saved of a repository, moved to the folder it is opened in now. */
+async function restoreInto(
+	{ workspaceId, repository, worktrees }: OpenedRepository,
+	original: WorkspaceSnapshot | null | undefined,
+): Promise<{ snapshot: WorkspaceSnapshot | null; state: WorkspaceState }> {
+	const fresh = createWorkspaceState(worktrees);
+	if (!original) return { snapshot: null, state: fresh };
+
+	const { rootPath, repoId } = repository;
+	// A path that leads there through a link is not a move: git's paths, which
+	// are the ids of the worktrees, stay the same.
+	const savedPath = worktrees.some(
+		({ id, isMain }) => isMain && id === original.repositoryPath,
+	)
+		? rootPath
+		: original.repositoryPath;
+	const snapshot = {
+		...reconcileSnapshotToWorktrees(
+			rebaseSnapshotPaths(original, savedPath, rootPath),
+			original,
+			worktrees,
+		),
+		repositoryPath: rootPath,
+		repoId,
+	};
+	const moved = buildWorktreeIdRebaseMapping(original, savedPath, rootPath);
+	if (Object.keys(moved).length > 0) {
+		try {
+			await reviewComments.rebaseWorktreeIds(moved);
+		} catch (err) {
+			console.warn("[review] rebase IPC failed", err);
+		}
 	}
-	return tagged;
+	const state = workspaceReducer(fresh, {
+		type: "workspace/restoreSnapshot",
+		worktrees,
+		snapshot,
+		workspaceId,
+	});
+	return { snapshot, state };
+}
+
+/** What to say about a workspace that was found again by its new path. */
+function recoveryWarning(
+	{ repository, worktrees }: OpenedRepository,
+	{ selectedWorktreeId, worktreeSessions }: WorkspaceSnapshot,
+): string | null {
+	if (!selectedWorktreeId) return null;
+	const degradedNote = !repository.repoId
+		? " Repository identity could not be verified — future recovery will rely on folder name matching."
+		: "";
+	if (!worktrees.some(({ id }) => id === selectedWorktreeId)) {
+		return `Recovered the previous workspace, but the selected worktree is no longer available.${degradedNote}`;
+	}
+	return worktreeSessions.some(
+		({ worktreeId }) => worktreeId === selectedWorktreeId,
+	)
+		? `Recovered your previous workspace after the repository path changed.${degradedNote}`
+		: null;
+}
+
+/**
+ * The pending entries of a workspace, tagged with its id, so the persist path
+ * can route each session back into the correct workspace snapshot (spec §4.4) —
+ * even for non-active workspaces.
+ */
+function pendingEntries(
+	workspaceId: string,
+	sessions: PersistedWorktreeSession[],
+	state: WorkspaceState,
+): Record<string, PendingRestoreEntry> {
+	return Object.fromEntries(
+		sessions.map((session) => [
+			session.worktreeId,
+			{
+				workspaceId,
+				session,
+				selectedByLoad: session.worktreeId === state.selectedWorktreeId,
+			},
+		]),
+	);
 }
 
 /**
@@ -175,6 +252,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		setSavedSnapshot,
 		setRestorePreference,
 		setPendingRestoreSessions,
+		pendingRestoreSessionsRef,
 		persistRestorePreference,
 		setStartupMode,
 		setStartupError,
@@ -185,7 +263,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		sendInput,
 		adoptSession,
 		resetDefaultShellEnsured,
-		agentResume: agentResumeSetting,
+		agentResume,
 	} = options;
 
 	const recreatePersistedProcesses = useCallback(
@@ -193,7 +271,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			worktree: Worktree,
 			sessionSnapshot: PersistedWorktreeSession,
 			targetWorkspaceId: string,
-			agentResume: AgentResumeMode,
 		) => {
 			// Not the selected workspace's: the operator can leave meanwhile.
 			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
@@ -345,7 +422,13 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				}
 			}
 		},
-		[createScopedWorkspaceDispatch, adoptSession, createSession, sendInput],
+		[
+			createScopedWorkspaceDispatch,
+			adoptSession,
+			createSession,
+			sendInput,
+			agentResume,
+		],
 	);
 
 	/** Selects a workspace if it is loaded, and tells whether it is. */
@@ -359,108 +442,111 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[appWorkspacesRef, dispatchAppWorkspaces],
 	);
 
-	/** Resolves to the id that the workspace is registered under. */
-	const loadDormantWorkspace = useCallback(
-		async (target: AppWorkspace): Promise<string> => {
-			const { workspaceId } = target;
-			const { workspaceId: openedId, repository } =
-				await workspace.openRepository(target.repository.rootPath);
-			const newWorktrees = await repositoryClient.listWorktrees(openedId);
+	/** Opens a session as it was saved, for whoever comes first. */
+	const openSavedSession = useCallback(
+		async (workspaceId: string, worktreeId: string) => {
+			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+			const worktree = entry?.worktrees.find(({ id }) => id === worktreeId);
+			const pending = pendingRestoreSessionsRef.current[worktreeId];
+			if (!worktree || !pending) return;
 
-			const snapshot = target.persistedSnapshot?.snapshot;
-			let nextWorkspaceState = createWorkspaceState(newWorktrees);
-			let reconciledSnapshot: WorkspaceSnapshot | null = null;
-			if (snapshot) {
-				const rebasedSnapshot = rebaseSnapshotPaths(
-					snapshot,
-					snapshot.repositoryPath,
-					repository.rootPath,
-				);
-				reconciledSnapshot = reconcileSnapshotToWorktrees(
-					rebasedSnapshot,
-					snapshot,
-					newWorktrees,
-				);
-				nextWorkspaceState = workspaceReducer(
-					createWorkspaceState(newWorktrees),
-					{
-						type: "workspace/restoreSnapshot",
-						worktrees: newWorktrees,
-						snapshot: reconciledSnapshot,
-						workspaceId: openedId,
-					},
-				);
-				const rebaseMapping = buildWorktreeIdRebaseMapping(
-					snapshot,
-					snapshot.repositoryPath,
-					repository.rootPath,
-				);
-				if (Object.keys(rebaseMapping).length > 0) {
-					try {
-						await reviewComments.rebaseWorktreeIds(rebaseMapping);
-					} catch (err) {
-						console.warn("[review] rebase IPC failed", err);
-					}
-				}
+			const { session, selectedByLoad } = pending;
+			setPendingRestoreSessions(({ [worktreeId]: _opened, ...rest }) => rest);
+			// Selected ever since its load, it may have been used without terminals.
+			const isInUse =
+				selectedByLoad &&
+				entry.workspaceState?.selectedWorktreeId === worktreeId;
+			if (!isInUse) {
+				createScopedWorkspaceDispatch(workspaceId)({
+					type: "session/restoreSnapshot",
+					workspaceId,
+					snapshot: session,
+				});
 			}
+			await recreatePersistedProcesses(worktree, session, workspaceId);
+		},
+		[
+			appWorkspacesRef,
+			createScopedWorkspaceDispatch,
+			pendingRestoreSessionsRef,
+			setPendingRestoreSessions,
+			recreatePersistedProcesses,
+		],
+	);
 
-			// Loaded by other means during the awaits above: it may have been used
-			// since, and the saved snapshot would undo that.
-			if (selectLoaded(openedId)) return openedId;
+	const openSelectedSession = useCallback(
+		async (workspaceId: string) => {
+			const { workspaceState } =
+				appWorkspacesRef.current.workspacesById[workspaceId] ?? {};
+			if (!workspaceState?.selectedWorktreeId) return;
+			await openSavedSession(workspaceId, workspaceState.selectedWorktreeId);
+		},
+		[appWorkspacesRef, openSavedSession],
+	);
+
+	/**
+	 * Selects the workspace of an opened repository, with its sessions as they
+	 * were saved in `original`, and resolves to what it has restored. `entry` is
+	 * its place in the sidebar, if it has one.
+	 */
+	const selectOpened = useCallback(
+		async (
+			opened: OpenedRepository,
+			original: WorkspaceSnapshot | null | undefined,
+			entry: AppWorkspace | undefined,
+		): Promise<WorkspaceSnapshot | null> => {
+			const { workspaceId, repository, worktrees } = opened;
+			const { state, snapshot } = await restoreInto(opened, original);
+
+			// Loaded by other means during the awaits up to here: it may have been
+			// used since, and the saved snapshot would undo that.
+			if (selectLoaded(workspaceId)) return null;
 
 			dispatchAppWorkspaces({
 				type: "workspace/register",
 				workspace: {
-					workspaceId: openedId,
+					workspaceId,
 					repository,
-					worktrees: newWorktrees,
-					workspaceState: nextWorkspaceState,
-					persistedSnapshot: target.persistedSnapshot,
+					worktrees,
+					workspaceState: state,
+					persistedSnapshot: entry?.persistedSnapshot ?? null,
 					hydrationState: "active",
 					loadError: null,
 				},
 			});
-			dispatchAppWorkspaces({
-				type: "workspace/select",
-				workspaceId: openedId,
-			});
-			if (openedId !== workspaceId) {
-				dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
+			dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
+			if (entry && entry.workspaceId !== workspaceId) {
+				dispatchAppWorkspaces({
+					type: "workspace/remove",
+					workspaceId: entry.workspaceId,
+				});
 			}
-
-			if (reconciledSnapshot) {
-				const { selectedSession, pendingByWorktreeId } =
-					splitPendingRestores(reconciledSnapshot);
-				setPendingRestoreSessions((prev) => ({
-					...prunePendingForWorkspace(prev, openedId),
-					...tagPendingEntries(openedId, pendingByWorktreeId),
-				}));
-				setSavedSnapshot(reconciledSnapshot);
-				const selectedWorktree = reconciledSnapshot.selectedWorktreeId
-					? (newWorktrees.find(
-							(wt) => wt.id === reconciledSnapshot!.selectedWorktreeId,
-						) ?? null)
-					: null;
-				if (selectedWorktree && selectedSession) {
-					await recreatePersistedProcesses(
-						selectedWorktree,
-						selectedSession,
-						openedId,
-						agentResumeSetting,
-					);
-				}
-			}
-
-			return openedId;
+			setPendingRestoreSessions((prev) => ({
+				...prunePendingForWorkspace(prev, workspaceId),
+				...pendingEntries(workspaceId, snapshot?.worktreeSessions ?? [], state),
+			}));
+			if (snapshot) setSavedSnapshot(snapshot);
+			else resetDefaultShellEnsured();
+			return snapshot;
 		},
 		[
 			dispatchAppWorkspaces,
 			setPendingRestoreSessions,
 			setSavedSnapshot,
 			selectLoaded,
-			recreatePersistedProcesses,
-			agentResumeSetting,
+			resetDefaultShellEnsured,
 		],
+	);
+
+	/** Resolves to the id that the workspace is registered under. */
+	const loadDormantWorkspace = useCallback(
+		async (target: AppWorkspace): Promise<string> => {
+			const opened = await openRepositoryAt(target.repository.rootPath);
+			await selectOpened(opened, target.persistedSnapshot?.snapshot, target);
+			await openSelectedSession(opened.workspaceId);
+			return opened.workspaceId;
+		},
+		[selectOpened, openSelectedSession],
 	);
 
 	// The loads that are running, by the workspace they were asked for. Each
@@ -511,46 +597,12 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				// An activation owns the workspace, whether it began before or, as
 				// below, meanwhile.
 				if (await loadedByAnother(workspaceId)) return true;
-				const { workspaceId: openedId, repository } =
-					await workspace.openRepository(target.repository.rootPath);
-				const newWorktrees = await repositoryClient.listWorktrees(openedId);
-
-				const snapshot = target.persistedSnapshot?.snapshot;
-				let nextWorkspaceState = createWorkspaceState(newWorktrees);
-				let reconciledSnapshot: WorkspaceSnapshot | null = null;
-				if (snapshot) {
-					const rebasedSnapshot = rebaseSnapshotPaths(
-						snapshot,
-						snapshot.repositoryPath,
-						repository.rootPath,
-					);
-					reconciledSnapshot = reconcileSnapshotToWorktrees(
-						rebasedSnapshot,
-						snapshot,
-						newWorktrees,
-					);
-					nextWorkspaceState = workspaceReducer(
-						createWorkspaceState(newWorktrees),
-						{
-							type: "workspace/restoreSnapshot",
-							worktrees: newWorktrees,
-							snapshot: reconciledSnapshot,
-							workspaceId: openedId,
-						},
-					);
-					const rebaseMapping = buildWorktreeIdRebaseMapping(
-						snapshot,
-						snapshot.repositoryPath,
-						repository.rootPath,
-					);
-					if (Object.keys(rebaseMapping).length > 0) {
-						try {
-							await reviewComments.rebaseWorktreeIds(rebaseMapping);
-						} catch (err) {
-							console.warn("[review] rebase IPC failed", err);
-						}
-					}
-				}
+				const opened = await openRepositoryAt(target.repository.rootPath);
+				const { workspaceId: openedId, repository, worktrees } = opened;
+				const { state, snapshot } = await restoreInto(
+					opened,
+					target.persistedSnapshot?.snapshot,
+				);
 
 				// Race hardening: between the awaits above, a user click can run
 				// activateWorkspace on this same workspace (matched either by the
@@ -573,8 +625,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					workspace: {
 						workspaceId: openedId,
 						repository,
-						worktrees: newWorktrees,
-						workspaceState: nextWorkspaceState,
+						worktrees,
+						workspaceState: state,
 						persistedSnapshot: target.persistedSnapshot,
 						hydrationState: "inactiveLive",
 						loadError: null,
@@ -592,12 +644,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				// user first visits a worktree. Entries are tagged with the owning
 				// workspace id so persist writes re-serialise them into the right
 				// snapshot even while this workspace is not active (spec §4.4).
-				if (reconciledSnapshot) {
-					const pending: Record<string, PendingRestoreEntry> = {};
-					for (const session of reconciledSnapshot.worktreeSessions) {
-						pending[session.worktreeId] = { workspaceId: openedId, session };
-					}
-					setPendingRestoreSessions((prev) => ({ ...prev, ...pending }));
+				if (snapshot) {
+					setPendingRestoreSessions((prev) => ({
+						...prev,
+						...pendingEntries(openedId, snapshot.worktreeSessions, state),
+					}));
 				}
 				return true;
 			} catch (err) {
@@ -632,184 +683,60 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 	const handleLoadPath = useCallback(
 		async (path: string) => {
-			const { workspaceId: newWorkspaceId, repository: newRepo } =
-				await workspace.openRepository(path);
+			const { workspaceId, repository } = await workspace.openRepository(path);
+			const finish = () => {
+				setError(null);
+				setStartupError(null);
+				setWorkspacePickerOpen(false);
+				return openSelectedSession(workspaceId);
+			};
 
 			// If the same workspace is already active, just close the picker without
 			// re-loading — preserve all in-progress session state.
+			const { activeWorkspaceId, workspacesById } = appWorkspacesRef.current;
 			if (
-				newWorkspaceId === appWorkspacesRef.current.activeWorkspaceId &&
-				appWorkspacesRef.current.workspacesById[newWorkspaceId]
+				workspaceId === activeWorkspaceId &&
+				workspacesById[workspaceId]?.workspaceState
 			) {
-				setWorkspacePickerOpen(false);
-				setError(null);
-				setStartupError(null);
-				return;
+				return finish();
 			}
 
-			// A state registered here would make a load give up what was saved,
-			// whether it began before or while the worktrees are listed.
-			const newWorktrees = (await loadedByAnother(newWorkspaceId))
-				? null
-				: await repositoryClient.listWorktrees(newWorkspaceId);
-			if (!newWorktrees || (await loadedByAnother(newWorkspaceId))) {
-				selectLoaded(newWorkspaceId);
-				setError(null);
-				setStartupError(null);
-				setRestoreWarning(null);
-				setWorkspacePickerOpen(false);
-				return;
-			}
-
-			if (shouldReattachSnapshot(newRepo, savedSnapshot)) {
-				const originalSnapshot = savedSnapshot!;
-				const rebasedSnapshot = rebaseSnapshotPaths(
-					originalSnapshot,
-					originalSnapshot.repositoryPath,
-					newRepo.rootPath,
-				);
-				const nextSnapshot: WorkspaceSnapshot = {
-					...reconcileSnapshotToWorktrees(
-						rebasedSnapshot,
-						originalSnapshot,
-						newWorktrees,
-					),
-					repositoryPath: newRepo.rootPath,
-					repoId: newRepo.repoId,
-				};
-
-				const rebaseMapping = buildWorktreeIdRebaseMapping(
-					originalSnapshot,
-					originalSnapshot.repositoryPath,
-					newRepo.rootPath,
-				);
-				if (Object.keys(rebaseMapping).length > 0) {
-					try {
-						await reviewComments.rebaseWorktreeIds(rebaseMapping);
-					} catch (err) {
-						console.warn("[review] rebase IPC failed", err);
-					}
-				}
-
-				const initialState = createWorkspaceState(newWorktrees);
-				const stateWithSnapshot = workspaceReducer(initialState, {
-					type: "workspace/restoreSnapshot",
-					worktrees: newWorktrees,
-					snapshot: nextSnapshot,
-					workspaceId: newWorkspaceId,
-				});
-
+			const worktrees = await repositoryClient.listWorktrees(workspaceId);
+			const opened = { workspaceId, repository, worktrees };
+			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+			const sessions = entry?.workspaceState?.sessionsByWorktreeId;
+			const hasMoved =
+				sessions && !worktrees.some(({ id, isMain }) => isMain && sessions[id]);
+			if (hasMoved) {
+				// Sessions in use cannot follow their repository to another folder.
 				dispatchAppWorkspaces({
 					type: "workspace/register",
-					workspace: {
-						workspaceId: newWorkspaceId,
-						repository: newRepo,
-						worktrees: newWorktrees,
-						workspaceState: stateWithSnapshot,
-						persistedSnapshot: null,
-						hydrationState: "active",
-						loadError: null,
-					},
+					workspace: { ...entry, workspaceState: null },
 				});
-				dispatchAppWorkspaces({
-					type: "workspace/select",
-					workspaceId: newWorkspaceId,
-				});
-
-				const { selectedSession, pendingByWorktreeId } =
-					splitPendingRestores(nextSnapshot);
-				setPendingRestoreSessions((prev) => ({
-					...prunePendingForWorkspace(prev, newWorkspaceId),
-					...tagPendingEntries(newWorkspaceId, pendingByWorktreeId),
-				}));
-				setSavedSnapshot(nextSnapshot);
-
-				const selectedWorktree = newWorktrees.find(
-					(w) => w.id === nextSnapshot.selectedWorktreeId,
-				);
-				const degradedNote = !newRepo.repoId
-					? " Repository identity could not be verified — future recovery will rely on folder name matching."
-					: "";
-				if (selectedWorktree && selectedSession) {
-					await recreatePersistedProcesses(
-						selectedWorktree,
-						selectedSession,
-						newWorkspaceId,
-						agentResumeSetting,
-					);
-					setRestoreWarning(
-						`Recovered your previous workspace after the repository path changed.${degradedNote}`,
-					);
-				} else if (nextSnapshot.selectedWorktreeId && !selectedWorktree) {
-					setRestoreWarning(
-						`Recovered the previous workspace, but the selected worktree is no longer available.${degradedNote}`,
-					);
-					if (selectedSession) {
-						setPendingRestoreSessions((prev) => ({
-							...prev,
-							[selectedSession.worktreeId]: {
-								workspaceId: newWorkspaceId,
-								session: selectedSession,
-							},
-						}));
-					}
-				}
-				setError(null);
-				setStartupError(null);
-				setWorkspacePickerOpen(false);
-				return;
 			}
-
-			// Normal load (no reattachment)
-			const existing = appWorkspacesRef.current.workspacesById[newWorkspaceId];
-			const initialState =
-				existing?.workspaceState ?? createWorkspaceState(newWorktrees);
-			const freshState = workspaceReducer(initialState, {
-				type: "workspace/loadWorktrees",
-				worktrees: newWorktrees,
-			});
-
-			dispatchAppWorkspaces({
-				type: "workspace/register",
-				workspace: {
-					workspaceId: newWorkspaceId,
-					repository: newRepo,
-					worktrees: newWorktrees,
-					workspaceState: freshState,
-					persistedSnapshot: existing?.persistedSnapshot ?? null,
-					hydrationState: "active",
-					loadError: null,
-				},
-			});
-			dispatchAppWorkspaces({
-				type: "workspace/select",
-				workspaceId: newWorkspaceId,
-			});
-
-			resetDefaultShellEnsured();
-			setPendingRestoreSessions((prev) =>
-				prunePendingForWorkspace(prev, newWorkspaceId),
+			const found =
+				(!entry || hasMoved) &&
+				shouldReattachSnapshot(repository, savedSnapshot)
+					? savedSnapshot
+					: null;
+			const restored = await selectOpened(
+				opened,
+				found ?? entry?.persistedSnapshot?.snapshot,
+				entry,
 			);
-			setError(null);
-			setStartupError(null);
-			setRestoreWarning(null);
-			setWorkspacePickerOpen(false);
+			setRestoreWarning(found && restored && recoveryWarning(opened, restored));
+			await finish();
 		},
 		[
 			appWorkspacesRef,
-			loadedByAnother,
-			selectLoaded,
 			savedSnapshot,
 			dispatchAppWorkspaces,
-			setPendingRestoreSessions,
-			setSavedSnapshot,
+			selectOpened,
+			openSelectedSession,
 			setError,
 			setStartupError,
 			setRestoreWarning,
 			setWorkspacePickerOpen,
-			recreatePersistedProcesses,
-			resetDefaultShellEnsured,
-			agentResumeSetting,
 		],
 	);
 
@@ -876,7 +803,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				const { selectedSession, pendingByWorktreeId } =
 					splitPendingRestores(snapshot);
 				setPendingRestoreSessions(
-					tagPendingEntries(restoredWorkspaceId, pendingByWorktreeId),
+					pendingEntries(
+						restoredWorkspaceId,
+						Object.values(pendingByWorktreeId),
+						stateWithSnapshot,
+					),
 				);
 				setRestorePreference(nextPreference);
 				setSavedSnapshot(snapshot);
@@ -891,7 +822,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 						selectedWorktree,
 						selectedSession,
 						restoredWorkspaceId,
-						agentResumeSetting,
 					);
 				} else if (snapshot.selectedWorktreeId && !selectedWorktree) {
 					setRestoreWarning(
@@ -949,7 +879,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			setStartupError,
 			setRestoreWarning,
 			recreatePersistedProcesses,
-			agentResumeSetting,
 		],
 	);
 
@@ -1015,6 +944,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		handleLoadPath,
 		restoreWorkspace,
 		handleRestoreDecision,
-		recreatePersistedProcesses,
+		openSavedSession,
 	};
 }

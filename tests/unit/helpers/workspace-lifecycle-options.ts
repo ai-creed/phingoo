@@ -16,6 +16,7 @@ export function lifecycleOptions(
 		savedDormantWorkspaces: [],
 		setSavedSnapshot: vi.fn(),
 		setRestorePreference: vi.fn(),
+		pendingRestoreSessionsRef: { current: {} },
 		setPendingRestoreSessions: vi.fn(),
 		persistRestorePreference: vi.fn(),
 		setStartupMode: vi.fn(),

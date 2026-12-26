@@ -71,10 +71,7 @@ function makeProcess(
 
 describe("workspaceReducer", () => {
 	it("creates a session per worktree and selects the first worktree on load", () => {
-		const state = workspaceReducer(createWorkspaceState([]), {
-			type: "workspace/loadWorktrees",
-			worktrees,
-		});
+		const state = createWorkspaceState(worktrees);
 		expect(state.selectedWorktreeId).toBe("main");
 		expect(state.sessionsByWorktreeId.main.reviewMode).toBe("files");
 		expect(state.sessionsByWorktreeId["feature-a"].note).toBe("");
@@ -86,10 +83,7 @@ describe("workspaceReducer", () => {
 	});
 
 	it("restores worktree-specific selections when switching between sessions", () => {
-		let state = workspaceReducer(createWorkspaceState([]), {
-			type: "workspace/loadWorktrees",
-			worktrees,
-		});
+		let state = createWorkspaceState(worktrees);
 		state = workspaceReducer(state, {
 			type: "session/selectFile",
 			worktreeId: "main",
@@ -3010,10 +3004,7 @@ describe("restore resets agentAttentionReasons", () => {
 
 describe("session and process models — new fields", () => {
 	it("creates worktree session with task = null by default", () => {
-		const state = workspaceReducer(createWorkspaceState([]), {
-			type: "workspace/loadWorktrees",
-			worktrees,
-		});
+		const state = createWorkspaceState(worktrees);
 		expect(state.sessionsByWorktreeId.main.task).toBeNull();
 	});
 

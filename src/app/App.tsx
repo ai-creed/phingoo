@@ -1292,7 +1292,7 @@ function AppContent() {
 		handleLoadPath,
 		restoreWorkspace,
 		handleRestoreDecision,
-		recreatePersistedProcesses,
+		openSavedSession,
 	} = useWorkspaceLifecycle({
 		appWorkspacesRef,
 		dispatchAppWorkspaces,
@@ -1301,6 +1301,7 @@ function AppContent() {
 		savedDormantWorkspaces,
 		setSavedSnapshot,
 		setRestorePreference,
+		pendingRestoreSessionsRef,
 		setPendingRestoreSessions,
 		persistRestorePreference: (preference) => {
 			void updateSettings({ restorePreference: preference });
@@ -1418,11 +1419,8 @@ function AppContent() {
 		activeWorkspaceStateRef,
 		getWorkspaceStateById,
 		createScopedWorkspaceDispatch,
-		pendingRestoreSessionsRef,
-		setPendingRestoreSessions,
 		activateWorkspace,
-		recreatePersistedProcesses,
-		agentResume: settings.agentResume,
+		openSavedSession,
 	});
 
 	const terminalFocus = useTerminalFocusRequest();

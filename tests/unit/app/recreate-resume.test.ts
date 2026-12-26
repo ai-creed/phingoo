@@ -9,6 +9,7 @@ import {
 import type { AgentResumeMode } from "../../../shared/models/persisted-settings";
 import type { Worktree } from "../../../shared/models/worktree";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
+import { loadedWorkspace } from "../helpers/saved-workspace";
 import { lifecycleOptions } from "../helpers/workspace-lifecycle-options";
 
 const terminalsListMock = vi.hoisted(() => vi.fn());
@@ -79,22 +80,36 @@ function sessionWith(
 	});
 }
 
-function makeHarness() {
+function makeHarness(
+	session: PersistedWorktreeSession,
+	agentResume: AgentResumeMode,
+) {
 	const dispatchLog: WorkspaceAction[] = [];
 	const dispatch = (action: WorkspaceAction) => {
 		dispatchLog.push(action);
 	};
 
 	const options = lifecycleOptions({
+		appWorkspacesRef: {
+			current: {
+				activeWorkspaceId: "ws-1",
+				workspaceOrder: ["ws-1"],
+				workspacesById: { "ws-1": loadedWorkspace("ws-1", [worktree]) },
+			},
+		},
+		pendingRestoreSessionsRef: {
+			current: { "wt-1": { workspaceId: "ws-1", session } },
+		},
 		createScopedWorkspaceDispatch: () => dispatch,
 		createSession: createSessionMock,
 		sendInput: sendInputMock,
+		agentResume,
 	});
 
 	return { options, dispatchLog };
 }
 
-describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
+describe("openSavedSession — agent-resume replay (Task 13)", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		createSessionMock.mockResolvedValue({
@@ -116,20 +131,15 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 		terminalsListMock.mockResolvedValueOnce(
 			input.liveTerminal ? [input.liveTerminal] : [],
 		);
-		const harness = makeHarness();
-		const { result } = renderHook(() => useWorkspaceLifecycle(harness.options));
-		const snapshot = sessionWith({
+		const session = sessionWith({
 			resumeCommand: input.resumeCommand ?? null,
 			...(input.command === undefined
 				? {}
 				: { command: input.command, label: input.command }),
 		});
-		await result.current.recreatePersistedProcesses(
-			worktree,
-			snapshot,
-			"ws-1",
-			input.agentResume,
-		);
+		const harness = makeHarness(session, input.agentResume);
+		const { result } = renderHook(() => useWorkspaceLifecycle(harness.options));
+		await result.current.openSavedSession("ws-1", "wt-1");
 		return harness;
 	}
 

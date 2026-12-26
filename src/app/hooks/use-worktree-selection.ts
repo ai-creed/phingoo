@@ -1,16 +1,13 @@
 import { useCallback } from "react";
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import type { PersistedWorktreeSession } from "../../../shared/models/persisted-workspace-state";
 import type { Worktree } from "../../../shared/models/worktree";
-import type { PendingRestoreEntry } from "../../features/workspace/logic/workspace-persistence";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import {
 	hasInlineEditorsRegistered,
 	runInlineEditorDirtyGate,
 } from "../../features/viewer/inline-editor-registry";
 import { logBindingChange } from "../logging/log-binding-change";
-import type { AgentResumeMode } from "../../../shared/models/persisted-settings";
 import type { UseActiveWorkspace } from "./use-active-workspace";
+import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
 
 type Options = Pick<
 	UseActiveWorkspace,
@@ -19,26 +16,8 @@ type Options = Pick<
 	| "activeWorkspaceStateRef"
 	| "getWorkspaceStateById"
 	| "createScopedWorkspaceDispatch"
-> & {
-	/** The sessions still to be restored, ahead of the render after a load. */
-	pendingRestoreSessionsRef: MutableRefObject<
-		Record<string, PendingRestoreEntry>
-	>;
-	setPendingRestoreSessions: Dispatch<
-		SetStateAction<Record<string, PendingRestoreEntry>>
-	>;
-	activateWorkspace: (workspaceId: string) => Promise<string | null>;
-	recreatePersistedProcesses: (
-		worktree: Worktree,
-		sessionSnapshot: PersistedWorktreeSession,
-		targetWorkspaceId: string,
-		agentResume: AgentResumeMode,
-	) => Promise<void>;
-	// Task 13: threaded from useSettings().settings.agentResume, the same value
-	// passed at every recreatePersistedProcesses call site (see
-	// use-workspace-lifecycle.ts's Options for the other three sites).
-	agentResume: AgentResumeMode;
-};
+> &
+	Pick<UseWorkspaceLifecycle, "activateWorkspace" | "openSavedSession">;
 
 /** Each handler resolves to false when the selection did not happen. */
 export type UseWorktreeSelection = {
@@ -72,11 +51,8 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		activeWorkspaceStateRef,
 		getWorkspaceStateById,
 		createScopedWorkspaceDispatch,
-		pendingRestoreSessionsRef,
-		setPendingRestoreSessions,
 		activateWorkspace,
-		recreatePersistedProcesses,
-		agentResume,
+		openSavedSession,
 	} = options;
 
 	const handleSelectWorktree = useCallback(
@@ -95,8 +71,8 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			}
 
 			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
-			const before = getWorkspaceStateById(targetWorkspaceId);
-			const previousWorktreeId = before?.selectedWorktreeId ?? null;
+			const previousWorktreeId =
+				getWorkspaceStateById(targetWorkspaceId)?.selectedWorktreeId ?? null;
 			void logRendererShellEvent({
 				event: "worktree-select",
 				windowId: null,
@@ -120,87 +96,43 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				nextBinding: { workspaceId: targetWorkspaceId, worktreeId },
 			});
 
-			const pending = pendingRestoreSessionsRef.current[worktreeId]?.session;
-			if (pending) {
-				dispatch({
-					type: "session/restoreSnapshot",
-					workspaceId: targetWorkspaceId,
-					snapshot: pending,
-				});
-				setPendingRestoreSessions((prev) => {
-					const next = { ...prev };
-					delete next[worktreeId];
-					return next;
-				});
-			}
+			// The session is in the state from here on, its terminals follow.
+			const reopened = openSavedSession(targetWorkspaceId, worktreeId);
 
 			dispatch({ type: "session/selectWorktree", worktreeId });
-			if (pending?.activeProcessSessionId) {
+			const session =
+				getWorkspaceStateById(targetWorkspaceId)?.sessionsByWorktreeId[
+					worktreeId
+				];
+			if (session?.activeProcessSessionId) {
 				dispatch({
 					type: "session/markProcessViewed",
 					worktreeId,
-					processId: pending.activeProcessSessionId,
+					processId: session.activeProcessSessionId,
 				});
 				dispatch({
 					type: "session/clearProcessAgentAttention",
 					worktreeId,
-					processId: pending.activeProcessSessionId,
+					processId: session.activeProcessSessionId,
 					sticky: false,
 					clearedAt: Date.now(),
 				});
-			} else {
-				const session = before?.sessionsByWorktreeId[worktreeId];
-				if (session?.activeProcessSessionId) {
-					dispatch({
-						type: "session/markProcessViewed",
-						worktreeId,
-						processId: session.activeProcessSessionId,
-					});
-					dispatch({
-						type: "session/clearProcessAgentAttention",
-						worktreeId,
-						processId: session.activeProcessSessionId,
-						sticky: false,
-						clearedAt: Date.now(),
-					});
-				}
 			}
-			// clear session-level mcp attention if present — runs regardless of
-			// whether there was a pending restore
-			if (
-				before?.sessionsByWorktreeId[worktreeId]?.agentAttentionReasons?.mcp !=
-				null
-			) {
+			if (session?.agentAttentionReasons?.mcp != null) {
 				dispatch({
 					type: "session/clearSessionAgentAttention",
 					worktreeId,
 				});
 			}
 
-			if (pending) {
-				const worktree = appWorkspacesRef.current.workspacesById[
-					targetWorkspaceId
-				]?.worktrees.find((entry) => entry.id === worktreeId);
-				if (worktree) {
-					await recreatePersistedProcesses(
-						worktree,
-						pending,
-						targetWorkspaceId,
-						agentResume,
-					);
-				}
-			}
+			await reopened;
 			return true;
 		},
 		[
 			activeWorkspaceId,
-			appWorkspacesRef,
 			getWorkspaceStateById,
 			createScopedWorkspaceDispatch,
-			pendingRestoreSessionsRef,
-			setPendingRestoreSessions,
-			recreatePersistedProcesses,
-			agentResume,
+			openSavedSession,
 		],
 	);
 

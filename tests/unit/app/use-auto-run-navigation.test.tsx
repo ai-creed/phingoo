@@ -6,6 +6,7 @@ import {
 } from "../../../src/app/hooks/use-auto-run-navigation";
 import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
 import { usePendingRestores } from "../../../src/app/hooks/use-pending-restores";
+import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
 import {
 	__resetInlineEditorRegistry,
@@ -27,6 +28,7 @@ import type {
 import type { WhisperWorktreeState } from "../../../shared/models/ecosystem-plugin";
 import type { ProcessSession } from "../../../shared/models/process-session";
 import type { Worktree } from "../../../shared/models/worktree";
+import { lifecycleOptions } from "../helpers/workspace-lifecycle-options";
 import { makeRow } from "../plugins/helpers/make-auto-run-json";
 
 vi.mock("../../../src/features/terminals/logic/shell-event-logger", () => ({
@@ -198,12 +200,13 @@ function setup(options: Setup = {}) {
 				});
 				return workspaceId;
 			};
+			const { openSavedSession } = useWorkspaceLifecycle(
+				lifecycleOptions({ ...workspaces, ...restores }),
+			);
 			const selection = useWorktreeSelection({
 				...workspaces,
-				...restores,
 				activateWorkspace,
-				recreatePersistedProcesses: vi.fn(async () => {}),
-				agentResume: "auto",
+				openSavedSession,
 			});
 			const navigation = useAutoRunNavigation({
 				rows,

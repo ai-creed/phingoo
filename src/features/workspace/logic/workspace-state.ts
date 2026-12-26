@@ -91,7 +91,6 @@ export function worktreeTerminalProcessIds(
 const openViewerFields = { viewerOpen: true, viewerFull: false } as const;
 
 export type WorkspaceAction =
-	| { type: "workspace/loadWorktrees"; worktrees: Worktree[] }
 	| { type: "session/selectWorktree"; worktreeId: string }
 	| { type: "session/setNote"; worktreeId: string; note: string }
 	| {
@@ -635,13 +634,6 @@ export function workspaceReducer(
 
 	if (action.type === "session/restoreSnapshot") {
 		return restorePersistedSession(state, action.snapshot, action.workspaceId);
-	}
-
-	// Full state reset — only dispatched on initial repository load, not on
-	// worktree list refresh. Use workspace/reconcileWorktrees to merge new
-	// worktrees into existing state and preserve open sessions.
-	if (action.type === "workspace/loadWorktrees") {
-		return createWorkspaceState(action.worktrees);
 	}
 
 	if (action.type === "workspace/reconcileWorktrees") {
