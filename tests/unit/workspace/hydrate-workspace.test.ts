@@ -152,6 +152,83 @@ function makeHarness(initial: AppWorkspacesState): Harness {
 	return { options, appDispatchLog, pending: () => pendingState };
 }
 
+describe("activateWorkspace on a dormant workspace", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		terminalsListMock.mockResolvedValue([]);
+		createSessionMock.mockResolvedValue({
+			id: "reopened",
+			workspaceId: "workspace:repoB",
+			worktreeId: "/repos/repoB",
+			cwd: "/repos/repoB",
+			status: "running",
+			exitCode: null,
+		});
+	});
+
+	it("leaves the reopened terminals in the active state and hands the rest to the caller", async () => {
+		const saved = savedWorkspace(
+			"workspace:repoB",
+			"/repos/repoB",
+			["/repos/repoB", "/repos/repoB-feature"],
+			"/repos/repoB-feature",
+		);
+		for (const session of saved.snapshot.worktreeSessions) {
+			session.processSessions = [
+				{
+					id: `saved:${session.worktreeId}`,
+					origin: "adHoc",
+					presetId: null,
+					label: "zsh",
+					command: null,
+					pinned: false,
+					terminalSessionId: null,
+					resumeCommand: null,
+				},
+			];
+		}
+		let registry = createAppWorkspacesState();
+		registry = appWorkspacesReducer(registry, {
+			type: "workspace/register",
+			workspace: {
+				workspaceId: "workspace:repoB",
+				repository: repo("/repos/repoB"),
+				worktrees: [],
+				workspaceState: null,
+				persistedSnapshot: saved,
+				hydrationState: "dormant",
+				loadError: null,
+			},
+		});
+		openRepositoryMock.mockResolvedValueOnce({
+			workspaceId: "workspace:repoB",
+			repository: repo("/repos/repoB"),
+		});
+		listWorktreesMock.mockResolvedValueOnce([
+			worktree("/repos/repoB", true),
+			worktree("/repos/repoB-feature", false),
+		]);
+		const { options } = makeHarness(registry);
+		const { result } = renderHook(() => useWorkspaceLifecycle(options));
+
+		const activated = await result.current.activateWorkspace("workspace:repoB");
+
+		expect(
+			options.activeWorkspaceStateRef.current.sessionsByWorktreeId[
+				"/repos/repoB-feature"
+			].processSessionIds,
+		).toHaveLength(1);
+		expect(
+			options.activeWorkspaceStateRef.current.processSessionsById[
+				"saved:/repos/repoB-feature"
+			].terminalSessionId,
+		).toBe("reopened");
+		expect(Object.keys(activated!.pendingRestoreSessions!)).toEqual([
+			"/repos/repoB",
+		]);
+	});
+});
+
 describe("hydrateWorkspace", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();

@@ -1,0 +1,636 @@
+import { act, renderHook } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	selectedOrScopedDispatch,
+	skipAutoRunReports,
+	useAutoRunNavigation,
+} from "../../../src/app/hooks/use-auto-run-navigation";
+import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
+import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
+import {
+	__resetInlineEditorRegistry,
+	registerInlineEditor,
+} from "../../../src/features/viewer/inline-editor-registry";
+import { useWhisperState } from "../../../src/features/workflows/hooks/use-whisper-state";
+import type { PendingRestoreEntry } from "../../../src/features/workspace/logic/workspace-persistence";
+import { PersistedWorktreeSessionSchema } from "../../../shared/models/persisted-workspace-state";
+import {
+	createWorkspaceState,
+	workspaceReducer,
+	type WorkspaceAction,
+	type WorkspaceState,
+} from "../../../src/features/workspace/logic/workspace-state";
+import type {
+	AutoRunJump,
+	AutoRunRow,
+} from "../../../shared/contracts/auto-runs";
+import type { WhisperWorktreeState } from "../../../shared/models/ecosystem-plugin";
+import type { ProcessSession } from "../../../shared/models/process-session";
+import type { Worktree } from "../../../shared/models/worktree";
+import { makeRow } from "../plugins/helpers/make-auto-run-json";
+
+vi.mock("../../../src/features/terminals/logic/shell-event-logger", () => ({
+	logRendererShellEvent: vi.fn(() => Promise.resolve()),
+}));
+vi.mock("../../../src/app/logging/log-binding-change", () => ({
+	logBindingChange: vi.fn(() => Promise.resolve()),
+}));
+
+const RUN_ID = "ar_20261226000000_abc";
+
+const worktree = (id: string, isMain: boolean): Worktree => ({
+	id,
+	repositoryId: "repo",
+	branchName: id,
+	path: `/repos/${id}`,
+	label: id,
+	isMain,
+});
+
+const WORKTREES: Record<string, Worktree[]> = {
+	"ws-1": [worktree("main-1", true), worktree("wt-1", false)],
+	"ws-2": [worktree("main-2", true), worktree("wt-2", false)],
+};
+
+function terminalProcess(id: string, worktreeId: string): ProcessSession {
+	return {
+		id,
+		workspaceId: "ws",
+		worktreeId,
+		terminalSessionId: `t-${id}`,
+		origin: "adHoc",
+		presetId: null,
+		label: id,
+		command: null,
+		status: "running",
+		lastActivityAt: null,
+		lastOutputPreview: null,
+		exitCode: null,
+		pinned: false,
+		attentionState: "idle",
+		agentAttentionReasons: {},
+		agentAttentionClearedAt: null,
+		agentDetected: false,
+		provider: null,
+	} as ProcessSession;
+}
+
+/** Each worktree `wt-N` holds two slotted terminals and one floating shell. */
+function loadedState(workspaceId: string): WorkspaceState {
+	const worktreeId = WORKTREES[workspaceId][1].id;
+	const n = workspaceId.slice(-1);
+	const actions: WorkspaceAction[] = [
+		{
+			type: "session/registerProcess",
+			worktreeId,
+			process: terminalProcess(`slot${n}`, worktreeId),
+		},
+		{
+			type: "session/registerProcess",
+			worktreeId,
+			process: terminalProcess(`other${n}`, worktreeId),
+		},
+		{
+			type: "session/registerFloatingShell",
+			worktreeId,
+			process: terminalProcess(`float${n}`, worktreeId),
+		},
+		{
+			type: "session/minimizeFloatingShell",
+			worktreeId,
+			processId: `float${n}`,
+		},
+	];
+	return actions.reduce(
+		workspaceReducer,
+		createWorkspaceState(WORKTREES[workspaceId]),
+	);
+}
+
+function runAt(workspaceId: string, worktreeId: string): AutoRunRow {
+	return makeRow({
+		run: { id: RUN_ID },
+		workspace: { workspaceId, name: workspaceId, worktreeId },
+	});
+}
+
+function registration(workspaceId: string, state: WorkspaceState | null) {
+	return {
+		type: "workspace/register" as const,
+		workspace: {
+			workspaceId,
+			repository: {
+				id: workspaceId,
+				name: workspaceId,
+				rootPath: `/repos/${workspaceId}`,
+				repoId: null,
+			},
+			worktrees: state ? WORKTREES[workspaceId] : [],
+			workspaceState: state,
+			persistedSnapshot: null,
+			hydrationState: state ? ("active" as const) : ("dormant" as const),
+			loadError: null,
+		},
+	};
+}
+
+let pushJump: ((target: AutoRunJump) => void) | null;
+let openRunAnswer: "overlay" | "window";
+const unsubscribeJump = vi.fn();
+
+beforeEach(() => {
+	pushJump = null;
+	openRunAnswer = "overlay";
+	unsubscribeJump.mockClear();
+	(window as unknown as { phingoo: unknown }).phingoo = {
+		autoRuns: {
+			openRun: vi.fn(async () => ({ target: openRunAnswer })),
+			onJump: (cb: (target: AutoRunJump) => void) => {
+				pushJump = cb;
+				return unsubscribeJump;
+			},
+		},
+	};
+});
+
+afterEach(() => {
+	delete (window as unknown as { phingoo?: unknown }).phingoo;
+	__resetInlineEditorRegistry();
+	document.body.innerHTML = "";
+});
+
+type Setup = {
+	rows?: AutoRunRow[];
+	pending?: Record<string, PendingRestoreEntry>;
+	workAreaWidth?: number | null;
+	dormant?: boolean;
+	activate?: () => Promise<never>;
+};
+
+function setup(options: Setup = {}) {
+	const spies = {
+		requestTerminalFocus: vi.fn(),
+		openRunInOverlay: vi.fn(),
+		closeInsights: vi.fn(),
+	};
+	const hook = renderHook(
+		({ rows }: { rows: AutoRunRow[] }) => {
+			const workspaces = useActiveWorkspace();
+			const [pending, setPending] = useState(options.pending ?? {});
+			const activateWorkspace = async (workspaceId: string) => {
+				if (options.activate) return options.activate();
+				const target =
+					workspaces.appWorkspacesRef.current.workspacesById[workspaceId];
+				if (!target) return null;
+				const state = target.workspaceState ?? loadedState(workspaceId);
+				workspaces.prevActiveWorkspaceIdRef.current = workspaceId;
+				workspaces.activeWorkspaceStateRef.current = state;
+				if (!target.workspaceState) {
+					workspaces.dispatchAppWorkspaces(registration(workspaceId, state));
+				}
+				workspaces.dispatchAppWorkspaces({
+					type: "workspace/select",
+					workspaceId,
+				});
+				return {
+					workspaceId,
+					worktrees: WORKTREES[workspaceId],
+					workspaceState: state,
+				};
+			};
+			const selection = useWorktreeSelection({
+				activeWorkspaceId: workspaces.activeWorkspaceId,
+				worktrees: workspaces.worktrees,
+				workspaceState: workspaces.workspaceState,
+				appWorkspacesRef: workspaces.appWorkspacesRef,
+				activeWorkspaceStateRef: workspaces.activeWorkspaceStateRef,
+				pendingRestoreSessions: pending,
+				setPendingRestoreSessions: setPending,
+				dispatch: workspaces.dispatch,
+				activateWorkspace,
+				recreatePersistedProcesses: vi.fn(async () => {}),
+				agentResume: "auto",
+			});
+			const navigation = useAutoRunNavigation({
+				rows,
+				getWorkspaceStateById: workspaces.getWorkspaceStateById,
+				pendingRestoreSessions: pending,
+				selectWorktree: selection.handleSelectSidebarWorktree,
+				selectMainWorktree: selection.handleSelectMainWorktree,
+				dispatchTo: selectedOrScopedDispatch(
+					workspaces.prevActiveWorkspaceIdRef,
+					workspaces.dispatch,
+					workspaces.createScopedWorkspaceDispatch,
+				),
+				workAreaWidth:
+					options.workAreaWidth === undefined ? 1200 : options.workAreaWidth,
+				...spies,
+			});
+			return { workspaces, navigation };
+		},
+		{ initialProps: { rows: options.rows ?? [] } },
+	);
+	act(() => {
+		const { dispatchAppWorkspaces } = hook.result.current.workspaces;
+		dispatchAppWorkspaces(registration("ws-1", loadedState("ws-1")));
+		dispatchAppWorkspaces(
+			registration("ws-2", options.dormant ? null : loadedState("ws-2")),
+		);
+		dispatchAppWorkspaces({ type: "workspace/select", workspaceId: "ws-1" });
+	});
+	const workspaces = () => hook.result.current.workspaces.appWorkspaces;
+	return {
+		...hook,
+		...spies,
+		active: () => workspaces().activeWorkspaceId,
+		state: (workspaceId: string) =>
+			workspaces().workspacesById[workspaceId].workspaceState!,
+		session: (workspaceId: string, worktreeId: string) =>
+			workspaces().workspacesById[workspaceId].workspaceState!
+				.sessionsByWorktreeId[worktreeId],
+		dispatchIn: (workspaceId: string, ...actions: WorkspaceAction[]) =>
+			act(() => {
+				const dispatch =
+					hook.result.current.workspaces.createScopedWorkspaceDispatch(
+						workspaceId,
+					);
+				actions.forEach(dispatch);
+			}),
+		selectRow: (workspaceId: string, worktreeId: string) =>
+			act(() =>
+				hook.result.current.navigation.selectRow(workspaceId, worktreeId),
+			),
+		jump: (target: AutoRunJump) => act(async () => pushJump!(target)),
+	};
+}
+
+const terminalJump = (
+	workspaceId: string,
+	terminalSessionId: string,
+): AutoRunJump => ({
+	kind: "terminal",
+	workspaceId,
+	worktreeId: `wt-${workspaceId.slice(-1)}`,
+	terminalSessionId,
+});
+
+describe("selecting a sidebar row", () => {
+	it("a marked row without terminals opens the run and selects nothing", async () => {
+		const app = setup({ rows: [runAt("ws-2", "main-2")] });
+
+		await app.selectRow("ws-2", "main-2");
+
+		expect(app.openRunInOverlay).toHaveBeenCalledWith(RUN_ID);
+		expect(app.active()).toBe("ws-1");
+		expect(app.state("ws-2").selectedWorktreeId).toBe("main-2");
+		expect(app.state("ws-1").selectedWorktreeId).toBe("main-1");
+	});
+
+	it("a marked row with a terminal, and an unmarked row, select the session", async () => {
+		const app = setup({ rows: [runAt("ws-1", "wt-1")] });
+
+		await app.selectRow("ws-1", "wt-1");
+		expect(app.state("ws-1").selectedWorktreeId).toBe("wt-1");
+		await app.selectRow("ws-2", "wt-2");
+
+		expect(app.active()).toBe("ws-2");
+		expect(app.state("ws-2").selectedWorktreeId).toBe("wt-2");
+		expect(app.openRunInOverlay).not.toHaveBeenCalled();
+	});
+
+	it("a row of the selected workspace is selected within the click itself", async () => {
+		const app = setup();
+
+		await act(async () => {
+			const done = app.result.current.navigation.selectRow("ws-1", "wt-1");
+			expect(
+				app.result.current.workspaces.activeWorkspaceStateRef.current
+					.selectedWorktreeId,
+			).toBe("wt-1");
+			await done;
+		});
+	});
+
+	it("a marked row whose terminals are still to be restored selects the session", async () => {
+		const saved = PersistedWorktreeSessionSchema.parse({
+			worktreeId: "main-1",
+			note: "",
+			reviewMode: "files",
+			viewerMode: "file",
+			selectedFilePath: null,
+			selectedChangedFilePath: null,
+			activeProcessSessionId: null,
+			nextAdHocNumber: 2,
+			processSessions: [
+				{
+					id: "saved",
+					origin: "adHoc",
+					presetId: null,
+					label: "zsh",
+					command: null,
+					pinned: false,
+				},
+			],
+		});
+		const app = setup({
+			rows: [runAt("ws-1", "main-1")],
+			pending: { "main-1": { workspaceId: "ws-1", session: saved } },
+		});
+		app.dispatchIn("ws-1", {
+			type: "session/selectWorktree",
+			worktreeId: "wt-1",
+		});
+
+		await app.selectRow("ws-1", "main-1");
+
+		expect(app.state("ws-1").selectedWorktreeId).toBe("main-1");
+		expect(app.openRunInOverlay).not.toHaveBeenCalled();
+	});
+});
+
+describe("opening a run", () => {
+	it("openRun uses the overlay only when main says so", async () => {
+		const app = setup();
+		openRunAnswer = "window";
+
+		await act(async () => app.result.current.navigation.openRun(RUN_ID));
+
+		expect(window.phingoo!.autoRuns.openRun).toHaveBeenCalledWith(RUN_ID);
+		expect(app.openRunInOverlay).not.toHaveBeenCalled();
+	});
+
+	it("the overlay is not opened over a rename that a double-click started", async () => {
+		const app = setup();
+		const input = document.createElement("input");
+		input.className = "shell-sidebar__rename-input";
+		document.body.appendChild(input);
+		input.focus();
+
+		await act(async () => app.result.current.navigation.openRun(RUN_ID));
+
+		expect(app.openRunInOverlay).not.toHaveBeenCalled();
+		expect(document.activeElement).toBe(input);
+	});
+});
+
+describe("jumping", () => {
+	it("jumps to a slotted and to a floating terminal", async () => {
+		const app = setup();
+		app.dispatchIn(
+			"ws-1",
+			{
+				type: "session/selectProcess",
+				worktreeId: "wt-1",
+				processId: "other1",
+			},
+			{
+				type: "session/expandFloatingShell",
+				worktreeId: "wt-1",
+				processId: "float1",
+			},
+		);
+
+		await app.jump(terminalJump("ws-1", "t-slot1"));
+
+		expect(app.state("ws-1").selectedWorktreeId).toBe("wt-1");
+		expect(app.session("ws-1", "wt-1").activeProcessSessionId).toBe("slot1");
+		expect(app.session("ws-1", "wt-1").expandedFloatingShellId).toBeNull();
+		expect(app.requestTerminalFocus).toHaveBeenLastCalledWith("t-slot1");
+		expect(app.closeInsights).toHaveBeenCalledTimes(1);
+
+		await app.jump(terminalJump("ws-2", "t-float2"));
+
+		expect(app.active()).toBe("ws-2");
+		expect(app.state("ws-2").selectedWorktreeId).toBe("wt-2");
+		expect(app.session("ws-2", "wt-2").expandedFloatingShellId).toBe("float2");
+		expect(app.requestTerminalFocus).toHaveBeenLastCalledWith("t-float2");
+		expect(app.closeInsights).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([
+		["ws-1", 879, false],
+		["ws-2", 879, false],
+		["ws-1", 880, true],
+		["ws-2", 880, true],
+		["ws-1", null, true],
+		["ws-2", null, true],
+	] as const)(
+		"the jump uncovers the terminals (%s, width %s, viewer stays open: %s)",
+		async (workspaceId, workAreaWidth, viewerOpen) => {
+			const app = setup({ workAreaWidth });
+			const worktreeId = `wt-${workspaceId.slice(-1)}`;
+			app.dispatchIn(
+				workspaceId,
+				{ type: "session/openViewer", worktreeId },
+				{ type: "session/setViewerFull", worktreeId, full: true },
+			);
+
+			await app.jump(
+				terminalJump(workspaceId, `t-slot${workspaceId.slice(-1)}`),
+			);
+
+			expect(app.active()).toBe(workspaceId);
+			expect(app.state(workspaceId).selectedWorktreeId).toBe(worktreeId);
+			expect(app.session(workspaceId, worktreeId)).toMatchObject({
+				viewerFull: false,
+				viewerOpen,
+			});
+		},
+	);
+
+	it("a jump to a terminal that has closed selects the session and asks for no focus", async () => {
+		const app = setup();
+
+		await app.jump(terminalJump("ws-2", "t-gone"));
+
+		expect(app.state("ws-2").selectedWorktreeId).toBe("wt-2");
+		expect(app.closeInsights).toHaveBeenCalledTimes(1);
+		expect(app.requestTerminalFocus).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["loaded", false],
+		["not loaded", true],
+	])(
+		"a jump to a workspace selects its main session and closes insights (%s)",
+		async (_name, dormant) => {
+			const app = setup({ dormant });
+			if (!dormant) {
+				app.dispatchIn("ws-2", {
+					type: "session/selectWorktree",
+					worktreeId: "wt-2",
+				});
+			}
+
+			await app.jump({ kind: "workspace", workspaceId: "ws-2" });
+
+			expect(app.active()).toBe("ws-2");
+			expect(app.state("ws-2").selectedWorktreeId).toBe("main-2");
+			expect(app.closeInsights).toHaveBeenCalledTimes(1);
+			expect(app.requestTerminalFocus).not.toHaveBeenCalled();
+		},
+	);
+
+	it("a jump to a workspace or worktree this window does not have changes nothing", async () => {
+		const app = setup();
+		const requestSwitch = vi.fn(async () => "proceed" as const);
+		registerInlineEditor(
+			{ workspaceId: "ws-1", worktreeId: "main-1", relativePath: "a.ts" },
+			{ requestSwitch, isDirty: () => true },
+		);
+
+		await app.jump({ kind: "workspace", workspaceId: "fallback" });
+		await app.jump(terminalJump("fallback", "t-slot1"));
+		await app.jump({
+			kind: "terminal",
+			workspaceId: "ws-1",
+			worktreeId: "removed",
+			terminalSessionId: "t-slot1",
+		});
+
+		expect(app.active()).toBe("ws-1");
+		expect(app.state("ws-1").selectedWorktreeId).toBe("main-1");
+		expect(app.closeInsights).not.toHaveBeenCalled();
+		expect(app.requestTerminalFocus).not.toHaveBeenCalled();
+		// The dialog would offer to discard edits for a jump that goes nowhere.
+		expect(requestSwitch).not.toHaveBeenCalled();
+	});
+
+	it("a jump the operator cancels in the dirty-editor dialog changes nothing", async () => {
+		const app = setup();
+		const requestSwitch = vi.fn(async () => "cancel" as const);
+		registerInlineEditor(
+			{ workspaceId: "ws-1", worktreeId: "main-1", relativePath: "a.ts" },
+			{ requestSwitch, isDirty: () => true },
+		);
+
+		await app.jump(terminalJump("ws-1", "t-slot1"));
+		await app.jump(terminalJump("ws-2", "t-slot2"));
+		await app.jump({ kind: "workspace", workspaceId: "ws-2" });
+		await app.jump({ kind: "workspace", workspaceId: "ws-1" });
+
+		expect(requestSwitch).toHaveBeenCalledTimes(4);
+		expect(app.active()).toBe("ws-1");
+		expect(app.state("ws-1").selectedWorktreeId).toBe("main-1");
+		expect(app.closeInsights).not.toHaveBeenCalled();
+		expect(app.requestTerminalFocus).not.toHaveBeenCalled();
+	});
+
+	it("a workspace that fails to open is reported, not thrown", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const app = setup({
+			dormant: true,
+			activate: () => Promise.reject(new Error("gone")),
+		});
+
+		await app.jump({ kind: "workspace", workspaceId: "ws-2" });
+
+		expect(warn).toHaveBeenCalled();
+		expect(app.closeInsights).not.toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
+	it("stops listening for jumps when the window closes", () => {
+		const app = setup();
+		app.unmount();
+		expect(unsubscribeJump).toHaveBeenCalled();
+	});
+});
+
+const workflowState = (status: string): WhisperWorktreeState => ({
+	worktreeId: "wt-1",
+	collabId: "c1",
+	daemonAlive: true,
+	liveFeed: "polling",
+	bindings: [],
+	handoffs: [],
+	workflow: {
+		workflowId: "wf1",
+		workflowType: "sdd",
+		specPath: "",
+		status,
+		currentPhaseIndex: 0,
+		phaseName: "implementation",
+		currentChainId: null,
+		round: null,
+		haltReason: status === "halted" ? "boom" : null,
+		updatedAt: "t",
+	},
+	escalation: null,
+});
+
+describe("workflow attention", () => {
+	const reason = {
+		state: "waiting",
+		source: "workflow",
+		summary: "boom",
+		nextAction: null,
+		reportedAt: 1,
+		receivedAt: 1,
+		expiresAt: null,
+	} as const;
+
+	it("no workflow attention is reported for an auto-run worktree", async () => {
+		const limitWait = makeRow({
+			run: { state: "limit_wait" },
+			workspace: { workspaceId: "ws-1", name: "ws-1", worktreeId: "wt-1" },
+		});
+		const app = setup({ rows: [limitWait] });
+		const dispatch = vi.fn();
+		let push: ((states: WhisperWorktreeState[]) => void) | null = null;
+		const onWhisperStateChanged = (
+			cb: (states: WhisperWorktreeState[]) => void,
+		) => {
+			push = cb;
+			return () => {};
+		};
+		// Built once, as the app subscribes once: the gate must see newer rows.
+		const gated = skipAutoRunReports(dispatch, (id) =>
+			app.result.current.navigation.isAutoRunWorktree(id),
+		);
+		renderHook(() =>
+			useWhisperState({ onWhisperStateChanged, dispatch: gated }),
+		);
+
+		act(() => push!([workflowState("running")]));
+		act(() => push!([workflowState("halted")]));
+		expect(dispatch).not.toHaveBeenCalled();
+
+		act(() => push!([workflowState("running")]));
+		expect(dispatch).toHaveBeenCalledWith(
+			expect.objectContaining({
+				type: "session/clearSessionAgentAttention",
+			}),
+		);
+
+		app.rerender({ rows: [] });
+		act(() => push!([workflowState("halted")]));
+		expect(dispatch).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "session/reportAgentAttention" }),
+		);
+	});
+
+	it("a workflow reason present when the worktree becomes marked is cleared once", () => {
+		const app = setup();
+		const report: WorkspaceAction = {
+			type: "session/reportAgentAttention",
+			worktreeId: "wt-2",
+			reason,
+		};
+		app.dispatchIn("ws-2", report);
+
+		app.rerender({ rows: [runAt("ws-2", "wt-2")] });
+		expect(
+			app.session("ws-2", "wt-2").agentAttentionReasons.workflow,
+		).toBeUndefined();
+		expect(app.result.current.navigation.clearedReasons).toBe(1);
+
+		app.dispatchIn("ws-2", report);
+		app.rerender({ rows: [runAt("ws-2", "wt-2")] });
+		expect(
+			app.session("ws-2", "wt-2").agentAttentionReasons.workflow,
+		).toBeDefined();
+		expect(app.result.current.navigation.clearedReasons).toBe(1);
+	});
+});

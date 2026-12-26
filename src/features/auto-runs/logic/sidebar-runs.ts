@@ -3,6 +3,7 @@ import type {
 	AutoRunsState,
 } from "../../../../shared/contracts/auto-runs";
 import type { SessionSidebarWorkspace } from "../../workspace/components/SessionSidebar";
+import type { DisplayedAttentionSnapshot } from "../../workspace/logic/resolution-emitter";
 import { rollupWorkspaceAttention } from "../../workspace/logic/sidebar-shell-summary";
 import type { WorktreeSession } from "../../../../shared/models/worktree-session";
 import { healthOf, isLive } from "./health";
@@ -100,6 +101,29 @@ export function applyAutoRuns(
 ): SessionSidebarWorkspace[] {
 	if (rows.length === 0) return workspaces;
 	return workspaces.map((workspace) => markWorkspace(workspace, rows));
+}
+
+/** Writes what a marked row shows over its entry in the displayed attention. */
+export function describeAutoRunRows(
+	snapshot: DisplayedAttentionSnapshot,
+	workspaces: SessionSidebarWorkspace[],
+): void {
+	for (const workspace of workspaces) {
+		for (const [worktreeId, row] of Object.entries(
+			workspace.autoRunByWorktreeId ?? {},
+		)) {
+			if (!snapshot[worktreeId]) continue;
+			const health = healthOf(row.run);
+			snapshot[worktreeId] = {
+				worktreeId,
+				processId: null,
+				provider: null,
+				state: health.tier ?? "idle",
+				source: "auto-run",
+				summary: health.word,
+			};
+		}
+	}
 }
 
 /** Exited tabs, floating shells and terminals still to be restored all count. */

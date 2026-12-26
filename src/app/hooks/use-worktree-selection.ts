@@ -20,6 +20,8 @@ type TargetContext = {
 	workspaceId: string;
 	worktrees: Worktree[];
 	workspaceState: WorkspaceState;
+	/** Set by an activation that has just hydrated the workspace. */
+	pendingRestoreSessions?: Record<string, PendingRestoreEntry>;
 };
 
 type Options = {
@@ -46,15 +48,17 @@ type Options = {
 	agentResume: AgentResumeMode;
 };
 
+/** Each handler resolves to false when the selection did not happen. */
 export type UseWorktreeSelection = {
 	handleSelectWorktree: (
 		worktreeId: string,
 		targetContext?: TargetContext,
-	) => Promise<void>;
+	) => Promise<boolean>;
 	handleSelectSidebarWorktree: (
 		workspaceId: string,
 		worktreeId: string,
-	) => Promise<void>;
+	) => Promise<boolean>;
+	handleSelectMainWorktree: (workspaceId: string) => Promise<boolean>;
 };
 
 /**
@@ -66,6 +70,8 @@ export type UseWorktreeSelection = {
  * - `handleSelectSidebarWorktree` is the sidebar wrapper that first activates
  *   the target workspace if the user crossed a workspace boundary, then
  *   delegates to `handleSelectWorktree`.
+ * - `handleSelectMainWorktree` does the same for a workspace's main worktree,
+ *   which is only known once the workspace is loaded.
  */
 export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 	const {
@@ -85,7 +91,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 	const handleSelectWorktree = useCallback(
 		async (worktreeId: string, targetContext?: TargetContext) => {
 			const targetWorkspaceId = targetContext?.workspaceId ?? activeWorkspaceId;
-			if (!targetWorkspaceId) return;
+			if (!targetWorkspaceId) return false;
 			const targetWorktrees = targetContext?.worktrees ?? worktrees;
 			const targetWorkspaceState =
 				targetContext?.workspaceState ?? workspaceState;
@@ -98,7 +104,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			// dependent effects (poll-on-worktree-change) to fire an extra time.
 			if (hasInlineEditorsRegistered()) {
 				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return;
+				if (gate === "cancel") return false;
 			}
 
 			void logRendererShellEvent({
@@ -132,7 +138,8 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			// goes through handleSelectSidebarWorktree, which calls activateWorkspace
 			// FIRST (making the target active) before delegating here — so by the time
 			// a pending session fires, its owning workspace IS the active one.
-			const pending = pendingRestoreSessions[worktreeId]?.session;
+			const pending = (targetContext?.pendingRestoreSessions ??
+				pendingRestoreSessions)[worktreeId]?.session;
 			if (pending) {
 				dispatch({
 					type: "session/restoreSnapshot",
@@ -208,6 +215,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 					);
 				}
 			}
+			return true;
 		},
 		[
 			activeWorkspaceId,
@@ -222,8 +230,15 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		],
 	);
 
-	const handleSelectSidebarWorktree = useCallback(
-		async (workspaceId: string, worktreeId: string) => {
+	const selectIn = useCallback(
+		async (
+			workspaceId: string,
+			nextWorktreeId: string | null,
+			pick: (worktrees: Worktree[]) => string | undefined,
+		): Promise<boolean> => {
+			// Checked before the gate: nobody should be asked to discard edits for
+			// a workspace this window cannot switch to.
+			if (!appWorkspacesRef.current.workspacesById[workspaceId]) return false;
 			const isCrossWorkspace =
 				workspaceId !== appWorkspacesRef.current.activeWorkspaceId;
 			// Run the dirty gate BEFORE activateWorkspace so a dirty editor in
@@ -233,7 +248,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			// extra cross-workspace guard.
 			if (isCrossWorkspace && hasInlineEditorsRegistered()) {
 				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return;
+				if (gate === "cancel") return false;
 			}
 			if (isCrossWorkspace) {
 				void logRendererShellEvent({
@@ -255,7 +270,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 						workspaceId: appWorkspacesRef.current.activeWorkspaceId,
 						worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
 					},
-					nextBinding: { workspaceId, worktreeId },
+					nextBinding: { workspaceId, worktreeId: nextWorktreeId },
 				});
 			}
 			const targetContext =
@@ -266,8 +281,10 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 							workspaceState,
 						}
 					: await activateWorkspace(workspaceId);
-			if (!targetContext) return;
-			await handleSelectWorktree(worktreeId, targetContext);
+			if (!targetContext) return false;
+			const worktreeId = pick(targetContext.worktrees);
+			if (!worktreeId) return false;
+			return handleSelectWorktree(worktreeId, targetContext);
 		},
 		[
 			appWorkspacesRef,
@@ -279,5 +296,25 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		],
 	);
 
-	return { handleSelectWorktree, handleSelectSidebarWorktree };
+	const handleSelectSidebarWorktree = useCallback(
+		(workspaceId: string, worktreeId: string) =>
+			selectIn(workspaceId, worktreeId, () => worktreeId),
+		[selectIn],
+	);
+
+	const handleSelectMainWorktree = useCallback(
+		(workspaceId: string) => {
+			const mainOf = (entries: Worktree[] | undefined) =>
+				entries?.find((entry) => entry.isMain)?.id;
+			const known = appWorkspacesRef.current.workspacesById[workspaceId];
+			return selectIn(workspaceId, mainOf(known?.worktrees) ?? null, mainOf);
+		},
+		[appWorkspacesRef, selectIn],
+	);
+
+	return {
+		handleSelectWorktree,
+		handleSelectSidebarWorktree,
+		handleSelectMainWorktree,
+	};
 }

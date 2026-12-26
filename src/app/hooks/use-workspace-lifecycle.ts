@@ -50,6 +50,11 @@ type ActivationResult = {
 	workspaceId: string;
 	worktrees: Worktree[];
 	workspaceState: WorkspaceState;
+	/**
+	 * The restores this activation left pending: a caller that selects a
+	 * worktree at once has not yet rendered with them.
+	 */
+	pendingRestoreSessions?: Record<string, PendingRestoreEntry>;
 };
 
 type Options = {
@@ -444,13 +449,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			// see the correct initial state rather than a stale pre-render snapshot.
 			prevActiveWorkspaceIdRef.current = openedId;
 			activeWorkspaceStateRef.current = nextWorkspaceState;
+			let pendingEntries: Record<string, PendingRestoreEntry> = {};
 
 			if (reconciledSnapshot) {
 				const { selectedSession, pendingByWorktreeId } =
 					splitPendingRestores(reconciledSnapshot);
+				pendingEntries = tagPendingEntries(openedId, pendingByWorktreeId);
 				setPendingRestoreSessions((prev) => ({
 					...prunePendingForWorkspace(prev, openedId),
-					...tagPendingEntries(openedId, pendingByWorktreeId),
+					...pendingEntries,
 				}));
 				setSavedSnapshot(reconciledSnapshot);
 				const selectedWorktree = reconciledSnapshot.selectedWorktreeId
@@ -468,6 +475,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					const localShadow = { current: nextWorkspaceState };
 					const scopedDispatch = (action: WorkspaceAction) => {
 						localShadow.current = workspaceReducer(localShadow.current, action);
+						// Otherwise the next selection builds on the state from before
+						// these terminals and drops them.
+						if (prevActiveWorkspaceIdRef.current === capturedId) {
+							activeWorkspaceStateRef.current = localShadow.current;
+						}
 						dispatchAppWorkspaces({
 							type: "workspace/updateWorkspaceState",
 							workspaceId: capturedId,
@@ -481,6 +493,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 						agentResumeSetting,
 						scopedDispatch,
 					);
+					nextWorkspaceState = localShadow.current;
 				}
 			}
 
@@ -488,6 +501,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				workspaceId: openedId,
 				worktrees: newWorktrees,
 				workspaceState: nextWorkspaceState,
+				pendingRestoreSessions: pendingEntries,
 			};
 		},
 		[

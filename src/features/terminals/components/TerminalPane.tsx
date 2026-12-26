@@ -83,7 +83,13 @@ type Props = {
 	onTypingFocusChange?: (hasFocus: boolean) => void;
 	/** Ids and root for verified path links in this terminal; absent for no links. */
 	linkContext?: TerminalLinkContext;
+	/** A one-off order to take the focus; each order is a new object. */
+	focusRequest?: { terminalSessionId: string } | null;
+	onFocusRequestDone?: () => void;
 };
+
+// Outside the component, so a remount does not take an order a second time.
+const takenFocusRequests = new WeakSet<object>();
 
 function liveLinkContext(ref: {
 	current: TerminalLinkContext | undefined;
@@ -121,6 +127,8 @@ export function TerminalPane({
 	onActivate,
 	onTypingFocusChange,
 	linkContext,
+	focusRequest,
+	onFocusRequestDone,
 }: Props) {
 	const watch = usePhoneWatchState(session.id);
 
@@ -518,6 +526,16 @@ export function TerminalPane({
 		}
 		handleRef.current?.term.focus();
 	}, [focusSignal, focused, visible, findOpen, suppressAutoFocus]);
+
+	// Unlike auto-focus, an explicit order takes the focus from whatever holds it.
+	useEffect(() => {
+		if (!focusRequest || focusRequest.terminalSessionId !== session.id) return;
+		if (!visible || takenFocusRequests.has(focusRequest)) return;
+		takenFocusRequests.add(focusRequest);
+		// After every effect of this commit, so no auto-focus pass takes it back.
+		queueMicrotask(() => handleRef.current?.term.focus());
+		onFocusRequestDone?.();
+	}, [focusRequest, onFocusRequestDone, visible, session.id]);
 
 	// Manual refit + scroll-to-bottom, triggered by the slot's refit action.
 	// Skips the mount run (initial signal matches the ref) so it only fires on

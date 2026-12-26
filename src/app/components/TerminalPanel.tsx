@@ -71,6 +71,9 @@ type Props = {
 	workspaceId?: string;
 	/** A verified path in terminal output was modifier-clicked. */
 	onOpenTerminalLink?(target: TerminalLinkTarget): void;
+	/** A one-off order to focus a terminal, handed to every pane. */
+	focusRequest?: { terminalSessionId: string } | null;
+	onFocusRequestDone?: () => void;
 };
 
 /**
@@ -103,6 +106,8 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 		companion = false,
 		workspaceId,
 		onOpenTerminalLink,
+		focusRequest,
+		onFocusRequestDone,
 	} = props;
 
 	const activeProcessId = activeSession?.activeProcessSessionId ?? null;
@@ -378,6 +383,8 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 									}
 									suppressAutoFocus={suppressAutoFocus}
 									focusSignal={terminalFocusSignal}
+									focusRequest={focusRequest}
+									onFocusRequestDone={onFocusRequestDone}
 									linkContext={
 										workspaceId && activeWorktree
 											? {

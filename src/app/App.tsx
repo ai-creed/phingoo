@@ -87,6 +87,18 @@ import { useWorkspaceLifecycle } from "./hooks/use-workspace-lifecycle";
 import { useBackgroundHydration } from "./hooks/use-background-hydration";
 import { useWorkspaceRemoval } from "./hooks/use-workspace-removal";
 import { useWorktreeSelection } from "./hooks/use-worktree-selection";
+import {
+	selectedOrScopedDispatch,
+	skipAutoRunReports,
+	useAutoRunNavigation,
+	useTerminalFocusRequest,
+} from "./hooks/use-auto-run-navigation";
+import { useAutoRunsState } from "../features/auto-runs/hooks/use-auto-runs-state";
+import {
+	applyAutoRuns,
+	describeAutoRunRows,
+	sidebarRunsOf,
+} from "../features/auto-runs/logic/sidebar-runs";
 import { usePaneResizers } from "./hooks/use-pane-resizers";
 import { useChangesRefreshLoop } from "./hooks/use-changes-refresh-loop";
 import { useTickingNow } from "./hooks/use-ticking-now";
@@ -150,10 +162,7 @@ import {
 import { terminalRegistry } from "../features/terminals/logic/terminal-registry.js";
 import type { WorkspaceIndex } from "../features/insights/workspaceRows.js";
 import { SettingsDialog } from "../features/settings/components/SettingsDialog";
-import {
-	useWhisperState,
-	type WhisperAttentionDispatch,
-} from "../features/workflows/hooks/use-whisper-state";
+import { useWhisperState } from "../features/workflows/hooks/use-whisper-state";
 import type { AgentCliProbes } from "../../shared/models/ecosystem-plugin";
 import { WorkflowDetail } from "../features/workflows/components/WorkflowDetail";
 import { toWorkflowRow } from "../features/workflows/logic/workflow-lens";
@@ -213,6 +222,7 @@ function AppContent() {
 		viewRequest: insightsViewRequest,
 		openDashboard: openInsightsDashboard,
 		openMemoryView: openInsightsMemoryView,
+		openRun: openRunInInsights,
 		close: closeInsights,
 	} = useInsightsOverlayState();
 	const chipBarRef = useRef<HTMLDivElement>(null);
@@ -504,16 +514,24 @@ function AppContent() {
 	// worktreeId across ALL workspaces, so its attention dispatch must route to
 	// the workspace that owns the worktree — the same routing the agent-attention
 	// bridge uses above. Worktrees we don't own (no matching session) are dropped.
-	const dispatchWhisperAttention = useCallback<WhisperAttentionDispatch>(
-		(action) => {
-			for (const wsId of appWorkspacesRef.current.workspaceOrder) {
-				const ws = appWorkspacesRef.current.workspacesById[wsId];
-				if (ws?.workspaceState?.sessionsByWorktreeId[action.worktreeId]) {
-					createScopedWorkspaceDispatch(wsId)(action);
-					return;
-				}
-			}
-		},
+	// A ref: useWhisperState subscribes once, long before the run list arrives.
+	const isAutoRunWorktreeRef = useRef<(worktreeId: string) => boolean>(
+		() => false,
+	);
+	const dispatchWhisperAttention = useMemo(
+		() =>
+			skipAutoRunReports(
+				(action) => {
+					for (const wsId of appWorkspacesRef.current.workspaceOrder) {
+						const ws = appWorkspacesRef.current.workspacesById[wsId];
+						if (ws?.workspaceState?.sessionsByWorktreeId[action.worktreeId]) {
+							createScopedWorkspaceDispatch(wsId)(action);
+							return;
+						}
+					}
+				},
+				(worktreeId) => isAutoRunWorktreeRef.current(worktreeId),
+			),
 		[appWorkspacesRef, createScopedWorkspaceDispatch],
 	);
 	const whisperStates = useWhisperState({
@@ -1461,20 +1479,43 @@ function AppContent() {
 		onRefresh: handleRefreshChanges,
 	});
 
-	const { handleSelectSidebarWorktree, handleSelectWorktree } =
-		useWorktreeSelection({
-			activeWorkspaceId,
-			worktrees,
-			workspaceState,
-			appWorkspacesRef,
-			activeWorkspaceStateRef,
-			pendingRestoreSessions,
-			setPendingRestoreSessions,
+	const {
+		handleSelectSidebarWorktree,
+		handleSelectWorktree,
+		handleSelectMainWorktree,
+	} = useWorktreeSelection({
+		activeWorkspaceId,
+		worktrees,
+		workspaceState,
+		appWorkspacesRef,
+		activeWorkspaceStateRef,
+		pendingRestoreSessions,
+		setPendingRestoreSessions,
+		dispatch,
+		activateWorkspace,
+		recreatePersistedProcesses,
+		agentResume: settings.agentResume,
+	});
+
+	const terminalFocus = useTerminalFocusRequest();
+	const autoRunRows = sidebarRunsOf(useAutoRunsState());
+	const autoRunNavigation = useAutoRunNavigation({
+		rows: autoRunRows,
+		getWorkspaceStateById,
+		pendingRestoreSessions,
+		selectWorktree: handleSelectSidebarWorktree,
+		selectMainWorktree: handleSelectMainWorktree,
+		dispatchTo: selectedOrScopedDispatch(
+			prevActiveWorkspaceIdRef,
 			dispatch,
-			activateWorkspace,
-			recreatePersistedProcesses,
-			agentResume: settings.agentResume,
-		});
+			createScopedWorkspaceDispatch,
+		),
+		workAreaWidth,
+		requestTerminalFocus: terminalFocus.requestTerminalFocus,
+		openRunInOverlay: openRunInInsights,
+		closeInsights,
+	});
+	isAutoRunWorktreeRef.current = autoRunNavigation.isAutoRunWorktree;
 
 	const { handleConfirmCreateWorktree, handleConfirmRemoveWorktree } =
 		useWorktreeActions({
@@ -2399,6 +2440,9 @@ function AppContent() {
 			})),
 	);
 
+	const markedWorkspaces = applyAutoRuns(sidebarWorkspaces, autoRunRows);
+	describeAutoRunRows(displayedAttentionSnapshot, markedWorkspaces);
+
 	// Stable identity for the freshly-rebuilt displayed-attention snapshot so
 	// the resolution effect only runs when the displayed values actually move,
 	// not on every unrelated re-render.
@@ -2461,9 +2505,15 @@ function AppContent() {
 		// Republish on: real attention movement (the existing `displayedAttentionKey`
 		// content hash), app readiness (`startupMode`), AND focus change
 		// (`focusedWorktreeId`) — the focus marker / summary must follow the selected
-		// worktree even when no attention value moved.
+		// worktree even when no attention value moved. A marked row's displayed
+		// value hides a dropped workflow reason, hence `clearedReasons`.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [displayedAttentionKey, startupMode, focusedWorktreeId]);
+	}, [
+		displayedAttentionKey,
+		startupMode,
+		focusedWorktreeId,
+		autoRunNavigation.clearedReasons,
+	]);
 
 	useEffect(() => {
 		return pluginsClient.onSamanthaFocusWorktree(({ worktreeId }) => {
@@ -2548,7 +2598,8 @@ function AppContent() {
 						}}
 					>
 						<SidebarPanel
-							sidebarWorkspaces={sidebarWorkspaces}
+							sidebarWorkspaces={markedWorkspaces}
+							onOpenAutoRun={autoRunNavigation.openRun}
 							sidebarCollapsed={sidebarCollapsed}
 							setSidebarCollapsed={setSidebarCollapsed}
 							handleSidebarResizeStart={handleSidebarResizeStart}
@@ -2563,7 +2614,7 @@ function AppContent() {
 								setRemoveDialogOpen(true);
 							}}
 							activateWorkspace={activateWorkspace}
-							handleSelectSidebarWorktree={handleSelectSidebarWorktree}
+							handleSelectSidebarWorktree={autoRunNavigation.selectRow}
 							handleRemoveWorkspace={handleRemoveWorkspace}
 							onOpenWorkflowDetail={(workspaceId, worktreeId) =>
 								setWorkflowDetailTarget({ workspaceId, worktreeId })
@@ -2689,6 +2740,8 @@ function AppContent() {
 												onMinimize={handleMinimizeFloatingShell}
 												onPin={handlePinFloatingShell}
 												onClose={handleCloseFloatingShell}
+												focusRequest={terminalFocus.request}
+												onFocusRequestDone={terminalFocus.done}
 												onTitleChange={(title) => {
 													const nextLabel = normalizeTerminalTitle(title);
 													if (!nextLabel) return;
@@ -2802,6 +2855,8 @@ function AppContent() {
 															}
 															slotProcessIds={wsSlotProcessIds}
 															terminalFocusSignal={terminalFocusSignal}
+															focusRequest={terminalFocus.request}
+															onFocusRequestDone={terminalFocus.done}
 															whisperState={
 																wsActiveWorktree
 																	? whisperStates.get(wsActiveWorktree.id)

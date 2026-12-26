@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	applyAutoRuns,
+	describeAutoRunRows,
 	runOfWorktree,
 	sidebarRunsOf,
 	worktreeHasTerminals,
@@ -239,6 +240,49 @@ describe("sidebarRunsOf", () => {
 			}),
 		).toEqual([]);
 		expect(sidebarRunsOf({ kind: "loading" })).toEqual([]);
+	});
+});
+
+describe("describeAutoRunRows", () => {
+	it("replaces the displayed attention of marked rows with what they show", () => {
+		const unmarked = {
+			worktreeId: "wt-2",
+			processId: "p2",
+			provider: null,
+			state: "active",
+			source: "process",
+		};
+		const snapshot = {
+			"wt-1": {
+				worktreeId: "wt-1",
+				processId: "p1",
+				provider: null,
+				state: "actionRequired",
+				source: "session",
+				summary: "workflow halted",
+			},
+			"wt-2": unmarked,
+		};
+
+		describeAutoRunRows(
+			snapshot,
+			applyAutoRuns(
+				[workspace()],
+				[rowAt({ state: "halted" }), rowAt({}, "wt-unloaded")],
+			),
+		);
+
+		expect(snapshot).toEqual({
+			"wt-1": {
+				worktreeId: "wt-1",
+				processId: null,
+				provider: null,
+				state: "actionRequired",
+				source: "auto-run",
+				summary: "halted",
+			},
+			"wt-2": unmarked,
+		});
 	});
 });
 
