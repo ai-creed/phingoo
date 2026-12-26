@@ -18,12 +18,10 @@ type Turn = {
 	// Each until its own read succeeds: neither brings what the other lacks.
 	refreshFailed: boolean;
 	earlierFailed: boolean;
-	earlierWaits: boolean;
-	// Counts of the times a last refresh fell due: all of them, those a refresh
-	// has started for, and those a successful one has covered.
-	owed: number;
-	attempted: number;
-	settled: number;
+	// Asked for while something was read that does not bring it: read next, once.
+	waits: Record<Operation, boolean>;
+	// No refresh that began after the turn's end has succeeded yet.
+	owesLast: boolean;
 	view: TurnEntries;
 };
 
@@ -58,10 +56,8 @@ export function createTurnEntries(
 				running: null,
 				refreshFailed: false,
 				earlierFailed: false,
-				earlierWaits: false,
-				owed: 0,
-				attempted: 0,
-				settled: 0,
+				waits: { refresh: false, earlier: false },
+				owesLast: false,
 				view: UNREAD,
 			};
 			turns.set(turnId, turn);
@@ -108,8 +104,7 @@ export function createTurnEntries(
 	}
 
 	async function start(turnId: string, turn: Turn, operation: Operation) {
-		const owed = turn.owed;
-		if (operation === "refresh") turn.attempted = owed;
+		turn.waits[operation] = false;
 		turn.running = operation;
 		publish(turn);
 		let pages: Page[] | null = null;
@@ -130,44 +125,39 @@ export function createTurnEntries(
 			turn.earlierFailed = pages === null;
 		} else {
 			turn.refreshFailed = pages === null;
-			if (pages) turn.settled = owed;
+			if (pages && !turn.waits.refresh) turn.owesLast = false;
 			if (pages?.at(-1)?.nextCursor === null) turn.earlierFailed = false;
 		}
 		publish(turn);
 
-		if (turn.owed > turn.attempted && open.has(turnId)) {
+		if (turn.waits.refresh && open.has(turnId)) {
 			refresh(turnId);
-		} else if (turn.earlierWaits) {
-			turn.earlierWaits = false;
+		} else if (turn.waits.earlier) {
+			turn.waits.earlier = false;
 			earlier(turnId);
 		}
 	}
 
+	/** Reads now, or once after a running read of the other kind. */
+	function ask(turnId: string, turn: Turn, operation: Operation) {
+		if (!attached) return;
+		if (!turn.running) void start(turnId, turn, operation);
+		else if (turn.running !== operation) turn.waits[operation] = true;
+	}
+
 	function refresh(turnId: string) {
-		const turn = turnOf(turnId);
-		if (!attached || turn.running) return;
-		void start(turnId, turn, "refresh");
+		ask(turnId, turnOf(turnId), "refresh");
 	}
 
 	function earlier(turnId: string) {
 		const turn = turns.get(turnId);
-		if (!attached || !turn || turn.pages.length === 0) return;
-		if (turn.running) {
-			if (turn.running === "refresh") turn.earlierWaits = true;
-			return;
-		}
-		if (turn.pages.at(-1)!.nextCursor === null) return;
-		void start(turnId, turn, "earlier");
+		if (turn?.pages.at(-1)?.nextCursor) ask(turnId, turn, "earlier");
 	}
 
 	/** Reads what an expanded turn still lacks: its first page, a repeat of what failed, or a last refresh. */
 	function openTurn(turnId: string) {
 		const turn = turnOf(turnId);
-		if (
-			turn.pages.length === 0 ||
-			turn.refreshFailed ||
-			turn.owed > turn.settled
-		) {
+		if (turn.pages.length === 0 || turn.refreshFailed || turn.owesLast) {
 			refresh(turnId);
 		}
 		if (turn.earlierFailed) earlier(turnId);
@@ -190,13 +180,18 @@ export function createTurnEntries(
 			const ended = nextNewest !== newest || (running && !nextRunning);
 			// Only a turn that has been read can end up without its handback.
 			const last = ended && newest !== null ? turns.get(newest) : undefined;
-			if (last) last.owed++;
+			if (last) {
+				last.owesLast = true;
+				// Also after a refresh that runs: that one began before the end.
+				if (last.running) last.waits.refresh = true;
+			}
 			newest = nextNewest;
 			running = nextRunning;
 			for (const turnId of open) {
 				const turn = turns.get(turnId);
-				const owes = turn !== undefined && turn.owed > turn.settled;
-				if (owes || (running && turnId === newest)) refresh(turnId);
+				// A routine refresh does not wait: the next show brings another.
+				const isDue = running && turnId === newest && !turn?.running;
+				if (isDue || turn?.owesLast) refresh(turnId);
 			}
 		},
 		subscribe(listener: () => void) {

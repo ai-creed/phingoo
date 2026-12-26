@@ -287,46 +287,66 @@ describe("turn entries last refresh", () => {
 	});
 });
 
-describe("turn entries failures", () => {
-	const STEPS = ["show", "end", "earlier", "retry", "ok", "fail"] as const;
-	type Step = (typeof STEPS)[number];
+const STEPS = ["show", "end", "earlier", "retry", "ok", "fail"] as const;
+type Step = (typeof STEPS)[number];
 
-	/**
-	 * Plays the steps on a turn with four pages, where "ok" and "fail" answer the
-	 * read that waits. Returns the statuses that break the rule.
-	 */
-	async function play(steps: Step[]) {
-		reset();
-		whisper.add("A", 160);
-		await show("A", ["A"]);
-		const page = whisper.read.getMockImplementation()!;
-		const waiting: ((ok: boolean) => void)[] = [];
-		const failing = { refresh: false, earlier: false };
-		whisper.read.mockImplementation(
-			(request) =>
-				new Promise((resolve) => {
-					waiting.push((ok) => {
-						failing[request.before === null ? "refresh" : "earlier"] = !ok;
-						resolve(ok ? page(request) : failed);
-					});
-				}),
-		);
+const sequences = (length: number): Step[][] =>
+	length === 0
+		? [[]]
+		: sequences(length - 1).flatMap((before) =>
+				STEPS.map((step) => [...before, step]),
+			);
 
-		const wrong: string[] = [];
-		let running = true;
-		for (const [index, step] of steps.entries()) {
-			if (step === "earlier") store.earlier("A");
-			else if (step === "retry") store.open("A");
-			else if (step === "ok" || step === "fail") {
-				const answer = waiting.shift();
-				// The same steps without this one are played too.
-				if (!answer) return wrong;
-				answer(step === "ok");
-			} else {
-				if (step === "end") running = false;
-				store.observe("A", running);
+/**
+ * A turn with four pages, one of them shown, where "ok" and "fail" answer the
+ * read that waits. `step` tells whether there was anything to answer.
+ */
+async function heldTurn() {
+	reset();
+	whisper.add("A", 160);
+	await show("A", ["A"]);
+	const page = whisper.read.getMockImplementation()!;
+	const waiting: ((ok: boolean) => void)[] = [];
+	const failing = { refresh: false, earlier: false };
+	whisper.read.mockClear();
+	whisper.read.mockImplementation(
+		(request) =>
+			new Promise((resolve) => {
+				waiting.push((ok) => {
+					failing[request.before === null ? "refresh" : "earlier"] = !ok;
+					resolve(ok ? page(request) : failed);
+				});
+			}),
+	);
+	let running = true;
+	const step = async (what: Step): Promise<boolean> => {
+		if (what === "earlier") store.earlier("A");
+		else if (what === "retry") store.open("A");
+		else if (what === "ok" || what === "fail") {
+			const answer = waiting.shift();
+			if (!answer) return false;
+			answer(what === "ok");
+		} else {
+			if (what === "end" && running) {
+				running = false;
+				whisper.add("A", 1, { kind: "block" });
 			}
-			await settle();
+			store.observe("A", running);
+		}
+		await settle();
+		return true;
+	};
+	return { step, waiting, failing, hasEnded: () => !running };
+}
+
+describe("turn entries failures", () => {
+	/** Returns the statuses that break the rule. */
+	async function play(steps: Step[]) {
+		const { step: does, waiting, failing } = await heldTurn();
+		const wrong: string[] = [];
+		for (const [index, step] of steps.entries()) {
+			// The same steps without an answer to nothing are played too.
+			if (!(await does(step))) return wrong;
 			const want = failing.refresh || failing.earlier ? "failed" : "ready";
 			const { status } = store.get("A");
 			if (status !== want || waiting.length > 1) {
@@ -341,12 +361,6 @@ describe("turn entries failures", () => {
 	});
 
 	it("a failure stays visible until its own read succeeds, whatever is read meanwhile", async () => {
-		const sequences = (length: number): Step[][] =>
-			length === 0
-				? [[]]
-				: sequences(length - 1).flatMap((before) =>
-						STEPS.map((step) => [...before, step]),
-					);
 		const wrong: string[] = [];
 		for (const steps of sequences(5)) wrong.push(...(await play(steps)));
 		expect(wrong.length, wrong.slice(0, 5).join("\n")).toBe(0);
@@ -402,6 +416,56 @@ describe("turn entries failures", () => {
 			expect(store.get("A").status).toBe("ready");
 		},
 	);
+});
+
+describe("turn entries asked for while something else is read", () => {
+	/** Plays the steps, then answers until nothing waits. Returns what is wrong. */
+	async function play(before: Step[], last: Step) {
+		const { step, waiting, hasEnded } = await heldTurn();
+		for (const each of before) if (!(await step(each))) return [];
+		const asked = befores("A").length;
+		await step(last);
+		while (waiting.length > 0) await step("ok");
+
+		const reads = befores("A").slice(asked);
+		const { status, stale } = store.get("A");
+		const all = whisper.ids("A");
+		const rules: [string, boolean][] = [
+			["read twice", new Set(reads).size === reads.length],
+			["a retry ends the failure", last !== "retry" || status === "ready"],
+			["older entries come", last !== "earlier" || shown("A").length >= 100],
+			// Without an end a show may be skipped: the next one brings another.
+			[
+				"an ended turn is up to date",
+				last === "earlier" ||
+					!hasEnded() ||
+					(!stale && shown("A")[0] === all[0]),
+			],
+		];
+		return rules
+			.filter(([, holds]) => !holds)
+			.map(([rule]) => `${[...before, last]}: ${rule} (${reads})`);
+	}
+
+	it.each<Step>(["retry", "show"])(
+		"a failed last refresh is repeated after a show earlier that runs (%s)",
+		async (last) => {
+			expect(await play(["end", "fail", "earlier"], last)).toEqual([]);
+			expect(befores("A").filter((cursor) => cursor === null)).toHaveLength(2);
+		},
+	);
+
+	it("whatever runs and is asked for, it is served once after that and never twice", async () => {
+		const wrong: string[] = [];
+		for (const length of [0, 1, 2, 3, 4]) {
+			for (const before of sequences(length)) {
+				for (const last of ["retry", "show", "end", "earlier"] as const) {
+					wrong.push(...(await play(before, last)));
+				}
+			}
+		}
+		expect(wrong.length, wrong.slice(0, 5).join("\n")).toBe(0);
+	});
 });
 
 describe("turn entries retry and leaving", () => {
