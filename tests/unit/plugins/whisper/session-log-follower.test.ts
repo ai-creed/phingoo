@@ -313,22 +313,28 @@ describe("followSessionLog", () => {
 		expect(chunks).toEqual([]);
 	});
 
-	it("stop during a path check opens nothing", async () => {
-		writeFileSync(log, "mine");
-		const held = deferred();
-		const { fs, seen } = spyFs({
-			realpath: async (path) => {
-				await held.promise;
-				return fsPromises.realpath(path);
-			},
-		});
-		const { follower, onLost } = follow({ fs, sessionLog: `${log}.gone` });
-		follower.stop();
-		held.resolve();
-		await pause();
-		expect(seen.opens).toBe(0);
-		expect(onLost).not.toHaveBeenCalled();
-	});
+	it.each([
+		["a log that is there", ""],
+		["a log that is gone", ".gone"],
+	])(
+		"stop during a path check opens nothing and reports nothing: %s",
+		async (_name, suffix) => {
+			writeFileSync(log, "mine");
+			const held = deferred();
+			const { fs, seen } = spyFs({
+				realpath: async (path) => {
+					await held.promise;
+					return fsPromises.realpath(path);
+				},
+			});
+			const { follower, onLost } = follow({ fs, sessionLog: log + suffix });
+			follower.stop();
+			held.resolve();
+			await pause();
+			expect(seen.opens).toBe(0);
+			expect(onLost).not.toHaveBeenCalled();
+		},
+	);
 
 	it("reads no further piece once stopped by the receiver of one", async () => {
 		writeFileSync(log, patterned(600_000));
