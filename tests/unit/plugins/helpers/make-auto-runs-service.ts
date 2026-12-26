@@ -36,6 +36,10 @@ export function makeAutoRunsService(over: Partial<Deps> = {}) {
 				workspaceName: () => null,
 			}),
 		wait: async () => {},
+		stateRoot: "/nowhere/.ai-whisper",
+		// A real path check settles on its own time, which fake timers cannot drive.
+		resolveLog: async () => null,
+		follow: () => ({ stop: () => {} }),
 		...over,
 	});
 	return { service, list, show, turn, buildRows };

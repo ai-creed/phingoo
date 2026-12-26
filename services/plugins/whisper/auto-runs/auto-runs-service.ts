@@ -2,6 +2,8 @@ import type {
 	AutoRunDetail,
 	AutoRunDetailEvent,
 	AutoRunJump,
+	AutoRunPeekEvent,
+	AutoRunPeekStatus,
 	AutoRunRow,
 	AutoRunsState,
 	AutoRunTurnResult,
@@ -14,6 +16,11 @@ import type { PluginRuntimeStatus } from "../../../../shared/models/ecosystem-pl
 import type { AutoRunCli } from "./auto-run-cli.js";
 import { supportsAutoRunFacts } from "./auto-run-version.js";
 import { factsOf, jumpFor, type Origins } from "./origins.js";
+import {
+	followSessionLog,
+	resolveSessionLog,
+	type LogFollower,
+} from "./session-log-follower.js";
 
 const VISIBLE_INTERVAL_MS = 10_000;
 const HIDDEN_INTERVAL_MS = 30_000;
@@ -43,15 +50,30 @@ function tell<A extends unknown[]>(
 	}
 }
 
-function toDetail(show: AutoRunShow, origins: Origins): AutoRunDetail {
-	return {
-		run: factsOf(show.run),
-		agents: show.agents.map(({ sessionLog, ...agent }) => {
-			let peek: AutoRunDetail["agents"][number]["peek"] = "unavailable";
+async function toDetail(
+	show: AutoRunShow,
+	origins: Origins,
+	isInside: (sessionLog: string) => Promise<boolean>,
+): Promise<{ detail: AutoRunDetail; logs: Map<string, string> }> {
+	const read = await Promise.all(
+		show.agents.map(async ({ sessionLog, ...agent }) => {
+			let peek: AutoRunPeekStatus = "unavailable";
 			if (!agent.alive) peek = "ended";
 			else if (sessionLog === null) peek = "no-log";
-			return { ...agent, peek };
+			else if (await isInside(sessionLog)) peek = "attached";
+			return { view: { ...agent, peek }, sessionLog };
 		}),
+	);
+	const agents = read.map(({ view }) => view);
+	// The logs to follow, by agent in whisper's order. Their paths stay on this side.
+	const logs = new Map(
+		read.flatMap(({ view, sessionLog }): [string, string][] =>
+			view.peek === "attached" ? [[view.agent, sessionLog as string]] : [],
+		),
+	);
+	const detail: AutoRunDetail = {
+		run: factsOf(show.run),
+		agents,
 		phases: show.phases,
 		history: show.history.map((item) => ({
 			kind: item.kind,
@@ -62,6 +84,7 @@ function toDetail(show: AutoRunShow, origins: Origins): AutoRunDetail {
 			originName: origins.name(item.origin ?? null),
 		})),
 	};
+	return { detail, logs };
 }
 
 export type AutoRunsService = {
@@ -82,6 +105,8 @@ export type AutoRunsService = {
 		cb: (viewerId: number, event: AutoRunDetailEvent) => void,
 	): () => void;
 	retryRun(viewerId: number, runId: string): void;
+	/** The last screen of each agent of an open run, to the viewers that have it open. */
+	onPeek(cb: (viewerId: number, event: AutoRunPeekEvent) => void): () => void;
 	readTurn(
 		runId: string,
 		turnId: string,
@@ -94,6 +119,7 @@ export type AutoRunsService = {
 
 type Listed = { run: AutoRun; provisionalReadings: number };
 type Reading = { listed: Map<string, Listed>; readAt: number };
+type Peek = { sessionLog: string; follower: LogFollower };
 
 /** A busy database hides the phase and may misreport the state for one call. */
 function holdProvisional(
@@ -126,6 +152,9 @@ export function createAutoRunsService(deps: {
 	buildRows: (runs: AutoRun[]) => Promise<AutoRunRow[]>;
 	shownRoot: () => Promise<string | null>;
 	origins: () => Promise<Origins>;
+	stateRoot: string;
+	follow?: typeof followSessionLog;
+	resolveLog?: typeof resolveSessionLog;
 	now?: () => number;
 	wait?: (ms: number) => Promise<void>;
 }): AutoRunsService {
@@ -133,6 +162,13 @@ export function createAutoRunsService(deps: {
 	const wait =
 		deps.wait ??
 		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+	const follow = deps.follow ?? followSessionLog;
+	const resolveLog = deps.resolveLog ?? resolveSessionLog;
+	const peekListeners = new Set<
+		(viewerId: number, event: AutoRunPeekEvent) => void
+	>();
+	// The followers of each open run, by agent.
+	const peeks = new Map<string, Map<string, Peek>>();
 	const detailListeners = new Set<
 		(viewerId: number, event: AutoRunDetailEvent) => void
 	>();
@@ -168,8 +204,67 @@ export function createAutoRunsService(deps: {
 		tell(listeners, state);
 	}
 
+	function tellPeek(event: AutoRunPeekEvent): void {
+		for (const [viewerId, view] of views) {
+			if (view.runId === event.runId) tell(peekListeners, viewerId, event);
+		}
+	}
+
+	function startPeek(runId: string, agent: string, sessionLog: string): void {
+		const ofRun = peeks.get(runId) ?? new Map<string, Peek>();
+		peeks.set(runId, ofRun);
+		const current = () => peeks.get(runId)?.get(agent) === peek;
+		const peek: Peek = {
+			sessionLog,
+			follower: follow({
+				sessionLog,
+				stateRoot: deps.stateRoot,
+				onBytes: (kind, bytes) => {
+					if (current()) tellPeek({ runId, agent, kind, bytes, at: now() });
+				},
+				onLost: () => {
+					if (!current()) return;
+					ofRun.delete(agent);
+					tellPeek({ runId, agent, kind: "unavailable" });
+				},
+			}),
+		};
+		ofRun.set(agent, peek);
+	}
+
+	function stopPeeks(runId: string): void {
+		for (const { follower } of peeks.get(runId)?.values() ?? [])
+			follower.stop();
+		peeks.delete(runId);
+	}
+
+	function stopAllPeeks(): void {
+		for (const runId of peeks.keys()) stopPeeks(runId);
+	}
+
+	/** Makes the run's followers match the logs its latest show allows. */
+	function attachPeeks(runId: string, logs: Map<string, string>): void {
+		for (const [agent, { sessionLog, follower }] of peeks.get(runId) ?? []) {
+			if (logs.get(agent) === sessionLog) continue;
+			follower.stop();
+			peeks.get(runId)?.delete(agent);
+		}
+		for (const [agent, sessionLog] of logs) {
+			if (!peeks.get(runId)?.has(agent)) startPeek(runId, agent, sessionLog);
+		}
+	}
+
+	/** A viewer that joins has seen none of the bytes, so each log starts over. */
+	function restartPeeks(runId: string): void {
+		for (const [agent, { sessionLog, follower }] of peeks.get(runId) ?? []) {
+			follower.stop();
+			startPeek(runId, agent, sessionLog);
+		}
+	}
+
 	function discardRuns(): void {
 		generation++;
+		stopAllPeeks();
 		reading = null;
 		rows = [];
 		failures = 0;
@@ -224,6 +319,9 @@ export function createAutoRunsService(deps: {
 	function scheduleShow(): void {
 		clearTimeout(showTimer);
 		const open = openRunIds();
+		for (const runId of peeks.keys()) {
+			if (!open.has(runId)) stopPeeks(runId);
+		}
 		for (const runId of shownAt.keys()) {
 			// A run reopened during its own show gets that show's answer.
 			if (!open.has(runId) && runId !== showing) shownAt.delete(runId);
@@ -246,22 +344,22 @@ export function createAutoRunsService(deps: {
 		showing = runId;
 		shownAt.set(runId, now());
 		const startedIn = generation;
-		const event = await readDetail(runId);
+		const { event, logs } = await readDetail(runId);
 		showing = null;
 		if (startedIn === generation && !stopped) {
 			for (const [viewerId, view] of views) {
 				if (view.runId === runId) tell(detailListeners, viewerId, event);
 			}
+			if (logs && openRunIds().has(runId)) attachPeeks(runId, logs);
 		}
 		scheduleShow();
 	}
 
-	async function readDetail(runId: string): Promise<AutoRunDetailEvent> {
-		const failure = (message: string): AutoRunDetailEvent => ({
-			runId,
-			ok: false,
-			failedAt: now(),
-			message,
+	async function readDetail(
+		runId: string,
+	): Promise<{ event: AutoRunDetailEvent; logs?: Map<string, string> }> {
+		const failure = (message: string) => ({
+			event: { runId, ok: false as const, failedAt: now(), message },
 		});
 		try {
 			const result = await deps.cli.show(runId);
@@ -269,8 +367,13 @@ export function createAutoRunsService(deps: {
 			// whisper exits 0 on a busy database and leaves the phases out.
 			if (result.data.phases.length === 0)
 				return failure("whisper's database is busy");
-			const detail = toDetail(result.data, await deps.origins());
-			return { runId, ok: true, readAt: now(), detail };
+			const { detail, logs } = await toDetail(
+				result.data,
+				await deps.origins(),
+				async (sessionLog) =>
+					(await resolveLog(sessionLog, deps.stateRoot)) !== null,
+			);
+			return { event: { runId, ok: true, readAt: now(), detail }, logs };
 		} catch (e) {
 			return failure(messageOf(e));
 		}
@@ -384,14 +487,11 @@ export function createAutoRunsService(deps: {
 		},
 		setView(viewerId, view) {
 			const { runId } = view;
+			const joined = runId !== null && runId !== views.get(viewerId)?.runId;
 			// A run this viewer newly opened is read at once.
-			if (
-				runId !== null &&
-				runId !== views.get(viewerId)?.runId &&
-				runId !== showing
-			)
-				shownAt.delete(runId);
+			if (joined && runId !== showing) shownAt.delete(runId);
 			views.set(viewerId, view);
+			if (joined) restartPeeks(runId);
 			schedule();
 			scheduleShow();
 		},
@@ -408,6 +508,10 @@ export function createAutoRunsService(deps: {
 			if (views.get(viewerId)?.runId !== runId) return;
 			shownAt.delete(runId);
 			scheduleShow();
+		},
+		onPeek(cb) {
+			peekListeners.add(cb);
+			return () => peekListeners.delete(cb);
 		},
 		readTurn(runId, turnId, before) {
 			const startedIn = generation;
@@ -427,8 +531,10 @@ export function createAutoRunsService(deps: {
 			stopped = true;
 			clearTimeout(timer);
 			clearTimeout(showTimer);
+			stopAllPeeks();
 			listeners.clear();
 			detailListeners.clear();
+			peekListeners.clear();
 		},
 	};
 }
