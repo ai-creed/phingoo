@@ -2,21 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
 	PersistedSavedWorkspace,
 	PersistedWorkspaceStateV2,
-	PersistedWorktreeSession,
 	RestorePreference,
 	WorkspaceSnapshot,
 } from "../../shared/models/persisted-workspace-state";
-import {
-	buildSavedWorkspace,
-	mergePendingIntoSaved,
-} from "../features/workspace/logic/workspace-persistence";
+import { buildSavedWorkspace } from "../features/workspace/logic/workspace-persistence";
 import { RepositoryInput } from "../features/repository/RepositoryInput";
 import { RestorePrompt } from "../features/repository/RestorePrompt";
 import { type SessionSidebarWorkspace } from "../features/workspace/components/SessionSidebar";
 import { sortSidebarWorkspaces } from "../features/workspace/logic/sort-sidebar-workspaces";
 import { useCollapsedWorkspaces } from "../features/workspace/logic/use-collapsed-workspaces";
 import { useExpandedProcesses } from "../features/workspace/logic/use-expanded-processes";
-import { MAX_FLOATING_SHELLS } from "../features/workspace/logic/workspace-state";
+import {
+	MAX_FLOATING_SHELLS,
+	pendingSessionOf,
+} from "../features/workspace/logic/workspace-state";
 import { PresetManager } from "../features/terminals/components/PresetManager";
 import { CompanionViewer } from "../features/review/components/CompanionViewer";
 import { CompanionDivider } from "../features/review/components/CompanionDivider";
@@ -78,7 +77,6 @@ import { detectPlatform } from "./shortcut-registry";
 import { useWindowFocus } from "./hooks/use-window-focus";
 import { useWorkspacePersistence } from "./hooks/use-workspace-persistence";
 import { useWorkspaceLifecycle } from "./hooks/use-workspace-lifecycle";
-import { usePendingRestores } from "./hooks/use-pending-restores";
 import { useBackgroundHydration } from "./hooks/use-background-hydration";
 import { useWorkspaceRemoval } from "./hooks/use-workspace-removal";
 import { useWorktreeSelection } from "./hooks/use-worktree-selection";
@@ -568,14 +566,6 @@ function AppContent() {
 
 	const [startupError, setStartupError] = useState<string | null>(null);
 	const [restoreWarning, setRestoreWarning] = useState<string | null>(null);
-	// Tagged pending-restore map: worktreeId -> { workspaceId, session }. The tag
-	// lets the persist path re-serialise each pending session into its OWNING
-	// workspace snapshot, including background-hydrated (inactiveLive) workspaces.
-	const {
-		pendingRestoreSessions,
-		pendingRestoreSessionsRef,
-		setPendingRestoreSessions,
-	} = usePendingRestores();
 
 	// ---------------------------------------------------------------------------
 	// Startup / restore effect
@@ -921,39 +911,24 @@ function AppContent() {
 	// ---------------------------------------------------------------------------
 
 	const persistableStateV2: PersistedWorkspaceStateV2 = useMemo(() => {
-		// Group pending sessions by their OWNING workspace id so each workspace's
-		// snapshot re-serialises only its own pending (unvisited / missing-worktree)
-		// sessions — spec §4.4, applied to non-active workspaces too, not just the
-		// active one as the previous active-only orphan merge did.
-		const pendingByWorkspaceId = new Map<string, PersistedWorktreeSession[]>();
-		for (const entry of Object.values(pendingRestoreSessions)) {
-			const list = pendingByWorkspaceId.get(entry.workspaceId);
-			if (list) list.push(entry.session);
-			else pendingByWorkspaceId.set(entry.workspaceId, [entry.session]);
-		}
-
 		const workspaces = appWorkspaces.workspaceOrder.flatMap((wsId) => {
 			const ws = appWorkspaces.workspacesById[wsId];
 			if (!ws) return [];
 
-			const pendingForWs = pendingByWorkspaceId.get(ws.workspaceId) ?? [];
-
-			// Dormant workspaces: preserve the original persisted snapshot, but still
-			// re-serialise any of its pending sessions whose worktree is missing.
-			if (!ws.workspaceState && ws.persistedSnapshot) {
-				return [mergePendingIntoSaved(ws.persistedSnapshot, pendingForWs)];
+			// Dormant workspaces: preserve the original persisted snapshot.
+			if (!ws.workspaceState) {
+				return ws.persistedSnapshot ? [ws.persistedSnapshot] : [];
 			}
-			if (!ws.workspaceState) return [];
 
-			// Live workspaces (active or background-hydrated inactiveLive): build from
-			// runtime state, then re-serialise pending sessions absent from it.
-			const base = buildSavedWorkspace(
-				ws.workspaceId,
-				ws.repository.rootPath,
-				ws.repository.repoId ?? null,
-				ws.workspaceState,
-			);
-			return [mergePendingIntoSaved(base, pendingForWs)];
+			// Live workspaces (active or background-hydrated inactiveLive).
+			return [
+				buildSavedWorkspace(
+					ws.workspaceId,
+					ws.repository.rootPath,
+					ws.repository.repoId ?? null,
+					ws.workspaceState,
+				),
+			];
 		});
 
 		// When no workspaces are loaded but we have a saved snapshot (e.g. after
@@ -978,7 +953,7 @@ function AppContent() {
 			workspaceOrder: appWorkspaces.workspaceOrder,
 			workspaces: effectiveWorkspaces,
 		};
-	}, [appWorkspaces, restorePreference, pendingRestoreSessions, savedSnapshot]);
+	}, [appWorkspaces, restorePreference, savedSnapshot]);
 
 	const persistableStateJson = useMemo(
 		() => JSON.stringify(persistableStateV2),
@@ -1280,7 +1255,8 @@ function AppContent() {
 		activeSessionProcessCount: activeSession?.processSessionIds.length ?? 0,
 		// One that is not opened yet has its saved terminals still to come.
 		hasActiveSession:
-			!!activeSession && !pendingRestoreSessions[activeSession.worktreeId],
+			!!activeSession &&
+			!pendingSessionOf(workspaceState, activeSession.worktreeId),
 		// null while the agent-CLI probe is still loading, so the hook defers
 		// rather than racing a default shell in before detection resolves.
 		agentsAvailable:
@@ -1305,9 +1281,6 @@ function AppContent() {
 		savedDormantWorkspaces,
 		setSavedSnapshot,
 		setRestorePreference,
-		pendingRestoreSessions,
-		pendingRestoreSessionsRef,
-		setPendingRestoreSessions,
 		persistRestorePreference: (preference) => {
 			void updateSettings({ restorePreference: preference });
 		},
@@ -1436,7 +1409,6 @@ function AppContent() {
 		rows: autoRunRows,
 		whisperStates,
 		getWorkspaceStateById,
-		pendingRestoreSessionsRef,
 		selectWorktree: handleSelectSidebarWorktree,
 		selectMainWorktree: handleSelectMainWorktree,
 		dispatchTo: createScopedWorkspaceDispatch,

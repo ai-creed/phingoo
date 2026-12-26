@@ -1,23 +1,12 @@
 import type { Worktree } from "../../../../shared/models/worktree";
-import type { WorkspaceState } from "./workspace-state";
+import type { WorktreeSession } from "../../../../shared/models/worktree-session";
+import { pendingSessionOf, type WorkspaceState } from "./workspace-state";
 import type {
 	PersistedProcessSession,
 	PersistedSavedWorkspace,
 	PersistedWorktreeSession,
 	WorkspaceSnapshot,
 } from "../../../../shared/models/persisted-workspace-state";
-
-/**
- * A pending worktree-session restore, tagged with the id of the workspace that
- * owns it. The renderer keeps ALL unvisited (and missing-worktree) sessions in a
- * single pending map keyed by worktreeId; the tag lets the persist path route
- * each pending session back into its owning workspace's snapshot (spec §4.4),
- * even for non-active workspaces hydrated in the background.
- */
-export type PendingRestoreEntry = {
-	workspaceId: string;
-	session: PersistedWorktreeSession;
-};
 
 /**
  * Returns true when the loaded repo likely corresponds to the saved snapshot,
@@ -115,55 +104,70 @@ export function relocateSnapshot(
 	};
 }
 
+const persistedSession = (
+	session: WorktreeSession,
+	state: WorkspaceState,
+): PersistedWorktreeSession => ({
+	worktreeId: session.worktreeId,
+	title: session.title,
+	note: session.note,
+	reviewMode: session.reviewMode,
+	viewerOpen: session.viewerOpen,
+	viewerFull: session.viewerFull,
+	filesPaneMode: session.filesPaneMode,
+	viewerMode: session.viewerMode,
+	selectedFilePath: session.selectedFilePath,
+	selectedChangedFilePath: session.selectedChangedFilePath,
+	selectedCommitSha: session.selectedCommitSha,
+	selectedCommitFilePath: session.selectedCommitFilePath,
+	activeProcessSessionId: session.activeProcessSessionId,
+	terminalLayoutId: session.terminalLayoutId,
+	slotProcessIds: session.slotProcessIds,
+	reviewSidebarWidth: session.reviewSidebarWidth,
+	reviewedFiles: session.reviewedFiles,
+	reviewOverviewExpanded: session.reviewOverviewExpanded,
+	nextAdHocNumber: state.nextAdHocNumberByWorktreeId[session.worktreeId] ?? 1,
+	processSessions: session.processSessionIds
+		.map((id) => state.processSessionsById[id])
+		.filter((process): process is NonNullable<typeof process> => !!process)
+		.map<PersistedProcessSession>((process) => ({
+			id: process.id,
+			origin: process.origin,
+			presetId: process.presetId,
+			label: process.label,
+			command: process.command,
+			pinned: process.pinned,
+			terminalSessionId: process.terminalSessionId,
+			resumeCommand: process.resumeCommand,
+		})),
+});
+
+/**
+ * What to save of a workspace. A session that is not opened yet is saved as it
+ * was, since the one in its place is still empty; so is one whose worktree is
+ * missing (restore spec §4.4).
+ */
 export function buildWorkspaceSnapshot(
 	repositoryPath: string,
 	repoId: string | null,
 	state: WorkspaceState,
 ): WorkspaceSnapshot {
+	const { sessionsByWorktreeId, pendingRestoreSessions } = state;
 	return {
 		repositoryPath,
 		repoId,
 		selectedWorktreeId: state.selectedWorktreeId,
 		commandPresets: state.commandPresets,
-		worktreeSessions: Object.values(state.sessionsByWorktreeId).map(
-			(session) => ({
-				worktreeId: session.worktreeId,
-				title: session.title,
-				note: session.note,
-				reviewMode: session.reviewMode,
-				viewerOpen: session.viewerOpen,
-				viewerFull: session.viewerFull,
-				filesPaneMode: session.filesPaneMode,
-				viewerMode: session.viewerMode,
-				selectedFilePath: session.selectedFilePath,
-				selectedChangedFilePath: session.selectedChangedFilePath,
-				selectedCommitSha: session.selectedCommitSha,
-				selectedCommitFilePath: session.selectedCommitFilePath,
-				activeProcessSessionId: session.activeProcessSessionId,
-				terminalLayoutId: session.terminalLayoutId,
-				slotProcessIds: session.slotProcessIds,
-				reviewSidebarWidth: session.reviewSidebarWidth,
-				reviewedFiles: session.reviewedFiles,
-				reviewOverviewExpanded: session.reviewOverviewExpanded,
-				nextAdHocNumber:
-					state.nextAdHocNumberByWorktreeId[session.worktreeId] ?? 1,
-				processSessions: session.processSessionIds
-					.map((id) => state.processSessionsById[id])
-					.filter(
-						(process): process is NonNullable<typeof process> => !!process,
-					)
-					.map<PersistedProcessSession>((process) => ({
-						id: process.id,
-						origin: process.origin,
-						presetId: process.presetId,
-						label: process.label,
-						command: process.command,
-						pinned: process.pinned,
-						terminalSessionId: process.terminalSessionId,
-						resumeCommand: process.resumeCommand,
-					})),
-			}),
-		),
+		worktreeSessions: [
+			...Object.values(sessionsByWorktreeId).map(
+				(session) =>
+					pendingSessionOf(state, session.worktreeId) ??
+					persistedSession(session, state),
+			),
+			...pendingRestoreSessions.filter(
+				({ worktreeId }) => !sessionsByWorktreeId[worktreeId],
+			),
+		],
 	};
 }
 
@@ -178,48 +182,6 @@ export function buildSavedWorkspace(
 		repositoryPath,
 		repoId,
 		snapshot: buildWorkspaceSnapshot(repositoryPath, repoId, state),
-	};
-}
-
-/**
- * Spec §4.4: a pending (unvisited, or missing-worktree) session must survive
- * EVERY persist write, for non-active workspaces too. `workspace/restoreSnapshot`
- * only ever materialises the SELECTED worktree into live state — every other
- * worktree's session in `saved` is a present-but-empty placeholder produced by
- * `buildWorkspaceSnapshot`. A pending entry means "the live copy is an
- * unmaterialized placeholder", so pending sessions are replacement-wins: for
- * each pending session, replace the saved snapshot's session with the same
- * `worktreeId` (or append it when no such session exists). Returns the SAME
- * `saved` reference only when `pending` is empty, so callers avoid needless
- * re-serialisation churn.
- */
-export function mergePendingIntoSaved(
-	saved: PersistedSavedWorkspace,
-	pending: PersistedWorktreeSession[],
-): PersistedSavedWorkspace {
-	if (pending.length === 0) return saved;
-
-	const pendingByWorktreeId = new Map(
-		pending.map((session) => [session.worktreeId, session]),
-	);
-	const existingIds = new Set(
-		saved.snapshot.worktreeSessions.map((session) => session.worktreeId),
-	);
-	const merged = saved.snapshot.worktreeSessions.map(
-		(session) => pendingByWorktreeId.get(session.worktreeId) ?? session,
-	);
-	for (const session of pendingByWorktreeId.values()) {
-		if (!existingIds.has(session.worktreeId)) {
-			merged.push(session);
-		}
-	}
-
-	return {
-		...saved,
-		snapshot: {
-			...saved.snapshot,
-			worktreeSessions: merged,
-		},
 	};
 }
 

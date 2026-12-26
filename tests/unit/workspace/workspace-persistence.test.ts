@@ -4,7 +4,6 @@ import {
 	buildSavedWorkspace,
 	buildWorkspaceSnapshot,
 	findSavedWorkspaceMatch,
-	mergePendingIntoSaved,
 	relocateSnapshot,
 	shouldReattachSnapshot,
 } from "../../../src/features/workspace/logic/workspace-persistence";
@@ -17,10 +16,7 @@ import {
 	PersistedWorkspaceStateSchema,
 	WorkspaceSnapshotSchema,
 } from "../../../shared/models/persisted-workspace-state";
-import type {
-	PersistedSavedWorkspace,
-	WorkspaceSnapshot,
-} from "../../../shared/models/persisted-workspace-state";
+import type { WorkspaceSnapshot } from "../../../shared/models/persisted-workspace-state";
 
 it("serializes multiple workspaces into one persisted file", () => {
 	const parsed = PersistedWorkspaceStateSchema.parse({
@@ -1052,30 +1048,25 @@ describe("reviewSidebarWidth persistence", () => {
 	});
 });
 
-function makeSavedWorkspace(
-	repositoryPath: string,
-	sessions: WorkspaceSnapshot["worktreeSessions"],
-): PersistedSavedWorkspace {
-	return {
-		workspaceId: repositoryPath,
-		repositoryPath,
-		repoId: null,
-		snapshot: {
-			repositoryPath,
-			repoId: null,
-			selectedWorktreeId: sessions[0]?.worktreeId ?? null,
-			commandPresets: [],
-			worktreeSessions: sessions,
-		},
-	};
-}
+describe("buildWorkspaceSnapshot of sessions that are not opened yet", () => {
+	const saveWith = (...pending: WorkspaceSnapshot["worktreeSessions"]) =>
+		buildWorkspaceSnapshot("/repos/b", null, {
+			...createWorkspaceState([
+				{
+					id: "/repos/b",
+					repositoryId: "repo-1",
+					branchName: "main",
+					path: "/repos/b",
+					label: "main",
+					isMain: true,
+				},
+			]),
+			pendingRestoreSessions: pending,
+		}).worktreeSessions;
 
-describe("mergePendingIntoSaved", () => {
-	it("appends sessions whose worktree is missing from the snapshot", () => {
-		const saved = makeSavedWorkspace("/repos/b", [makeSession("/repos/b")]);
+	it("appends sessions whose worktree is missing from the state", () => {
 		const orphan = makeSession("/repos/b-deleted-worktree");
-		const merged = mergePendingIntoSaved(saved, [orphan]);
-		expect(merged.snapshot.worktreeSessions.map((s) => s.worktreeId)).toEqual([
+		expect(saveWith(orphan).map((s) => s.worktreeId)).toEqual([
 			"/repos/b",
 			"/repos/b-deleted-worktree",
 		]);
@@ -1083,25 +1074,16 @@ describe("mergePendingIntoSaved", () => {
 
 	it("replaces a present-but-empty session with the rich pending version", () => {
 		// restoreSnapshot only ever materialises the SELECTED worktree into live
-		// state; buildWorkspaceSnapshot then re-serializes every OTHER worktree
-		// as present-but-empty. A pending entry means "the live copy is an
-		// unmaterialized placeholder" — the pending version must win, replacing
-		// (not duplicating) the placeholder so its rich data survives the write.
-		const placeholder = makeSession("/repos/b");
-		const saved = makeSavedWorkspace("/repos/b", [placeholder]);
+		// state; every OTHER worktree is present-but-empty there. A pending entry
+		// means "the live copy is an unmaterialized placeholder" — the pending
+		// version must win, replacing (not duplicating) the placeholder so its
+		// rich data survives the write.
 		const richPending = makeSession("/repos/b", "resume here");
 
-		const merged = mergePendingIntoSaved(saved, [richPending]);
+		const saved = saveWith(richPending);
 
-		expect(merged.snapshot.worktreeSessions).toHaveLength(1);
-		expect(
-			merged.snapshot.worktreeSessions.find((s) => s.worktreeId === "/repos/b"),
-		).toBe(richPending);
-	});
-
-	it("returns the same reference when the pending list is empty", () => {
-		const saved = makeSavedWorkspace("/repos/b", [makeSession("/repos/b")]);
-		expect(mergePendingIntoSaved(saved, [])).toBe(saved);
+		expect(saved).toHaveLength(1);
+		expect(saved[0]).toBe(richPending);
 	});
 });
 

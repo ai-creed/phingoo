@@ -2,14 +2,11 @@ import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import {
 	WorkspaceSnapshotSchema,
 	type PersistedSavedWorkspace,
+	type PersistedWorktreeSession,
 } from "../../../shared/models/persisted-workspace-state";
 import type { Repository } from "../../../shared/models/repository";
 import type { Worktree } from "../../../shared/models/worktree";
-import {
-	buildSavedWorkspace,
-	mergePendingIntoSaved,
-	type PendingRestoreEntry,
-} from "../../../src/features/workspace/logic/workspace-persistence";
+import { buildSavedWorkspace } from "../../../src/features/workspace/logic/workspace-persistence";
 import { createWorkspaceState } from "../../../src/features/workspace/logic/workspace-state";
 
 export const repo = (rootPath: string): Repository => ({
@@ -103,19 +100,18 @@ export const loadedWorkspace = (
 	loadError: null,
 });
 
-/** What the next save writes as the note of a worktree. */
-export function nextSavedNote(
+/** What the next save writes for a worktree. */
+export function nextSaved(
 	{ workspaceId, repository, workspaceState }: AppWorkspace,
-	pending: Record<string, PendingRestoreEntry>,
 	worktreeId: string,
-): string | undefined {
+): PersistedWorktreeSession | undefined {
 	const { rootPath, repoId } = repository;
-	return mergePendingIntoSaved(
-		buildSavedWorkspace(workspaceId, rootPath, repoId, workspaceState!),
-		Object.values(pending)
-			.filter((entry) => entry.workspaceId === workspaceId)
-			.map((entry) => entry.session),
+	return buildSavedWorkspace(
+		workspaceId,
+		rootPath,
+		repoId,
+		workspaceState!,
 	).snapshot.worktreeSessions.find(
 		(session) => session.worktreeId === worktreeId,
-	)?.note;
+	);
 }

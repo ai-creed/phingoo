@@ -1,11 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useState } from "react";
-import type { Dispatch, SetStateAction } from "react";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
 import { useWorkspaceRemoval } from "../../../src/app/hooks/use-workspace-removal";
 import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
-import { usePendingRestores } from "../../../src/app/hooks/use-pending-restores";
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
 import { useAutoRunNavigation } from "../../../src/app/hooks/use-auto-run-navigation";
 import type { AutoRunJump } from "../../../shared/contracts/auto-runs";
@@ -16,7 +14,6 @@ import {
 	type AppWorkspacesState,
 } from "../../../src/features/workspace/logic/app-workspaces-state";
 import { createWorkspaceState } from "../../../src/features/workspace/logic/workspace-state";
-import type { PendingRestoreEntry } from "../../../src/features/workspace/logic/workspace-persistence";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import {
 	PersistedWorktreeSessionSchema,
@@ -26,7 +23,7 @@ import {
 import {
 	dormantWorkspace,
 	loadedWorkspace,
-	nextSavedNote,
+	nextSaved,
 	repo,
 	savedWithTerminals,
 	savedWorkspace,
@@ -78,22 +75,25 @@ function makeHarness(initial: AppWorkspacesState) {
 		registry.current = appWorkspacesReducer(registry.current, action);
 	};
 
-	let pendingState: Record<string, PendingRestoreEntry> = {};
-	const setPendingRestoreSessions: Dispatch<
-		SetStateAction<Record<string, PendingRestoreEntry>>
-	> = (updater) => {
-		pendingState =
-			typeof updater === "function" ? updater(pendingState) : updater;
-	};
-
+	const stateOf = (workspaceId: string) =>
+		registry.current.workspacesById[workspaceId]?.workspaceState ?? null;
 	const options = lifecycleOptions({
 		appWorkspacesRef: registry,
 		dispatchAppWorkspaces,
-		setPendingRestoreSessions,
+		getWorkspaceStateById: stateOf,
 		createSession: createSessionMock,
 	});
 
-	return { options, registry, appDispatchLog, pending: () => pendingState };
+	return {
+		options,
+		registry,
+		appDispatchLog,
+		/** The worktrees whose saved sessions wait. */
+		pending: (workspaceId: string) =>
+			stateOf(workspaceId)?.pendingRestoreSessions.map(
+				({ worktreeId }) => worktreeId,
+			),
+	};
 }
 
 describe("activateWorkspace on a dormant workspace", () => {
@@ -127,15 +127,10 @@ describe("activateWorkspace on a dormant workspace", () => {
 		]);
 		const { result } = renderHook(() => {
 			const workspaces = useActiveWorkspace();
-			const restores = usePendingRestores();
 			const lifecycle = useWorkspaceLifecycle(
-				lifecycleOptions({
-					...workspaces,
-					...restores,
-					createSession: createSessionMock,
-				}),
+				lifecycleOptions({ ...workspaces, createSession: createSessionMock }),
 			);
-			return { workspaces, restores, lifecycle };
+			return { workspaces, lifecycle };
 		});
 		act(() =>
 			result.current.workspaces.dispatchAppWorkspaces({
@@ -148,7 +143,7 @@ describe("activateWorkspace on a dormant workspace", () => {
 			await result.current.lifecycle.activateWorkspace("workspace:repoB");
 		});
 
-		const { workspaces, restores } = result.current;
+		const { workspaces } = result.current;
 		expect(
 			workspaces.workspaceState.sessionsByWorktreeId["/repos/repoB-feature"]
 				.processSessionIds,
@@ -157,8 +152,8 @@ describe("activateWorkspace on a dormant workspace", () => {
 			workspaces.workspaceState.processSessionsById["p:/repos/repoB-feature"]
 				.terminalSessionId,
 		).toBe("reopened");
-		expect(Object.keys(restores.pendingRestoreSessions)).toEqual([
-			"/repos/repoB",
+		expect(workspaces.workspaceState.pendingRestoreSessions).toEqual([
+			saved.snapshot.worktreeSessions[0],
 		]);
 	});
 });
@@ -242,8 +237,6 @@ describe("while a dormant workspace reopens its terminals", () => {
 		const setWorkspacePickerOpen = vi.fn();
 		const hook = renderHook(() => {
 			const workspaces = useActiveWorkspace();
-			const restores = usePendingRestores();
-			const pending = restores.pendingRestoreSessions;
 			const [savedSnapshot, setSavedSnapshot] =
 				useState<WorkspaceSnapshot | null>(null);
 			const removal = useWorkspaceRemoval({
@@ -255,7 +248,6 @@ describe("while a dormant workspace reopens its terminals", () => {
 			const lifecycle = useWorkspaceLifecycle(
 				lifecycleOptions({
 					...workspaces,
-					...restores,
 					savedSnapshot,
 					setSavedSnapshot,
 					setWorkspacePickerOpen,
@@ -267,7 +259,6 @@ describe("while a dormant workspace reopens its terminals", () => {
 				rows: [],
 				whisperStates: new Map(),
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
-				pendingRestoreSessionsRef: restores.pendingRestoreSessionsRef,
 				selectWorktree: selection.handleSelectSidebarWorktree,
 				selectMainWorktree: selection.handleSelectMainWorktree,
 				dispatchTo: workspaces.createScopedWorkspaceDispatch,
@@ -276,14 +267,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 				openRunInOverlay: vi.fn(),
 				closeInsights,
 			});
-			return {
-				workspaces,
-				lifecycle,
-				removal,
-				selection,
-				navigation,
-				pending,
-			};
+			return { workspaces, lifecycle, removal, selection, navigation };
 		});
 		const now = () => hook.result.current;
 		const register = (workspace: AppWorkspace) =>
@@ -359,8 +343,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 				act(() => setNote(worktreeId, note)),
 			finish: () => act(async () => finishReopening()),
 			/** What the next save writes for a worktree of B. */
-			savedNote: (worktreeId: string) =>
-				nextSavedNote(entry(B), now().pending, worktreeId),
+			savedNote: (worktreeId: string) => nextSaved(entry(B), worktreeId)?.note,
 			/** Note and terminals, in the stored state and in the active ref. */
 			expectSession(worktreeId: string, note: string, terminal: string) {
 				const states = [stored(B)];
@@ -960,14 +943,10 @@ describe("hydrateWorkspace", () => {
 			harness.appDispatchLog.some((a) => a.type === "workspace/select"),
 		).toBe(false);
 		// Every saved session became pending (terminals lazy) — selected included.
-		expect(Object.keys(harness.pending())).toEqual([
+		expect(harness.pending("workspace:repoB")).toEqual([
 			"/repos/repoB",
 			"/repos/repoB-feature",
 		]);
-		// Entries are tagged with the reopened workspace id.
-		expect(harness.pending()["/repos/repoB"].workspaceId).toBe(
-			"workspace:repoB",
-		);
 		expect(createSessionMock).not.toHaveBeenCalled();
 	});
 
@@ -1117,9 +1096,9 @@ describe("hydrateWorkspace", () => {
 		expect(
 			harness.appDispatchLog.some((a) => a.type === "workspace/remove"),
 		).toBe(false);
-		// The pending map must not be touched either — activateWorkspace owns
-		// this workspace's state now.
-		expect(harness.pending()).toEqual({});
+		// No saved session may wait again either — activateWorkspace owns this
+		// workspace's state now.
+		expect(harness.pending("workspace:repoB")).toEqual([]);
 	});
 
 	it("R1: does not downgrade a live workspace when hydration fails after the registry goes live mid-flight", async () => {
@@ -1175,7 +1154,7 @@ describe("hydrateWorkspace", () => {
 	});
 });
 
-describe("activateWorkspace — pending-restore-map pruning (R2)", () => {
+describe("activateWorkspace — pending sessions of other workspaces (R2)", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
@@ -1225,14 +1204,17 @@ describe("activateWorkspace — pending-restore-map pruning (R2)", () => {
 			},
 		});
 		// Workspace C: already hydrated live by the background queue, with its own
-		// pending (unvisited) entry sitting in the shared map.
+		// pending (unvisited) entry.
 		state = appWorkspacesReducer(state, {
 			type: "workspace/register",
 			workspace: {
 				workspaceId: "workspace:repoC",
 				repository: repo("/repos/repoC"),
 				worktrees: [worktree("/repos/repoC", true)],
-				workspaceState: createWorkspaceState([worktree("/repos/repoC", true)]),
+				workspaceState: {
+					...createWorkspaceState([worktree("/repos/repoC", true)]),
+					pendingRestoreSessions: [pendingSession("/repos/repoC")],
+				},
 				persistedSnapshot: null,
 				hydrationState: "inactiveLive",
 				loadError: null,
@@ -1240,33 +1222,14 @@ describe("activateWorkspace — pending-restore-map pruning (R2)", () => {
 		});
 
 		const harness = makeHarness(state);
-
-		// Seed the shared pending map as if background hydration already ran:
-		// a stale entry for A (from a previous, now-superseded hydration) and a
-		// live entry for C.
-		harness.options.setPendingRestoreSessions({
-			"/repos/repoA-stale": {
-				workspaceId: "workspace:repoA",
-				session: pendingSession("/repos/repoA-stale"),
-			},
-			"/repos/repoC": {
-				workspaceId: "workspace:repoC",
-				session: pendingSession("/repos/repoC"),
-			},
-		});
-
 		const { result } = renderHook(() => useWorkspaceLifecycle(harness.options));
 		await result.current.activateWorkspace("workspace:repoA");
 
-		const pending = harness.pending();
 		// C's entry must survive untouched — activating A must not wipe it.
-		expect(pending["/repos/repoC"]?.workspaceId).toBe("workspace:repoC");
-		// A's stale entry is gone, replaced by the fresh hydration's own entries.
-		expect(pending["/repos/repoA-stale"]).toBeUndefined();
-		// A's fresh pending entry (the non-selected feature worktree) is present,
-		// tagged to the reopened workspace id.
-		expect(pending["/repos/repoA-feature"]?.workspaceId).toBe(
-			"workspace:repoA",
+		expect(harness.pending("workspace:repoC")).toEqual(["/repos/repoC"]);
+		// A's pending entry (the non-selected feature worktree) is present.
+		expect(harness.pending("workspace:repoA")).toContain(
+			"/repos/repoA-feature",
 		);
 	});
 });

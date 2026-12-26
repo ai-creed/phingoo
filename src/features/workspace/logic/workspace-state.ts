@@ -414,8 +414,17 @@ export function createWorkspaceState(worktrees: Worktree[]): WorkspaceState {
 		nextAdHocNumberByWorktreeId: Object.fromEntries(
 			worktrees.map((worktree) => [worktree.id, 1]),
 		),
+		pendingRestoreSessions: [],
 	};
 }
+
+export const pendingSessionOf = (
+	state: WorkspaceState,
+	worktreeId: string,
+): PersistedWorktreeSession | undefined =>
+	state.pendingRestoreSessions.find(
+		(session) => session.worktreeId === worktreeId,
+	);
 
 const attentionRank: Record<ProcessAttentionState, number> = {
 	idle: 0,
@@ -615,6 +624,7 @@ export function workspaceReducer(
 			...base,
 			selectedWorktreeId,
 			commandPresets: pruneRetiredDefaults(action.snapshot.commandPresets),
+			pendingRestoreSessions: action.snapshot.worktreeSessions,
 		};
 
 		const selectedSession = action.snapshot.worktreeSessions.find(
@@ -631,7 +641,13 @@ export function workspaceReducer(
 	}
 
 	if (action.type === "session/restoreSnapshot") {
-		return restorePersistedSession(state, action.snapshot, action.workspaceId);
+		const { snapshot, workspaceId } = action;
+		return {
+			...restorePersistedSession(state, snapshot, workspaceId),
+			pendingRestoreSessions: state.pendingRestoreSessions.filter(
+				({ worktreeId }) => worktreeId !== snapshot.worktreeId,
+			),
+		};
 	}
 
 	if (action.type === "workspace/reconcileWorktrees") {

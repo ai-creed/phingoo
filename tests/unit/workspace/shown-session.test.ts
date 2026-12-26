@@ -2,7 +2,6 @@ import { act, renderHook } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
-import { usePendingRestores } from "../../../src/app/hooks/use-pending-restores";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
 import { useWorkspaceRemoval } from "../../../src/app/hooks/use-workspace-removal";
 import { useWorktreeInventory } from "../../../src/app/hooks/use-worktree-inventory";
@@ -14,7 +13,7 @@ import type { Worktree } from "../../../shared/models/worktree";
 import {
 	dormantWorkspace,
 	loadedWorkspace,
-	nextSavedNote,
+	nextSaved,
 	savedWithTerminals,
 	worktree,
 } from "../helpers/saved-workspace";
@@ -108,12 +107,10 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 	const { result, unmount } = renderHook(
 		() => {
 			const workspaces = useActiveWorkspace();
-			const restores = usePendingRestores();
 			const terminals = { stopSession, removeSession: () => {} };
 			const lifecycle = useWorkspaceLifecycle(
 				lifecycleOptions({
 					...workspaces,
-					...restores,
 					...terminals,
 					createSession,
 					sendInput: async (id, data) =>
@@ -123,7 +120,7 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 			const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
 			const refresh = useWorktreeInventory({ ...workspaces, ...terminals });
 			const removal = useWorkspaceRemoval({ ...workspaces, ...terminals });
-			return { workspaces, restores, lifecycle, selection, refresh, removal };
+			return { workspaces, lifecycle, selection, refresh, removal };
 		},
 		{ wrapper: strict ? StrictMode : undefined },
 	);
@@ -235,11 +232,8 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 		note: (worktreeId: string) =>
 			stateB().sessionsByWorktreeId[worktreeId]?.note,
 		savedNote: (worktreeId: string) =>
-			nextSavedNote(
-				now().workspaces.appWorkspaces.workspacesById[B],
-				now().restores.pendingRestoreSessions,
-				worktreeId,
-			),
+			nextSaved(now().workspaces.appWorkspaces.workspacesById[B], worktreeId)
+				?.note,
 		/** The terminal in each of its panes. */
 		panes: (worktreeId: string) =>
 			stateB().sessionsByWorktreeId[worktreeId].processSessionIds.map(

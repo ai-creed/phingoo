@@ -14,10 +14,10 @@ import type {
 	WhisperStates,
 } from "../../features/workflows/hooks/use-whisper-state";
 import { workflowAttention } from "../../features/workflows/logic/workflow-lens";
-import type { PendingRestoreEntry } from "../../features/workspace/logic/workspace-persistence";
-import type {
-	WorkspaceAction,
-	WorkspaceState,
+import {
+	pendingSessionOf,
+	type WorkspaceAction,
+	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
 
 type Dispatch = (action: WorkspaceAction) => void;
@@ -58,9 +58,6 @@ type Options = {
 	rows: AutoRunRow[];
 	whisperStates: WhisperStates;
 	getWorkspaceStateById: (workspaceId: string) => WorkspaceState | null;
-	pendingRestoreSessionsRef: MutableRefObject<
-		Record<string, PendingRestoreEntry>
-	>;
 	selectWorktree: (workspaceId: string, worktreeId: string) => Promise<boolean>;
 	selectMainWorktree: (workspaceId: string) => Promise<boolean>;
 	dispatchTo: (workspaceId: string) => Dispatch;
@@ -162,18 +159,14 @@ export function useAutoRunNavigation(options: Options) {
 		workspaceId: string,
 		worktreeId: string,
 	): Promise<void> {
-		const {
-			rows,
-			getWorkspaceStateById,
-			pendingRestoreSessionsRef,
-			selectWorktree,
-		} = latest.current;
+		const { rows, getWorkspaceStateById, selectWorktree } = latest.current;
 		const marked = runOfWorktree(rows, workspaceId, worktreeId);
+		const state = getWorkspaceStateById(workspaceId);
 		if (
 			marked &&
 			!worktreeHasTerminals(
-				getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[worktreeId],
-				pendingRestoreSessionsRef.current[worktreeId]?.session,
+				state?.sessionsByWorktreeId[worktreeId],
+				state ? pendingSessionOf(state, worktreeId) : undefined,
 			)
 		) {
 			openRun(marked.run.id);

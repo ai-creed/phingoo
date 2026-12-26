@@ -113,6 +113,12 @@ The sidebar drops the placeholder for hydrated workspaces and renders their real
 
 `pendingRestoreSessions` (worktreeId → saved session) extends to hold entries for all hydrated workspaces. Worktree ids are absolute paths, hence globally unique, so the flat map is sufficient. First visit to a worktree fires `recreatePersistedProcesses` for it (adopt live PTY when present — renderer reload; otherwise fresh spawn + command replay per Subsystem C) and clears the entry.
 
+**Amended 2026-12-27.** Worktree ids are not unique: git can give a folder that one repository no longer uses to another, so two workspaces can have saved a session at one path. The flat map is replaced by a list in each workspace's own state:
+
+- `WorkspaceState.pendingRestoreSessions` holds the saved sessions of that workspace that are not opened yet, those of missing worktrees included. Whoever reads or opens one names the workspace and the worktree. The list goes when its workspace is removed.
+- Title and note do not wait. From the load on they live in the workspace state for every listed worktree, so rows show the saved title, a rename or an agent's note reaches an unopened session, and a save and the opening take both from there. Only the rest of a saved session waits.
+- A session ends with its worktree, opened or not: a later worktree at the same path starts empty. Only a session whose worktree was already missing when the workspace was loaded is kept (4.4).
+
 ### 4.4 Failure handling
 
 - `openRepository` fails (path deleted, not a repo) → workspace stays `dormant` with `loadError` set; sidebar shows the error state; the saved snapshot is **not** dropped from disk; queue continues. Clicking retries via `activateWorkspace`.

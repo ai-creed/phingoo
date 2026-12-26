@@ -2,7 +2,6 @@ import { act, renderHook } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
-import { usePendingRestores } from "../../../src/app/hooks/use-pending-restores";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
@@ -11,7 +10,7 @@ import type { Worktree } from "../../../shared/models/worktree";
 import {
 	dormantWorkspace,
 	loadedWorkspace,
-	nextSavedNote,
+	nextSaved,
 	repo,
 	savedWithTerminals,
 	worktree,
@@ -111,12 +110,10 @@ function setup({
 		});
 	const { result, unmount } = renderHook(() => {
 		const workspaces = useActiveWorkspace();
-		const restores = usePendingRestores();
 		const [savedSnapshot, setSavedSnapshot] = useState(atStartup);
 		const lifecycle = useWorkspaceLifecycle(
 			lifecycleOptions({
 				...workspaces,
-				...restores,
 				savedSnapshot,
 				setSavedSnapshot,
 				setWorkspacePickerOpen,
@@ -125,7 +122,7 @@ function setup({
 			}),
 		);
 		const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
-		return { workspaces, restores, lifecycle, selection };
+		return { workspaces, lifecycle, selection };
 	});
 	const now = () => result.current;
 	act(() => {
@@ -203,11 +200,7 @@ function setup({
 			);
 		},
 		savedNote: (worktreeId: string, workspaceId = B) =>
-			nextSavedNote(
-				entry(workspaceId),
-				now().restores.pendingRestoreSessions,
-				worktreeId,
-			),
+			nextSaved(entry(workspaceId), worktreeId)?.note,
 		/** Each step is rendered before the next. */
 		run: async (...steps: Step[]) => {
 			for (const step of steps) await does(() => fire(step));

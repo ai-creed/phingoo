@@ -5,7 +5,6 @@ import {
 	useAutoRunNavigation,
 } from "../../../src/app/hooks/use-auto-run-navigation";
 import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
-import { usePendingRestores } from "../../../src/app/hooks/use-pending-restores";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
 import {
@@ -13,8 +12,10 @@ import {
 	registerInlineEditor,
 } from "../../../src/features/viewer/inline-editor-registry";
 import { useWhisperState } from "../../../src/features/workflows/hooks/use-whisper-state";
-import type { PendingRestoreEntry } from "../../../src/features/workspace/logic/workspace-persistence";
-import { PersistedWorktreeSessionSchema } from "../../../shared/models/persisted-workspace-state";
+import {
+	PersistedWorktreeSessionSchema,
+	type PersistedWorktreeSession,
+} from "../../../shared/models/persisted-workspace-state";
 import {
 	createWorkspaceState,
 	workspaceReducer,
@@ -163,7 +164,8 @@ afterEach(() => {
 
 type Setup = {
 	rows?: AutoRunRow[];
-	pending?: Record<string, PendingRestoreEntry>;
+	/** Of ws-1. */
+	pending?: PersistedWorktreeSession[];
 	workAreaWidth?: number | null;
 	dormant?: boolean;
 	activate?: () => Promise<never>;
@@ -183,7 +185,6 @@ function setup(options: Setup = {}) {
 	const hook = renderHook(
 		({ rows, whisper = [] }: Props) => {
 			const workspaces = useActiveWorkspace();
-			const restores = usePendingRestores();
 			const activateWorkspace = async (workspaceId: string) => {
 				if (options.activate) return options.activate();
 				const target =
@@ -201,7 +202,7 @@ function setup(options: Setup = {}) {
 				return workspaceId;
 			};
 			const { openSavedSession } = useWorkspaceLifecycle(
-				lifecycleOptions({ ...workspaces, ...restores }),
+				lifecycleOptions(workspaces),
 			);
 			const selection = useWorktreeSelection({
 				...workspaces,
@@ -214,7 +215,6 @@ function setup(options: Setup = {}) {
 					whisper.map((state) => [state.worktreeId, state]),
 				),
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
-				pendingRestoreSessionsRef: restores.pendingRestoreSessionsRef,
 				selectWorktree: selection.handleSelectSidebarWorktree,
 				selectMainWorktree: selection.handleSelectMainWorktree,
 				dispatchTo: workspaces.createScopedWorkspaceDispatch,
@@ -222,15 +222,18 @@ function setup(options: Setup = {}) {
 					options.workAreaWidth === undefined ? 1200 : options.workAreaWidth,
 				...spies,
 			});
-			return { workspaces, restores, navigation };
+			return { workspaces, navigation };
 		},
 		{ initialProps: { rows: options.rows ?? [] } as Props },
 	);
 	act(() => {
-		const { workspaces: registry, restores } = hook.result.current;
-		const { dispatchAppWorkspaces } = registry;
-		restores.setPendingRestoreSessions(options.pending ?? {});
-		dispatchAppWorkspaces(registration("ws-1", loadedState("ws-1")));
+		const { dispatchAppWorkspaces } = hook.result.current.workspaces;
+		dispatchAppWorkspaces(
+			registration("ws-1", {
+				...loadedState("ws-1"),
+				pendingRestoreSessions: options.pending ?? [],
+			}),
+		);
 		dispatchAppWorkspaces(
 			registration("ws-2", options.dormant ? null : loadedState("ws-2")),
 		);
@@ -332,7 +335,7 @@ describe("selecting a sidebar row", () => {
 		});
 		const app = setup({
 			rows: [runAt("ws-1", "main-1")],
-			pending: { "main-1": { workspaceId: "ws-1", session: saved } },
+			pending: [saved],
 		});
 		app.dispatchIn("ws-1", {
 			type: "session/selectWorktree",

@@ -1,0 +1,286 @@
+import { act, renderHook } from "@testing-library/react";
+import { useState } from "react";
+import { vi } from "vitest";
+import {
+	useActiveWorkspace,
+	type UseActiveWorkspace,
+} from "../../../src/app/hooks/use-active-workspace";
+import { useAutoRunNavigation } from "../../../src/app/hooks/use-auto-run-navigation";
+import { useProcessActions } from "../../../src/app/hooks/use-process-actions";
+import { useTerminalRuntime } from "../../../src/app/hooks/use-terminal-runtime";
+import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
+import { useWorkspaceRemoval } from "../../../src/app/hooks/use-workspace-removal";
+import { useWorktreeActions } from "../../../src/app/hooks/use-worktree-actions";
+import { useWorktreeInventory } from "../../../src/app/hooks/use-worktree-inventory";
+import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
+import { installNoteBridgeReceiver } from "../../../src/features/workspace/logic/note-bridge-receiver";
+import type { WorkspaceAction } from "../../../src/features/workspace/logic/workspace-state";
+import type {
+	AutoRunJump,
+	AutoRunRow,
+} from "../../../shared/contracts/auto-runs";
+import type {
+	NoteBridgeReply,
+	NoteBridgeRequest,
+} from "../../../shared/contracts/note-bridge";
+import type { AppWorkspace } from "../../../shared/models/app-workspace";
+import type {
+	CreateWorktreePreview,
+	RemoveWorktreePreview,
+} from "../../../shared/models/worktree-lifecycle";
+import { backend } from "./fake-desktop";
+import { nextSaved } from "./saved-workspace";
+import { lifecycleOptions } from "./workspace-lifecycle-options";
+
+vi.mock("../../../src/lib/desktop-client", async () => {
+	const { desktopClient } = await import("./fake-desktop");
+	return desktopClient;
+});
+vi.mock("../../../src/features/ui/toast/ToastProvider", () => ({
+	notifyToast: () => {},
+}));
+vi.mock("../../../src/features/terminals/logic/terminal-registry", () => ({
+	terminalRegistry: { start() {}, release() {}, write() {} },
+}));
+
+type Options = {
+	rows?: AutoRunRow[];
+	/** Rendered along with the hooks of the app. */
+	useAlso?: (workspaces: UseActiveWorkspace) => void;
+};
+
+/**
+ * The hooks that own workspaces, sessions and terminals, wired as App does it,
+ * on top of `backend`. The first of `entries` is on the screen.
+ */
+export function renderApp(
+	entries: AppWorkspace[],
+	{ rows = [], useAlso }: Options = {},
+) {
+	const openedRuns: string[] = [];
+	let pushJump: (target: AutoRunJump) => void = () => {};
+	(window as unknown as { phingoo: unknown }).phingoo = {
+		autoRuns: {
+			openRun: async (runId: string) => {
+				openedRuns.push(runId);
+				return { target: "window" };
+			},
+			onJump: (cb: typeof pushJump) => {
+				pushJump = cb;
+				return () => {};
+			},
+		},
+	};
+
+	const { result, unmount } = renderHook(() => {
+		const workspaces = useActiveWorkspace();
+		const { activeWorkspaceId, worktrees, workspaceState } = workspaces;
+		const terminals = useTerminalRuntime({
+			...workspaces,
+			getVisibleProcessIds: () => [],
+			getActiveWorktreeId: () => null,
+		});
+		const processes = useProcessActions({
+			...workspaces,
+			...terminals,
+			workspaceId: activeWorkspaceId,
+			worktree:
+				worktrees.find(({ id }) => id === workspaceState.selectedWorktreeId) ??
+				null,
+			outputPreviewBuffersRef: { current: new Map() },
+		});
+		const lifecycle = useWorkspaceLifecycle(
+			lifecycleOptions({ ...workspaces, ...terminals }),
+		);
+		const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
+		const refresh = useWorktreeInventory({ ...workspaces, ...terminals });
+		const removal = useWorkspaceRemoval({ ...workspaces, ...terminals });
+		const [form, fill] = useState({
+			name: "",
+			title: "",
+			created: null as CreateWorktreePreview | null,
+			removed: null as RemoveWorktreePreview | null,
+		});
+		const worktreeActions = useWorktreeActions({
+			...workspaces,
+			...terminals,
+			workspaceId: activeWorkspaceId,
+			createPreview: form.created,
+			createName: form.name,
+			createBaseBranch: null,
+			createSessionTitle: form.title,
+			setCreateBusy: () => {},
+			setCreateDialogOpen: () => {},
+			setCreateName: () => {},
+			setCreateSessionTitle: () => {},
+			setCreatePreview: () => {},
+			setCreateError: () => {},
+			removePreview: form.removed,
+			setRemoveBusy: () => {},
+			setRemoveDialogOpen: () => {},
+			setRemoveTargetId: () => {},
+			setRemovePreview: () => {},
+			setRemoveError: () => {},
+			forgetDefaultShellEnsuredForWorktree: () => {},
+			refreshWorktreeInventory: refresh,
+		});
+		const navigation = useAutoRunNavigation({
+			rows,
+			whisperStates: new Map(),
+			getWorkspaceStateById: workspaces.getWorkspaceStateById,
+			selectWorktree: selection.handleSelectSidebarWorktree,
+			selectMainWorktree: selection.handleSelectMainWorktree,
+			dispatchTo: workspaces.createScopedWorkspaceDispatch,
+			workAreaWidth: null,
+			requestTerminalFocus: () => {},
+			openRunInOverlay: () => {},
+			closeInsights: () => {},
+		});
+		useAlso?.(workspaces);
+		return {
+			workspaces,
+			processes,
+			lifecycle,
+			refresh,
+			removal,
+			fill,
+			worktreeActions,
+			navigation,
+		};
+	});
+	const now = () => result.current;
+
+	/** Rendered right after the events, like clicks, and then as they go on. */
+	const does = async (...events: (() => unknown)[]) => {
+		act(() => {
+			for (const event of events) {
+				// The app shows what fails; a test looks at what is left.
+				void Promise.resolve(event()).catch(() => {});
+			}
+		});
+		await act(() => new Promise<void>((resolve) => setImmediate(resolve)));
+	};
+	act(() => {
+		for (const workspace of entries) {
+			now().workspaces.dispatchAppWorkspaces({
+				type: "workspace/register",
+				workspace,
+			});
+		}
+	});
+
+	const entry = (workspaceId: string) =>
+		now().workspaces.appWorkspaces.workspacesById[workspaceId];
+	const state = (workspaceId: string) =>
+		now().workspaces.getWorkspaceStateById(workspaceId);
+	const session = (workspaceId: string, worktreeId: string) =>
+		state(workspaceId)?.sessionsByWorktreeId[worktreeId];
+	const processes = (workspaceId: string) =>
+		Object.values(state(workspaceId)?.processSessionsById ?? {});
+	const dispatch = (workspaceId: string, action: WorkspaceAction) =>
+		does(() =>
+			now().workspaces.createScopedWorkspaceDispatch(workspaceId)(action),
+		);
+
+	return {
+		does,
+		unmount,
+		openedRuns,
+
+		hydrate: (workspaceId: string) =>
+			does(() => now().lifecycle.hydrateWorkspace(workspaceId)),
+		header: (workspaceId: string) =>
+			does(() => now().lifecycle.activateWorkspace(workspaceId)),
+		row: (workspaceId: string, worktreeId: string) =>
+			does(() => now().navigation.selectRow(workspaceId, worktreeId)),
+		jump: (workspaceId: string) =>
+			does(() => pushJump({ kind: "workspace", workspaceId })),
+		add: (path: string) => does(() => now().lifecycle.handleLoadPath(path)),
+		remove: (workspaceId: string) =>
+			does(() => {
+				vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+				return now().removal.handleRemoveWorkspace(workspaceId);
+			}),
+		refresh: () => does(() => now().refresh()),
+		createWorktree: async (name: string, title = "") => {
+			const created = {} as CreateWorktreePreview;
+			await does(() =>
+				now().fill((form) => ({ ...form, name, title, created })),
+			);
+			await does(() => now().worktreeActions.handleConfirmCreateWorktree());
+		},
+		removeWorktree: async (worktreeId: string) => {
+			const removed = { worktreeId } as RemoveWorktreePreview;
+			await does(() => now().fill((form) => ({ ...form, removed })));
+			await does(() => now().worktreeActions.handleConfirmRemoveWorktree());
+		},
+		type: (workspaceId: string, worktreeId: string, note: string) =>
+			dispatch(workspaceId, { type: "session/setNote", worktreeId, note }),
+		rename: (workspaceId: string, worktreeId: string, title: string) =>
+			dispatch(workspaceId, { type: "session/setTitle", worktreeId, title }),
+		/** As an agent does it, by the worktree; resolves to what it is told. */
+		askForNote: async (worktreeId: string, append?: string) => {
+			const replies: NoteBridgeReply[] = [];
+			await does(() => {
+				let handle: (request: NoteBridgeRequest) => void = () => {};
+				const stop = installNoteBridgeReceiver({
+					workspaces: {
+						forEach: (cb) => {
+							const { workspaceOrder } =
+								now().workspaces.appWorkspacesRef.current;
+							for (const id of workspaceOrder) {
+								const each = state(id);
+								if (each) cb(id, each);
+							}
+						},
+					},
+					dispatchTo: (workspaceId, action) =>
+						now().workspaces.createScopedWorkspaceDispatch(workspaceId)(action),
+					api: {
+						onRequest: (cb) => {
+							handle = cb;
+							return () => {};
+						},
+						sendReply: (reply) => void replies.push(reply),
+						sendReady: () => {},
+						sendGoodbye: () => {},
+					},
+				});
+				handle(
+					append === undefined
+						? { id: "1", op: "read", worktreeId }
+						: { id: "1", op: "append", worktreeId, title: "T", body: append },
+				);
+				stop();
+			});
+			return replies[0];
+		},
+		addShell: () => does(() => now().processes.handleAddAdHoc()),
+		restart: (processId: string) =>
+			does(() => now().processes.handleRestartProcess(processId)),
+		close: (processId: string) =>
+			does(() => now().processes.handleCloseProcess(processId)),
+		/** Lets the call that has waited longest go on, or the one at `index`. */
+		release: (index = 0) => does(backend.held.splice(index, 1)[0].go),
+
+		active: () => now().workspaces.appWorkspaces.activeWorkspaceId,
+		entry,
+		state,
+		session,
+		saved: (workspaceId: string, worktreeId: string) =>
+			nextSaved(entry(workspaceId), worktreeId),
+		processes,
+		/** The terminal in each pane of a session. */
+		panes: (workspaceId: string, worktreeId: string) =>
+			(session(workspaceId, worktreeId)?.processSessionIds ?? []).map(
+				(id) => state(workspaceId)?.processSessionsById[id]?.terminalSessionId,
+			),
+		/** Terminals that run and that no pane shows. */
+		hidden: () => {
+			const shown = Object.keys(
+				now().workspaces.appWorkspaces.workspacesById,
+			).flatMap((id) => processes(id).map((each) => each.terminalSessionId));
+			return [...backend.running.keys()].filter((id) => !shown.includes(id));
+		},
+	};
+}

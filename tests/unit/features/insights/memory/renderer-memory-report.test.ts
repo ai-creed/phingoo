@@ -51,6 +51,7 @@ function stateOf(...sessions: ProcessSession[]): WorkspaceState {
 		processSessionsById: Object.fromEntries(sessions.map((s) => [s.id, s])),
 		sessionsByWorktreeId: {},
 		nextAdHocNumberByWorktreeId: {},
+		pendingRestoreSessions: [],
 	};
 }
 

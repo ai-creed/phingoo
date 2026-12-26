@@ -97,17 +97,16 @@ function makeHarness(
 		workspaceId: "ws-1",
 		snapshot: session,
 	});
+	const loaded = loadedWorkspace("ws-1", [worktree]);
+	loaded.workspaceState!.pendingRestoreSessions = [session];
 
 	const options = lifecycleOptions({
 		appWorkspacesRef: {
 			current: {
 				activeWorkspaceId: "ws-1",
 				workspaceOrder: ["ws-1"],
-				workspacesById: { "ws-1": loadedWorkspace("ws-1", [worktree]) },
+				workspacesById: { "ws-1": loaded },
 			},
-		},
-		pendingRestoreSessionsRef: {
-			current: { "wt-1": { workspaceId: "ws-1", session } },
 		},
 		createScopedWorkspaceDispatch: () => dispatch,
 		getWorkspaceStateById: () => opened,

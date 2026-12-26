@@ -13,6 +13,7 @@ function makeState(overrides: Partial<WorkspaceState> = {}): WorkspaceState {
 		processSessionsById: {},
 		sessionsByWorktreeId: {},
 		nextAdHocNumberByWorktreeId: {},
+		pendingRestoreSessions: [],
 		...overrides,
 	};
 }

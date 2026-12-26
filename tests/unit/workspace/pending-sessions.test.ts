@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { AutoRunRow } from "../../../shared/contracts/auto-runs";
+import { renderApp } from "../helpers/app-hooks";
+import { backend } from "../helpers/fake-desktop";
+import {
+	dormantWorkspace,
+	savedWithTerminals,
+	worktree,
+} from "../helpers/saved-workspace";
+import { makeRow } from "../plugins/helpers/make-auto-run-json";
+
+const A = "workspace:A";
+const B = "workspace:B";
+const MAIN_A = "/repos/A";
+const MAIN_B = "/repos/B";
+const LINKED = "/work/linked";
+
+beforeEach(() => backend.reset());
+
+const trees = (main: string, ...linked: string[]) => [
+	worktree(main, true),
+	...linked.map((id) => worktree(id, false)),
+];
+
+/** Saved with a note and one pane per session, both named after `name`. */
+function saved(name: string, workspaceId: string, main: string) {
+	const workspace = savedWithTerminals(workspaceId, main, [main, LINKED], main);
+	for (const session of workspace.snapshot.worktreeSessions) {
+		session.note = `${name}'s note`;
+		session.processSessions[0].id = `${name}:${session.worktreeId}`;
+	}
+	return workspace;
+}
+
+describe("two workspaces that saved a session at one path", () => {
+	/** The folder was B's when B was saved, and is A's now. */
+	const start = (rows: AutoRunRow[] = []) => {
+		backend.folders = { [MAIN_A]: A, [MAIN_B]: B };
+		backend.worktrees = { [A]: trees(MAIN_A, LINKED), [B]: trees(MAIN_B) };
+		const ofA = saved("A", A, MAIN_A);
+		if (rows.length > 0) ofA.snapshot.worktreeSessions[1].processSessions = [];
+		return renderApp(
+			[dormantWorkspace(ofA), dormantWorkspace(saved("B", B, MAIN_B))],
+			{ rows },
+		);
+	};
+	type App = ReturnType<typeof start>;
+	const loads = {
+		"A in the background": (app: App) => app.hydrate(A),
+		"B in the background": (app: App) => app.hydrate(B),
+		"A by a click": (app: App) => app.header(A),
+		"B by a click": (app: App) => app.header(B),
+	};
+	const orders: [keyof typeof loads, keyof typeof loads][] = [
+		["A in the background", "B in the background"],
+		["B in the background", "A in the background"],
+		["A by a click", "B in the background"],
+		["B in the background", "A by a click"],
+		["B by a click", "A by a click"],
+		["A by a click", "B by a click"],
+	];
+
+	describe.each(orders)("loaded: %s, then %s", (first, second) => {
+		it("each saves its own", async () => {
+			const app = start();
+			await loads[first](app);
+			await loads[second](app);
+
+			expect(app.saved(A, LINKED)?.note).toBe("A's note");
+			expect(app.saved(B, LINKED)?.note).toBe("B's note");
+		});
+
+		it.each([
+			["after both loads", false],
+			["between them", true],
+		])("each has its own when A's is opened %s", async (_when, between) => {
+			const app = start();
+			await loads[first](app);
+			if (between) await app.row(A, LINKED);
+			await loads[second](app);
+			await app.row(A, LINKED);
+
+			expect(app.session(A, LINKED)).toMatchObject({
+				note: "A's note",
+				processSessionIds: [`A:${LINKED}`],
+			});
+			expect(app.panes(A, LINKED)).toEqual([expect.any(String)]);
+			expect(app.saved(A, LINKED)?.note).toBe("A's note");
+			expect(app.saved(B, LINKED)?.note).toBe("B's note");
+			expect(app.hidden()).toEqual([]);
+		});
+	});
+
+	it("a marked row without terminals opens its run, whatever the other saved", async () => {
+		const row = makeRow({
+			workspace: { workspaceId: A, name: "A", worktreeId: LINKED },
+		});
+		const app = start([row]);
+		await app.header(A);
+		await app.hydrate(B);
+
+		await app.row(A, LINKED);
+
+		expect(app.openedRuns).toEqual([row.run.id]);
+		expect(app.state(A)?.selectedWorktreeId).toBe(MAIN_A);
+	});
+});
+
+it("what waited in a removed workspace does not come back with another one", async () => {
+	backend.folders = { [MAIN_A]: A, [MAIN_B]: B };
+	backend.worktrees = { [A]: trees(MAIN_A), [B]: trees(MAIN_B, LINKED) };
+	const app = renderApp([
+		dormantWorkspace(savedWithTerminals(A, MAIN_A, [MAIN_A], MAIN_A)),
+		dormantWorkspace(saved("B", B, MAIN_B)),
+	]);
+	await app.header(A);
+	await app.hydrate(B);
+	await app.remove(B);
+	backend.worktrees = { [A]: trees(MAIN_A, LINKED) };
+
+	await app.refresh();
+	await app.row(A, LINKED);
+
+	expect(app.session(A, LINKED)).toMatchObject({
+		note: "",
+		processSessionIds: [],
+	});
+	expect(app.saved(A, LINKED)?.note).toBe("");
+});
