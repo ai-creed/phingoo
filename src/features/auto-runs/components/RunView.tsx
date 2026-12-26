@@ -6,6 +6,7 @@ import type {
 } from "../../../../shared/contracts/auto-runs";
 import { formatShortAge } from "../../workspace/logic/sidebar-shell-summary";
 import { workflowTypeLabel } from "../../workflows/logic/workflow-lens";
+import { useFocusHandover } from "../hooks/use-focus-handover";
 import { useNow } from "../hooks/use-now";
 import { useRunDetail } from "../hooks/use-run-detail";
 import { formatElapsed } from "../logic/ages";
@@ -70,6 +71,7 @@ export function RunView({
 	useEffect(() => {
 		backRef.current?.focus();
 	}, []);
+	const retryRef = useFocusHandover(backRef);
 
 	const fresh = failure ? null : detail;
 	const since = healthSince(run, fresh);
@@ -157,7 +159,12 @@ export function RunView({
 							<div className="ld-err">
 								<p>Could not read this run's timeline.</p>
 								<p className="why">{failure.message}</p>
-								<button type="button" className="idb-act" onClick={retry}>
+								<button
+									type="button"
+									className="idb-act"
+									ref={retryRef}
+									onClick={retry}
+								>
 									retry
 								</button>
 							</div>

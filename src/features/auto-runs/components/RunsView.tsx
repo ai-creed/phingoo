@@ -6,6 +6,7 @@ import {
 	pluginStatusWord,
 } from "../../plugins/logic/plugin-status-label";
 import { formatShortAge } from "../../workspace/logic/sidebar-shell-summary";
+import { useFocusHandover } from "../hooks/use-focus-handover";
 import { useNow } from "../hooks/use-now";
 import { ReadingLine } from "./ReadingLine";
 import { RunView } from "./RunView";
@@ -49,10 +50,12 @@ function Body({
 	now,
 	onOpen,
 	onOpenPlugins,
+	retryRef,
 }: {
 	host: "overlay" | "window";
 	state: AutoRunsState;
 	now: number;
+	retryRef: React.Ref<HTMLButtonElement>;
 	onOpen: (runId: string) => void;
 	onOpenPlugins?: () => void;
 }): React.ReactElement {
@@ -81,6 +84,7 @@ function Body({
 					<button
 						type="button"
 						className="idb-act"
+						ref={retryRef}
 						onClick={() => void window.phingoo?.autoRuns?.refresh()}
 					>
 						retry
@@ -176,6 +180,7 @@ export function RunsView({
 
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const openedRef = useRef<string | null>(null);
+	const retryRef = useFocusHandover(bodyRef);
 	useEffect(() => {
 		if (runId !== null) {
 			openedRef.current = runId;
@@ -230,6 +235,7 @@ export function RunsView({
 							now={now}
 							onOpen={openRun}
 							onOpenPlugins={onOpenPlugins}
+							retryRef={retryRef}
 						/>
 					</>
 				)}

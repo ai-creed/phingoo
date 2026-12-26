@@ -643,6 +643,67 @@ describe("RunView keyboard and focus", () => {
 		expect(onClose).toHaveBeenCalledOnce();
 	});
 
+	const retry = () => screen.getByRole("button", { name: "retry" });
+
+	it("Escape still returns to the board after retry is pressed", async () => {
+		await overlay("a");
+		sendFailure();
+		retry().focus();
+		fireEvent.click(retry());
+		expect(document.activeElement).toBe(back());
+		escape();
+		expect(runView()).toBeNull();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("moves the focus to the back control when a read takes retry away", async () => {
+		await overlay("a");
+		sendFailure();
+		retry().focus();
+		sendDetail(detailOf(run()));
+		expect(document.activeElement).toBe(back());
+	});
+
+	it("leaves the focus where it is when retry goes away without it", async () => {
+		await overlay("a");
+		sendFailure();
+		runsTab().focus();
+		sendDetail(detailOf(run()));
+		expect(document.activeElement).toBe(runsTab());
+	});
+
+	it("Escape still closes the overlay after the board's retry goes away", async () => {
+		await overlay(null);
+		act(() =>
+			pushState({
+				kind: "error",
+				message: "boom",
+				failedAt: NOW,
+				sidebarRuns: [],
+			}),
+		);
+		retry().focus();
+		act(() => pushState(ready([run()])));
+		expect(overlayRoot().contains(document.activeElement)).toBe(true);
+		escape();
+		expect(onClose).toHaveBeenCalledOnce();
+	});
+
+	it("leaves the focus where it is when the board's retry goes away without it", async () => {
+		await overlay(null);
+		act(() =>
+			pushState({
+				kind: "error",
+				message: "boom",
+				failedAt: NOW,
+				sidebarRuns: [],
+			}),
+		);
+		runsTab().focus();
+		act(() => pushState(ready([run()])));
+		expect(document.activeElement).toBe(runsTab());
+	});
+
 	it("in the detached window Escape returns from a run and does nothing on the board", async () => {
 		render(<RunsView host="window" state={ready([run()])} initialRunId="a" />);
 		await act(async () => {});
