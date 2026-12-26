@@ -173,7 +173,6 @@ export function createTurnEntries(
 		get: (turnId: string): TurnEntries => turns.get(turnId)?.view ?? UNREAD,
 		open: openTurn,
 		earlier,
-		refresh,
 		/** The turns that are expanded now. */
 		setOpen(turnIds: Iterable<string>) {
 			const before = open;

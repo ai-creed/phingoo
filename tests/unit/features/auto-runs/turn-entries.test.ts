@@ -322,7 +322,7 @@ describe("turn entries retry and leaving", () => {
 		whisper.release();
 		await settle();
 		store.open("B");
-		store.refresh("A");
+		store.observe("A", true);
 		store.earlier("A");
 		await settle();
 		expect(whisper.read).not.toHaveBeenCalled();
