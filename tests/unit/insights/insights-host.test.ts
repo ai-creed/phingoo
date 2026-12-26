@@ -830,6 +830,34 @@ describe("InsightsHost — producer outbox and lifecycle", () => {
 		await host.whenIdle();
 	});
 
+	it("a count asked for before capture went off is null, also when the draining worker still answers", async () => {
+		const proc = fakeProc();
+		const host = new InsightsHost(
+			baseOpts({
+				forkWorker: () => asProc(proc),
+				collector: fakeCollector(),
+			}),
+		);
+		host.setEnabled(true);
+		proc.emit("spawn");
+		const counts = [
+			host.completedRunCount({ fromMs: 0, toMs: 1 }),
+			host.completedRunCount({ fromMs: 0, toMs: 2 }),
+		];
+
+		host.setEnabled(false);
+		for (const requestId of ["n-1", "n-2"]) {
+			proc.emit("message", {
+				kind: "countResult",
+				requestId,
+				result: 42,
+			} satisfies InsightsWorkerToMain);
+		}
+		await expect(Promise.all(counts)).resolves.toEqual([null, null]);
+		proc.emit("message", { kind: "storeClosed", requestId: "disable-drain" });
+		await host.whenIdle();
+	});
+
 	it("a failed wipe REJECTS deleteAll, still restarts capture, and leaves the transition queue usable", async () => {
 		const procs: FakeProc[] = [];
 		const fork = vi.fn(() => {

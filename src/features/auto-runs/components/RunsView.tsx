@@ -1,6 +1,7 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import type { AutoRunsState } from "../../../../shared/contracts/auto-runs";
+import { useMemoryStatus } from "../../insights/memory/hooks/use-memory-status";
 import {
 	pluginStatusLabel,
 	pluginStatusWord,
@@ -16,8 +17,10 @@ import { RunsBoard } from "./RunsBoard";
 const COUNT_POLL_MS = 60_000;
 
 function useCompletedRunCount(): number | null {
+	const captureOn = useMemoryStatus()?.captureOn === true;
 	const [count, setCount] = useState<number | null>(null);
 	useEffect(() => {
+		if (!captureOn) return;
 		let live = true;
 		const read = async () => {
 			const next = await window.phingoo?.insights?.completedRunCount?.();
@@ -28,8 +31,9 @@ function useCompletedRunCount(): number | null {
 		return () => {
 			live = false;
 			clearInterval(timer);
+			setCount(null);
 		};
-	}, []);
+	}, [captureOn]);
 	return count;
 }
 

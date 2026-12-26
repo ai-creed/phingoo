@@ -363,7 +363,11 @@ export class InsightsHost {
 			// Capture-time consent: the flag flips FIRST, synchronously, so no
 			// engagement can be produced at or after this instant (spec §6/AC5).
 			this.enabled = enabled;
-			if (!enabled) this.memoryStatus = null;
+			if (!enabled) {
+				this.memoryStatus = null;
+				// A draining worker still answers what it was asked before.
+				for (const settle of this.pendingCounts.values()) settle(null);
+			}
 			this.pushMemoryStatus();
 			if (enabled) {
 				// A prior drain closed that worker's store, so it can never write

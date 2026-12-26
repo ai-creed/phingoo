@@ -37,7 +37,10 @@ import electronUpdater from "electron-updater";
 import { startUpdateService } from "./services/update-service.js";
 import { UsageHost, USAGE_SNAPSHOT_CHANNEL } from "./services/usage-host.js";
 import { createUsageSettingsBridge } from "./services/usage-settings-bridge.js";
-import { InsightsHost } from "./services/insights-host.js";
+import {
+	INSIGHTS_MEMORY_STATUS_CHANNEL,
+	InsightsHost,
+} from "./services/insights-host.js";
 import { createInsightsWindowService } from "./services/insights-window.js";
 import {
 	AppFocusCollector,
@@ -405,6 +408,9 @@ app.whenReady().then(async () => {
 		send: (channel, payload) => {
 			if (!mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
 				mainWindow.webContents.send(channel, payload);
+			}
+			if (channel === INSIGHTS_MEMORY_STATUS_CHANNEL) {
+				insightsWindows.webContents()?.send(channel, payload);
 			}
 		},
 		// Read fresh each poll (public, synchronous) so a noticeAck persisted via

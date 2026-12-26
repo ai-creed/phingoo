@@ -771,6 +771,39 @@ test.describe("auto-runs board", () => {
 		await expect(dashboard(h.page)).toHaveCount(0);
 	});
 
+	test("the detached window's count of completed runs follows capture", async () => {
+		h = setUp();
+		h.stub.writeAutoRuns(answers([]));
+		await launch(h);
+		await openRepo(h);
+		const setCapture = (on: boolean) =>
+			h.page.evaluate(
+				(next) =>
+					(
+						window as unknown as {
+							phingoo: {
+								insights: { setEnabled(on: boolean): Promise<void> };
+							};
+						}
+					).phingoo.insights.setEnabled(next),
+				on,
+			);
+		await setCapture(true);
+
+		await openRunsTab(h.page);
+		const opened = h.app!.waitForEvent("window");
+		await dashboard(h.page).getByTitle("Detach into its own window").click();
+		const detached = await opened;
+		await showRunsTab(detached);
+		const count = dashboard(detached).getByText(/completed in the last 7 days/);
+		await expect(count).toBeVisible();
+
+		await setCapture(false);
+		await expect(count).toHaveCount(0);
+		await setCapture(true);
+		await expect(count).toBeVisible();
+	});
+
 	test("a jump to a workspace that is not loaded selects its main session", async () => {
 		h = setUp();
 		const other = createSecondTestRepo();

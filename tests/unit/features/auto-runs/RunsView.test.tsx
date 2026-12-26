@@ -7,6 +7,7 @@ import type {
 	AutoRunRow,
 	AutoRunsState,
 } from "../../../../shared/contracts/auto-runs.js";
+import type { InsightsMemoryStatusSnapshot } from "../../../../shared/contracts/commands.js";
 import type { PluginRuntimeStatus } from "../../../../shared/models/ecosystem-plugin.js";
 import { RunsView } from "../../../../src/features/auto-runs/components/RunsView.js";
 import { makeRow } from "../../plugins/helpers/make-auto-run-json.js";
@@ -18,6 +19,12 @@ const MINUTE = 60_000;
 const setView = vi.fn().mockResolvedValue(undefined);
 const refresh = vi.fn().mockResolvedValue(undefined);
 const completedRunCount = vi.fn();
+const getStatus = vi.fn();
+let pushStatus: (status: InsightsMemoryStatusSnapshot) => void = () => {};
+
+async function setCapture(captureOn: boolean) {
+	await act(async () => pushStatus({ captureOn, status: null }));
+}
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -25,9 +32,19 @@ beforeEach(() => {
 	setView.mockClear();
 	refresh.mockClear();
 	completedRunCount.mockReset().mockResolvedValue(null);
+	getStatus.mockReset().mockResolvedValue({ captureOn: true, status: null });
 	(window as unknown as { phingoo: unknown }).phingoo = {
 		autoRuns: { setView, refresh },
-		insights: { completedRunCount },
+		insights: {
+			completedRunCount,
+			memory: {
+				getStatus,
+				onStatus: (listener: typeof pushStatus) => {
+					pushStatus = listener;
+					return () => {};
+				},
+			},
+		},
 	};
 });
 
@@ -320,6 +337,35 @@ describe("RunsView footer", () => {
 		expect(
 			screen.getByText("4 workflow runs completed in the last 7 days"),
 		).toBeInTheDocument();
+	});
+
+	it("the count is gone as soon as capture goes off, and read again when it goes on", async () => {
+		completedRunCount.mockResolvedValue(4);
+		await show(ready([]));
+		expect(textOf(".idb-foot")).toContain("4 workflow runs completed");
+
+		let answer: (count: number) => void = () => {};
+		completedRunCount.mockReturnValueOnce(
+			new Promise((resolve) => {
+				answer = resolve;
+			}),
+		);
+		await act(() => vi.advanceTimersByTimeAsync(60_000));
+		await setCapture(false);
+		expect(textOf(".idb-foot")).not.toContain("completed");
+		await act(async () => answer(4));
+		expect(textOf(".idb-foot")).not.toContain("completed");
+
+		completedRunCount.mockResolvedValue(5);
+		await setCapture(true);
+		expect(textOf(".idb-foot")).toContain("5 workflow runs completed");
+	});
+
+	it("no count is read while capture is off", async () => {
+		getStatus.mockResolvedValue({ captureOn: false, status: null });
+		await show(ready([]));
+		await act(() => vi.advanceTimersByTimeAsync(60_000));
+		expect(completedRunCount).not.toHaveBeenCalled();
 	});
 
 	it("stops its timers when it unmounts", async () => {

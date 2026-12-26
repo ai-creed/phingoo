@@ -528,6 +528,7 @@ describe("views and paths", () => {
 		};
 		answers["autoRuns.readTurn"] = whisper.read;
 		answers["autoRuns.getState"] = async () => state;
+		answers["insights.memory.onStatus"] = () => () => {};
 
 		const click = async (el: Element) => {
 			fireEvent.click(el);
