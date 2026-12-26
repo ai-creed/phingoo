@@ -9,6 +9,7 @@ import {
 	type ElectronApplication,
 	type Page,
 } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import {
 	appendFileSync,
 	mkdirSync,
@@ -21,6 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { AutoRun, AutoRunShow } from "../../shared/models/auto-run";
+import type { PhingooDesktopApi } from "../../shared/contracts/commands";
 import { phingooOrigin } from "../../shared/contracts/terminal-env";
 import {
 	makeList,
@@ -46,6 +48,7 @@ import {
 	inViewer,
 	mainSessionButton,
 	openViewer,
+	openViewerInMode,
 	selectSession,
 	sessionNav,
 	setWorkAreaWidth,
@@ -57,6 +60,10 @@ import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
 const NEW_WHISPER = "0.25.0";
 const PEEK = "live session · last screen · read-only";
+
+type BridgeWindow = {
+	phingoo: Pick<PhingooDesktopApi, "autoRuns" | "plugins">;
+};
 
 type Harness = {
 	repo: TestRepo;
@@ -228,6 +235,46 @@ async function expectTerminalFocused(
 	await page.keyboard.type(`echo ${marker.slice(0, 1)}""${marker.slice(1)}\n`);
 	await expectLine(page, terminalSessionId, marker);
 }
+
+/** Every process below `pid`, as "<pid> <command>". */
+function descendantsOf(pid: number): string[] {
+	const all = execFileSync("ps", ["-axo", "pid=,ppid=,command="], {
+		encoding: "utf8",
+	})
+		.split("\n")
+		.map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+		.filter((match) => match !== null)
+		.map(([, own, parent, command]) => ({ own, parent, command }));
+	const below = (parent: string): string[] =>
+		all
+			.filter((process) => process.parent === parent)
+			.flatMap(({ own, command }) => [`${own} ${command}`, ...below(own)]);
+	return below(String(pid));
+}
+
+function isRunning(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+const QUITS: [string, (app: ElectronApplication) => Promise<void>][] = [
+	["quitting", (app) => app.evaluate(({ app }) => app.quit())],
+	[
+		// The order the native updater keeps: it closes the windows itself, and
+		// quits once the last one is gone.
+		"restarting for an update",
+		(app) =>
+			app.evaluate(({ app, autoUpdater, BrowserWindow }) => {
+				app.once("window-all-closed", () => app.quit());
+				autoUpdater.emit("before-quit-for-update");
+				for (const window of BrowserWindow.getAllWindows()) window.close();
+			}),
+	],
+];
 
 test.describe("auto-runs board", () => {
 	let h: Harness;
@@ -863,6 +910,75 @@ test.describe("auto-runs board", () => {
 			rmSync(other, { recursive: true, force: true });
 		}
 	});
+
+	test("the board works on after a quit that was canceled", async () => {
+		h = setUp();
+		const before = runIn(h.repo, { id: runId("a1"), name: "before" });
+		const after = runIn(h.repo, { id: runId("b2"), name: "after" });
+		h.stub.writeAutoRuns(answers([before]));
+		await launch(h);
+		const { page } = h;
+		await openRepo(h);
+		await openViewerInMode(page, "files");
+		await ensureReviewRailOpen(page);
+		await page
+			.locator(".shell-list__item--tree")
+			.filter({ hasText: /^README\.md/ })
+			.click();
+		await page.getByRole("button", { name: "Source" }).click();
+		await page.locator(".monaco-editor .view-lines").first().click();
+		await page.keyboard.type("unsaved ");
+		await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
+
+		await h.app!.evaluate(({ app }) => app.quit());
+		const dialog = page.getByRole("dialog", { name: "Unsaved changes" });
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await expect(dialog).toHaveCount(0);
+
+		await openRunsTab(page);
+		await expectBoard(page, [before.id]);
+		h.stub.writeAutoRuns(answers([before, after]));
+		await page.evaluate(() =>
+			(window as unknown as BridgeWindow).phingoo.autoRuns.refresh(),
+		);
+		await expect(boardRow(page, after.id)).toBeVisible({ timeout: 5_000 });
+		await boardRow(page, after.id).click();
+		await expect(runView(page).locator(".tlp")).toBeVisible();
+
+		await page.evaluate(() =>
+			(window as unknown as BridgeWindow).phingoo.plugins.setEnabled(
+				"whisper",
+				false,
+			),
+		);
+		await expect(dashboard(page)).toContainText("The whisper plugin is");
+	});
+
+	for (const [name, quit] of QUITS) {
+		test(`${name} ends the app and every process it started`, async () => {
+			h = setUp();
+			const run = runIn(h.repo, { id: runId("a1"), name: "slow" });
+			h.stub.writeAutoRuns(answers([run], { showDelayMs: 20_000 }));
+			await launch(h);
+			await openRepo(h);
+			await openRunsTab(h.page);
+			await boardRow(h.page, run.id).click();
+			await expect
+				.poll(() => h.stub.autoRunInvocations().map(({ argv }) => argv[1]))
+				.toContain("show");
+			const main = h.app!.process();
+			const started = descendantsOf(main.pid!);
+			expect(started.join("\n")).toContain(`auto-run show ${run.id}`);
+
+			const ended = new Promise((resolve) => main.once("exit", resolve));
+			await quit(h.app!);
+			expect(await ended).toBe(0);
+			h.app = undefined;
+			await expect
+				.poll(() => started.filter((line) => isRunning(Number.parseInt(line))))
+				.toEqual([]);
+		});
+	}
 });
 
 // One app for the four steps of the jump: the runs name the ids of its

@@ -221,6 +221,9 @@ app.whenReady().then(async () => {
 	});
 
 	const mainWindow = createMainWindow(shellEventLog);
+	// The plugins outlive the window during a quit, and a destroyed window throws.
+	const mainContents = () =>
+		mainWindow.isDestroyed() ? null : mainWindow.webContents;
 	void showMigrationNotices({
 		notices: migration.notices,
 		appData: migration.appData,
@@ -472,8 +475,7 @@ app.whenReady().then(async () => {
 			}),
 		resolveWorktreeId: (workspaceRoot) =>
 			worktreePathResolver.resolve(workspaceRoot),
-		pushState: (states) =>
-			pushWhisperState(() => mainWindow.webContents, states),
+		pushState: (states) => pushWhisperState(mainContents, states),
 		// E2e seam: the live-socket scenario sets this to 60s so a fast UI update
 		// can only have come from the event-socket path, not from polling.
 		// NaN/empty guard: a malformed value must fall back to the driver
@@ -547,8 +549,7 @@ app.whenReady().then(async () => {
 	}
 
 	const samanthaFocusWorktree = createFocusWorktreeEffect({
-		send: (payload) =>
-			pushSamanthaFocusWorktree(() => mainWindow.webContents, payload),
+		send: (payload) => pushSamanthaFocusWorktree(mainContents, payload),
 		raiseWindow: () => {
 			if (!mainWindow.isDestroyed()) {
 				mainWindow.show();
@@ -648,8 +649,7 @@ app.whenReady().then(async () => {
 		sliceSource: samanthaSliceSource,
 		subscribeReviews: (cb) => reviewCommentService.onChange(() => cb()),
 		subscribeWorktrees: (cb) => workspaceRegistry.onChange(cb),
-		pushHealth: (health) =>
-			pushSamanthaHealth(() => mainWindow.webContents, health),
+		pushHealth: (health) => pushSamanthaHealth(mainContents, health),
 		focusWorktree: samanthaFocusWorktree,
 		webSocketImpl: globalThis.WebSocket as unknown as WebSocketCtor,
 		log: (message, error) => console.error(message, error),
@@ -869,7 +869,7 @@ app.whenReady().then(async () => {
 			agentClis: () => capabilityProbes.probeAgentClis(),
 			invalidate: () => capabilityProbes.invalidate(),
 		},
-		getWebContents: () => mainWindow.webContents,
+		getWebContents: mainContents,
 		ingestSamanthaSessionSlice: (slice) =>
 			samanthaDriver.ingestSessionSlice(slice),
 		reconnectSamantha: () => samanthaDriver.reconnectNow(),
@@ -1138,8 +1138,7 @@ app.whenReady().then(async () => {
 	const autoRunsIpc = registerAutoRunsIpc({
 		ipcMain,
 		service: autoRuns,
-		mainWindow: () =>
-			mainWindow.isDestroyed() ? null : mainWindow.webContents,
+		mainWindow: mainContents,
 		insightsWindow: () => insightsWindows.webContents(),
 		raiseMainWindow: () => {
 			if (mainWindow.isDestroyed()) return;
@@ -1172,12 +1171,16 @@ app.whenReady().then(async () => {
 		agentAttentionBridge.dispose();
 		agentResumeBridge.dispose();
 		usageHost.stop();
-		pluginIpc.dispose();
 		xbpIpc.dispose();
+	});
+	// Not at before-quit: the close gate can still cancel the quit, and the
+	// plugins and the runs board have to work on then.
+	app.on("will-quit", () => {
 		offWorkspaceWrites();
 		offWhisperStatus();
 		autoRunsIpc.dispose();
 		autoRuns.stop();
+		pluginIpc.dispose();
 		void pluginRegistry.stopAll();
 		pluginConfig.dispose();
 	});
