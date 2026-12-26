@@ -726,16 +726,18 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				return;
 			}
 
-			// A state registered here would make that load give up what was saved.
-			if (await loadedByAnother(newWorkspaceId)) {
+			// A state registered here would make a load give up what was saved,
+			// whether it began before or while the worktrees are listed.
+			const newWorktrees = (await loadedByAnother(newWorkspaceId))
+				? null
+				: await repositoryClient.listWorktrees(newWorkspaceId);
+			if (!newWorktrees || (await loadedByAnother(newWorkspaceId))) {
 				setError(null);
 				setStartupError(null);
 				setRestoreWarning(null);
 				setWorkspacePickerOpen(false);
 				return;
 			}
-
-			const newWorktrees = await repositoryClient.listWorktrees(newWorkspaceId);
 
 			if (shouldReattachSnapshot(newRepo, savedSnapshot)) {
 				const originalSnapshot = savedSnapshot!;

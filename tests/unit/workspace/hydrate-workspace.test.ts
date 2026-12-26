@@ -733,6 +733,36 @@ describe("while a dormant workspace reopens its terminals", () => {
 		expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
 	});
 
+	it.each([
+		["opens the repository", true],
+		["reopens the terminals", false],
+	])(
+		"a workspace whose load begins while its path is being added gets its saved sessions once (the load %s)",
+		async (_name, stillOpening) => {
+			const trees = [worktree(MAIN_B, true), worktree(FEATURE_B, false)];
+			let list!: () => void;
+			listWorktreesMock.mockImplementationOnce(
+				() => new Promise((resolve) => (list = () => resolve(trees))),
+			);
+			const app = setup();
+			const { done } = await app.beginAdd();
+			const opening = stillOpening ? holdOpening() : undefined;
+			await app.jump(B);
+
+			await act(async () => list());
+			await opening?.succeed(B, MAIN_B);
+			app.type(FEATURE_B, "typed");
+			await app.finish();
+			await done;
+
+			app.expectSession(FEATURE_B, "typed", "t1");
+			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+			expect(createSessionMock).toHaveBeenCalledTimes(2);
+			expect(app.active()).toBe(B);
+			expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
+		},
+	);
+
 	it("a path is added although a load of its workspace fails meanwhile", async () => {
 		const opening = holdOpening();
 		const app = setup();
