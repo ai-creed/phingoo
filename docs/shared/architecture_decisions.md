@@ -247,6 +247,7 @@ Integrate peer apps through a static in-process driver registry, not a dynamic p
 - Probes run via a single cached capability-probe service; probing never blocks the main process boot.
 - Peer state is read-only under provisional read contracts; a driver may not write to the peer's data.
 - Commands route through the peer's own CLI with argv arrays and a JSONL audit log.
+- Read-only polls of a peer's CLI are written to the audit log only when they fail.
 - Renderer surfaces are exposed via typed IPC (no raw Node access in the renderer).
 - A driver may only ever degrade itself — its failure must not affect any other part of the app.
 

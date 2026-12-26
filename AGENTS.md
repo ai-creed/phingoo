@@ -18,6 +18,7 @@ Keep these workflow priorities intact:
 - active branch and worktree context should be hard to miss
 - session state should stay simple unless real usage proves otherwise
 - agent handoff during review may flow through generic agent-pull surfaces (e.g. local MCP tools the agent calls); the app does not push to vendor APIs
+- the insights dashboard may show read-only status of auto-runs across all workspaces; that view does not act on them
 
 Do not expand the product scope into:
 
