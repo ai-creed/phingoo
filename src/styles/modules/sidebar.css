@@ -195,7 +195,15 @@
 		font-weight: 700;
 	}
 
+	/* A finished run's dot takes the marker cell's corner. */
+	.shell-sidebar__marker > .shell-sidebar__row-ready-dot {
+		position: absolute;
+		top: 2px;
+		right: 2px;
+	}
+
 	.shell-sidebar__marker {
+		position: relative;
 		display: inline-grid;
 		place-items: center;
 		width: 100%;
@@ -605,6 +613,12 @@
 		width: 6px;
 		height: 6px;
 		border-radius: 50%;
+	}
+
+	/* In a folded header the dot sits at the far end, past the remove button. */
+	.shell-sidebar__workspace-header > .shell-sidebar__workspace-rollup-dot {
+		flex: 0 0 auto;
+		margin-right: var(--space-3);
 	}
 
 	.shell-sidebar__workspace-rollup-dot[data-tier="actionRequired"] {
@@ -1550,7 +1564,8 @@
 			.shell-sidebar__item,
 			.shell-sidebar__card-task,
 			.shell-sidebar__processes,
-			.workflow-row
+			.workflow-row,
+			.run-card
 		) {
 		opacity: 0.6;
 	}

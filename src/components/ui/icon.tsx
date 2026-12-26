@@ -63,6 +63,7 @@ export const ICON_GLYPHS = {
 	list: { fallback: "≡", nf: "" }, // nf-fa-list U+F03A
 	expand: { fallback: "⤢", nf: "" }, // nf-fa-expand U+F065
 	columns: { fallback: "▥", nf: "" }, // octicon columns U+F4B4
+	robot: { fallback: "🤖", nf: "\u{F167A}" }, // nf-md-robot_outline
 	"table-columns": { fallback: "▥", nf: "" }, // nf-fa-columns U+F0DB
 } as const;
 
