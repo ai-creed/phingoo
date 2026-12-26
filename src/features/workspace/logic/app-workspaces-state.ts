@@ -31,22 +31,6 @@ export function createAppWorkspacesState(): AppWorkspacesState {
 	};
 }
 
-/**
- * Whether the sessions of a workspace, in use or saved, belong to the folder
- * these worktrees were listed for. The path of a repository does not tell: it is
- * spelled as the operator typed it.
- */
-export function hasSessionsIn(
-	{ workspaceState, persistedSnapshot }: AppWorkspace,
-	worktrees: Worktree[],
-): boolean {
-	const mainId = worktrees.find((worktree) => worktree.isMain)?.id;
-	const sessions = workspaceState
-		? Object.values(workspaceState.sessionsByWorktreeId)
-		: (persistedSnapshot?.snapshot.worktreeSessions ?? []);
-	return sessions.some((session) => session.worktreeId === mainId);
-}
-
 export function appWorkspacesReducer(
 	state: AppWorkspacesState,
 	action: AppWorkspacesAction,

@@ -468,11 +468,11 @@ describe("while a dormant workspace reopens its terminals", () => {
 				confirm.mockRestore();
 			},
 			add: () => act(() => now().lifecycle.handleLoadPath(MAIN_B)),
-			/** Adds a path without a wait for its saved terminals. */
-			beginAdd: async (path = MAIN_B) => {
+			/** Adds the path without a wait for a load that is running. */
+			beginAdd: async () => {
 				let done!: Promise<void>;
 				await act(async () => {
-					done = now().lifecycle.handleLoadPath(path);
+					done = now().lifecycle.handleLoadPath(MAIN_B);
 				});
 				return { done };
 			},
@@ -498,14 +498,9 @@ describe("while a dormant workspace reopens its terminals", () => {
 					(session) => session.worktreeId === worktreeId,
 				)?.note,
 			/** Note and terminals, in the stored state and in the active ref. */
-			expectSession(
-				worktreeId: string,
-				note: string,
-				terminal: string,
-				workspaceId = B,
-			) {
-				const states = [stored(workspaceId)];
-				if (this.active() === workspaceId) {
+			expectSession(worktreeId: string, note: string, terminal: string) {
+				const states = [stored(B)];
+				if (this.active() === B) {
 					states.push(now().workspaces.activeWorkspaceStateRef.current);
 				}
 				for (const state of states) {
@@ -608,6 +603,16 @@ describe("while a dormant workspace reopens its terminals", () => {
 				await app.finish();
 				await app.selectRow(B, MAIN_B);
 				await app.remove();
+				await app.add();
+			},
+		],
+		[
+			"loaded, then left and added by its path",
+			async (app) => {
+				await app.activate();
+				await app.finish();
+				await app.selectRow(B, MAIN_B);
+				await app.selectRow(A, OTHER_A);
 				await app.add();
 			},
 		],
@@ -738,115 +743,22 @@ describe("while a dormant workspace reopens its terminals", () => {
 		const { done } = await app.beginAdd();
 
 		await opening.fail("busy");
-		await app.finish();
 		await done;
 
 		expect(reported).toEqual(new Error("busy"));
-		app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
-		expect(app.savedNote(MAIN_B)).toBe(`saved ${MAIN_B}`);
-		expect(createSessionMock).toHaveBeenCalledTimes(1);
-	});
-
-	/** The repository reports its path as it was typed. */
-	const openAsTyped = (workspaceId: string) =>
-		openRepositoryMock.mockImplementation(async (path: string) => ({
-			workspaceId,
-			repository: repo(path),
-		}));
-	const spellings = [
-		["as it was saved", MAIN_B],
-		["spelled another way", `${MAIN_B}/`],
-	];
-
-	it.each(spellings)(
-		"a workspace that is not loaded gets its saved sessions when its path is added (%s)",
-		async (_name, path) => {
-			openAsTyped(B);
-			const app = setup();
-			const { done } = await app.beginAdd(path);
-			await app.finish();
-			await done;
-
-			expect(app.active()).toBe(B);
-			app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
-			await app.selectRow(B, MAIN_B);
-			app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
-			expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
-			// Would take the review comments from the worktrees.
-			expect(rebaseWorktreeIdsMock).not.toHaveBeenCalled();
-		},
-	);
-
-	it("a workspace whose folder has moved gets its saved sessions when the new path is added", async () => {
-		const moved = "/moved/repoB";
-		openRepositoryMock.mockImplementation(async (path: string) => {
-			if (path !== moved) throw new Error("gone");
-			return { workspaceId: B, repository: repo(moved) };
-		});
-		listWorktreesMock.mockResolvedValue([worktree(moved, true)]);
-		const app = setup(MAIN_B);
-		const { done } = await app.beginAdd(moved);
-		await app.finish();
-		await done;
-
-		app.expectSession(moved, `saved ${MAIN_B}`, "t1");
-		expect(app.entry(B).repository.rootPath).toBe(moved);
-		expect(app.listed()).toEqual([A, B]);
-	});
-
-	it("a workspace saved under another id gets its saved sessions when its path is added", async () => {
-		const NEW_B = "workspace:repoB-new";
-		openAsTyped(NEW_B);
-		const app = setup();
-		const { done } = await app.beginAdd(`${MAIN_B}/`);
-		await app.finish();
-		await done;
-
-		expect(app.listed()).toEqual([A, NEW_B]);
-		expect(app.active()).toBe(NEW_B);
-		app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1", NEW_B);
-	});
-
-	it.each(spellings)(
-		"a loaded workspace keeps its notes and terminals when its path is added (%s)",
-		async (_name, path) => {
-			openAsTyped(B);
-			const app = setup();
-			await app.activate();
-			await app.finish();
-			await app.selectRow(B, MAIN_B);
-			app.type(MAIN_B, "typed");
-			await app.selectRow(A, OTHER_A);
-
-			await app.beginAdd(path);
-
-			expect(app.active()).toBe(B);
-			app.expectSession(MAIN_B, "typed", "t2");
-			app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
-			expect(createSessionMock).toHaveBeenCalledTimes(2);
-		},
-	);
-
-	it("a loaded workspace is shown at the new path when that is added", async () => {
-		const moved = "/moved/repoB";
-		openAsTyped(B);
-		const app = setup();
-		await app.activate();
-		await app.finish();
-		await app.selectRow(A, OTHER_A);
-		listWorktreesMock.mockResolvedValue([worktree(moved, true)]);
-
-		await app.beginAdd(moved);
-
-		expect(app.entry(B).repository.rootPath).toBe(moved);
-		expect(Object.keys(app.stored(B).sessionsByWorktreeId)).toEqual([moved]);
+		expect(app.active()).toBe(B);
+		expect(Object.keys(app.stored(B).sessionsByWorktreeId)).toEqual([
+			MAIN_B,
+			FEATURE_B,
+		]);
+		expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
 	});
 
 	it.each<[string, (app: App) => Promise<unknown>]>([
 		["the operator", (app) => app.load(B)],
 		["the background", (app) => app.hydrate(B)],
 	])(
-		"an entry whose repository is loaded under another id goes away (%s)",
+		"an entry whose repository is loaded under another id stays, with both sets of notes (%s)",
 		async (_name, load) => {
 			const app = setup();
 			app.type(MAIN_A, "typed");
@@ -860,9 +772,16 @@ describe("while a dormant workspace reopens its terminals", () => {
 				await load(app);
 			});
 
-			expect(app.listed()).toEqual([A]);
+			expect(app.listed()).toEqual([A, B]);
 			expect(app.active()).toBe(A);
 			expect(app.stored(A).sessionsByWorktreeId[MAIN_A].note).toBe("typed");
+			// A workspace that is not loaded is saved again as it was.
+			expect(app.stored(B)).toBeNull();
+			expect(
+				app
+					.entry(B)
+					.persistedSnapshot?.snapshot.worktreeSessions.map(({ note }) => note),
+			).toEqual([`saved ${MAIN_B}`, `saved ${FEATURE_B}`]);
 			expect(createSessionMock).not.toHaveBeenCalled();
 		},
 	);
