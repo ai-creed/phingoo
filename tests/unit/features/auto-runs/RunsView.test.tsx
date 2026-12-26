@@ -310,6 +310,18 @@ describe("RunsView footer", () => {
 		).toBeInTheDocument();
 	});
 
+	it.each<AutoRunsState>([
+		{ kind: "error", message: "locked", failedAt: NOW, sidebarRuns: [] },
+		{ kind: "too-old", version: "0.24.0" },
+		{ kind: "plugin", status: { state: "installed-off", version: "1" } },
+	])("the footer shows the count when the state is $kind", async (state) => {
+		completedRunCount.mockResolvedValue(4);
+		await show(state);
+		expect(
+			screen.getByText("4 workflow runs completed in the last 7 days"),
+		).toBeInTheDocument();
+	});
+
 	it("stops its timers when it unmounts", async () => {
 		const { unmount } = await show(ready([]));
 		unmount();

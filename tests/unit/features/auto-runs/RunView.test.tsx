@@ -211,6 +211,20 @@ describe("RunView", () => {
 		}
 	});
 
+	it("an open run starts no timer beside the board's", async () => {
+		const row = run();
+		const board = render(view(ready([row]), null));
+		await act(async () => {});
+		const timers = vi.getTimerCount();
+		board.unmount();
+		await open(row);
+		sendDetail(detailOf(row));
+		expect(one(".rv-hist-list")).not.toBeNull();
+		// The peek screens draw on timers of their own, which run once.
+		await act(() => vi.advanceTimersByTimeAsync(1_000));
+		expect(vi.getTimerCount()).toBe(timers);
+	});
+
 	it("subscribes before it asks for the run, so no event is missed", async () => {
 		render(<StrictMode>{view(ready([run()]))}</StrictMode>);
 		await act(async () => {});

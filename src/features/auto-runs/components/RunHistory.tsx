@@ -3,7 +3,6 @@ import type {
 	AutoRunHistoryItem,
 	AutoRunRow,
 } from "../../../../shared/contracts/auto-runs";
-import { useNow } from "../hooks/use-now";
 import { formatStamp } from "../logic/ages";
 
 const WORDS: Record<string, { word: string; tone?: string }> = {
@@ -63,11 +62,12 @@ function Item({
 export function RunHistory({
 	row,
 	history,
+	now,
 }: {
 	row: AutoRunRow;
 	history: AutoRunHistoryItem[];
+	now: number;
 }): React.ReactElement {
-	const now = useNow();
 	const halts = history.filter((item) => item.kind === "halt").length;
 	return (
 		<>

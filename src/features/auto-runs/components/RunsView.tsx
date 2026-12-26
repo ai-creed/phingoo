@@ -212,7 +212,12 @@ export function RunsView({
 		<>
 			<div className="idb-body" ref={bodyRef} tabIndex={-1}>
 				{row ? (
-					<RunView key={row.run.id} row={row} onBack={() => setRunId(null)} />
+					<RunView
+						key={row.run.id}
+						row={row}
+						now={now}
+						onBack={() => setRunId(null)}
+					/>
 				) : (
 					<>
 						{goneId !== null && runId === null && (
@@ -232,8 +237,7 @@ export function RunsView({
 			</div>
 			<div className="idb-foot">
 				<span>
-					{state.kind === "ready" &&
-						completed !== null &&
+					{completed !== null &&
 						`${completed} workflow ${completed === 1 ? "run" : "runs"} completed in the last 7 days`}
 				</span>
 				<span>{liveLine(state, now)}</span>

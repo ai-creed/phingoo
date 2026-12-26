@@ -6,7 +6,6 @@ import type {
 } from "../../../../shared/contracts/auto-runs";
 import { formatShortAge } from "../../workspace/logic/sidebar-shell-summary";
 import { workflowTypeLabel } from "../../workflows/logic/workflow-lens";
-import { useNow } from "../hooks/use-now";
 import { usePeekStream } from "../hooks/use-peek-stream";
 import { useRunDetail } from "../hooks/use-run-detail";
 import { formatElapsed } from "../logic/ages";
@@ -62,13 +61,14 @@ function PhaseStrip({
 
 export function RunView({
 	row,
+	now,
 	onBack,
 }: {
 	row: AutoRunRow;
+	now: number;
 	onBack: () => void;
 }): React.ReactElement {
 	const { run, workspace } = row;
-	const now = useNow();
 	const { detail, readAt, failure, retry } = useRunDetail(run.id);
 	const peeks = usePeekStream(run.id);
 	const backRef = useRef<HTMLButtonElement>(null);
@@ -179,7 +179,7 @@ export function RunView({
 				</div>
 				<div className="rv-hist">
 					{detail ? (
-						<RunHistory row={row} history={detail.history} />
+						<RunHistory row={row} history={detail.history} now={now} />
 					) : (
 						<>
 							<div className="rv-sec-hd">halts and resumes</div>

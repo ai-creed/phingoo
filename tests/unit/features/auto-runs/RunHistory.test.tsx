@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { render } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AutoRunHistoryItem } from "../../../../shared/contracts/auto-runs.js";
 import { RunHistory } from "../../../../src/features/auto-runs/components/RunHistory.js";
 import { makeRow } from "../../plugins/helpers/make-auto-run-json.js";
@@ -22,15 +22,8 @@ const item = (
 	...over,
 });
 
-beforeEach(() => {
-	vi.useFakeTimers();
-	vi.setSystemTime(NOW);
-});
-
-afterEach(() => vi.useRealTimers());
-
 const draw = (history: AutoRunHistoryItem[]) =>
-	render(<RunHistory row={row} history={history} />).container;
+	render(<RunHistory row={row} history={history} now={NOW} />).container;
 
 const partsOf = (root: Element) =>
 	[...root.querySelectorAll(".hx")].map((el) =>
