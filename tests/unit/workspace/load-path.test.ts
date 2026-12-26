@@ -471,7 +471,7 @@ describe("a listed workspace is added by its path", () => {
 		expect(app.terminals(MAIN_B)).toEqual(["t1"]);
 	});
 
-	it("sessions open as they were saved after the selected worktree was away", async () => {
+	it("once the selected worktree is gone another opens as it was saved, and its session does not come back", async () => {
 		const app = setup();
 		await app.run(...loaded("background"));
 		await app.relist([worktree(MAIN_B, true)]);
@@ -482,8 +482,8 @@ describe("a listed workspace is added by its path", () => {
 
 		await app.relist(treesAt(MAIN_B, FEATURE_B));
 		await app.selectRow(FEATURE_B);
-		expect(app.note(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
-		expect(app.terminals(FEATURE_B)).toEqual(["t2"]);
+		expect(app.note(FEATURE_B)).toBe("");
+		expect(app.terminals(FEATURE_B)).toEqual([]);
 	});
 
 	it("nothing changes when its worktrees cannot be listed", async () => {

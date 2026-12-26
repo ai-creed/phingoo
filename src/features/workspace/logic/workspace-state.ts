@@ -685,6 +685,13 @@ export function workspaceReducer(
 			processSessionsById: nextProcessSessionsById,
 			sessionsByWorktreeId: nextSessionsByWorktreeId,
 			nextAdHocNumberByWorktreeId: nextNumbers,
+			// A session ends with its worktree. One without a session here has been
+			// missing since the load and may still come back (restore spec §4.4).
+			pendingRestoreSessions: state.pendingRestoreSessions.filter(
+				({ worktreeId }) =>
+					nextWorktreeIds.has(worktreeId) ||
+					!state.sessionsByWorktreeId[worktreeId],
+			),
 		};
 	}
 

@@ -106,6 +106,100 @@ describe("two workspaces that saved a session at one path", () => {
 	});
 });
 
+describe("a session ends with its worktree", () => {
+	const REUSED = `${MAIN_B}/.worktrees/run`;
+	const row = makeRow({
+		workspace: { workspaceId: B, name: "B", worktreeId: REUSED },
+	});
+	const start = (...listed: string[]) => {
+		backend.folders = { [MAIN_B]: B };
+		backend.worktrees = { [B]: trees(MAIN_B, ...listed) };
+		const ofB = savedWithTerminals(B, MAIN_B, [MAIN_B, REUSED], MAIN_B);
+		ofB.snapshot.worktreeSessions[1].title = "saved title";
+		return renderApp([dormantWorkspace(ofB)], { rows: [row] });
+	};
+	type App = ReturnType<typeof start>;
+	const refreshTo = async (app: App, ...listed: string[]) => {
+		backend.worktrees = { [B]: trees(MAIN_B, ...listed) };
+		await app.refresh();
+	};
+	const goes = {
+		"removed in the app": (app: App) => app.removeWorktree(REUSED),
+		"found gone by a refresh": (app: App) => refreshTo(app),
+	};
+	const comes = {
+		"made in the app": (app: App) => app.createWorktree("run"),
+		"found by a refresh": (app: App) => refreshTo(app, REUSED),
+	};
+	const isOpened = { opened: true, "not opened": false };
+	const keys = <T extends object>(of: T) => Object.keys(of) as (keyof T)[];
+
+	it.each(
+		keys(isOpened).flatMap((opened) =>
+			keys(goes).flatMap((go) =>
+				keys(comes).map((come) => [opened, go, come] as const),
+			),
+		),
+	)(
+		"%s, %s: a worktree %s at its path starts empty",
+		async (opened, go, come) => {
+			const app = start(REUSED);
+			await app.header(B);
+			if (isOpened[opened]) await app.row(B, REUSED);
+			await app.row(B, MAIN_B);
+			await goes[go](app);
+			expect(app.saved(B, REUSED)).toBeUndefined();
+			const started = backend.created.length;
+
+			await comes[come](app);
+			await app.row(B, MAIN_B);
+			await app.row(B, REUSED);
+
+			expect(app.openedRuns).toEqual([row.run.id]);
+			expect(app.state(B)?.selectedWorktreeId).toBe(MAIN_B);
+			expect(app.session(B, REUSED)).toMatchObject({
+				title: "",
+				note: "",
+				processSessionIds: [],
+			});
+			expect(app.saved(B, REUSED)).toMatchObject({
+				title: "",
+				note: "",
+				processSessions: [],
+			});
+			expect(backend.created).toHaveLength(started);
+			expect(app.hidden()).toEqual([]);
+		},
+	);
+
+	it("a removal that fails leaves a session that is not opened as it is", async () => {
+		const app = start(REUSED);
+		await app.header(B);
+		const before = app.saved(B, REUSED);
+		backend.fails = ["remove worktree"];
+
+		await app.removeWorktree(REUSED);
+
+		expect(app.saved(B, REUSED)).toEqual(before);
+		await app.row(B, REUSED);
+		expect(app.session(B, REUSED)?.note).toBe(`saved ${REUSED}`);
+		expect(app.panes(B, REUSED)).toEqual(["t2"]);
+	});
+
+	it("one whose worktree was missing at the load waits for it, once", async () => {
+		const app = start();
+		await app.header(B);
+		await refreshTo(app);
+		expect(app.saved(B, REUSED)?.note).toBe(`saved ${REUSED}`);
+
+		await refreshTo(app, REUSED);
+		expect(app.saved(B, REUSED)?.note).toBe(`saved ${REUSED}`);
+
+		await refreshTo(app);
+		expect(app.saved(B, REUSED)).toBeUndefined();
+	});
+});
+
 it("what waited in a removed workspace does not come back with another one", async () => {
 	backend.folders = { [MAIN_A]: A, [MAIN_B]: B };
 	backend.worktrees = { [A]: trees(MAIN_A), [B]: trees(MAIN_B, LINKED) };
