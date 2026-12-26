@@ -399,6 +399,14 @@ describe("RunTimeline following", () => {
 		expect(status()).toBe("nothing new");
 	});
 
+	it("following: nothing new as soon as the list says the run halted", async () => {
+		const view = await mount();
+		expect(status()).toBe("following");
+		row = makeRow({ run: { id: "a", state: "halted" } });
+		await view.show(detailOf(threePhases(), "running"));
+		expect(status()).toBe("nothing new");
+	});
+
 	it("following: nothing new with only an older turn open", async () => {
 		const view = await mount();
 		await click(turnHead("a1"));

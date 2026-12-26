@@ -258,7 +258,8 @@ export function RunTimeline({
 			{label}
 		</button>
 	);
-	const following = isFollowing(detail, open);
+	// The list can know of a halt before the next show does.
+	const following = row.run.state === "running" && isFollowing(detail, open);
 
 	return (
 		<>

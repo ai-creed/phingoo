@@ -101,6 +101,33 @@ describe("createAutoRunsService: an open run", () => {
 		expect(events[0][1]).toMatchObject({ ok: true, readAt: 3_000 });
 	});
 
+	it.each([
+		["at once", false, [4_000, 14_000, 24_000, 30_000]],
+		// The one held at 24 s is not among them.
+		["after the show that is running", true, [4_000, 14_000, 32_000]],
+	])(
+		"reads an open run whose listed state changed again: %s",
+		async (_name, held, startedAt) => {
+			const { service, show, list } = start();
+			const listed = (state: string) =>
+				list.mockResolvedValue({ ok: true, data: [makeRun({ id: A, state })] });
+			const started = recordShows(show);
+			listed("running");
+			await wait(4_000);
+			service.setView(1, open(A));
+			// The list is read at 10 s, 20 s and 30 s.
+			await wait(18_000);
+			const third = deferred<ShowResult>();
+			if (held) show.mockReturnValueOnce(third.promise);
+			listed("halted");
+			await wait(10_000);
+			expect(show).toHaveBeenCalledTimes(held ? 3 : 4);
+			third.resolve(shown(A));
+			await settle();
+			expect(started.map(([, at]) => at)).toEqual(startedAt);
+		},
+	);
+
 	it("starts no show, and no turn read, while one of its kind is running", async () => {
 		const firstShow = deferred<ShowResult>();
 		const firstTurn = deferred<TurnResult>();

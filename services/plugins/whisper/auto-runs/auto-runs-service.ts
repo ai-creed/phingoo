@@ -295,10 +295,12 @@ export function createAutoRunsService(deps: {
 		if (startedIn === generation && !stopped) {
 			if (result.ok) {
 				failures = 0;
+				const before = reading;
 				reading = {
 					listed: holdProvisional(result.data, reading),
 					readAt: now(),
 				};
+				showChanged(before, reading);
 				void build(reading);
 			} else if (result.reason === "too-old" && version !== null) {
 				tooOld = true;
@@ -338,6 +340,16 @@ export function createAutoRunsService(deps: {
 		const delay = next.dueAt - now();
 		if (delay > 0) showTimer = setTimeout(scheduleShow, delay);
 		else void show(next.runId);
+	}
+
+	/** An open run whose state changed is due now: its last show is out of date. */
+	function showChanged(before: Reading | null, after: Reading): void {
+		for (const runId of openRunIds()) {
+			const was = before?.listed.get(runId)?.run.state;
+			const is = after.listed.get(runId)?.run.state;
+			if (was && is && was !== is) shownAt.delete(runId);
+		}
+		scheduleShow();
 	}
 
 	async function show(runId: string): Promise<void> {
