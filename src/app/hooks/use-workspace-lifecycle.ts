@@ -95,6 +95,13 @@ type Options = Pick<
 
 export type UseWorkspaceLifecycle = {
 	/**
+	 * Begins a request of the operator to see something, which ends any earlier
+	 * one that still waits for its workspace to load. The result tells whether it
+	 * is still the latest. Nothing else ends a request, also not a change of the
+	 * screen: a creation, a removal or a refresh is not a choice.
+	 */
+	beginRequest: () => () => boolean;
+	/**
 	 * The way to a workspace: loads it if need be, asks about unsaved edits and
 	 * shows it. `select` can select a worktree of it in the same step. Resolves to
 	 * the id it is registered under by then, or to null when it is not shown: the
@@ -504,6 +511,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				},
 			});
 			if (entry && entry.workspaceId !== workspaceId) {
+				// Removing the selected one would show a third workspace instead.
+				if (appWorkspacesRef.current.activeWorkspaceId === entry.workspaceId) {
+					dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
+				}
 				dispatchAppWorkspaces({
 					type: "workspace/remove",
 					workspaceId: entry.workspaceId,
@@ -549,23 +560,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 	const requestRef = useRef(0);
 
-	/**
-	 * Begins a request of the operator to see a workspace that may have to be
-	 * loaded first. The result tells whether that is still what they want: they
-	 * have not asked for another one since, or changed what is on the screen.
-	 */
-	const beginRequest = useCallback((): (() => boolean) => {
-		const selectedIn = (id: string | null) =>
-			id && getWorkspaceStateById(id)?.selectedWorktreeId;
+	const beginRequest = useCallback(() => {
 		const request = ++requestRef.current;
-		const { activeWorkspaceId } = appWorkspacesRef.current;
-		const shownId = selectedIn(activeWorkspaceId);
-		return () =>
-			request === requestRef.current &&
-			activeWorkspaceId === appWorkspacesRef.current.activeWorkspaceId &&
-			// No session is shown while the selected workspace itself is not loaded.
-			(!shownId || shownId === selectedIn(activeWorkspaceId));
-	}, [appWorkspacesRef, getWorkspaceStateById]);
+		return () => request === requestRef.current;
+	}, []);
 
 	/**
 	 * Shows a loaded workspace, once it is settled what happens to unsaved edits
@@ -900,6 +898,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	);
 
 	return {
+		beginRequest,
 		activateWorkspace,
 		hydrateWorkspace,
 		handleLoadPath,

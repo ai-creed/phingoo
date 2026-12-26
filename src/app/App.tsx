@@ -45,7 +45,6 @@ import type { WorktreeSession } from "../../shared/models/worktree-session";
 import type { GitSummary } from "../../shared/models/git-summary";
 import { viewerSubjectKey } from "../features/workspace/logic/viewer-subject-key";
 import { createSamanthaSliceBuilder } from "../features/workspace/logic/samantha-slice-builder";
-import { findWorkspaceForWorktree } from "../features/workspace/logic/focus-target";
 import { useNoteBridgeReceiver } from "../features/workspace/hooks/use-note-bridge-receiver";
 import { attachAgentAttentionBridge } from "../features/terminals/logic/agent-attention-renderer-bridge";
 import { useAgentResumeBridge } from "./hooks/use-agent-resume-bridge";
@@ -1226,6 +1225,7 @@ function AppContent() {
 	});
 
 	const {
+		beginRequest,
 		activateWorkspace,
 		hydrateWorkspace,
 		handleLoadPath,
@@ -1351,15 +1351,18 @@ function AppContent() {
 	});
 
 	const {
+		handleFocusWorktree,
 		handleSelectSidebarWorktree,
 		handleSelectWorktree,
 		handleSelectMainWorktree,
 	} = useWorktreeSelection({
 		activeWorkspaceId,
 		appWorkspacesRef,
+		dispatchAppWorkspaces,
 		activeWorkspaceStateRef,
 		getWorkspaceStateById,
 		createScopedWorkspaceDispatch,
+		beginRequest,
 		activateWorkspace,
 		openSavedSession,
 	});
@@ -2362,24 +2365,13 @@ function AppContent() {
 		autoRunNavigation.clearedReasons,
 	]);
 
-	useEffect(() => {
-		return pluginsClient.onSamanthaFocusWorktree(({ worktreeId }) => {
-			const wsId = findWorkspaceForWorktree(
-				appWorkspacesRef.current,
-				worktreeId,
-			);
-			if (!wsId) return; // not a worktree we own — best-effort no-op
-			if (wsId !== appWorkspacesRef.current.activeWorkspaceId) {
-				dispatchAppWorkspaces({ type: "workspace/select", workspaceId: wsId });
-			}
-			createScopedWorkspaceDispatch(wsId)({
-				type: "session/selectWorktree",
-				worktreeId,
-			});
-		});
-		// Stable refs; subscribe once.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
+	useEffect(
+		() =>
+			pluginsClient.onSamanthaFocusWorktree(({ worktreeId }) =>
+				handleFocusWorktree(worktreeId),
+			),
+		[handleFocusWorktree],
+	);
 
 	const onboarding = useOnboarding({
 		sessionViewMounted: startupMode === "ready" && Boolean(repository),

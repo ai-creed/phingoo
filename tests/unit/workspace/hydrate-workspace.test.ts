@@ -382,7 +382,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t1");
 	});
 
-	it("a shortcut selects in the workspace on screen while the way to another is not rendered", async () => {
+	it("a shortcut in the workspace on screen wins over the way to another that is not rendered", async () => {
 		const app = setup();
 		await app.activate();
 		await app.finish();
@@ -393,7 +393,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 			await app.selectOnScreen(OTHER_A);
 		});
 
-		expect(app.active()).toBe(B);
+		expect(app.active()).toBe(A);
 		expect(app.stored(A).selectedWorktreeId).toBe(OTHER_A);
 		expect(app.stored(B).selectedWorktreeId).toBe(FEATURE_B);
 	});
@@ -1165,9 +1165,20 @@ describe("activateWorkspace — pending sessions of other workspaces (R2)", () =
 			worktree("/repos/repoA-feature", false),
 		]);
 
+		// An earlier load of A left a session that is no longer saved.
+		let state = createAppWorkspacesState();
+		state = appWorkspacesReducer(state, {
+			type: "workspace/register",
+			workspace: {
+				...loadedWorkspace("workspace:repoA", [worktree("/repos/repoA", true)]),
+				workspaceState: createWorkspaceState(
+					[worktree("/repos/repoA", true)],
+					[pendingSession("/repos/repoA-stale")],
+				),
+			},
+		});
 		// Workspace A: dormant, with a two-session persisted snapshot — activating
 		// it re-hydrates and re-populates ITS pending entries.
-		let state = createAppWorkspacesState();
 		state = appWorkspacesReducer(state, {
 			type: "workspace/register",
 			workspace: {
@@ -1209,9 +1220,10 @@ describe("activateWorkspace — pending sessions of other workspaces (R2)", () =
 
 		// C's entry must survive untouched — activating A must not wipe it.
 		expect(harness.pending("workspace:repoC")).toEqual(["/repos/repoC"]);
-		// A's pending entry (the non-selected feature worktree) is present.
-		expect(harness.pending("workspace:repoA")).toContain(
+		// A's stale entry is gone, replaced by what the fresh load has restored.
+		expect(harness.pending("workspace:repoA")).toEqual([
+			"/repos/repoA",
 			"/repos/repoA-feature",
-		);
+		]);
 	});
 });

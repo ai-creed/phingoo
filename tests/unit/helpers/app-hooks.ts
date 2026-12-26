@@ -149,6 +149,7 @@ export function renderApp(
 			workspaces,
 			processes,
 			lifecycle,
+			selection,
 			refresh,
 			removal,
 			fill,
@@ -203,6 +204,11 @@ export function renderApp(
 			does(() => now().navigation.selectRow(workspaceId, worktreeId)),
 		jump: (workspaceId: string) =>
 			does(() => pushJump({ kind: "workspace", workspaceId })),
+		/** To another session of the workspace on the screen. */
+		shortcut: (worktreeId: string) =>
+			does(() => now().selection.handleSelectWorktree(worktreeId)),
+		voice: (worktreeId: string) =>
+			does(() => now().selection.handleFocusWorktree(worktreeId)),
 		add: (path: string) => does(() => now().lifecycle.handleLoadPath(path)),
 		remove: (workspaceId: string) =>
 			does(() => {

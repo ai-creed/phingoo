@@ -1,10 +1,7 @@
 import { useCallback } from "react";
 import type { Worktree } from "../../../shared/models/worktree";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
-import {
-	hasInlineEditorsRegistered,
-	runInlineEditorDirtyGate,
-} from "../../features/viewer/inline-editor-registry";
+import { findWorkspaceForWorktree } from "../../features/workspace/logic/focus-target";
 import { logBindingChange } from "../logging/log-binding-change";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
@@ -13,14 +10,19 @@ type Options = Pick<
 	UseActiveWorkspace,
 	| "activeWorkspaceId"
 	| "appWorkspacesRef"
+	| "dispatchAppWorkspaces"
 	| "activeWorkspaceStateRef"
 	| "getWorkspaceStateById"
 	| "createScopedWorkspaceDispatch"
 > &
-	Pick<UseWorkspaceLifecycle, "activateWorkspace" | "openSavedSession">;
+	Pick<
+		UseWorkspaceLifecycle,
+		"beginRequest" | "activateWorkspace" | "openSavedSession"
+	>;
 
-/** Each handler resolves to false when the selection did not happen. */
+/** A handler that resolves does so to false when the selection did not happen. */
 export type UseWorktreeSelection = {
+	handleFocusWorktree: (worktreeId: string) => void;
 	handleSelectWorktree: (worktreeId: string) => Promise<boolean>;
 	handleSelectSidebarWorktree: (
 		workspaceId: string,
@@ -30,23 +32,26 @@ export type UseWorktreeSelection = {
 };
 
 /**
- * Worktree-selection handlers. Three entry points:
+ * Worktree-selection handlers. Four entry points:
  *
- * - `handleSelectWorktree` switches the selected worktree within the workspace
- *   on the screen, applying any pending session restore and emitting
- *   binding-change telemetry.
- * - `handleSelectSidebarWorktree` is the sidebar wrapper that also shows the
- *   workspace of the worktree, loading it first if need be.
+ * - `handleSelectSidebarWorktree` selects a worktree and shows its workspace,
+ *   loading it first if need be, asks about unsaved edits, applies any pending
+ *   session restore and emits binding-change telemetry.
+ * - `handleSelectWorktree` does the same within the workspace on the screen.
  * - `handleSelectMainWorktree` does the same for a workspace's main worktree,
  *   which is only known once the workspace is loaded.
+ * - `handleFocusWorktree` is the voice assistant's: at once, without a question,
+ *   and only in a workspace that is loaded.
  */
 export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 	const {
 		activeWorkspaceId,
 		appWorkspacesRef,
+		dispatchAppWorkspaces,
 		activeWorkspaceStateRef,
 		getWorkspaceStateById,
 		createScopedWorkspaceDispatch,
+		beginRequest,
 		activateWorkspace,
 		openSavedSession,
 	} = options;
@@ -125,25 +130,6 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		],
 	);
 
-	const handleSelectWorktree = useCallback(
-		async (worktreeId: string) => {
-			if (!activeWorkspaceId) return false;
-
-			// Dirty inline editors must be resolved before unmounting them. The
-			// gate drives the per-editor Save/Discard/Cancel dialog and short-
-			// circuits the switch when the user cancels. Only await when an
-			// editor is actually mounted — otherwise an unconditional await
-			// would break React's synchronous event-handler batching and cause
-			// dependent effects (poll-on-worktree-change) to fire an extra time.
-			if (hasInlineEditorsRegistered()) {
-				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return false;
-			}
-			return selectWorktree(worktreeId, activeWorkspaceId);
-		},
-		[activeWorkspaceId, selectWorktree],
-	);
-
 	const selectIn = useCallback(
 		async (
 			workspaceId: string,
@@ -198,6 +184,12 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		[selectIn],
 	);
 
+	const handleSelectWorktree = useCallback(
+		async (worktreeId: string) =>
+			!!activeWorkspaceId && selectIn(activeWorkspaceId, () => worktreeId),
+		[activeWorkspaceId, selectIn],
+	);
+
 	const handleSelectMainWorktree = useCallback(
 		(workspaceId: string) =>
 			selectIn(
@@ -207,7 +199,32 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		[selectIn],
 	);
 
+	const handleFocusWorktree = useCallback(
+		(worktreeId: string) => {
+			const workspaceId = findWorkspaceForWorktree(
+				appWorkspacesRef.current,
+				worktreeId,
+			);
+			if (!workspaceId) return; // not a worktree we own — best-effort no-op
+			beginRequest();
+			if (workspaceId !== appWorkspacesRef.current.activeWorkspaceId) {
+				dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
+			}
+			createScopedWorkspaceDispatch(workspaceId)({
+				type: "session/selectWorktree",
+				worktreeId,
+			});
+		},
+		[
+			appWorkspacesRef,
+			beginRequest,
+			dispatchAppWorkspaces,
+			createScopedWorkspaceDispatch,
+		],
+	);
+
 	return {
+		handleFocusWorktree,
 		handleSelectWorktree,
 		handleSelectSidebarWorktree,
 		handleSelectMainWorktree,

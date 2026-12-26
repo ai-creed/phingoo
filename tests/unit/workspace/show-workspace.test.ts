@@ -17,6 +17,9 @@ const MAIN_A = "/repos/A";
 const MAIN_B = "/repos/B";
 const MAIN_C = "/repos/C";
 const LINKED = "/repos/B/.worktrees/linked";
+const LINKED_A = "/repos/A/.worktrees/linked";
+const NEW_A = "/repos/A/.worktrees/new";
+const NEW_B = "workspace:B under its new id";
 
 beforeEach(() => {
 	backend.reset();
@@ -24,7 +27,7 @@ beforeEach(() => {
 });
 
 /** A is on the screen with a file in an editor; B and C are not loaded. */
-function start() {
+function start(seeing: (workspaceId: string | null) => void = () => {}) {
 	backend.folders = { [MAIN_A]: A, [MAIN_B]: B, [MAIN_C]: C };
 	backend.worktrees = {
 		[A]: [worktree(MAIN_A, true)],
@@ -38,7 +41,12 @@ function start() {
 			dormantWorkspace(savedWithTerminals(B, MAIN_B, [MAIN_B, LINKED], LINKED)),
 			dormantWorkspace(savedWithTerminals(C, MAIN_C, [MAIN_C], MAIN_C)),
 		],
-		{ useAlso: useFakeEditor },
+		{
+			useAlso: (workspaces) => {
+				seeing(workspaces.activeWorkspaceId);
+				useFakeEditor(workspaces);
+			},
+		},
 	);
 }
 type App = ReturnType<typeof start>;
@@ -153,6 +161,91 @@ it.each(ways)(
 		expect(backend.created).toEqual(isAdded ? [MAIN_C, asked] : [MAIN_C]);
 	},
 );
+
+describe.each(ways)("%s", (way, asked, go) => {
+	/** A has a second worktree, which is on the screen. */
+	const startOnLinked = async () => {
+		const app = start();
+		editor.workspaceId = "";
+		backend.worktrees[A] = [worktree(MAIN_A, true), worktree(LINKED_A, false)];
+		await app.refresh();
+		await app.row(A, LINKED_A);
+		return app;
+	};
+
+	it.each<[string, (app: App) => Promise<void>, string]>([
+		["a creation in A", (app) => app.createWorktree("new"), NEW_A],
+		["a removal in A", (app) => app.removeWorktree(LINKED_A), MAIN_A],
+		[
+			"a refresh that no longer finds the session on the screen",
+			(app) => {
+				backend.worktrees[A] = [worktree(MAIN_A, true)];
+				return app.refresh();
+			},
+			MAIN_A,
+		],
+	])(
+		"goes on when %s ends while the workspace loads",
+		async (_what, happen, left) => {
+			const app = await startOnLinked();
+			backend.holds = ["open"];
+			await go(app);
+			await happen(app);
+			expect(onScreen(app)).toBe(left);
+
+			await releaseAll(app);
+
+			expect(onScreen(app)).toBe(asked);
+			expect(backend.created).toEqual([asked]);
+		},
+	);
+
+	it.each<[string, (app: App) => Promise<void>]>([
+		["a row of the workspace on the screen", (app) => app.row(A, MAIN_A)],
+		["a shortcut to another of its sessions", (app) => app.shortcut(MAIN_A)],
+		["a voice focus on another of its sessions", (app) => app.voice(MAIN_A)],
+	])("ends when the operator asks for %s meanwhile", async (_what, choose) => {
+		const app = await startOnLinked();
+		backend.holds = ["open"];
+		await go(app);
+		await choose(app);
+
+		await releaseAll(app);
+
+		// What was added is shown in the end.
+		const isAdded = way === "an add of its path";
+		expect(onScreen(app)).toBe(isAdded ? asked : MAIN_A);
+		expect(app.state(A)?.selectedWorktreeId).toBe(MAIN_A);
+	});
+});
+
+// Without the last way: an add looks for a listed workspace by the id of now.
+describe.each(ways.slice(0, 3))("%s", (_way, asked, go) => {
+	it.each([
+		["not loaded", false],
+		["loaded", true],
+	])(
+		"shows no third workspace, one that is %s, when the selected one gets a new id",
+		async (_state, isLoaded) => {
+			const seen = new Set<string | null>();
+			const app = start((id) => seen.add(id));
+			if (isLoaded) await app.hydrate(C);
+			await app.remove(A);
+			backend.folders[MAIN_B] = NEW_B;
+			backend.worktrees[NEW_B] = backend.worktrees[B];
+			seen.clear();
+
+			await go(app);
+
+			expect(app.active()).toBe(NEW_B);
+			expect(onScreen(app)).toBe(asked);
+			expect(app.entry(NEW_B).hydrationState).toBe("active");
+			expect(app.entry(B)).toBeUndefined();
+			expect([...seen].filter((id) => id !== B && id !== NEW_B)).toEqual([]);
+			expect(backend.created).toEqual([asked]);
+		},
+	);
+});
 
 it.each<[string, (app: App) => Promise<void>]>([
 	["a click on its header", (app) => app.header(B)],
