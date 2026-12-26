@@ -470,8 +470,11 @@ export function createAutoRunsService(deps: {
 
 	function publishFailure(): boolean {
 		const [last, another] = failures;
-		// A newer build has the say, unless they keep failing one after another.
-		if (!last || (!another && last.order < buildsStarted)) return false;
+		if (!last) return false;
+		// A newer build has the say, unless they keep failing one after another or
+		// the failure is on the board: older rows must not take its place.
+		const isShown = state.kind === "error";
+		if (!another && !isShown && last.order < buildsStarted) return false;
 		if (another) rows = [];
 		const { message, failedAt } = last;
 		publish({ kind: "error", message, failedAt, sidebarRuns: rows });

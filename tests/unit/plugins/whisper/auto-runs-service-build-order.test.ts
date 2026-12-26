@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { AutoRunRow } from "../../../../shared/contracts/auto-runs";
+import type {
+	AutoRunRow,
+	AutoRunsState,
+} from "../../../../shared/contracts/auto-runs";
 import { makeRow } from "../helpers/make-auto-run-json";
 import { makeAutoRunsService } from "../helpers/make-auto-runs-service";
 
@@ -17,11 +20,21 @@ const isAgain = (outcome: Outcome) => outcome.startsWith("again");
 const givesRows = (outcome: Outcome) => outcome.endsWith("rows");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+type Said = { rows: string[]; error?: string };
+
+function say(state: AutoRunsState): Said {
+	const names = (rows: AutoRunRow[]) => rows.map((row) => row.repoName);
+	if (state.kind === "ready") return { rows: names(state.runs) };
+	if (state.kind !== "error") throw new Error(state.kind);
+	return { rows: names(state.sidebarRuns), error: state.message };
+}
+
 /**
  * Begins the builds 1, 2, … after a good build 0 and ends them in the given
- * order, where 2 begins build 2 and -2 ends it. Returns what the board says.
+ * order, where 2 begins build 2 and -2 ends it. Returns what the board says,
+ * one after another, from build 0 on.
  */
-async function play(outcomes: Outcome[], steps: number[]) {
+async function play(outcomes: Outcome[], steps: number[]): Promise<Said[]> {
 	const { service, list, buildRows } = makeAutoRunsService();
 	const ends: (() => void)[] = [];
 	const begin = (build: number, outcome: Outcome) => {
@@ -49,21 +62,39 @@ async function play(outcomes: Outcome[], steps: number[]) {
 		limited: false,
 	});
 	await settle();
-	for (const step of [0, ...steps]) {
+	ends[0]();
+	await settle();
+	const said = [say(service.getState())];
+	service.onState((state) => said.push(say(state)));
+	for (const step of steps) {
 		if (step > 0) begin(step, outcomes[step - 1]);
 		else ends[-step]();
 		await settle();
 	}
-	const state = service.getState();
 	service.stop();
-	const names = (rows: AutoRunRow[]) => rows.map((row) => row.repoName);
-	if (state.kind === "ready") return { rows: names(state.runs) };
-	if (state.kind !== "error") return state;
-	return { rows: names(state.sidebarRuns), error: state.message };
+	return said;
 }
 
-/** The rule: only the order the builds began in counts. */
-function expected(outcomes: Outcome[]) {
+/** The rule on the way there: nothing said gives way to an older build. */
+function goesBack(said: Said[]): boolean {
+	const buildOf = (text: string) => Number(text.split(" ")[1]);
+	let rows = 0;
+	let failure = 0;
+	return said.some((each) => {
+		const shown = each.rows.map(buildOf)[0] ?? rows;
+		const failed = each.error ? buildOf(each.error) : null;
+		const back =
+			shown < rows ||
+			(failed ?? shown) < failure ||
+			(failed !== null && shown > failed);
+		rows = shown;
+		failure = failed ?? failure;
+		return back;
+	});
+}
+
+/** The rule for the end: only the order the builds began in counts. */
+function expected(outcomes: Outcome[]): Said {
 	const all: Outcome[] = ["rows", ...outcomes];
 	const readingOf = (build: number): number =>
 		isAgain(all[build]) ? readingOf(build - 1) : build;
@@ -107,36 +138,41 @@ function combinations(builds: number): Outcome[][] {
 
 describe("row builds that end in another order than they began", () => {
 	it("two failed readings take the marks away when the older one ends last", async () => {
-		expect(await play(["none", "none"], [1, 2, -2, -1])).toEqual({
-			rows: [],
-			error: "failure 2",
-		});
+		const said = await play(["none", "none"], [1, 2, -2, -1]);
+		expect(said.at(-1)).toEqual({ rows: [], error: "failure 2" });
 	});
 
 	it("rows that come late do not take back the failure of a newer reading", async () => {
-		expect(await play(["rows", "none", "none"], [1, 2, 3, -2, -1, -3])).toEqual(
-			{ rows: [], error: "failure 3" },
-		);
+		const said = await play(["rows", "none", "none"], [1, 2, 3, -2, -1, -3]);
+		expect(said.at(-1)).toEqual({ rows: [], error: "failure 3" });
 	});
 
 	it("the older rows are shown with the newer failure", async () => {
-		expect(await play(["rows", "none"], [1, 2, -2, -1])).toEqual({
-			rows: ["rows 1"],
-			error: "failure 2",
-		});
+		const said = await play(["rows", "none"], [1, 2, -2, -1]);
+		expect(said.at(-1)).toEqual({ rows: ["rows 1"], error: "failure 2" });
 	});
 
-	it("what the board says does not depend on the order the builds end in", async () => {
+	it("a failure stays when older rows come while a third reading runs", async () => {
+		const steps = [1, 2, 3, -1];
+		expect(await play(["rows", "list fails", "none"], steps)).toEqual([
+			{ rows: ["rows 0"] },
+			{ rows: ["rows 0"], error: "failure 2" },
+			{ rows: ["rows 1"], error: "failure 2" },
+		]);
+	});
+
+	it("what the board says never goes back, and its end does not depend on the order the builds end in", async () => {
 		const wrong: unknown[] = [];
 		let played = 0;
 		for (const builds of [1, 2, 3]) {
 			for (const outcomes of combinations(builds)) {
 				const want = expected(outcomes);
 				for (const steps of orders(outcomes)) {
-					const got = await play(outcomes, steps);
+					const said = await play(outcomes, steps);
 					played++;
-					if (JSON.stringify(got) !== JSON.stringify(want)) {
-						wrong.push({ outcomes, steps, got, want });
+					const end = JSON.stringify(said.at(-1));
+					if (end !== JSON.stringify(want) || goesBack(said)) {
+						wrong.push({ outcomes, steps, said, want });
 					}
 				}
 			}
