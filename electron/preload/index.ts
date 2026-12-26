@@ -477,6 +477,9 @@ const api: PhingooDesktopApi = {
 		coverageAnchors() {
 			return ipcRenderer.invoke("insights:coverageAnchors");
 		},
+		completedRunCount() {
+			return ipcRenderer.invoke("insights:completedRunCount");
+		},
 		checkNoticePending() {
 			return ipcRenderer.invoke("insights:noticePending");
 		},

@@ -36,6 +36,7 @@ type InsightsIpcHost = Pick<
 	| "queryAppTime"
 	| "queryAppTimeSeries"
 	| "coverageAnchors"
+	| "completedRunCount"
 	| "memoryQuery"
 	| "memoryAck"
 	| "getMemoryStatus"
@@ -80,6 +81,7 @@ describe("insights IPC", () => {
 			queryAppTime: vi.fn(),
 			queryAppTimeSeries: vi.fn(),
 			coverageAnchors: vi.fn(),
+			completedRunCount: vi.fn(),
 			memoryQuery: vi.fn(),
 			memoryAck: vi.fn(),
 			getMemoryStatus: vi.fn(),
@@ -206,6 +208,26 @@ describe("insights seam guard + appTime query", () => {
 		expect(
 			(h as unknown as { queryAppTime: ReturnType<typeof vi.fn> }).queryAppTime,
 		).toHaveBeenLastCalledWith({ fromMs: 0, toMs: 0 });
+	});
+
+	it("insights:completedRunCount asks for the last 7 days and ignores renderer input", async () => {
+		const ipc = stubIpcMain();
+		const completedRunCount = vi.fn().mockResolvedValue(3);
+		const h = { ...host(), completedRunCount };
+		registerInsightsIpc(asIpc(ipc), h, vi.fn());
+
+		vi.useFakeTimers({ now: 1_800_000_000_000 });
+		try {
+			await expect(
+				ipc.invoke("insights:completedRunCount", { fromMs: 0, toMs: 1 }),
+			).resolves.toBe(3);
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(completedRunCount).toHaveBeenCalledWith({
+			fromMs: 1_800_000_000_000 - 7 * 86_400_000,
+			toMs: 1_800_000_000_000,
+		});
 	});
 
 	it("registers insights:queryAppTimeSeries and insights:coverageAnchors, routing straight to the host", async () => {

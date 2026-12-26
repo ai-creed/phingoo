@@ -159,6 +159,40 @@ describe("query dispatch: appTimeSeries, coverageAnchors, correlated queryError"
 		return { db, posted, core };
 	}
 
+	it("answers completedRunCount with countResult", () => {
+		const { db, posted, core } = seededCore();
+		insertObservation(db, {
+			eventId: "w1",
+			kind: "whisper.workflow",
+			source: "whisper-archiver",
+			subjectId: "wf1",
+			eventTs: 1000,
+			tsPrecision: "exact",
+			occurredStart: 500,
+			occurredEnd: 1000,
+			parserVersion: 1,
+			schemaVersion: 7,
+			ingestedAt: 1,
+			repoId: "r",
+			workspaceRel: "",
+			payload: {
+				collab_id: "c1",
+				workflow_type: "sdd",
+				status: "done",
+				halt_reason: null,
+				workspace_label: "wt",
+			},
+		});
+		core.handleMessage({
+			kind: "query",
+			requestId: "n-1",
+			query: { name: "completedRunCount", range: { fromMs: 0, toMs: 2000 } },
+		});
+		expect(posted).toEqual([
+			{ kind: "countResult", requestId: "n-1", result: 1 },
+		]);
+	});
+
 	it("dispatches appTimeSeries and coverageAnchors as correlated results", () => {
 		const { posted, core } = seededCore();
 		core.handleMessage({

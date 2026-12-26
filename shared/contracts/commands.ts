@@ -833,6 +833,9 @@ export type PhingooDesktopApi = {
 		// dashboard can honestly render. Mirrors query's envelope/timeout
 		// semantics.
 		coverageAnchors(): Promise<InsightsReadResult<InsightsCoverageAnchors>>;
+		// Workflow runs that completed in the last 7 days. `null` means unknown
+		// (capture off or the read failed), which is not the same as 0.
+		completedRunCount(): Promise<number | null>;
 		onNotice(listener: () => void): () => void;
 		// Pull-on-mount recovery for the one-time first-capture notice: the
 		// boot-time `insights:notice` push fires before InsightsNotice mounts (the

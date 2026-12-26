@@ -61,6 +61,7 @@ function normalizeRange(range: unknown): { fromMs: number; toMs: number } {
 	return { fromMs: num(r.fromMs), toMs: num(r.toMs) };
 }
 
+const COMPLETED_RUNS_WINDOW_MS = 7 * 86_400_000;
 const MEMORY_RUN_ID_MAX = 64;
 const MEMORY_HOURS_MAX = 48;
 const MEMORY_RANGES = new Set(["1h", "24h", "run"]);
@@ -105,6 +106,7 @@ export function registerInsightsIpc(
 		| "queryAppTime"
 		| "queryAppTimeSeries"
 		| "coverageAnchors"
+		| "completedRunCount"
 		| "memoryQuery"
 		| "memoryAck"
 		| "getMemoryStatus"
@@ -148,6 +150,13 @@ export function registerInsightsIpc(
 		host.queryAppTimeSeries(edges as number[]),
 	);
 	ipcMain.handle("insights:coverageAnchors", () => host.coverageAnchors());
+	ipcMain.handle("insights:completedRunCount", () => {
+		const toMs = Date.now();
+		return host.completedRunCount({
+			fromMs: toMs - COMPLETED_RUNS_WINDOW_MS,
+			toMs,
+		});
+	});
 
 	// Detached window (design spec §2 decision 4): opened/closed only by main,
 	// never `window.open()` from the renderer. reattach() closes the window
