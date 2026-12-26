@@ -118,6 +118,7 @@ The sidebar drops the placeholder for hydrated workspaces and renders their real
 - `WorkspaceState.pendingRestoreSessions` holds the saved sessions of that workspace that are not opened yet, those of missing worktrees included. Whoever reads or opens one names the workspace and the worktree. The list goes when its workspace is removed.
 - Title and note do not wait. From the load on they live in the workspace state for every listed worktree, so rows show the saved title, a rename or an agent's note reaches an unopened session, and a save and the opening take both from there. Only the rest of a saved session waits.
 - A session ends with its worktree, opened or not: a later worktree at the same path starts empty. Only a session whose worktree was already missing when the workspace was loaded is kept (4.4).
+- Following a loaded workspace to the folder it has moved to counts as a load. Git can go on naming a linked worktree by its old path until `git worktree repair`, so a session whose worktree moved along but is not listed at the new path waits there as it is saved at that moment. Its terminals end. It opens again once git lists the worktree.
 
 ### 4.4 Failure handling
 

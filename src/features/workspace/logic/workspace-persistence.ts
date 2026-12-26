@@ -1,7 +1,11 @@
 import type { AppWorkspace } from "../../../../shared/models/app-workspace";
 import type { Worktree } from "../../../../shared/models/worktree";
 import type { WorktreeSession } from "../../../../shared/models/worktree-session";
-import { pendingSessionOf, type WorkspaceState } from "./workspace-state";
+import {
+	pendingSessionOf,
+	workspaceReducer,
+	type WorkspaceState,
+} from "./workspace-state";
 import type {
 	PersistedProcessSession,
 	PersistedSavedWorkspace,
@@ -185,9 +189,19 @@ const persistedSession = (
 });
 
 /**
- * What to save of a workspace. A session that is not opened yet is saved as it
- * was, since the one in its place is still empty; so is one whose worktree is
- * missing (restore spec §4.4).
+ * What to save of a session. One that is not opened yet is saved as it was,
+ * since the one in its place is still empty.
+ */
+const savedSession = (
+	session: WorktreeSession,
+	state: WorkspaceState,
+): PersistedWorktreeSession =>
+	pendingSessionOf(state, session.worktreeId) ??
+	persistedSession(session, state);
+
+/**
+ * What to save of a workspace. A session whose worktree is missing is saved as
+ * it was (restore spec §4.4).
  */
 export function buildWorkspaceSnapshot(
 	repositoryPath: string,
@@ -201,15 +215,48 @@ export function buildWorkspaceSnapshot(
 		selectedWorktreeId: state.selectedWorktreeId,
 		commandPresets: state.commandPresets,
 		worktreeSessions: [
-			...Object.values(sessionsByWorktreeId).map(
-				(session) =>
-					pendingSessionOf(state, session.worktreeId) ??
-					persistedSession(session, state),
+			...Object.values(sessionsByWorktreeId).map((session) =>
+				savedSession(session, state),
 			),
 			...pendingRestoreSessions.filter(
 				({ worktreeId }) => !sessionsByWorktreeId[worktreeId],
 			),
 		],
+	};
+}
+
+/**
+ * A loaded workspace after its worktrees have moved, with `worktrees` as those
+ * it has now. As after a load, a session that is not among them waits for its
+ * worktree (restore spec §4.4). Its terminals are being stopped, and the main
+ * process lists them until they have ended, so it names none to take over.
+ */
+export function relocateState(
+	state: WorkspaceState,
+	movedIds: Record<string, string>,
+	worktrees: Worktree[],
+): WorkspaceState {
+	const moved = workspaceReducer(state, {
+		type: "workspace/moveWorktrees",
+		movedIds,
+	});
+	const left = workspaceReducer(moved, {
+		type: "workspace/reconcileWorktrees",
+		worktrees,
+	});
+	const waiting = Object.values(moved.sessionsByWorktreeId)
+		.filter(({ worktreeId }) => !left.sessionsByWorktreeId[worktreeId])
+		.map((session) => savedSession(session, moved))
+		.map((session) => ({
+			...session,
+			processSessions: session.processSessions.map((process) => ({
+				...process,
+				terminalSessionId: null,
+			})),
+		}));
+	return {
+		...left,
+		pendingRestoreSessions: [...left.pendingRestoreSessions, ...waiting],
 	};
 }
 

@@ -307,6 +307,28 @@ describe("unsaved text in a workspace whose folder has moved", () => {
 	});
 });
 
+it("unsaved text in a worktree that is not listed after the move goes, and no other file gets it", async () => {
+	const app = await start(LINKED);
+	await typeText(app, "typed");
+	moveFolder();
+	const listedAgain = backend.worktrees[B];
+	backend.worktrees[B] = [worktree(NEW_MAIN, true)];
+
+	await app.add(NEW_MAIN);
+
+	expect(app.active()).toBe(B);
+	expect(isAsked()).toBe(false);
+	expect(text()).toBe("of the main one");
+	expect([...backend.unsaved]).toEqual([]);
+	await save(app);
+	expect(backend.files[readme(NEW_MAIN)].content).toBe("of the main one");
+
+	backend.worktrees[B] = listedAgain;
+	await app.refresh();
+	await app.row(B, NEW_LINKED);
+	expect(text()).toBe("of the linked one");
+});
+
 it("a refresh goes on after an add that fails", async () => {
 	const app = await start(MAIN);
 	const added = "/work/new";

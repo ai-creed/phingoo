@@ -1,6 +1,7 @@
 import type { AppWorkspace } from "../../../../shared/models/app-workspace";
 import type { Repository } from "../../../../shared/models/repository";
 import type { Worktree } from "../../../../shared/models/worktree";
+import { relocateState } from "./workspace-persistence";
 import { workspaceReducer, type WorkspaceState } from "./workspace-state";
 
 export type AppWorkspacesState = {
@@ -121,7 +122,14 @@ export function appWorkspacesReducer(
 	if (action.type === "workspace/relocate") {
 		const existing = state.workspacesById[action.workspaceId];
 		if (!existing) return state;
-		const { repository, worktrees, movedIds } = action;
+		const { repository, movedIds } = action;
+		// Any other change is for the next refresh, which also stops the terminals
+		// of the worktrees that are gone.
+		const worktrees = existing.worktrees.flatMap((was) => {
+			const movedId = movedIds[was.id];
+			if (!movedId) return was;
+			return action.worktrees.find(({ id }) => id === movedId) ?? [];
+		});
 		return {
 			...state,
 			workspacesById: {
@@ -129,21 +137,10 @@ export function appWorkspacesReducer(
 				[action.workspaceId]: {
 					...existing,
 					repository,
-					// Any other change is for the next refresh, which also stops the
-					// terminals of the worktrees that are gone. It finds them by these
-					// entries, so each keeps the id of its session, listed or not.
-					worktrees: existing.worktrees.map((was) => {
-						const id = movedIds[was.id];
-						if (!id) return was;
-						const moved = worktrees.find((worktree) => worktree.id === id);
-						return moved ?? { ...was, id, path: id };
-					}),
+					worktrees,
 					workspaceState:
 						existing.workspaceState &&
-						workspaceReducer(existing.workspaceState, {
-							type: "workspace/moveWorktrees",
-							movedIds,
-						}),
+						relocateState(existing.workspaceState, movedIds, worktrees),
 				},
 			},
 		};

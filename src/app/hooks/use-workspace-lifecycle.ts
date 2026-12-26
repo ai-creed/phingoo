@@ -27,6 +27,7 @@ import {
 } from "../../features/workspace/logic/workspace-persistence";
 import {
 	createWorkspaceState,
+	panesOf,
 	pendingSessionOf,
 	workspaceReducer,
 	type WorkspaceState,
@@ -657,7 +658,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	/**
 	 * Takes a loaded workspace to the path that it is opened at now. The sessions
 	 * of worktrees that have moved go there as they are, in one step, with their
-	 * terminals running and with unsaved text in the open editor.
+	 * terminals running and with unsaved text in the open editor. One that git
+	 * does not list there waits instead, and its terminals end.
 	 */
 	const followTo = useCallback(
 		async ({ workspaceId, repository, worktrees }: OpenedRepository) => {
@@ -665,10 +667,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			if (!entry?.workspaceState) return;
 			const { rootPath } = entry.repository;
 			if (rootPath === repository.rootPath) return;
-			const { selectedWorktreeId, sessionsByWorktreeId } = entry.workspaceState;
+			const was = entry.workspaceState;
+			const { selectedWorktreeId, sessionsByWorktreeId } = was;
 			const ids = new Set(Object.keys(sessionsByWorktreeId));
-			for (const { worktreeId } of entry.workspaceState
-				.pendingRestoreSessions) {
+			for (const { worktreeId } of was.pendingRestoreSessions) {
 				ids.add(worktreeId);
 			}
 			const movedIds = movedWorktreeIds(
@@ -684,9 +686,22 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				worktrees,
 				movedIds,
 			});
-			await rebaseReviewComments(movedIds);
+			const isWaiting = (id: string) =>
+				movedIds[id] && !worktrees.some((each) => each.id === movedIds[id]);
+			const stopping = Object.keys(sessionsByWorktreeId)
+				.filter(isWaiting)
+				.flatMap((id) => panesOf(was, id))
+				.map(async ({ id, terminalSessionId }) => {
+					claimPane(id);
+					if (!terminalSessionId) return;
+					await discardTerminal(
+						{ stopSession, removeSession },
+						terminalSessionId,
+					);
+				});
+			await Promise.all([rebaseReviewComments(movedIds), ...stopping]);
 		},
-		[appWorkspacesRef, dispatchAppWorkspaces],
+		[appWorkspacesRef, dispatchAppWorkspaces, stopSession, removeSession],
 	);
 
 	/** Opens a folder that is added, or the root that its workspace keeps. */

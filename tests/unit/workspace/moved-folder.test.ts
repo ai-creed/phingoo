@@ -174,19 +174,17 @@ describe.each(moves)("when %s has moved", (_what, move) => {
 	});
 });
 
-it.each([moves[1], moves[3]])(
-	"when %s has moved, a worktree that is gone by then ends at the next refresh",
-	async (_what, move) => {
-		const { was, is, addedAt } = move;
-		const app = await start(move);
-		await openBoth(app, was);
-		backend.worktrees[B] = [worktree(is[0], true)];
+it("a worktree that is gone without having moved ends at the next refresh", async () => {
+	const [, move] = moves[3];
+	const [main, linked] = move.was;
+	const app = await start(move);
+	await openBoth(app, move.was);
+	backend.worktrees[B] = [worktree(main, true)];
 
-		await app.add(addedAt);
-		await app.refresh();
+	await app.add(move.addedAt);
+	await app.refresh();
 
-		expect(Object.keys(app.state(B)!.sessionsByWorktreeId)).toEqual([is[0]]);
-		expect([...backend.running.keys()]).toEqual(app.panes(B, is[0]));
-		expect(app.hidden()).toEqual([]);
-	},
-);
+	expect(Object.keys(app.state(B)!.sessionsByWorktreeId)).toEqual([main]);
+	expect(app.saved(B, linked)).toBeUndefined();
+	expect([...backend.running.keys()]).toEqual(app.panes(B, main));
+});

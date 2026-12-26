@@ -453,6 +453,22 @@ export function pendingSessionOf(
 		: saved;
 }
 
+/**
+ * The panes of a worktree with their terminals. Before its session is opened,
+ * after a reload of the window, only the saved one names those that still run.
+ */
+export function panesOf(
+	state: WorkspaceState,
+	worktreeId: string,
+): Pick<ProcessSession, "id" | "terminalSessionId">[] {
+	return [
+		...Object.values(state.processSessionsById).filter(
+			(process) => process.worktreeId === worktreeId,
+		),
+		...(pendingSessionOf(state, worktreeId)?.processSessions ?? []),
+	];
+}
+
 const attentionRank: Record<ProcessAttentionState, number> = {
 	idle: 0,
 	activity: 1,
