@@ -20,6 +20,12 @@ export type WhisperAttentionDispatch = (
 	>,
 ) => void;
 
+/** By worktree. `stale`: the last read did not find the workflow shown here. */
+export type WhisperStates = ReadonlyMap<
+	string,
+	WhisperWorktreeState & { stale?: boolean }
+>;
+
 /**
  * Renderer-side mirror of the whisper driver's per-worktree state pushes.
  *
@@ -44,10 +50,8 @@ export function useWhisperState(options: {
 	) => () => void;
 	dispatch: WhisperAttentionDispatch;
 	now?: () => number;
-}): Map<string, WhisperWorktreeState & { stale?: boolean }> {
-	const [states, setStates] = useState(
-		() => new Map<string, WhisperWorktreeState & { stale?: boolean }>(),
-	);
+}): WhisperStates {
+	const [states, setStates] = useState<WhisperStates>(() => new Map());
 	const previous = useRef(new Map<string, WhisperWorktreeState>());
 	useEffect(() => {
 		const now = options.now ?? (() => Date.now());

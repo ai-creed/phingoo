@@ -168,6 +168,11 @@ type Setup = {
 	activate?: () => Promise<never>;
 };
 
+type Props = {
+	rows: AutoRunRow[];
+	whisper?: (WhisperWorktreeState & { stale?: boolean })[];
+};
+
 function setup(options: Setup = {}) {
 	const spies = {
 		requestTerminalFocus: vi.fn(),
@@ -175,7 +180,7 @@ function setup(options: Setup = {}) {
 		closeInsights: vi.fn(),
 	};
 	const hook = renderHook(
-		({ rows }: { rows: AutoRunRow[] }) => {
+		({ rows, whisper = [] }: Props) => {
 			const workspaces = useActiveWorkspace();
 			const restores = usePendingRestores();
 			const activateWorkspace = async (workspaceId: string) => {
@@ -215,6 +220,9 @@ function setup(options: Setup = {}) {
 			});
 			const navigation = useAutoRunNavigation({
 				rows,
+				whisperStates: new Map(
+					whisper.map((state) => [state.worktreeId, state]),
+				),
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
 				pendingRestoreSessions: restores.pendingRestoreSessions,
 				selectWorktree: selection.handleSelectSidebarWorktree,
@@ -230,7 +238,7 @@ function setup(options: Setup = {}) {
 			});
 			return { workspaces, restores, navigation };
 		},
-		{ initialProps: { rows: options.rows ?? [] } },
+		{ initialProps: { rows: options.rows ?? [] } as Props },
 	);
 	act(() => {
 		const { workspaces: registry, restores } = hook.result.current;
@@ -541,8 +549,11 @@ describe("jumping", () => {
 	});
 });
 
-const workflowState = (status: string): WhisperWorktreeState => ({
-	worktreeId: "wt-1",
+const workflowState = (
+	status: string,
+	worktreeId = "wt-1",
+): WhisperWorktreeState => ({
+	worktreeId,
 	collabId: "c1",
 	daemonAlive: true,
 	liveFeed: "polling",
@@ -635,5 +646,62 @@ describe("workflow attention", () => {
 			app.session("ws-2", "wt-2").agentAttentionReasons.workflow,
 		).toBeDefined();
 		expect(app.result.current.navigation.clearedReasons).toBe(1);
+	});
+
+	it.each([
+		["the selected workspace", "ws-1", "wt-1"],
+		["another workspace", "ws-2", "wt-2"],
+	])(
+		"a worktree of %s that is no longer an auto-run's shows its workflow's reason at once",
+		(_name, workspaceId, worktreeId) => {
+			const whisper = [workflowState("halted", worktreeId)];
+			const rows = [runAt(workspaceId, worktreeId)];
+			const app = setup({ rows });
+			const workflowReason = () =>
+				app.session(workspaceId, worktreeId).agentAttentionReasons.workflow;
+			app.rerender({ rows, whisper });
+			expect(workflowReason()).toBeUndefined();
+
+			app.rerender({ rows: [], whisper });
+			expect(workflowReason()).toMatchObject({
+				state: "waiting",
+				summary: "boom",
+			});
+
+			app.rerender({ rows, whisper });
+			expect(workflowReason()).toBeUndefined();
+		},
+	);
+
+	it.each([
+		["a workflow that runs", [workflowState("running")]],
+		["no workflow any more", []],
+		[
+			"a workflow the last read did not find",
+			[{ ...workflowState("halted"), stale: true }],
+		],
+	])(
+		"a worktree that is no longer marked and has %s shows none",
+		(_n, whisper) => {
+			const rows = [runAt("ws-1", "wt-1")];
+			const app = setup({ rows });
+			app.rerender({ rows, whisper });
+			app.rerender({ rows: [], whisper });
+			expect(
+				app.session("ws-1", "wt-1").agentAttentionReasons.workflow,
+			).toBeUndefined();
+		},
+	);
+
+	it("a run whose worktree is gone from the workspace reports nothing", () => {
+		const rows = [runAt("ws-1", "removed"), runAt("gone", "wt-9")];
+		const whisper = ["removed", "wt-9"].map((id) =>
+			workflowState("halted", id),
+		);
+		const app = setup({ rows });
+		app.rerender({ rows, whisper });
+		const before = app.state("ws-1");
+		app.rerender({ rows: [], whisper });
+		expect(app.state("ws-1")).toBe(before);
 	});
 });

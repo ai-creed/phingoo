@@ -9,7 +9,11 @@ import {
 	worktreeHasTerminals,
 } from "../../features/auto-runs/logic/sidebar-runs";
 import { COMPANION_MIN_SPLIT_WIDTH } from "../../features/review/logic/companion-layout";
-import type { WhisperAttentionDispatch } from "../../features/workflows/hooks/use-whisper-state";
+import type {
+	WhisperAttentionDispatch,
+	WhisperStates,
+} from "../../features/workflows/hooks/use-whisper-state";
+import { workflowAttention } from "../../features/workflows/logic/workflow-lens";
 import type { PendingRestoreEntry } from "../../features/workspace/logic/workspace-persistence";
 import type {
 	WorkspaceAction,
@@ -68,6 +72,7 @@ export function skipAutoRunReports(
 
 type Options = {
 	rows: AutoRunRow[];
+	whisperStates: WhisperStates;
 	getWorkspaceStateById: (workspaceId: string) => WorkspaceState | null;
 	pendingRestoreSessions: Record<string, PendingRestoreEntry>;
 	selectWorktree: (workspaceId: string, worktreeId: string) => Promise<boolean>;
@@ -209,18 +214,21 @@ export function useAutoRunNavigation(options: Options) {
 		[],
 	);
 
-	const markedRef = useRef(new Set<string>());
+	// The workspace of each marked worktree.
+	const markedRef = useRef(new Map<string, string>());
 	const [clearedReasons, setClearedReasons] = useState(0);
 	useEffect(() => {
-		const { rows, getWorkspaceStateById, dispatchTo } = latest.current;
-		const marked = new Set<string>();
+		const { rows, whisperStates, getWorkspaceStateById, dispatchTo } =
+			latest.current;
+		const sessionOf = (workspaceId: string, worktreeId: string) =>
+			getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[worktreeId];
+		const marked = new Map<string, string>();
 		for (const { workspace } of rows) {
 			const worktreeId = workspace?.worktreeId;
 			if (!worktreeId || marked.has(worktreeId)) continue;
-			marked.add(worktreeId);
+			marked.set(worktreeId, workspace.workspaceId);
 			if (markedRef.current.has(worktreeId)) continue;
-			const session = getWorkspaceStateById(workspace.workspaceId)
-				?.sessionsByWorktreeId[worktreeId];
+			const session = sessionOf(workspace.workspaceId, worktreeId);
 			if (!session?.agentAttentionReasons.workflow) continue;
 			dispatchTo(workspace.workspaceId)({
 				type: "session/clearSessionAgentAttention",
@@ -228,6 +236,20 @@ export function useAutoRunNavigation(options: Options) {
 				source: "workflow",
 			});
 			setClearedReasons((count) => count + 1);
+		}
+		// Reports follow a change of the workflow, so one that halted or ended
+		// while its worktree was marked would never be reported.
+		for (const [worktreeId, workspaceId] of markedRef.current) {
+			if (marked.has(worktreeId)) continue;
+			const state = whisperStates.get(worktreeId);
+			if (!state || state.stale) continue;
+			const reason = workflowAttention(state, Date.now());
+			if (!reason || !sessionOf(workspaceId, worktreeId)) continue;
+			dispatchTo(workspaceId)({
+				type: "session/reportAgentAttention",
+				worktreeId,
+				reason,
+			});
 		}
 		markedRef.current = marked;
 	}, [options.rows]);

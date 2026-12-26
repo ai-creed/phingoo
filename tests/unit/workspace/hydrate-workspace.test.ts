@@ -378,6 +378,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 			});
 			const navigation = useAutoRunNavigation({
 				rows: [],
+				whisperStates: new Map(),
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
 				pendingRestoreSessions: pending,
 				selectWorktree: selection.handleSelectSidebarWorktree,

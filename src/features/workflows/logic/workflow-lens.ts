@@ -74,7 +74,8 @@ export type WorkflowAttentionEffect =
 	| { kind: "report"; reason: AgentAttentionReason }
 	| { kind: "clear" };
 
-function attentionFor(
+/** What the workflow asks of the operator; null when it is nothing. */
+export function workflowAttention(
 	state: WhisperWorktreeState,
 	reportedAt: number,
 ): AgentAttentionReason | null {
@@ -120,8 +121,8 @@ export function diffWorkflowAttention(
 	next: WhisperWorktreeState,
 	reportedAt: number,
 ): WorkflowAttentionEffect | null {
-	const prevReason = previous ? attentionFor(previous, 0) : null;
-	const nextReason = attentionFor(next, reportedAt);
+	const prevReason = previous ? workflowAttention(previous, 0) : null;
+	const nextReason = workflowAttention(next, reportedAt);
 	if (nextReason === null) {
 		return prevReason === null ? null : { kind: "clear" };
 	}

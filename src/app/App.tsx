@@ -1445,6 +1445,7 @@ function AppContent() {
 	const autoRunRows = sidebarRunsOf(useAutoRunsState());
 	const autoRunNavigation = useAutoRunNavigation({
 		rows: autoRunRows,
+		whisperStates,
 		getWorkspaceStateById,
 		pendingRestoreSessions,
 		selectWorktree: handleSelectSidebarWorktree,
