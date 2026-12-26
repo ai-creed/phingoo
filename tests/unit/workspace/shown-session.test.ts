@@ -118,7 +118,11 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 				}),
 			);
 			const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
-			const refresh = useWorktreeInventory({ ...workspaces, ...terminals });
+			const refresh = useWorktreeInventory({
+				...workspaces,
+				...lifecycle,
+				...terminals,
+			});
 			const removal = useWorkspaceRemoval({ ...workspaces, ...terminals });
 			return { workspaces, lifecycle, selection, refresh, removal };
 		},

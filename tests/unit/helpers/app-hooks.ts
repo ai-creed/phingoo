@@ -1,5 +1,5 @@
-import { act, renderHook } from "@testing-library/react";
-import { useState } from "react";
+import { act, render } from "@testing-library/react";
+import { createElement, useEffect, useState, type ReactNode } from "react";
 import { vi } from "vitest";
 import {
 	useActiveWorkspace,
@@ -46,8 +46,8 @@ vi.mock("../../../src/features/terminals/logic/terminal-registry", () => ({
 
 type Options = {
 	rows?: AutoRunRow[];
-	/** Rendered along with the hooks of the app. */
-	useAlso?: (workspaces: UseActiveWorkspace) => void;
+	/** Rendered along with the hooks of the app, with the view that it returns. */
+	useAlso?: (workspaces: UseActiveWorkspace) => ReactNode | void;
 };
 
 /**
@@ -73,7 +73,7 @@ export function renderApp(
 		},
 	};
 
-	const { result, unmount } = renderHook(() => {
+	const useApp = () => {
 		const workspaces = useActiveWorkspace();
 		const { activeWorkspaceId, worktrees, workspaceState } = workspaces;
 		const terminals = useTerminalRuntime({
@@ -101,7 +101,11 @@ export function renderApp(
 			}),
 		);
 		const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
-		const refresh = useWorktreeInventory({ ...workspaces, ...terminals });
+		const refresh = useWorktreeInventory({
+			...workspaces,
+			...lifecycle,
+			...terminals,
+		});
 		const removal = useWorkspaceRemoval({ ...workspaces, ...terminals });
 		const [form, fill] = useState({
 			name: "",
@@ -144,8 +148,8 @@ export function renderApp(
 			openRunInOverlay: () => {},
 			closeInsights: () => {},
 		});
-		useAlso?.(workspaces);
 		return {
+			view: useAlso?.(workspaces),
 			workspaces,
 			processes,
 			lifecycle,
@@ -156,8 +160,18 @@ export function renderApp(
 			worktreeActions,
 			navigation,
 		};
-	});
-	const now = () => result.current;
+	};
+	let rendered: ReturnType<typeof useApp>;
+	const { unmount } = render(
+		createElement(function App() {
+			const app = useApp();
+			useEffect(() => {
+				rendered = app;
+			});
+			return app.view || null;
+		}),
+	);
+	const now = () => rendered;
 
 	/** Rendered right after the events, like clicks, and then as they go on. */
 	const does = async (...events: (() => unknown)[]) => {
@@ -193,6 +207,7 @@ export function renderApp(
 
 	return {
 		does,
+		dispatch,
 		unmount,
 		openedRuns,
 

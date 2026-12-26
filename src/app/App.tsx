@@ -1229,6 +1229,7 @@ function AppContent() {
 		activateWorkspace,
 		hydrateWorkspace,
 		handleLoadPath,
+		addsRef,
 		restoreWorkspace,
 		handleRestoreDecision,
 		openSavedSession,
@@ -1323,6 +1324,7 @@ function AppContent() {
 		dispatch,
 		appWorkspacesRef,
 		getWorkspaceStateById,
+		addsRef,
 		stopSession,
 		removeSession,
 	});

@@ -66,6 +66,7 @@ function setup() {
 		const workspaces = useActiveWorkspace();
 		const refresh = useWorktreeInventory({
 			...workspaces,
+			addsRef: { current: Promise.resolve() },
 			stopSession,
 			removeSession,
 		});

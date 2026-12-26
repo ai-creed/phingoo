@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderApp } from "../helpers/app-hooks";
 import { backend } from "../helpers/fake-desktop";
-import { editor, useFakeEditor } from "../helpers/fake-editor";
 import {
 	dormantWorkspace,
 	loadedWorkspace,
@@ -61,22 +60,16 @@ const listed = ([main, linked]: Paths) => [
 	worktree(linked, false),
 ];
 
-beforeEach(() => {
-	backend.reset();
-	editor.reset();
-});
+beforeEach(() => backend.reset());
 
 /** A is on the screen, B is loaded in the background. */
 async function start({ was, openedAt, addedAt }: Move) {
 	backend.folders = { [MAIN_A]: A, [openedAt]: B, [addedAt]: B };
 	backend.worktrees = { [A]: [worktree(MAIN_A, true)], [B]: listed(was) };
-	const app = renderApp(
-		[
-			loadedWorkspace(A, backend.worktrees[A]),
-			dormantWorkspace(savedWithTerminals(B, openedAt, was, was[1])),
-		],
-		{ useAlso: useFakeEditor },
-	);
+	const app = renderApp([
+		loadedWorkspace(A, backend.worktrees[A]),
+		dormantWorkspace(savedWithTerminals(B, openedAt, was, was[1])),
+	]);
 	await app.hydrate(B);
 	return app;
 }
@@ -197,54 +190,3 @@ it.each([moves[1], moves[3]])(
 		expect(app.hidden()).toEqual([]);
 	},
 );
-
-describe("an edit in the workspace whose folder has moved", () => {
-	const [, move] = moves[1];
-	const { was, is, addedAt } = move;
-	const startWithFile = async () => {
-		const app = await start(move);
-		editor.workspaceId = B;
-		await openBoth(app, was);
-		backend.worktrees[B] = listed(is);
-		return app;
-	};
-
-	it("is asked about before the workspace goes with the folder", async () => {
-		const app = await startWithFile();
-		editor.hasEdits = true;
-
-		await app.add(addedAt);
-		expect([editor.asked, editor.lost]).toEqual([1, 0]);
-		expect(app.entry(B).repository.rootPath).toBe(was[0]);
-
-		await app.does(() => editor.answer("proceed"));
-		expect([editor.asked, editor.lost]).toEqual([1, 0]);
-		expect(app.state(B)?.selectedWorktreeId).toBe(is[1]);
-	});
-
-	it("stays, with everything else, when that is canceled", async () => {
-		const app = await startWithFile();
-		editor.hasEdits = true;
-		const before = app.entry(B);
-
-		await app.add(addedAt);
-		await app.does(() => editor.answer("cancel"));
-
-		expect([editor.hasEdits, editor.lost]).toEqual([true, 0]);
-		expect(app.entry(B)).toEqual(before);
-		expect(backend.rebased).toEqual([]);
-	});
-
-	it("is not asked about when nothing on the screen moves", async () => {
-		const [, opensAtMain] = moves[3];
-		const app = await start(opensAtMain);
-		editor.workspaceId = B;
-		await openBoth(app, opensAtMain.was);
-		editor.hasEdits = true;
-
-		await app.add(opensAtMain.addedAt);
-
-		expect([editor.asked, editor.lost]).toEqual([0, 0]);
-		expect(app.entry(B).repository.rootPath).toBe(opensAtMain.addedAt);
-	});
-});

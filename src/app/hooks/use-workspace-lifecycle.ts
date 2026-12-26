@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import type { Repository } from "../../../shared/models/repository";
 import type {
@@ -37,6 +37,7 @@ import { discardTerminal } from "../../features/terminals/logic/discard-terminal
 import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import {
+	announceMovedWorktrees,
 	hasInlineEditorsRegistered,
 	runInlineEditorDirtyGate,
 } from "../../features/viewer/inline-editor-registry";
@@ -123,6 +124,12 @@ export type UseWorkspaceLifecycle = {
 	 */
 	hydrateWorkspace: (workspaceId: string) => Promise<boolean>;
 	handleLoadPath: (path: string) => Promise<void>;
+	/**
+	 * Settles when no folder is being added; another add replaces it. Until then
+	 * the main process may already be at a new path of a workspace whose sessions
+	 * are not there yet, and what it lists must not be applied.
+	 */
+	addsRef: RefObject<Promise<unknown>>;
 	restoreWorkspace: (
 		snapshot: WorkspaceSnapshot,
 		nextPreference: RestorePreference,
@@ -649,13 +656,12 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 	/**
 	 * Takes a loaded workspace to the path that it is opened at now. The sessions
-	 * of worktrees that have moved go there as they are, in one step and with
-	 * their terminals running.
+	 * of worktrees that have moved go there as they are, in one step, with their
+	 * terminals running and with unsaved text in the open editor.
 	 */
 	const followTo = useCallback(
 		async ({ workspaceId, repository, worktrees }: OpenedRepository) => {
-			const { activeWorkspaceId, workspacesById } = appWorkspacesRef.current;
-			const entry = workspacesById[workspaceId];
+			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
 			if (!entry?.workspaceState) return;
 			const { rootPath } = entry.repository;
 			if (rootPath === repository.rootPath) return;
@@ -670,13 +676,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				repository.rootPath,
 				worktrees,
 			);
-			// An open file is read again from where its worktree is now.
-			const isReread =
-				workspaceId === activeWorkspaceId &&
-				!!selectedWorktreeId &&
-				!!movedIds[selectedWorktreeId];
-			if (isReread && (await runInlineEditorDirtyGate()) === "cancel") return;
-			await rebaseReviewComments(movedIds);
+			announceMovedWorktrees(movedIds);
 			dispatchAppWorkspaces({
 				type: "workspace/relocate",
 				workspaceId,
@@ -684,6 +684,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				worktrees,
 				movedIds,
 			});
+			await rebaseReviewComments(movedIds);
 		},
 		[appWorkspacesRef, dispatchAppWorkspaces],
 	);
@@ -706,7 +707,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[appWorkspacesRef],
 	);
 
-	const handleLoadPath = useCallback(
+	/** Loads, or takes along, the workspace of a folder. It is not shown yet. */
+	const addFolder = useCallback(
 		async (path: string) => {
 			const opened = await openAdded(path);
 			const { workspaceId, repository } = opened;
@@ -722,9 +724,28 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				noteLoaded(restored);
 			}
 			await followTo(opened);
-			setRestoreWarning(
-				found && restored ? recoveryWarning(opened, restored) : null,
-			);
+			const warning =
+				found && restored ? recoveryWarning(opened, restored) : null;
+			return { workspaceId, warning };
+		},
+		[
+			appWorkspacesRef,
+			savedSnapshot,
+			openAdded,
+			registerOpened,
+			noteLoaded,
+			followTo,
+		],
+	);
+
+	const addsRef = useRef<Promise<unknown>>(Promise.resolve());
+
+	const handleLoadPath = useCallback(
+		async (path: string) => {
+			const adding = addFolder(path);
+			addsRef.current = Promise.allSettled([addsRef.current, adding]);
+			const { workspaceId, warning } = await adding;
+			setRestoreWarning(warning);
 			// What was added is shown, whatever else was asked for meanwhile.
 			beginRequest();
 			await showWorkspace(workspaceId);
@@ -733,13 +754,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			setWorkspacePickerOpen(false);
 		},
 		[
-			appWorkspacesRef,
-			savedSnapshot,
-			openAdded,
+			addFolder,
 			beginRequest,
-			registerOpened,
-			noteLoaded,
-			followTo,
 			showWorkspace,
 			setError,
 			setStartupError,
@@ -922,6 +938,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		activateWorkspace,
 		hydrateWorkspace,
 		handleLoadPath,
+		addsRef,
 		restoreWorkspace,
 		handleRestoreDecision,
 		openSavedSession,

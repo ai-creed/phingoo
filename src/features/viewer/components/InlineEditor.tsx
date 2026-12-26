@@ -71,6 +71,8 @@ type LoadState =
 			reason: string;
 	  };
 
+const identityOf = (...file: [string, string, string]) => file.join("\u0000");
+
 /** Text the app puts in the editor itself; typing never goes this way. */
 function showInEditor(editor: MonacoEditorInstance | null, text: string): void {
 	if (editor && editor.getValue() !== text) editor.setValue?.(text);
@@ -195,7 +197,9 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			};
 		}, [dirty, workspaceId, worktreeId, relativePath, onDirtyChange]);
 
-		const identity = `${workspaceId}\u0000${worktreeId}\u0000${relativePath}`;
+		const identity = identityOf(workspaceId, worktreeId, relativePath);
+		// What the identity of this same file becomes when its worktree moves.
+		const movedToRef = useRef<string | null>(null);
 		// The component is reused across files and resets `load` in an effect, so
 		// for one render the previous file still looks loaded. These record which
 		// file each successful load and each Monaco mount was for.
@@ -208,6 +212,21 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 		// Initial load, keyed on file identity.
 		useEffect(() => {
 			let cancelled = false;
+			const cleanUp = () => {
+				cancelled = true;
+				// The prompt belongs to the file that is going away: whoever asked
+				// must not be left waiting on an answer nobody can give.
+				switchResolverRef.current?.("cancel");
+				switchResolverRef.current = null;
+			};
+			const hasMoved = movedToRef.current === identity;
+			movedToRef.current = null;
+			if (hasMoved && latestRef.current.isDirty()) {
+				setLoadedIdentity(identity);
+				setMountedIdentity(identity);
+				setConfirmSwitch(false);
+				return cleanUp;
+			}
 			const startedAt = Date.now();
 			setReadAt(startedAt);
 			setLoad({ kind: "loading" });
@@ -288,13 +307,7 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 				}
 			})();
 
-			return () => {
-				cancelled = true;
-				// The prompt belongs to the file that is going away: whoever asked
-				// must not be left waiting on an answer nobody can give.
-				switchResolverRef.current?.("cancel");
-				switchResolverRef.current = null;
-			};
+			return cleanUp;
 		}, [identity, workspaceId, worktreeId, relativePath, basename, canEdit]);
 
 		const handleMount: OnMount = useCallback(
@@ -392,6 +405,8 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 						content,
 						expectedMtimeMs,
 					});
+					// It tells nothing about the file that is shown by now.
+					if (latestRef.current.identity !== identity) return false;
 					if (result.ok) {
 						setPristineContent(content);
 						setPristineMtimeMs(result.mtimeMs);
@@ -422,7 +437,15 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 					setSaving(false);
 				}
 			},
-			[onSaved, pristineContent, relativePath, saving, workspaceId, worktreeId],
+			[
+				identity,
+				onSaved,
+				pristineContent,
+				relativePath,
+				saving,
+				workspaceId,
+				worktreeId,
+			],
 		);
 
 		const handleSave = useCallback(async (): Promise<boolean> => {
@@ -485,8 +508,8 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 
 		// Reads the open file again on a refresh, and before a reveal that is newer
 		// than the shown text: an agent may have rewritten the file since.
-		const latestRef = useRef({ isDirty, load, pristineContent });
-		latestRef.current = { isDirty, load, pristineContent };
+		const latestRef = useRef({ identity, isDirty, load, pristineContent });
+		latestRef.current = { identity, isDirty, load, pristineContent };
 		const reloadKeyRef = useRef(reloadKey);
 		useEffect(() => {
 			const refreshed = reloadKeyRef.current !== reloadKey;
@@ -571,14 +594,31 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 
 		useImperativeHandle(ref, () => ({ requestSwitch }), [requestSwitch]);
 
+		const followWorktree = useCallback(
+			(movedIds: Record<string, string>) => {
+				const movedId = movedIds[worktreeId];
+				movedToRef.current = movedId
+					? identityOf(workspaceId, movedId, relativePath)
+					: null;
+			},
+			[workspaceId, worktreeId, relativePath],
+		);
+
 		// Register in the close-gate-facing registry so App can drive Save/Discard
 		// for every mounted editor when the user tries to close the window.
 		useEffect(() => {
 			return registerInlineEditor(
 				{ workspaceId, worktreeId, relativePath },
-				{ requestSwitch, isDirty },
+				{ requestSwitch, isDirty, followWorktree },
 			);
-		}, [workspaceId, worktreeId, relativePath, requestSwitch, isDirty]);
+		}, [
+			workspaceId,
+			worktreeId,
+			relativePath,
+			requestSwitch,
+			isDirty,
+			followWorktree,
+		]);
 
 		const handleSwitchSave = useCallback(async () => {
 			const ok = await handleSave();

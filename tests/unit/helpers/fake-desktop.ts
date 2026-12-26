@@ -9,8 +9,14 @@ type Call =
 	| "list terminals"
 	| "create terminal"
 	| "stop terminal"
-	| "rebind";
+	| "rebind"
+	| "save file";
 type Terminal = { id: string; workspaceId: string; worktreeId: string };
+type OpenFile = {
+	workspaceId: string;
+	worktreeId: string;
+	relativePath: string;
+};
 
 const untouched = () => ({
 	/** The workspace that each folder opens. */
@@ -19,6 +25,10 @@ const untouched = () => ({
 	roots: {} as Record<string, string>,
 	/** What git lists for each workspace. */
 	worktrees: {} as Record<string, Worktree[]>,
+	/** The text and the time of each file, by its path. */
+	files: {} as Record<string, { content: string; mtimeMs: number }>,
+	/** The files with unsaved edits, by path: the window asks before it closes. */
+	unsaved: new Set<string>(),
 	running: new Map<string, Terminal>(),
 	/** Where terminals were started, in that order: the first is t1. */
 	created: [] as string[],
@@ -46,6 +56,14 @@ async function answered(call: Call): Promise<void> {
 	if (backend.fails.includes(call)) throw new Error(`cannot ${call}`);
 }
 
+/** Only a worktree that git lists by now can be read from and written to. */
+function pathOf({ workspaceId, worktreeId, relativePath }: OpenFile): string {
+	if (!backend.worktrees[workspaceId].some(({ id }) => id === worktreeId)) {
+		throw new Error(`no worktree ${worktreeId}`);
+	}
+	return `${worktreeId}/${relativePath}`;
+}
+
 const silent = () => () => {};
 
 type Exit = (event: { sessionId: string; exitCode: null }) => void;
@@ -66,8 +84,9 @@ export const desktopClient = {
 		listWorktrees: async (workspaceId: string) => {
 			const listed = backend.worktrees[workspaceId];
 			const root = backend.roots[workspaceId];
+			const isThere = !root || !!backend.folders[root];
 			await answered("list worktrees");
-			if (root && !backend.folders[root]) throw new Error(`no ${root}`);
+			if (!isThere) throw new Error(`no ${root}`);
 			return listed;
 		},
 		createWorktree: async (workspaceId: string, name: string) => {
@@ -86,6 +105,46 @@ export const desktopClient = {
 			backend.worktrees[workspaceId] = backend.worktrees[workspaceId].filter(
 				({ id }) => id !== worktreeId,
 			);
+		},
+	},
+	files: {
+		openForEdit: async (
+			workspaceId: string,
+			worktreeId: string,
+			relativePath: string,
+		) => {
+			const file =
+				backend.files[pathOf({ workspaceId, worktreeId, relativePath })];
+			return file ? { ok: true, ...file } : { ok: false, reason: "not-found" };
+		},
+		save: async ({
+			content,
+			expectedMtimeMs,
+			...file
+		}: OpenFile & { content: string; expectedMtimeMs: number }) => {
+			const path = pathOf(file);
+			const { mtimeMs } = backend.files[path];
+			if (mtimeMs !== expectedMtimeMs) {
+				return {
+					ok: false,
+					reason: "mtime-conflict",
+					currentMtimeMs: mtimeMs,
+				};
+			}
+			backend.files[path] = { content, mtimeMs: mtimeMs + 1 };
+			await answered("save file");
+			return { ok: true, mtimeMs: mtimeMs + 1 };
+		},
+	},
+	app: {
+		setEditorDirty: async ({
+			worktreeId,
+			relativePath,
+			dirty,
+		}: OpenFile & { dirty: boolean }) => {
+			const path = `${worktreeId}/${relativePath}`;
+			if (dirty) backend.unsaved.add(path);
+			else backend.unsaved.delete(path);
 		},
 	},
 	reviewComments: {
