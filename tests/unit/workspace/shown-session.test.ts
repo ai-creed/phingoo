@@ -676,27 +676,28 @@ describe("what was reported to a session", () => {
 		expect(app.reports()).toEqual(["workflow", "mcp"]);
 	});
 
-	it.each([
+	describe.each([
 		["waits", false],
 		["is open", true],
-	])(
-		"is seen by a click on its row if the agent did, not if the workflow did (it %s)",
-		async (_name, isOpen) => {
+	])("when a click on its row selects it and it %s", (_name, isOpen) => {
+		it.each<[string, ("workflow" | "mcp")[], string[]]>([
+			["goes if the agent reported too", ["workflow", "mcp"], []],
+			["stays if only the workflow did", ["workflow"], ["workflow"]],
+		])("%s", async (_n, reported, left) => {
 			const app = setup();
 			await app.hydrate();
 			if (isOpen) {
 				await app.header();
 				await app.header(A);
 			}
-			await app.report("workflow");
-			await app.report("mcp");
+			for (const source of reported) await app.report(source);
 
 			await app.row(FEATURE_B);
 
 			expect(app.panes(FEATURE_B)).toEqual(["t1"]);
-			expect(app.reports()).toEqual(["workflow"]);
-		},
-	);
+			expect(app.reports()).toEqual(left);
+		});
+	});
 });
 
 it("a saved terminal without a pane is not started", async () => {
