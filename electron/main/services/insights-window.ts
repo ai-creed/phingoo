@@ -26,8 +26,9 @@
 // "../preload/index.cjs" and "../renderer/index.html" from. Verified against
 // the emitted out/ layout (`out/main/index.js`, `out/preload/index.cjs`,
 // `out/renderer/dashboard.html`) before committing.
-import { BrowserWindow } from "electron";
+import { BrowserWindow, type WebContents } from "electron";
 import { fileURLToPath } from "node:url";
+import type { InsightsShowView } from "../../../shared/contracts/auto-runs.js";
 import { PRODUCT_NAME } from "../../../shared/constants/brand.js";
 import { installNavigationGuard } from "./navigation-guard.js";
 
@@ -40,8 +41,9 @@ export function createInsightsWindowService(
 	// caller without one) degrades to the fixed fallback.
 	getDefaultSize?: () => { width: number; height: number } | null,
 ): {
-	open(view?: "memory"): void;
+	open(view?: InsightsShowView): void;
 	close(reattach: boolean): void;
+	webContents(): WebContents | null;
 	webContentsId(): number | null;
 	isOpen(): boolean;
 } {
@@ -52,10 +54,16 @@ export function createInsightsWindowService(
 	// persisted across restarts (decision 3), so its size isn't either.
 	let lastSize: { width: number; height: number } | null = null;
 
-	function open(view?: "memory"): void {
+	// Non-null while the page loads: it is not listening yet, so the view waits.
+	let loading: { view?: InsightsShowView } | null = null;
+
+	function open(view?: InsightsShowView): void {
 		if (win && !win.isDestroyed()) {
+			if (win.isMinimized()) win.restore();
 			win.focus();
-			if (view) win.webContents.send("insights:showView", view);
+			if (!view) return;
+			if (loading) loading.view = view;
+			else win.webContents.send("insights:showView", view);
 			return;
 		}
 		// Reset stale intent from a prior close cycle: without this, a leftover
@@ -78,12 +86,13 @@ export function createInsightsWindowService(
 			},
 		});
 		installNavigationGuard(win.webContents); // same guard, byte-identical policy
-		if (view) {
-			const contents = win.webContents;
-			contents.once("did-finish-load", () => {
-				contents.send("insights:showView", view);
-			});
-		}
+		const contents = win.webContents;
+		const request: { view?: InsightsShowView } = { view };
+		loading = request;
+		contents.once("did-finish-load", () => {
+			loading = null;
+			if (request.view) contents.send("insights:showView", request.view);
+		});
 		if (process.env.ELECTRON_RENDERER_URL) {
 			void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/dashboard.html`);
 		} else {
@@ -122,9 +131,13 @@ export function createInsightsWindowService(
 		return win !== null && !win.isDestroyed();
 	}
 
-	function webContentsId(): number | null {
-		return win && !win.isDestroyed() ? win.webContents.id : null;
+	function webContents(): WebContents | null {
+		return win && !win.isDestroyed() ? win.webContents : null;
 	}
 
-	return { open, close, webContentsId, isOpen };
+	function webContentsId(): number | null {
+		return webContents()?.id ?? null;
+	}
+
+	return { open, close, webContents, webContentsId, isOpen };
 }

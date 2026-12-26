@@ -53,6 +53,7 @@ import type {
 	AgentResumeBridgeRequest,
 } from "./agent-resume-bridge.js";
 import type { PluginsApi } from "./plugins.js";
+import type { AutoRunsApi, InsightsShowView } from "./auto-runs.js";
 
 // --- Zod schemas for command payloads ---
 
@@ -855,7 +856,7 @@ export type PhingooDesktopApi = {
 		// and the sender is a known app window.
 		reportRendererMemory(report: RendererMemoryReport): Promise<void>;
 		openMemory(): Promise<{ target: "overlay" | "window" }>;
-		onShowView(listener: (view: "memory") => void): () => void;
+		onShowView(listener: (view: InsightsShowView) => void): () => void;
 		// Memory insights reads (`insights:memory*`). Inputs are validated in main;
 		// a bad runId/range/hours resolves { ok: false, reason: "bad-request" }.
 		memory: {
@@ -987,6 +988,7 @@ export type PhingooDesktopApi = {
 		sendGoodbye(): void;
 	};
 	plugins: PluginsApi;
+	autoRuns: AutoRunsApi;
 	events: {
 		onOpenInstallModal(handler: () => void): () => void;
 		onSetTheme(

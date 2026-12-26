@@ -17,6 +17,11 @@ const h = vi.hoisted(() => {
 		options: { width?: number; height?: number };
 		bounds: { x: number; y: number; width: number; height: number };
 		focus = vi.fn();
+		minimized = false;
+		isMinimized = () => this.minimized;
+		restore = vi.fn(() => {
+			this.minimized = false;
+		});
 		webContents = {
 			id: 42,
 			send: vi.fn(),
@@ -163,9 +168,58 @@ describe("insights window sizing (spec §2 decision 4, v5)", () => {
 });
 
 describe("insights window identity and view focus", () => {
+	it("open with a runs view reaches a window that is open, new, or still loading", () => {
+		const svc = createInsightsWindowService(() => {});
+		const first = { view: "runs", runId: "ar_1" } as const;
+		const last = { view: "runs", runId: "ar_2" } as const;
+
+		svc.open(first); // new window
+		svc.open("memory"); // still loading
+		svc.open(last);
+		svc.open(); // a plain open asks for no view
+		const { send } = lastWin().webContents;
+		expect(send).not.toHaveBeenCalled();
+		lastWin().webContents.emit("did-finish-load");
+		expect(send.mock.calls).toEqual([["insights:showView", last]]);
+
+		send.mockClear();
+		lastWin().focus.mockClear();
+		svc.open(first); // open and loaded
+		expect(lastWin().focus).toHaveBeenCalledTimes(1);
+		expect(send.mock.calls).toEqual([["insights:showView", first]]);
+	});
+
+	it("a view asked of a window closed while loading does not follow into the next", () => {
+		const svc = createInsightsWindowService(() => {});
+		svc.open({ view: "runs", runId: null });
+		lastWin().close();
+		svc.open();
+		lastWin().webContents.emit("did-finish-load");
+		expect(lastWin().webContents.send).not.toHaveBeenCalled();
+	});
+
+	it("open() restores a minimized window", () => {
+		const svc = createInsightsWindowService(() => {});
+		svc.open();
+		lastWin().minimized = true;
+		svc.open();
+		expect(lastWin().restore).toHaveBeenCalledTimes(1);
+		expect(lastWin().focus).toHaveBeenCalledTimes(1);
+	});
+
+	it("webContents() is the live window's, else null", () => {
+		const svc = createInsightsWindowService(() => {});
+		expect(svc.webContents()).toBeNull();
+		svc.open();
+		expect(svc.webContents()).toBe(lastWin().webContents);
+		lastWin().close();
+		expect(svc.webContents()).toBeNull();
+	});
+
 	it("open('memory') on a live window focuses and sends insights:showView", () => {
 		const svc = createInsightsWindowService(() => {});
 		svc.open();
+		lastWin().webContents.emit("did-finish-load");
 		svc.open("memory");
 		expect(lastWin().focus).toHaveBeenCalledTimes(1);
 		expect(lastWin().webContents.send).toHaveBeenCalledWith(

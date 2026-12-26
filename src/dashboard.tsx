@@ -29,6 +29,8 @@ interface ViewRequest {
 let bufferedRequest: ViewRequest = { view: undefined, seq: 0 };
 const viewListeners = new Set<(request: ViewRequest) => void>();
 window.phingoo?.insights?.onShowView((view) => {
+	// A view this window cannot show must not remount the dashboard.
+	if (view !== "memory") return;
 	// seq increments on every event so a repeat request for the same view
 	// still remounts the dashboard (key={seq}).
 	bufferedRequest = { view, seq: bufferedRequest.seq + 1 };

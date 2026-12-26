@@ -64,11 +64,17 @@ export class WorkspacePersistenceService {
 	private writeChain: Promise<void> = Promise.resolve();
 	// Monotonic counter contributing to unique temp file names.
 	private writeCounter = 0;
+	private readonly writeListeners = new Set<() => void>();
 
 	constructor(
 		private readonly filePath: string,
 		private readonly fs: PersistenceFsAdapter = DEFAULT_FS,
 	) {}
+
+	onWrite(cb: () => void): () => void {
+		this.writeListeners.add(cb);
+		return () => this.writeListeners.delete(cb);
+	}
 
 	async readState(): Promise<PersistedWorkspaceStateV2> {
 		let raw: string;
@@ -133,6 +139,13 @@ export class WorkspacePersistenceService {
 		} catch (err) {
 			await this.fs.unlink(tmp).catch(() => {});
 			throw err;
+		}
+		for (const cb of this.writeListeners) {
+			try {
+				cb();
+			} catch (e) {
+				console.error("[workspace-persistence] write listener failed", e);
+			}
 		}
 	}
 }

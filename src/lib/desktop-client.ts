@@ -260,3 +260,17 @@ export const plugins: PhingooDesktopApi["plugins"] = {
 		getDesktopClient().plugins.onSamanthaFocusWorktree(handler),
 	reconnectSamantha: () => getDesktopClient().plugins.reconnectSamantha(),
 };
+
+export const autoRuns: PhingooDesktopApi["autoRuns"] = {
+	getState: () => getDesktopClient().autoRuns.getState(),
+	onState: (listener) => getDesktopClient().autoRuns.onState(listener),
+	refresh: () => getDesktopClient().autoRuns.refresh(),
+	setView: (view) => getDesktopClient().autoRuns.setView(view),
+	retryRun: (runId) => getDesktopClient().autoRuns.retryRun(runId),
+	onRunDetail: (listener) => getDesktopClient().autoRuns.onRunDetail(listener),
+	onPeek: (listener) => getDesktopClient().autoRuns.onPeek(listener),
+	readTurn: (request) => getDesktopClient().autoRuns.readTurn(request),
+	openRun: (runId) => getDesktopClient().autoRuns.openRun(runId),
+	jump: (runId) => getDesktopClient().autoRuns.jump(runId),
+	onJump: (listener) => getDesktopClient().autoRuns.onJump(listener),
+};

@@ -88,6 +88,15 @@ import { WhisperStoreReader } from "../../services/plugins/whisper/whisper-store
 import { createWhisperCollabWatcher } from "../../services/plugins/whisper/whisper-collab-watcher.js";
 import type { WorktreeIdentity } from "../../services/plugins/samantha/observe-types.js";
 import { createWhisperCommandRunner } from "../../services/plugins/whisper/whisper-command-runner.js";
+import { createAutoRunCli } from "../../services/plugins/whisper/auto-runs/auto-run-cli.js";
+import { createAutoRunsSources } from "../../services/plugins/whisper/auto-runs/app-sources.js";
+import { registerAutoRunsIpc } from "../../services/plugins/whisper/auto-runs/auto-runs-ipc.js";
+import {
+	createAutoRunsService,
+	type AutoRunsService,
+} from "../../services/plugins/whisper/auto-runs/auto-runs-service.js";
+import { rootToName } from "../../services/plugins/whisper/auto-runs/state-root.js";
+import { followWhisperStatus } from "../../services/plugins/whisper/auto-runs/whisper-status.js";
 import { PluginCommandLogger } from "../../services/diagnostics/plugin-command-logger.js";
 import { ActingAuditLogger } from "../../services/diagnostics/acting-audit-logger.js";
 import { PtyInspectService } from "../../services/pty-inspect/pty-inspect-service.js";
@@ -437,6 +446,9 @@ app.whenReady().then(async () => {
 		audit: pluginCommandLogger,
 	});
 
+	// Late-bound: it needs TerminalService, and the first probe runs before that.
+	let autoRunsService: AutoRunsService | null = null;
+
 	const whisperDriver = createWhisperDriver({
 		getStateRoot: () => whisperStateRoot,
 		getBinary: getWhisperBinary,
@@ -444,9 +456,13 @@ app.whenReady().then(async () => {
 			// Routed through the capability probe service so registry re-probes hit
 			// the cache instead of spawning a fresh child process every time.
 			capabilityProbes.probePlugin("whisper", async () => {
-				const binary = await getWhisperBinary();
-				if (binary === null) return { kind: "not-installed" };
-				return probeWhisper(binary);
+				try {
+					const binary = await getWhisperBinary();
+					if (binary === null) return { kind: "not-installed" };
+					return await probeWhisper(binary);
+				} finally {
+					autoRunsService?.pluginProbed();
+				}
 			}),
 		resolveWorktreeId: (workspaceRoot) =>
 			worktreePathResolver.resolve(workspaceRoot),
@@ -1088,6 +1104,50 @@ app.whenReady().then(async () => {
 	ptyInputWriteIfLive = (terminalSessionId, data) =>
 		terminalService.writeIfLive(terminalSessionId, data);
 
+	// Auto-runs board: a read-only view of whisper's background runs.
+	const autoRunsSources = createAutoRunsSources({
+		readState: () => workspacePersistence.readState(),
+		openWorkspaces: () => workspaceRegistry.listEntries(),
+		listWorktrees: (repository) => worktreeService.listWorktrees(repository),
+		terminals: terminalService,
+		agentOf: (id) => ptyInspectService.catalog.providerForTerminal(id),
+	});
+	const autoRuns = createAutoRunsService({
+		cli: createAutoRunCli({
+			getBinary: getWhisperBinary,
+			stateRoot: whisperStateRoot,
+			audit: pluginCommandLogger,
+		}),
+		buildRows: autoRunsSources.buildRows,
+		origins: autoRunsSources.origins,
+		shownRoot: () =>
+			rootToName({
+				stateRoot: whisperStateRoot,
+				env: process.env,
+				home: homedir(),
+			}),
+		stateRoot: whisperStateRoot,
+	});
+	autoRunsService = autoRuns;
+	const autoRunsIpc = registerAutoRunsIpc({
+		ipcMain,
+		service: autoRuns,
+		mainWindow: () =>
+			mainWindow.isDestroyed() ? null : mainWindow.webContents,
+		insightsWindow: () => insightsWindows.webContents(),
+		raiseMainWindow: () => {
+			if (mainWindow.isDestroyed()) return;
+			if (mainWindow.isMinimized()) mainWindow.restore();
+			mainWindow.show();
+			mainWindow.focus();
+		},
+		showInInsightsWindow: (view) => insightsWindows.open(view),
+	});
+	const offWhisperStatus = followWhisperStatus(pluginRegistry, autoRuns);
+	const offWorkspaceWrites = workspacePersistence.onWrite(() =>
+		autoRuns.workspacesChanged(),
+	);
+
 	if (process.env.ELECTRON_RENDERER_URL) {
 		mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
 	} else {
@@ -1108,6 +1168,10 @@ app.whenReady().then(async () => {
 		usageHost.stop();
 		pluginIpc.dispose();
 		xbpIpc.dispose();
+		offWorkspaceWrites();
+		offWhisperStatus();
+		autoRunsIpc.dispose();
+		autoRuns.stop();
 		void pluginRegistry.stopAll();
 		pluginConfig.dispose();
 	});

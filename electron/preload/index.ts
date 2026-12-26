@@ -4,6 +4,7 @@ import type {
 	InsightsMemoryStatusSnapshot,
 	UpdateInfo,
 } from "../../shared/contracts/commands.js";
+import type { InsightsShowView } from "../../shared/contracts/auto-runs.js";
 import type { UsageSnapshot } from "../../shared/models/usage.js";
 import type { PersistedSettingsV1 } from "../../shared/models/persisted-settings.js";
 import type {
@@ -78,6 +79,18 @@ const PLUGINS_SAMANTHA_SESSION_STATE = "plugins:samanthaSessionState";
 const PLUGINS_SAMANTHA_HEALTH = "plugins:samanthaHealth";
 const PLUGINS_SAMANTHA_FOCUS_WORKTREE = "plugins:samanthaFocusWorktree";
 const PLUGINS_SAMANTHA_RECONNECT = "plugins:samanthaReconnect";
+// auto-runs channel constants (duplicated to keep Zod out of the sandboxed preload)
+const AUTO_RUNS_GET_STATE = "autoRuns:getState";
+const AUTO_RUNS_REFRESH = "autoRuns:refresh";
+const AUTO_RUNS_SET_VIEW = "autoRuns:setView";
+const AUTO_RUNS_RETRY_RUN = "autoRuns:retryRun";
+const AUTO_RUNS_READ_TURN = "autoRuns:readTurn";
+const AUTO_RUNS_OPEN_RUN = "autoRuns:openRun";
+const AUTO_RUNS_JUMP = "autoRuns:jump";
+const AUTO_RUNS_ON_STATE = "autoRuns:onState";
+const AUTO_RUNS_ON_RUN_DETAIL = "autoRuns:onRunDetail";
+const AUTO_RUNS_ON_PEEK = "autoRuns:onPeek";
+const AUTO_RUNS_ON_JUMP = "autoRuns:onJump";
 // phoneBridge channel constants (duplicated to keep Zod out of the sandboxed preload)
 const PHONE_BRIDGE_STATUS = "phoneBridge:status";
 const PHONE_BRIDGE_START_PAIRING = "phoneBridge:startPairing";
@@ -495,8 +508,8 @@ const api: PhingooDesktopApi = {
 		openMemory() {
 			return ipcRenderer.invoke("insights:openMemory");
 		},
-		onShowView(listener: (view: "memory") => void) {
-			const fn = (_e: unknown, view: "memory") => listener(view);
+		onShowView(listener: (view: InsightsShowView) => void) {
+			const fn = (_e: unknown, view: InsightsShowView) => listener(view);
 			ipcRenderer.on("insights:showView", fn);
 			return () => ipcRenderer.removeListener("insights:showView", fn);
 		},
@@ -627,6 +640,19 @@ const api: PhingooDesktopApi = {
 		onSamanthaFocusWorktree: (handler) =>
 			onChannel(PLUGINS_SAMANTHA_FOCUS_WORKTREE, handler),
 		reconnectSamantha: () => ipcRenderer.invoke(PLUGINS_SAMANTHA_RECONNECT),
+	},
+	autoRuns: {
+		getState: () => ipcRenderer.invoke(AUTO_RUNS_GET_STATE),
+		onState: (handler) => onChannel(AUTO_RUNS_ON_STATE, handler),
+		refresh: () => ipcRenderer.invoke(AUTO_RUNS_REFRESH),
+		setView: (view) => ipcRenderer.invoke(AUTO_RUNS_SET_VIEW, view),
+		retryRun: (runId) => ipcRenderer.invoke(AUTO_RUNS_RETRY_RUN, runId),
+		onRunDetail: (handler) => onChannel(AUTO_RUNS_ON_RUN_DETAIL, handler),
+		onPeek: (handler) => onChannel(AUTO_RUNS_ON_PEEK, handler),
+		readTurn: (request) => ipcRenderer.invoke(AUTO_RUNS_READ_TURN, request),
+		openRun: (runId) => ipcRenderer.invoke(AUTO_RUNS_OPEN_RUN, runId),
+		jump: (runId) => ipcRenderer.invoke(AUTO_RUNS_JUMP, runId),
+		onJump: (handler) => onChannel(AUTO_RUNS_ON_JUMP, handler),
 	},
 	phoneBridge: {
 		status: () => ipcRenderer.invoke(PHONE_BRIDGE_STATUS),
