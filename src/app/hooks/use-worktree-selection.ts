@@ -3,11 +3,6 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { PersistedWorktreeSession } from "../../../shared/models/persisted-workspace-state";
 import type { Worktree } from "../../../shared/models/worktree";
 import type { PendingRestoreEntry } from "../../features/workspace/logic/workspace-persistence";
-import type {
-	WorkspaceAction,
-	WorkspaceState,
-} from "../../features/workspace/logic/workspace-state";
-import type { AppWorkspacesState } from "../../features/workspace/logic/app-workspaces-state";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import {
 	hasInlineEditorsRegistered,
@@ -15,21 +10,16 @@ import {
 } from "../../features/viewer/inline-editor-registry";
 import { logBindingChange } from "../logging/log-binding-change";
 import type { AgentResumeMode } from "../../../shared/models/persisted-settings";
+import type { UseActiveWorkspace } from "./use-active-workspace";
 
-type TargetContext = {
-	workspaceId: string;
-	worktrees: Worktree[];
-	workspaceState: WorkspaceState;
-};
-
-type Options = {
-	activeWorkspaceId: string | null;
-	worktrees: Worktree[];
-	workspaceState: WorkspaceState;
-	appWorkspacesRef: MutableRefObject<AppWorkspacesState>;
-	activeWorkspaceStateRef: MutableRefObject<WorkspaceState>;
-	/** The selected workspace, ahead of the render after a switch. */
-	prevActiveWorkspaceIdRef: MutableRefObject<string | null>;
+type Options = Pick<
+	UseActiveWorkspace,
+	| "activeWorkspaceId"
+	| "appWorkspacesRef"
+	| "activeWorkspaceStateRef"
+	| "getWorkspaceStateById"
+	| "createScopedWorkspaceDispatch"
+> & {
 	/** The sessions still to be restored, ahead of the render after a load. */
 	pendingRestoreSessionsRef: MutableRefObject<
 		Record<string, PendingRestoreEntry>
@@ -37,8 +27,7 @@ type Options = {
 	setPendingRestoreSessions: Dispatch<
 		SetStateAction<Record<string, PendingRestoreEntry>>
 	>;
-	dispatch: (action: WorkspaceAction) => void;
-	activateWorkspace: (workspaceId: string) => Promise<TargetContext | null>;
+	activateWorkspace: (workspaceId: string) => Promise<string | null>;
 	recreatePersistedProcesses: (
 		worktree: Worktree,
 		sessionSnapshot: PersistedWorktreeSession,
@@ -55,7 +44,7 @@ type Options = {
 export type UseWorktreeSelection = {
 	handleSelectWorktree: (
 		worktreeId: string,
-		targetContext?: TargetContext,
+		targetWorkspaceId?: string | null,
 	) => Promise<boolean>;
 	handleSelectSidebarWorktree: (
 		workspaceId: string,
@@ -79,26 +68,20 @@ export type UseWorktreeSelection = {
 export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 	const {
 		activeWorkspaceId,
-		worktrees,
-		workspaceState,
 		appWorkspacesRef,
 		activeWorkspaceStateRef,
-		prevActiveWorkspaceIdRef,
+		getWorkspaceStateById,
+		createScopedWorkspaceDispatch,
 		pendingRestoreSessionsRef,
 		setPendingRestoreSessions,
-		dispatch,
 		activateWorkspace,
 		recreatePersistedProcesses,
 		agentResume,
 	} = options;
 
 	const handleSelectWorktree = useCallback(
-		async (worktreeId: string, targetContext?: TargetContext) => {
-			const targetWorkspaceId = targetContext?.workspaceId ?? activeWorkspaceId;
+		async (worktreeId: string, targetWorkspaceId = activeWorkspaceId) => {
 			if (!targetWorkspaceId) return false;
-			const targetWorktrees = targetContext?.worktrees ?? worktrees;
-			const targetWorkspaceState =
-				targetContext?.workspaceState ?? workspaceState;
 
 			// Dirty inline editors must be resolved before unmounting them. The
 			// gate drives the per-editor Save/Discard/Cancel dialog and short-
@@ -111,6 +94,9 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				if (gate === "cancel") return false;
 			}
 
+			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
+			const before = getWorkspaceStateById(targetWorkspaceId);
+			const previousWorktreeId = before?.selectedWorktreeId ?? null;
 			void logRendererShellEvent({
 				event: "worktree-select",
 				windowId: null,
@@ -118,8 +104,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				reason: "worktree_switch",
 				data: {
 					activeWorkspaceId: targetWorkspaceId,
-					previousWorktreeId:
-						activeWorkspaceStateRef.current.selectedWorktreeId,
+					previousWorktreeId,
 					nextWorktreeId: worktreeId,
 				},
 			});
@@ -130,17 +115,11 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				expectedBecause: "user_explicit_worktree_select",
 				previousBinding: {
 					workspaceId: targetWorkspaceId,
-					worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
+					worktreeId: previousWorktreeId,
 				},
 				nextBinding: { workspaceId: targetWorkspaceId, worktreeId },
 			});
 
-			// The pending map value is tagged with its owning workspace id, but the
-			// fire path always dispatches through the GLOBAL `dispatch`, which routes
-			// to the active workspace. A worktree of another workspace is only
-			// reached through selectIn, which activates that workspace first and
-			// gives up if another one has been selected by the time it is loaded, so
-			// a pending session's owning workspace is the active one here.
 			const pending = pendingRestoreSessionsRef.current[worktreeId]?.session;
 			if (pending) {
 				dispatch({
@@ -170,13 +149,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 					clearedAt: Date.now(),
 				});
 			} else {
-				// workspaceState is the pre-dispatch snapshot from this render's
-				// closure; reading activeProcessSessionId from it is correct here
-				// because the preceding session/selectWorktree dispatch is batched
-				// by React and has not yet been applied to workspaceState. For
-				// non-pending sessions the data we need already existed before the
-				// dispatch, so the stale read is safe.
-				const session = targetWorkspaceState.sessionsByWorktreeId[worktreeId];
+				const session = before?.sessionsByWorktreeId[worktreeId];
 				if (session?.activeProcessSessionId) {
 					dispatch({
 						type: "session/markProcessViewed",
@@ -195,8 +168,8 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			// clear session-level mcp attention if present — runs regardless of
 			// whether there was a pending restore
 			if (
-				targetWorkspaceState.sessionsByWorktreeId[worktreeId]
-					?.agentAttentionReasons?.mcp != null
+				before?.sessionsByWorktreeId[worktreeId]?.agentAttentionReasons?.mcp !=
+				null
 			) {
 				dispatch({
 					type: "session/clearSessionAgentAttention",
@@ -205,9 +178,9 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			}
 
 			if (pending) {
-				const worktree = targetWorktrees.find(
-					(entry) => entry.id === worktreeId,
-				);
+				const worktree = appWorkspacesRef.current.workspacesById[
+					targetWorkspaceId
+				]?.worktrees.find((entry) => entry.id === worktreeId);
 				if (worktree) {
 					await recreatePersistedProcesses(
 						worktree,
@@ -221,12 +194,11 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		},
 		[
 			activeWorkspaceId,
-			worktrees,
-			workspaceState,
-			activeWorkspaceStateRef,
+			appWorkspacesRef,
+			getWorkspaceStateById,
+			createScopedWorkspaceDispatch,
 			pendingRestoreSessionsRef,
 			setPendingRestoreSessions,
-			dispatch,
 			recreatePersistedProcesses,
 			agentResume,
 		],
@@ -275,27 +247,27 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 					nextBinding: { workspaceId, worktreeId: nextWorktreeId },
 				});
 			}
-			let targetContext: TargetContext | null;
-			if (workspaceId === appWorkspacesRef.current.activeWorkspaceId) {
-				targetContext = { workspaceId, worktrees, workspaceState };
-			} else {
-				targetContext = await activateWorkspace(workspaceId);
+			let selectedId: string | null = workspaceId;
+			if (
+				workspaceId !== appWorkspacesRef.current.activeWorkspaceId ||
+				!getWorkspaceStateById(workspaceId)
+			) {
+				selectedId = await activateWorkspace(workspaceId);
 				// Loading can take long, and the operator may have moved on.
-				if (targetContext?.workspaceId !== prevActiveWorkspaceIdRef.current) {
+				if (selectedId !== appWorkspacesRef.current.activeWorkspaceId) {
 					return false;
 				}
 			}
-			if (!targetContext) return false;
-			const worktreeId = pick(targetContext.worktrees);
+			const selected =
+				selectedId && appWorkspacesRef.current.workspacesById[selectedId];
+			const worktreeId = selected && pick(selected.worktrees);
 			if (!worktreeId) return false;
-			return handleSelectWorktree(worktreeId, targetContext);
+			return handleSelectWorktree(worktreeId, selectedId);
 		},
 		[
 			appWorkspacesRef,
 			activeWorkspaceStateRef,
-			prevActiveWorkspaceIdRef,
-			worktrees,
-			workspaceState,
+			getWorkspaceStateById,
 			activateWorkspace,
 			handleSelectWorktree,
 		],

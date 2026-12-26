@@ -97,16 +97,11 @@ function setup() {
 		}
 	});
 
-	/** As `activateWorkspace` does it for a loaded workspace. */
-	const select = (workspaceId: string) => {
-		const { workspaces } = now();
-		workspaces.prevActiveWorkspaceIdRef.current = workspaceId;
-		workspaces.activeWorkspaceStateRef.current =
-			workspaces.appWorkspacesRef.current.workspacesById[
-				workspaceId
-			].workspaceState!;
-		workspaces.dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
-	};
+	const select = (workspaceId: string) =>
+		now().workspaces.dispatchAppWorkspaces({
+			type: "workspace/select",
+			workspaceId,
+		});
 	const stored = (workspaceId: string) =>
 		now().workspaces.appWorkspaces.workspacesById[workspaceId];
 	return { now, select, stored, stopSession, removeSession };

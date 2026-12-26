@@ -1,16 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useState } from "react";
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
 import { useWorkspaceRemoval } from "../../../src/app/hooks/use-workspace-removal";
 import { useActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
 import { usePendingRestores } from "../../../src/app/hooks/use-pending-restores";
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
-import {
-	selectedOrScopedDispatch,
-	useAutoRunNavigation,
-} from "../../../src/app/hooks/use-auto-run-navigation";
+import { useAutoRunNavigation } from "../../../src/app/hooks/use-auto-run-navigation";
 import type { AutoRunJump } from "../../../shared/contracts/auto-runs";
 import {
 	createAppWorkspacesState,
@@ -18,10 +15,7 @@ import {
 	type AppWorkspacesAction,
 	type AppWorkspacesState,
 } from "../../../src/features/workspace/logic/app-workspaces-state";
-import {
-	createWorkspaceState,
-	type WorkspaceState,
-} from "../../../src/features/workspace/logic/workspace-state";
+import { createWorkspaceState } from "../../../src/features/workspace/logic/workspace-state";
 import {
 	buildSavedWorkspace,
 	mergePendingIntoSaved,
@@ -36,6 +30,7 @@ import {
 } from "../../../shared/models/persisted-workspace-state";
 import type { Repository } from "../../../shared/models/repository";
 import type { Worktree } from "../../../shared/models/worktree";
+import { lifecycleOptions } from "../helpers/workspace-lifecycle-options";
 
 const openRepositoryMock = vi.hoisted(() => vi.fn());
 const listWorktreesMock = vi.hoisted(() => vi.fn());
@@ -115,18 +110,12 @@ function savedWorkspace(
 	return { workspaceId, repositoryPath: rootPath, repoId: null, snapshot };
 }
 
-type Harness = {
-	options: Parameters<typeof useWorkspaceLifecycle>[0];
-	appDispatchLog: AppWorkspacesAction[];
-	pending: () => Record<string, PendingRestoreEntry>;
-};
-
-function makeHarness(initial: AppWorkspacesState): Harness {
+function makeHarness(initial: AppWorkspacesState) {
 	const appDispatchLog: AppWorkspacesAction[] = [];
-	const stateRef: MutableRefObject<AppWorkspacesState> = { current: initial };
+	const registry = { current: initial };
 	const dispatchAppWorkspaces = (action: AppWorkspacesAction) => {
 		appDispatchLog.push(action);
-		stateRef.current = appWorkspacesReducer(stateRef.current, action);
+		registry.current = appWorkspacesReducer(registry.current, action);
 	};
 
 	let pendingState: Record<string, PendingRestoreEntry> = {};
@@ -137,36 +126,14 @@ function makeHarness(initial: AppWorkspacesState): Harness {
 			typeof updater === "function" ? updater(pendingState) : updater;
 	};
 
-	const activeStateRef: MutableRefObject<WorkspaceState> = {
-		current: createWorkspaceState([]),
-	};
-
-	const options: Parameters<typeof useWorkspaceLifecycle>[0] = {
-		appWorkspaces: initial,
-		appWorkspacesRef: stateRef,
-		prevActiveWorkspaceIdRef: { current: initial.activeWorkspaceId },
-		activeWorkspaceStateRef: activeStateRef,
+	const options = lifecycleOptions({
+		appWorkspacesRef: registry,
 		dispatchAppWorkspaces,
-		dispatch: vi.fn(),
-		savedSnapshot: null,
-		savedDormantWorkspaces: [],
-		setSavedSnapshot: vi.fn(),
-		setRestorePreference: vi.fn(),
 		setPendingRestoreSessions,
-		persistRestorePreference: vi.fn(),
-		setStartupMode: vi.fn(),
-		setStartupError: vi.fn(),
-		setError: vi.fn(),
-		setRestoreWarning: vi.fn(),
-		setWorkspacePickerOpen: vi.fn(),
 		createSession: createSessionMock,
-		sendInput: vi.fn(),
-		adoptSession: vi.fn(),
-		resetDefaultShellEnsured: vi.fn(),
-		agentResume: "auto",
-	};
+	});
 
-	return { options, appDispatchLog, pending: () => pendingState };
+	return { options, registry, appDispatchLog, pending: () => pendingState };
 }
 
 describe("activateWorkspace on a dormant workspace", () => {
@@ -204,19 +171,6 @@ describe("activateWorkspace on a dormant workspace", () => {
 				},
 			];
 		}
-		let registry = createAppWorkspacesState();
-		registry = appWorkspacesReducer(registry, {
-			type: "workspace/register",
-			workspace: {
-				workspaceId: "workspace:repoB",
-				repository: repo("/repos/repoB"),
-				worktrees: [],
-				workspaceState: null,
-				persistedSnapshot: saved,
-				hydrationState: "dormant",
-				loadError: null,
-			},
-		});
 		openRepositoryMock.mockResolvedValueOnce({
 			workspaceId: "workspace:repoB",
 			repository: repo("/repos/repoB"),
@@ -225,22 +179,50 @@ describe("activateWorkspace on a dormant workspace", () => {
 			worktree("/repos/repoB", true),
 			worktree("/repos/repoB-feature", false),
 		]);
-		const { options, pending } = makeHarness(registry);
-		const { result } = renderHook(() => useWorkspaceLifecycle(options));
+		const { result } = renderHook(() => {
+			const workspaces = useActiveWorkspace();
+			const restores = usePendingRestores();
+			const lifecycle = useWorkspaceLifecycle(
+				lifecycleOptions({
+					...workspaces,
+					...restores,
+					createSession: createSessionMock,
+				}),
+			);
+			return { workspaces, restores, lifecycle };
+		});
+		act(() =>
+			result.current.workspaces.dispatchAppWorkspaces({
+				type: "workspace/register",
+				workspace: {
+					workspaceId: "workspace:repoB",
+					repository: repo("/repos/repoB"),
+					worktrees: [],
+					workspaceState: null,
+					persistedSnapshot: saved,
+					hydrationState: "dormant",
+					loadError: null,
+				},
+			}),
+		);
 
-		await result.current.activateWorkspace("workspace:repoB");
+		await act(async () => {
+			await result.current.lifecycle.activateWorkspace("workspace:repoB");
+		});
 
+		const { workspaces, restores } = result.current;
 		expect(
-			options.activeWorkspaceStateRef.current.sessionsByWorktreeId[
-				"/repos/repoB-feature"
-			].processSessionIds,
+			workspaces.workspaceState.sessionsByWorktreeId["/repos/repoB-feature"]
+				.processSessionIds,
 		).toHaveLength(1);
 		expect(
-			options.activeWorkspaceStateRef.current.processSessionsById[
+			workspaces.workspaceState.processSessionsById[
 				"saved:/repos/repoB-feature"
 			].terminalSessionId,
 		).toBe("reopened");
-		expect(Object.keys(pending())).toEqual(["/repos/repoB"]);
+		expect(Object.keys(restores.pendingRestoreSessions)).toEqual([
+			"/repos/repoB",
+		]);
 	});
 });
 
@@ -340,11 +322,8 @@ describe("while a dormant workspace reopens its terminals", () => {
 		const setWorkspacePickerOpen = vi.fn();
 		const hook = renderHook(() => {
 			const workspaces = useActiveWorkspace();
-			const {
-				pendingRestoreSessions: pending,
-				pendingRestoreSessionsRef,
-				setPendingRestoreSessions,
-			} = usePendingRestores();
+			const restores = usePendingRestores();
+			const pending = restores.pendingRestoreSessions;
 			const [savedSnapshot, setSavedSnapshot] =
 				useState<WorkspaceSnapshot | null>(null);
 			const removal = useWorkspaceRemoval({
@@ -353,50 +332,43 @@ describe("while a dormant workspace reopens its terminals", () => {
 				stopSession: vi.fn(async () => {}),
 				removeSession: vi.fn(),
 			});
-			const lifecycle = useWorkspaceLifecycle({
-				...makeHarness(workspaces.appWorkspaces).options,
-				savedSnapshot,
-				setSavedSnapshot,
-				setWorkspacePickerOpen,
-				appWorkspacesRef: workspaces.appWorkspacesRef,
-				prevActiveWorkspaceIdRef: workspaces.prevActiveWorkspaceIdRef,
-				activeWorkspaceStateRef: workspaces.activeWorkspaceStateRef,
-				dispatchAppWorkspaces: workspaces.dispatchAppWorkspaces,
-				dispatch: workspaces.dispatch,
-				setPendingRestoreSessions,
-			});
+			const lifecycle = useWorkspaceLifecycle(
+				lifecycleOptions({
+					...workspaces,
+					...restores,
+					savedSnapshot,
+					setSavedSnapshot,
+					setWorkspacePickerOpen,
+					createSession: createSessionMock,
+				}),
+			);
 			const selection = useWorktreeSelection({
-				activeWorkspaceId: workspaces.activeWorkspaceId,
-				worktrees: workspaces.worktrees,
-				workspaceState: workspaces.workspaceState,
-				appWorkspacesRef: workspaces.appWorkspacesRef,
-				prevActiveWorkspaceIdRef: workspaces.prevActiveWorkspaceIdRef,
-				activeWorkspaceStateRef: workspaces.activeWorkspaceStateRef,
-				pendingRestoreSessionsRef,
-				setPendingRestoreSessions,
-				dispatch: workspaces.dispatch,
-				activateWorkspace: lifecycle.activateWorkspace,
-				recreatePersistedProcesses: lifecycle.recreatePersistedProcesses,
+				...workspaces,
+				...restores,
+				...lifecycle,
 				agentResume: "auto",
 			});
 			const navigation = useAutoRunNavigation({
 				rows: [],
 				whisperStates: new Map(),
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
-				pendingRestoreSessions: pending,
+				pendingRestoreSessionsRef: restores.pendingRestoreSessionsRef,
 				selectWorktree: selection.handleSelectSidebarWorktree,
 				selectMainWorktree: selection.handleSelectMainWorktree,
-				dispatchTo: selectedOrScopedDispatch(
-					workspaces.prevActiveWorkspaceIdRef,
-					workspaces.dispatch,
-					workspaces.createScopedWorkspaceDispatch,
-				),
+				dispatchTo: workspaces.createScopedWorkspaceDispatch,
 				workAreaWidth: 1200,
 				requestTerminalFocus,
 				openRunInOverlay: vi.fn(),
 				closeInsights,
 			});
-			return { workspaces, lifecycle, removal, navigation, pending };
+			return {
+				workspaces,
+				lifecycle,
+				removal,
+				selection,
+				navigation,
+				pending,
+			};
 		});
 		const now = () => hook.result.current;
 		const registerDormant = (persistedSnapshot: PersistedSavedWorkspace) =>
@@ -462,9 +434,9 @@ describe("while a dormant workspace reopens its terminals", () => {
 				act(async () => {
 					void now().lifecycle.restoreWorkspace(saved.snapshot, "prompt");
 				}),
-			remove: async () => {
+			remove: async (workspaceId = B) => {
 				const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-				await act(() => now().removal.handleRemoveWorkspace(B));
+				await act(() => now().removal.handleRemoveWorkspace(workspaceId));
 				confirm.mockRestore();
 			},
 			add: () => act(() => now().lifecycle.handleLoadPath(MAIN_B)),
@@ -484,6 +456,9 @@ describe("while a dormant workspace reopens its terminals", () => {
 				}),
 			selectRow: (workspaceId: string, worktreeId: string) =>
 				act(() => now().navigation.selectRow(workspaceId, worktreeId)),
+			/** As the shortcuts do it: in the workspace on screen. */
+			selectOnScreen: (worktreeId: string) =>
+				now().selection.handleSelectWorktree(worktreeId),
 			type: (worktreeId: string, note: string) =>
 				act(() => setNote(worktreeId, note)),
 			finish: () => act(async () => finishReopening()),
@@ -526,6 +501,35 @@ describe("while a dormant workspace reopens its terminals", () => {
 		expect(app.stored(B).selectedWorktreeId).toBe(MAIN_B);
 		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
 		app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t1");
+	});
+
+	it("a row of the selected workspace loads it if it is not loaded", async () => {
+		const app = setup(null);
+		await app.remove(A);
+		expect(app.active()).toBe(B);
+
+		await act(async () => {
+			void app.selectRow(B, MAIN_B);
+		});
+		await app.finish();
+
+		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t1");
+	});
+
+	it("a shortcut selects in the workspace on screen while the way to another is not rendered", async () => {
+		const app = setup();
+		await app.activate();
+		await app.finish();
+		await app.selectRow(A, MAIN_A);
+
+		await act(async () => {
+			await app.load(B);
+			await app.selectOnScreen(OTHER_A);
+		});
+
+		expect(app.active()).toBe(B);
+		expect(app.stored(A).selectedWorktreeId).toBe(OTHER_A);
+		expect(app.stored(B).selectedWorktreeId).toBe(FEATURE_B);
 	});
 
 	it("a note typed into the selected session stays", async () => {
@@ -685,10 +689,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 		await app.finish();
 		await act(async () => {
 			app.setNote(MAIN_B, "typed");
-			const result = await app.load(B);
-			expect(result?.workspaceState.sessionsByWorktreeId[MAIN_B].note).toBe(
-				"typed",
-			);
+			await app.load(B);
 			app.setNote(FEATURE_B, "typed too");
 		});
 		app.expectSession(MAIN_B, "typed", "t2");
@@ -1077,23 +1078,18 @@ describe("hydrateWorkspace", () => {
 	it("returns true without dispatching when the workspace is already live", async () => {
 		const harness = makeHarness(baseRegistry());
 		// Re-register B as live.
-		harness.options.appWorkspacesRef.current = appWorkspacesReducer(
-			harness.options.appWorkspacesRef.current,
-			{
-				type: "workspace/register",
-				workspace: {
-					workspaceId: "workspace:repoB",
-					repository: repo("/repos/repoB"),
-					worktrees: [worktree("/repos/repoB", true)],
-					workspaceState: createWorkspaceState([
-						worktree("/repos/repoB", true),
-					]),
-					persistedSnapshot: null,
-					hydrationState: "inactiveLive",
-					loadError: null,
-				},
+		harness.registry.current = appWorkspacesReducer(harness.registry.current, {
+			type: "workspace/register",
+			workspace: {
+				workspaceId: "workspace:repoB",
+				repository: repo("/repos/repoB"),
+				worktrees: [worktree("/repos/repoB", true)],
+				workspaceState: createWorkspaceState([worktree("/repos/repoB", true)]),
+				persistedSnapshot: null,
+				hydrationState: "inactiveLive",
+				loadError: null,
 			},
-		);
+		});
 		harness.appDispatchLog.length = 0;
 
 		const { result } = renderHook(() => useWorkspaceLifecycle(harness.options));
@@ -1184,8 +1180,8 @@ describe("hydrateWorkspace", () => {
 		// workspace:repoB as live) while hydrateWorkspace's own listWorktrees
 		// await is still in flight.
 		listWorktreesMock.mockImplementationOnce(async () => {
-			harness.options.appWorkspacesRef.current = appWorkspacesReducer(
-				harness.options.appWorkspacesRef.current,
+			harness.registry.current = appWorkspacesReducer(
+				harness.registry.current,
 				{
 					type: "workspace/register",
 					workspace: {
@@ -1243,8 +1239,8 @@ describe("hydrateWorkspace", () => {
 		// transient failure racing a successful activateWorkspace must not be
 		// allowed to downgrade the now-live workspace back to dormant+loadError.
 		listWorktreesMock.mockImplementationOnce(async () => {
-			harness.options.appWorkspacesRef.current = appWorkspacesReducer(
-				harness.options.appWorkspacesRef.current,
+			harness.registry.current = appWorkspacesReducer(
+				harness.registry.current,
 				{
 					type: "workspace/register",
 					workspace: {

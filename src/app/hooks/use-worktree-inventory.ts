@@ -1,10 +1,6 @@
 import { useCallback } from "react";
 import { repository as repositoryClient } from "../../lib/desktop-client";
-import {
-	workspaceReducer,
-	worktreeTerminalProcessIds,
-	type WorkspaceState,
-} from "../../features/workspace/logic/workspace-state";
+import { worktreeTerminalProcessIds } from "../../features/workspace/logic/workspace-state";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 
 type Options = Pick<
@@ -13,9 +9,7 @@ type Options = Pick<
 	| "dispatchAppWorkspaces"
 	| "dispatch"
 	| "appWorkspacesRef"
-	| "activeWorkspaceStateRef"
-	| "inactiveWorkspaceStatesRef"
-	| "prevActiveWorkspaceIdRef"
+	| "getWorkspaceStateById"
 > & {
 	stopSession: (sessionId: string) => Promise<void>;
 	removeSession: (sessionId: string) => void;
@@ -41,9 +35,7 @@ export function useWorktreeInventory(
 		dispatchAppWorkspaces,
 		dispatch,
 		appWorkspacesRef,
-		activeWorkspaceStateRef,
-		inactiveWorkspaceStatesRef,
-		prevActiveWorkspaceIdRef,
+		getWorkspaceStateById,
 		stopSession,
 		removeSession,
 	} = options;
@@ -57,26 +49,19 @@ export function useWorktreeInventory(
 				refreshOptions?.skipRuntimeCleanupWorktreeIds ?? [],
 			);
 
-			// `getWorkspaceStateById` goes by the last render, and right after a
-			// switch would hand out the newly selected workspace's state.
-			const isSelected = () => prevActiveWorkspaceIdRef.current === workspaceId;
-			const registered = () =>
-				appWorkspacesRef.current.workspacesById[workspaceId];
-			const stateNow = () =>
-				isSelected()
-					? activeWorkspaceStateRef.current
-					: (inactiveWorkspaceStatesRef.current.get(workspaceId) ??
-						registered()?.workspaceState);
-
-			const removedWorktreeIds = (registered()?.worktrees ?? [])
+			const registered = appWorkspacesRef.current.workspacesById[workspaceId];
+			const removedWorktreeIds = (registered?.worktrees ?? [])
 				.map((worktree) => worktree.id)
 				.filter((id) => !latestIds.has(id) && !skipCleanupIds.has(id));
 			for (const removedWorktreeId of removedWorktreeIds) {
 				const removedSession =
-					stateNow()?.sessionsByWorktreeId[removedWorktreeId];
+					getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[
+						removedWorktreeId
+					];
 				if (!removedSession) continue;
 				for (const processId of worktreeTerminalProcessIds(removedSession)) {
-					const process = stateNow()?.processSessionsById[processId];
+					const process =
+						getWorkspaceStateById(workspaceId)?.processSessionsById[processId];
 					if (!process?.terminalSessionId) continue;
 					try {
 						await stopSession(process.terminalSessionId);
@@ -88,31 +73,18 @@ export function useWorktreeInventory(
 				}
 			}
 
-			const reconcile = (state: WorkspaceState) =>
-				workspaceReducer(state, {
-					type: "workspace/reconcileWorktrees",
-					worktrees: latest,
-				});
 			dispatchAppWorkspaces({
 				type: "workspace/reconcileWorktrees",
 				workspaceId,
 				worktrees: latest,
 			});
-			// Later dispatches build on these, not on what has been rendered.
-			const inactive = inactiveWorkspaceStatesRef.current.get(workspaceId);
-			if (isSelected()) {
-				activeWorkspaceStateRef.current = reconcile(
-					activeWorkspaceStateRef.current,
-				);
-			} else if (inactive) {
-				inactiveWorkspaceStatesRef.current.set(
-					workspaceId,
-					reconcile(inactive),
-				);
-			}
 
 			const preferredId = refreshOptions?.preferredSelectedWorktreeId;
-			if (preferredId && latestIds.has(preferredId) && isSelected()) {
+			if (
+				preferredId &&
+				latestIds.has(preferredId) &&
+				appWorkspacesRef.current.activeWorkspaceId === workspaceId
+			) {
 				dispatch({ type: "session/selectWorktree", worktreeId: preferredId });
 			}
 		},
@@ -121,9 +93,7 @@ export function useWorktreeInventory(
 			dispatchAppWorkspaces,
 			dispatch,
 			appWorkspacesRef,
-			activeWorkspaceStateRef,
-			inactiveWorkspaceStatesRef,
-			prevActiveWorkspaceIdRef,
+			getWorkspaceStateById,
 			stopSession,
 			removeSession,
 		],

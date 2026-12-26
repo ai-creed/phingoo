@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import type {
 	PersistedSavedWorkspace,
@@ -28,13 +28,7 @@ import {
 import {
 	createWorkspaceState,
 	workspaceReducer,
-	type WorkspaceAction,
-	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
-import type {
-	AppWorkspacesAction,
-	AppWorkspacesState,
-} from "../../features/workspace/logic/app-workspaces-state";
 import { commandSubmitKey } from "../../lib/command-submit-key";
 import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
@@ -44,24 +38,14 @@ import {
 	AGENT_BINARIES,
 	validateResumeCommand,
 } from "../../../shared/models/resume-command";
+import type { UseActiveWorkspace } from "./use-active-workspace";
 
 type StartupMode = "loading" | "prompt" | "ready";
 
-type ActivationResult = {
-	workspaceId: string;
-	worktrees: Worktree[];
-	workspaceState: WorkspaceState;
-};
-
-type Options = {
-	// Workspace registry + shadow refs
-	appWorkspaces: AppWorkspacesState;
-	appWorkspacesRef: MutableRefObject<AppWorkspacesState>;
-	prevActiveWorkspaceIdRef: MutableRefObject<string | null>;
-	activeWorkspaceStateRef: MutableRefObject<WorkspaceState>;
-	dispatchAppWorkspaces: (action: AppWorkspacesAction) => void;
-	dispatch: (action: WorkspaceAction) => void;
-
+type Options = Pick<
+	UseActiveWorkspace,
+	"appWorkspacesRef" | "dispatchAppWorkspaces" | "createScopedWorkspaceDispatch"
+> & {
 	// Saved-snapshot / restore state
 	savedSnapshot: WorkspaceSnapshot | null;
 	savedDormantWorkspaces: PersistedSavedWorkspace[];
@@ -103,7 +87,11 @@ type Options = {
 };
 
 export type UseWorkspaceLifecycle = {
-	activateWorkspace: (workspaceId: string) => Promise<ActivationResult | null>;
+	/**
+	 * Selects a workspace, loading it first if need be. Resolves to the id it is
+	 * registered under by then, or to null when there is no such workspace.
+	 */
+	activateWorkspace: (workspaceId: string) => Promise<string | null>;
 	/**
 	 * Hydrate a dormant workspace in the background WITHOUT selecting it: opens
 	 * the repository, restores its snapshot into a fresh workspace state, and
@@ -129,7 +117,6 @@ export type UseWorkspaceLifecycle = {
 		sessionSnapshot: PersistedWorktreeSession,
 		targetWorkspaceId: string,
 		agentResume: AgentResumeMode,
-		dispatchFn?: (action: WorkspaceAction) => void,
 	) => Promise<void>;
 };
 
@@ -180,12 +167,9 @@ function prunePendingForWorkspace(
  */
 export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	const {
-		appWorkspaces,
 		appWorkspacesRef,
-		prevActiveWorkspaceIdRef,
-		activeWorkspaceStateRef,
 		dispatchAppWorkspaces,
-		dispatch,
+		createScopedWorkspaceDispatch,
 		savedSnapshot,
 		savedDormantWorkspaces,
 		setSavedSnapshot,
@@ -210,8 +194,9 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			sessionSnapshot: PersistedWorktreeSession,
 			targetWorkspaceId: string,
 			agentResume: AgentResumeMode,
-			dispatchFn: (action: WorkspaceAction) => void = dispatch,
 		) => {
+			// Not the selected workspace's: the operator can leave meanwhile.
+			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
 			let liveSessions: Map<string, TerminalSession> = new Map();
 			try {
 				void logRendererShellEvent({
@@ -263,7 +248,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 							},
 						});
 						adoptSession(liveSession);
-						dispatchFn({
+						dispatch({
 							type: "session/replaceProcessTerminal",
 							processId: process.id,
 							terminalSessionId: liveSession.id,
@@ -276,7 +261,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 									: "running";
 						// `at` intentionally omitted: reducer falls back to lastActivityAt.
 						// Passing Date.now() here would over-retire reasons from the disconnect gap.
-						dispatchFn({
+						dispatch({
 							type: "session/updateProcessStatus",
 							processId: process.id,
 							status: processStatus,
@@ -295,12 +280,12 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 							worktree.id,
 							worktree.path,
 						);
-						dispatchFn({
+						dispatch({
 							type: "session/replaceProcessTerminal",
 							processId: process.id,
 							terminalSessionId: terminal.id,
 						});
-						dispatchFn({
+						dispatch({
 							type: "session/updateProcessStatus",
 							processId: process.id,
 							status: "running",
@@ -330,7 +315,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 							// later --resume would no longer target the pane's visible
 							// state. The shell stays bare; the affordance types the resume
 							// command on click.
-							dispatchFn({
+							dispatch({
 								type: "session/setResumePending",
 								processId: process.id,
 								resumePending: true,
@@ -351,7 +336,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				} catch {
 					// `at` intentionally omitted: reducer falls back to lastActivityAt.
 					// Passing Date.now() here would over-retire reasons from the disconnect gap.
-					dispatchFn({
+					dispatch({
 						type: "session/updateProcessStatus",
 						processId: process.id,
 						status: "error",
@@ -360,36 +345,23 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				}
 			}
 		},
-		[dispatch, adoptSession, createSession, sendInput],
+		[createScopedWorkspaceDispatch, adoptSession, createSession, sendInput],
 	);
 
-	/** Selects a workspace that is loaded; null when it is not. */
+	/** Selects a workspace if it is loaded, and tells whether it is. */
 	const selectLoaded = useCallback(
-		(workspaceId: string): ActivationResult | null => {
-			const loaded = appWorkspacesRef.current.workspacesById[workspaceId];
-			if (!loaded?.workspaceState) return null;
-			// The state of the selected one can be ahead of the last render.
-			if (prevActiveWorkspaceIdRef.current !== workspaceId) {
-				prevActiveWorkspaceIdRef.current = workspaceId;
-				activeWorkspaceStateRef.current = loaded.workspaceState;
-			}
+		(workspaceId: string): boolean => {
+			const { workspacesById } = appWorkspacesRef.current;
+			if (!workspacesById[workspaceId]?.workspaceState) return false;
 			dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
-			return {
-				workspaceId,
-				worktrees: loaded.worktrees,
-				workspaceState: activeWorkspaceStateRef.current,
-			};
+			return true;
 		},
-		[
-			appWorkspacesRef,
-			prevActiveWorkspaceIdRef,
-			activeWorkspaceStateRef,
-			dispatchAppWorkspaces,
-		],
+		[appWorkspacesRef, dispatchAppWorkspaces],
 	);
 
+	/** Resolves to the id that the workspace is registered under. */
 	const loadDormantWorkspace = useCallback(
-		async (target: AppWorkspace): Promise<ActivationResult> => {
+		async (target: AppWorkspace): Promise<string> => {
 			const { workspaceId } = target;
 			const { workspaceId: openedId, repository } =
 				await workspace.openRepository(target.repository.rootPath);
@@ -434,8 +406,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 			// Loaded by other means during the awaits above: it may have been used
 			// since, and the saved snapshot would undo that.
-			const loaded = selectLoaded(openedId);
-			if (loaded) return loaded;
+			if (selectLoaded(openedId)) return openedId;
 
 			dispatchAppWorkspaces({
 				type: "workspace/register",
@@ -457,11 +428,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
 			}
 
-			// Prime the shadow ref so async dispatch calls during recreatePersistedProcesses
-			// see the correct initial state rather than a stale pre-render snapshot.
-			prevActiveWorkspaceIdRef.current = openedId;
-			activeWorkspaceStateRef.current = nextWorkspaceState;
-
 			if (reconciledSnapshot) {
 				const { selectedSession, pendingByWorktreeId } =
 					splitPendingRestores(reconciledSnapshot);
@@ -476,61 +442,18 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 						) ?? null)
 					: null;
 				if (selectedWorktree && selectedSession) {
-					// Build a scoped dispatch pinned to openedId. If the user switches
-					// workspace before recreatePersistedProcesses finishes, the global
-					// dispatch() would follow prevActiveWorkspaceIdRef.current (now pointing
-					// at the new active workspace). The scoped dispatch bypasses that ref so
-					// late loop iterations still write to the workspace being hydrated.
-					const capturedId = openedId;
-					const localShadow = { current: nextWorkspaceState };
-					const stored = () =>
-						appWorkspacesRef.current.workspacesById[capturedId]?.workspaceState;
-					let seen = stored();
-					// The operator goes on using the workspace meanwhile, so each step
-					// has to build on their latest state. While it is not selected, a
-					// render since the last step shows it in the store; with none, only
-					// the shadow has the last step.
-					const latest = () => {
-						if (prevActiveWorkspaceIdRef.current === capturedId) {
-							return activeWorkspaceStateRef.current;
-						}
-						const rendered = stored();
-						const changed = rendered !== seen;
-						seen = rendered;
-						return (changed && rendered) || localShadow.current;
-					};
-					const scopedDispatch = (action: WorkspaceAction) => {
-						localShadow.current = workspaceReducer(latest(), action);
-						if (prevActiveWorkspaceIdRef.current === capturedId) {
-							activeWorkspaceStateRef.current = localShadow.current;
-						}
-						dispatchAppWorkspaces({
-							type: "workspace/updateWorkspaceState",
-							workspaceId: capturedId,
-							workspaceState: localShadow.current,
-						});
-					};
 					await recreatePersistedProcesses(
 						selectedWorktree,
 						selectedSession,
 						openedId,
 						agentResumeSetting,
-						scopedDispatch,
 					);
-					nextWorkspaceState = localShadow.current;
 				}
 			}
 
-			return {
-				workspaceId: openedId,
-				worktrees: newWorktrees,
-				workspaceState: nextWorkspaceState,
-			};
+			return openedId;
 		},
 		[
-			appWorkspacesRef,
-			prevActiveWorkspaceIdRef,
-			activeWorkspaceStateRef,
 			dispatchAppWorkspaces,
 			setPendingRestoreSessions,
 			setSavedSnapshot,
@@ -542,12 +465,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 	// The loads that are running, by the workspace they were asked for. Each
 	// restores the saved sessions, so whoever comes second waits for the first.
-	const loadsRef = useRef(new Map<string, Promise<ActivationResult>>());
+	const loadsRef = useRef(new Map<string, Promise<string>>());
 
 	const activateWorkspace = useCallback(
-		async (workspaceId: string): Promise<ActivationResult | null> => {
-			const loaded = selectLoaded(workspaceId);
-			if (loaded) return loaded;
+		async (workspaceId: string): Promise<string | null> => {
+			if (selectLoaded(workspaceId)) return workspaceId;
 			const target = appWorkspacesRef.current.workspacesById[workspaceId];
 			if (!target) return null;
 
@@ -644,9 +566,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					appWorkspacesRef.current.workspacesById[openedId]?.workspaceState;
 				if (liveNow) return true;
 
-				// Register as inactiveLive — deliberately NO workspace/select and NO
-				// ref priming: this workspace is hydrated in the background and must
-				// not become active or steal the selected-workspace refs.
+				// Register as inactiveLive — deliberately NO workspace/select: this
+				// workspace is hydrated in the background and must not become active.
 				dispatchAppWorkspaces({
 					type: "workspace/register",
 					workspace: {
@@ -717,8 +638,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			// If the same workspace is already active, just close the picker without
 			// re-loading — preserve all in-progress session state.
 			if (
-				newWorkspaceId === appWorkspaces.activeWorkspaceId &&
-				appWorkspaces.workspacesById[newWorkspaceId]
+				newWorkspaceId === appWorkspacesRef.current.activeWorkspaceId &&
+				appWorkspacesRef.current.workspacesById[newWorkspaceId]
 			) {
 				setWorkspacePickerOpen(false);
 				setError(null);
@@ -732,12 +653,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				? null
 				: await repositoryClient.listWorktrees(newWorkspaceId);
 			if (!newWorktrees || (await loadedByAnother(newWorkspaceId))) {
-				// Not selectLoaded: it reads the last render, which can lack the
-				// terminal that the load has reopened last.
-				dispatchAppWorkspaces({
-					type: "workspace/select",
-					workspaceId: newWorkspaceId,
-				});
+				selectLoaded(newWorkspaceId);
 				setError(null);
 				setStartupError(null);
 				setRestoreWarning(null);
@@ -800,11 +716,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					workspaceId: newWorkspaceId,
 				});
 
-				// Prime the shadow ref so async dispatch calls during recreatePersistedProcesses
-				// see the correct initial state rather than a stale pre-render snapshot.
-				prevActiveWorkspaceIdRef.current = newWorkspaceId;
-				activeWorkspaceStateRef.current = stateWithSnapshot;
-
 				const { selectedSession, pendingByWorktreeId } =
 					splitPendingRestores(nextSnapshot);
 				setPendingRestoreSessions((prev) => ({
@@ -850,7 +761,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			}
 
 			// Normal load (no reattachment)
-			const existing = appWorkspaces.workspacesById[newWorkspaceId];
+			const existing = appWorkspacesRef.current.workspacesById[newWorkspaceId];
 			const initialState =
 				existing?.workspaceState ?? createWorkspaceState(newWorktrees);
 			const freshState = workspaceReducer(initialState, {
@@ -875,9 +786,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				workspaceId: newWorkspaceId,
 			});
 
-			prevActiveWorkspaceIdRef.current = newWorkspaceId;
-			activeWorkspaceStateRef.current = freshState;
-
 			resetDefaultShellEnsured();
 			setPendingRestoreSessions((prev) =>
 				prunePendingForWorkspace(prev, newWorkspaceId),
@@ -888,11 +796,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			setWorkspacePickerOpen(false);
 		},
 		[
-			appWorkspaces,
+			appWorkspacesRef,
 			loadedByAnother,
+			selectLoaded,
 			savedSnapshot,
-			prevActiveWorkspaceIdRef,
-			activeWorkspaceStateRef,
 			dispatchAppWorkspaces,
 			setPendingRestoreSessions,
 			setSavedSnapshot,
@@ -941,9 +848,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					type: "workspace/select",
 					workspaceId: restoredWorkspaceId,
 				});
-
-				prevActiveWorkspaceIdRef.current = restoredWorkspaceId;
-				activeWorkspaceStateRef.current = stateWithSnapshot;
 
 				// Register non-active saved workspaces as dormant so they appear in the
 				// grouped sessions sidebar immediately after restore, without re-opening them.
@@ -1037,8 +941,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			}
 		},
 		[
-			prevActiveWorkspaceIdRef,
-			activeWorkspaceStateRef,
 			dispatchAppWorkspaces,
 			setPendingRestoreSessions,
 			setRestorePreference,

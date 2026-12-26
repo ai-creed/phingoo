@@ -18,10 +18,10 @@ type Options = {
 	workspaceStateRef: MutableRefObject<WorkspaceState>;
 	outputPreviewBuffersRef: MutableRefObject<Map<string, string>>;
 	/**
-	 * Synchronous shadow lookup — returns the state the reducer will actually
-	 * see (and, after a scoped dispatch, the state the reducer produced). Used
-	 * to read the cap and to verify a registration was accepted, since
-	 * workspaceStateRef lags dispatches (assigned during render).
+	 * Synchronous lookup — returns the state the reducer will actually see (and,
+	 * after a scoped dispatch, the state the reducer produced). Used to read the
+	 * cap and to verify a registration was accepted, since workspaceStateRef lags
+	 * dispatches (assigned during render).
 	 */
 	getWorkspaceStateById: (workspaceId: string) => WorkspaceState | null;
 	createScopedWorkspaceDispatch: (
@@ -139,11 +139,9 @@ export function useFloatingShellActions(
 			worktreeId,
 			process,
 		});
-		// Defensive post-dispatch verify: the reducer enforces the cap against the
-		// synchronous shadow, which can reject after a race even when the recheck
-		// above passed (the recheck reads a possibly-lagged view). If the new
-		// process did not land in floatingShellIds, the reducer rejected it — tear
-		// the PTY down so it is not orphaned.
+		// Defensive post-dispatch verify: the worktree or its workspace can be gone
+		// by now. If the new process did not land in floatingShellIds, the reducer
+		// rejected it — tear the PTY down so it is not orphaned.
 		const after = getWorkspaceStateById(workspaceId);
 		const accepted =
 			after?.sessionsByWorktreeId[worktreeId]?.floatingShellIds.includes(

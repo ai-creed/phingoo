@@ -39,22 +39,6 @@ export function useTerminalFocusRequest() {
 	return { request, requestTerminalFocus, done };
 }
 
-/**
- * Right after a workspace switch, and until it has rendered, a scoped dispatch
- * still takes the selected workspace for an inactive one and would write its
- * state from before the switch back over it.
- */
-export function selectedOrScopedDispatch(
-	selectedWorkspaceIdRef: MutableRefObject<string | null>,
-	dispatch: Dispatch,
-	createScopedDispatch: (workspaceId: string) => Dispatch,
-): (workspaceId: string) => Dispatch {
-	return (workspaceId) =>
-		workspaceId === selectedWorkspaceIdRef.current
-			? dispatch
-			: createScopedDispatch(workspaceId);
-}
-
 export function skipAutoRunReports(
 	dispatch: WhisperAttentionDispatch,
 	isAutoRunWorktree: (worktreeId: string) => boolean,
@@ -74,7 +58,9 @@ type Options = {
 	rows: AutoRunRow[];
 	whisperStates: WhisperStates;
 	getWorkspaceStateById: (workspaceId: string) => WorkspaceState | null;
-	pendingRestoreSessions: Record<string, PendingRestoreEntry>;
+	pendingRestoreSessionsRef: MutableRefObject<
+		Record<string, PendingRestoreEntry>
+	>;
 	selectWorktree: (workspaceId: string, worktreeId: string) => Promise<boolean>;
 	selectMainWorktree: (workspaceId: string) => Promise<boolean>;
 	dispatchTo: (workspaceId: string) => Dispatch;
@@ -179,7 +165,7 @@ export function useAutoRunNavigation(options: Options) {
 		const {
 			rows,
 			getWorkspaceStateById,
-			pendingRestoreSessions,
+			pendingRestoreSessionsRef,
 			selectWorktree,
 		} = latest.current;
 		const marked = runOfWorktree(rows, workspaceId, worktreeId);
@@ -187,7 +173,7 @@ export function useAutoRunNavigation(options: Options) {
 			marked &&
 			!worktreeHasTerminals(
 				getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[worktreeId],
-				pendingRestoreSessions[worktreeId]?.session,
+				pendingRestoreSessionsRef.current[worktreeId]?.session,
 			)
 		) {
 			openRun(marked.run.id);

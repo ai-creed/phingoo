@@ -1,7 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	selectedOrScopedDispatch,
 	skipAutoRunReports,
 	useAutoRunNavigation,
 } from "../../../src/app/hooks/use-auto-run-navigation";
@@ -188,32 +187,20 @@ function setup(options: Setup = {}) {
 				const target =
 					workspaces.appWorkspacesRef.current.workspacesById[workspaceId];
 				if (!target) return null;
-				const state = target.workspaceState ?? loadedState(workspaceId);
-				workspaces.prevActiveWorkspaceIdRef.current = workspaceId;
-				workspaces.activeWorkspaceStateRef.current = state;
 				if (!target.workspaceState) {
-					workspaces.dispatchAppWorkspaces(registration(workspaceId, state));
+					workspaces.dispatchAppWorkspaces(
+						registration(workspaceId, loadedState(workspaceId)),
+					);
 				}
 				workspaces.dispatchAppWorkspaces({
 					type: "workspace/select",
 					workspaceId,
 				});
-				return {
-					workspaceId,
-					worktrees: WORKTREES[workspaceId],
-					workspaceState: state,
-				};
+				return workspaceId;
 			};
 			const selection = useWorktreeSelection({
-				activeWorkspaceId: workspaces.activeWorkspaceId,
-				worktrees: workspaces.worktrees,
-				workspaceState: workspaces.workspaceState,
-				appWorkspacesRef: workspaces.appWorkspacesRef,
-				activeWorkspaceStateRef: workspaces.activeWorkspaceStateRef,
-				prevActiveWorkspaceIdRef: workspaces.prevActiveWorkspaceIdRef,
-				pendingRestoreSessionsRef: restores.pendingRestoreSessionsRef,
-				setPendingRestoreSessions: restores.setPendingRestoreSessions,
-				dispatch: workspaces.dispatch,
+				...workspaces,
+				...restores,
 				activateWorkspace,
 				recreatePersistedProcesses: vi.fn(async () => {}),
 				agentResume: "auto",
@@ -224,14 +211,10 @@ function setup(options: Setup = {}) {
 					whisper.map((state) => [state.worktreeId, state]),
 				),
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
-				pendingRestoreSessions: restores.pendingRestoreSessions,
+				pendingRestoreSessionsRef: restores.pendingRestoreSessionsRef,
 				selectWorktree: selection.handleSelectSidebarWorktree,
 				selectMainWorktree: selection.handleSelectMainWorktree,
-				dispatchTo: selectedOrScopedDispatch(
-					workspaces.prevActiveWorkspaceIdRef,
-					workspaces.dispatch,
-					workspaces.createScopedWorkspaceDispatch,
-				),
+				dispatchTo: workspaces.createScopedWorkspaceDispatch,
 				workAreaWidth:
 					options.workAreaWidth === undefined ? 1200 : options.workAreaWidth,
 				...spies,
@@ -692,6 +675,30 @@ describe("workflow attention", () => {
 			).toBeUndefined();
 		},
 	);
+
+	it("a note stays when the mark of an auto-run changes before its workspace is opened and after it is left", async () => {
+		const marked = [runAt("ws-2", "wt-2")];
+		const whisper = [workflowState("halted", "wt-2")];
+		const app = setup({ rows: marked });
+		app.rerender({ rows: marked, whisper });
+		app.rerender({ rows: [], whisper });
+
+		await app.selectRow("ws-2", "main-2");
+		act(() =>
+			app.result.current.workspaces.dispatch({
+				type: "session/setNote",
+				worktreeId: "main-2",
+				note: "typed",
+			}),
+		);
+		await app.selectRow("ws-1", "main-1");
+		app.rerender({ rows: marked, whisper });
+
+		expect(app.session("ws-2", "main-2").note).toBe("typed");
+		expect(
+			app.session("ws-2", "wt-2").agentAttentionReasons.workflow,
+		).toBeUndefined();
+	});
 
 	it("a run whose worktree is gone from the workspace reports nothing", () => {
 		const rows = [runAt("ws-1", "removed"), runAt("gone", "wt-9")];

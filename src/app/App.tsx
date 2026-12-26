@@ -83,7 +83,6 @@ import { useBackgroundHydration } from "./hooks/use-background-hydration";
 import { useWorkspaceRemoval } from "./hooks/use-workspace-removal";
 import { useWorktreeSelection } from "./hooks/use-worktree-selection";
 import {
-	selectedOrScopedDispatch,
 	skipAutoRunReports,
 	useAutoRunNavigation,
 	useTerminalFocusRequest,
@@ -258,7 +257,7 @@ function AppContent() {
 	const downloadingBannerInfo =
 		updateInfo && !downloadedBannerInfo ? updateInfo : null;
 
-	// Multi-workspace registry + shadow state
+	// Multi-workspace registry
 	const {
 		appWorkspaces,
 		dispatchAppWorkspaces,
@@ -271,8 +270,6 @@ function AppContent() {
 		getWorkspaceStateById,
 		appWorkspacesRef,
 		activeWorkspaceStateRef,
-		inactiveWorkspaceStatesRef,
-		prevActiveWorkspaceIdRef,
 		worktreesRef,
 		workspaceStateRef,
 	} = useActiveWorkspace();
@@ -381,16 +378,12 @@ function AppContent() {
 			insightsOpen
 				? processLabelIndex(
 						collectLiveProcessSessions(
-							Object.keys(appWorkspacesRef.current.workspacesById),
-							getWorkspaceStateById,
+							Object.keys(appWorkspaces.workspacesById),
+							(id) => appWorkspaces.workspacesById[id].workspaceState,
 						),
 					)
 				: {},
-		// Active workspace updates change `workspaceState`; inactive ones live in a
-		// shadow ref and surface via `appWorkspaces` identity (switch/register), so
-		// their labels refresh on those changes or a new view request.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[insightsOpen, insightsViewRequest, appWorkspaces, workspaceState],
+		[insightsOpen, appWorkspaces],
 	);
 
 	const samanthaSliceBuilder = useRef(createSamanthaSliceBuilder());
@@ -888,9 +881,7 @@ function AppContent() {
 		findProcessByTerminalSessionId,
 	} = useTerminalRuntime({
 		appWorkspacesRef,
-		inactiveWorkspaceStatesRef,
-		dispatch,
-		dispatchAppWorkspaces,
+		createScopedWorkspaceDispatch,
 		getVisibleProcessIds: () => visibleProcessIds,
 		getActiveWorktreeId: () => activeWorktree?.id,
 	});
@@ -1303,12 +1294,9 @@ function AppContent() {
 		handleRestoreDecision,
 		recreatePersistedProcesses,
 	} = useWorkspaceLifecycle({
-		appWorkspaces,
 		appWorkspacesRef,
-		prevActiveWorkspaceIdRef,
-		activeWorkspaceStateRef,
 		dispatchAppWorkspaces,
-		dispatch,
+		createScopedWorkspaceDispatch,
 		savedSnapshot,
 		savedDormantWorkspaces,
 		setSavedSnapshot,
@@ -1392,9 +1380,7 @@ function AppContent() {
 		dispatchAppWorkspaces,
 		dispatch,
 		appWorkspacesRef,
-		activeWorkspaceStateRef,
-		inactiveWorkspaceStatesRef,
-		prevActiveWorkspaceIdRef,
+		getWorkspaceStateById,
 		stopSession,
 		removeSession,
 	});
@@ -1428,14 +1414,12 @@ function AppContent() {
 		handleSelectMainWorktree,
 	} = useWorktreeSelection({
 		activeWorkspaceId,
-		worktrees,
-		workspaceState,
 		appWorkspacesRef,
 		activeWorkspaceStateRef,
-		prevActiveWorkspaceIdRef,
+		getWorkspaceStateById,
+		createScopedWorkspaceDispatch,
 		pendingRestoreSessionsRef,
 		setPendingRestoreSessions,
-		dispatch,
 		activateWorkspace,
 		recreatePersistedProcesses,
 		agentResume: settings.agentResume,
@@ -1447,14 +1431,10 @@ function AppContent() {
 		rows: autoRunRows,
 		whisperStates,
 		getWorkspaceStateById,
-		pendingRestoreSessions,
+		pendingRestoreSessionsRef,
 		selectWorktree: handleSelectSidebarWorktree,
 		selectMainWorktree: handleSelectMainWorktree,
-		dispatchTo: selectedOrScopedDispatch(
-			prevActiveWorkspaceIdRef,
-			dispatch,
-			createScopedWorkspaceDispatch,
-		),
+		dispatchTo: createScopedWorkspaceDispatch,
 		workAreaWidth,
 		requestTerminalFocus: terminalFocus.requestTerminalFocus,
 		openRunInOverlay: openRunInInsights,
@@ -1586,13 +1566,6 @@ function AppContent() {
 	const refreshChanges = useCallback(() => {
 		if (activeWorktree) setRefreshKey((k) => k + 1);
 	}, [activeWorktree?.id]);
-	// handleSelectWorktree's identity churns each render while no workspace is
-	// active (worktrees defaults to a fresh []), so read it from a ref to keep
-	// selectAdjacentWorktree — and thus the cycle command memo — referentially
-	// stable. Otherwise useRegisterCommands' setVersion would re-fire every
-	// render and spin into an infinite update loop.
-	const handleSelectWorktreeRef = useRef(handleSelectWorktree);
-	handleSelectWorktreeRef.current = handleSelectWorktree;
 	const selectAdjacentWorktree = useCallback(
 		(direction: "next" | "prev"): boolean => {
 			const wts = worktreesRef.current;
@@ -1606,10 +1579,10 @@ function AppContent() {
 					: (idx - 1 + wts.length) % wts.length;
 			const nextId = wts[nextIdx]?.id;
 			if (!nextId) return false;
-			void handleSelectWorktreeRef.current(nextId);
+			void handleSelectWorktree(nextId);
 			return true;
 		},
-		[],
+		[handleSelectWorktree],
 	);
 	const selectAdjacentWorkspace = useCallback(
 		(direction: "next" | "prev"): boolean => {
@@ -2424,9 +2397,8 @@ function AppContent() {
 				session: WorktreeSession;
 				processSessionsById: Record<string, ProcessSession>;
 			}[] = [];
-			for (const wsId of appWorkspacesRef.current.workspaceOrder) {
-				const state =
-					appWorkspacesRef.current.workspacesById[wsId]?.workspaceState;
+			for (const wsId of appWorkspaces.workspaceOrder) {
+				const state = appWorkspaces.workspacesById[wsId]?.workspaceState;
 				if (!state) continue;
 				for (const [worktreeId, session] of Object.entries(
 					state.sessionsByWorktreeId,

@@ -1,11 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
-import { createAppWorkspacesState } from "../../../src/features/workspace/logic/app-workspaces-state";
-import {
-	createWorkspaceState,
-	type WorkspaceAction,
-} from "../../../src/features/workspace/logic/workspace-state";
+import type { WorkspaceAction } from "../../../src/features/workspace/logic/workspace-state";
 import {
 	PersistedWorktreeSessionSchema,
 	type PersistedWorktreeSession,
@@ -13,6 +9,7 @@ import {
 import type { AgentResumeMode } from "../../../shared/models/persisted-settings";
 import type { Worktree } from "../../../shared/models/worktree";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
+import { lifecycleOptions } from "../helpers/workspace-lifecycle-options";
 
 const terminalsListMock = vi.hoisted(() => vi.fn());
 const createSessionMock = vi.hoisted(() => vi.fn());
@@ -88,30 +85,11 @@ function makeHarness() {
 		dispatchLog.push(action);
 	};
 
-	const options: Parameters<typeof useWorkspaceLifecycle>[0] = {
-		appWorkspaces: createAppWorkspacesState(),
-		appWorkspacesRef: { current: createAppWorkspacesState() },
-		prevActiveWorkspaceIdRef: { current: null },
-		activeWorkspaceStateRef: { current: createWorkspaceState([]) },
-		dispatchAppWorkspaces: vi.fn(),
-		dispatch,
-		savedSnapshot: null,
-		savedDormantWorkspaces: [],
-		setSavedSnapshot: vi.fn(),
-		setRestorePreference: vi.fn(),
-		setPendingRestoreSessions: vi.fn(),
-		persistRestorePreference: vi.fn(),
-		setStartupMode: vi.fn(),
-		setStartupError: vi.fn(),
-		setError: vi.fn(),
-		setRestoreWarning: vi.fn(),
-		setWorkspacePickerOpen: vi.fn(),
+	const options = lifecycleOptions({
+		createScopedWorkspaceDispatch: () => dispatch,
 		createSession: createSessionMock,
 		sendInput: sendInputMock,
-		adoptSession: vi.fn(),
-		resetDefaultShellEnsured: vi.fn(),
-		agentResume: "auto",
-	};
+	});
 
 	return { options, dispatchLog };
 }
@@ -151,7 +129,6 @@ describe("recreatePersistedProcesses — agent-resume replay (Task 13)", () => {
 			snapshot,
 			"ws-1",
 			input.agentResume,
-			harness.options.dispatch,
 		);
 		return harness;
 	}

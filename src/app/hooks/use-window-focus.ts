@@ -1,13 +1,12 @@
 import { useEffect } from "react";
-import type { MutableRefObject } from "react";
-import type { AppWorkspacesState } from "../../features/workspace/logic/app-workspaces-state";
-import type { WorkspaceState } from "../../features/workspace/logic/workspace-state";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
+import type { UseActiveWorkspace } from "./use-active-workspace";
 
-type Options = {
+type Options = Pick<
+	UseActiveWorkspace,
+	"appWorkspacesRef" | "activeWorkspaceStateRef"
+> & {
 	setWindowFocused: (focused: boolean) => void;
-	appWorkspacesRef: MutableRefObject<AppWorkspacesState>;
-	activeWorkspaceStateRef: MutableRefObject<WorkspaceState>;
 };
 
 export function useWindowFocus({
