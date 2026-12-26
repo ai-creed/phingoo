@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
 	AutoRunDetail,
 	AutoRunDetailEvent,
@@ -184,7 +184,10 @@ describe("RunTimeline rows", () => {
 
 		const earlier = button(EARLIER);
 		earlier.focus();
+		const handedOn = vi.spyOn(turnHead("a1"), "focus");
 		await click(earlier);
+		// Scrolling the header into view would throw the reader back to the top.
+		expect(handedOn).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
 		expect(whisper.calls("a1").map((call) => call.before)).toEqual([
 			null,
 			`c${whisper.ids("a1")[49]}`,
@@ -206,7 +209,9 @@ describe("RunTimeline rows", () => {
 
 		const retry = button("retry");
 		retry.focus();
+		const handedOn = vi.spyOn(turnHead("a1"), "focus");
 		await click(retry);
+		expect(handedOn).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
 		expect(texts("a1")).toEqual(["from a1"]);
 		expect(screen.queryByRole("button", { name: "retry" })).toBeNull();
 		expect(document.activeElement).toBe(turnHead("a1"));

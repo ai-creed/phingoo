@@ -11,7 +11,10 @@ export function useFocusHandover(
 		(node) => {
 			if (!node) return;
 			return () => {
-				if (document.activeElement === node) heir.current?.focus();
+				// The control also goes away unasked, and the reader must stay put.
+				if (document.activeElement === node) {
+					heir.current?.focus({ preventScroll: true });
+				}
 			};
 		},
 		[heir],
