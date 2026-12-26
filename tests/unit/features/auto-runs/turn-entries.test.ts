@@ -306,6 +306,48 @@ describe("turn entries retry and leaving", () => {
 		expect(shown("A")).toEqual(whisper.ids("A"));
 	});
 
+	it("entries stay out of date after a failed refresh until one succeeds, also when earlier ones are read", async () => {
+		whisper.add("A", 60);
+		await show("A", ["A"]);
+		whisper.add("A");
+		whisper.read.mockResolvedValueOnce(failed);
+		await show("B", ["A"]);
+		const outdated = { status: "failed", stale: true };
+		expect(store.get("A")).toMatchObject(outdated);
+
+		store.earlier("A");
+		await settle();
+		expect(shown("A")).toEqual(whisper.ids("A").slice(1));
+		expect(store.get("A")).toMatchObject(outdated);
+
+		whisper.read.mockClear();
+		whisper.hold();
+		store.open("A");
+		expect(store.get("A")).toMatchObject(outdated);
+		whisper.release();
+		await settle();
+		expect(befores("A")[0]).toBeNull();
+		expect(shown("A")).toEqual(whisper.ids("A"));
+		expect(store.get("A")).toMatchObject({ status: "ready", stale: false });
+	});
+
+	it("opening a turn again repeats both reads when both failed, the refresh first", async () => {
+		whisper.add("A", 60);
+		await show("A", ["A"]);
+		whisper.read.mockResolvedValueOnce(failed).mockResolvedValueOnce(failed);
+		await show("B", ["A"]);
+		store.earlier("A");
+		await settle();
+		expect(store.get("A")).toMatchObject({ status: "failed", stale: true });
+
+		whisper.read.mockClear();
+		store.open("A");
+		await settle();
+		expect(befores("A")).toEqual([null, `c${whisper.ids("A")[49]}`]);
+		expect(shown("A")).toEqual(whisper.ids("A"));
+		expect(store.get("A")).toMatchObject({ status: "ready", stale: false });
+	});
+
 	it("once detached no read starts and a late answer changes nothing", async () => {
 		whisper.add("A", 120);
 		await show("A", ["A"]);

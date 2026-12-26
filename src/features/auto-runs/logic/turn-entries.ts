@@ -15,7 +15,9 @@ type Operation = "refresh" | "earlier";
 type Turn = {
 	pages: Page[];
 	running: Operation | null;
-	failed: Operation | null;
+	/** Until a refresh succeeds: earlier entries do not bring the newest ones. */
+	refreshFailed: boolean;
+	earlierFailed: boolean;
 	earlierWaits: boolean;
 	// Counts of the times a last refresh fell due: all of them, those a refresh
 	// has started for, and those a successful one has covered.
@@ -54,7 +56,8 @@ export function createTurnEntries(
 			turn = {
 				pages: [],
 				running: null,
-				failed: null,
+				refreshFailed: false,
+				earlierFailed: false,
 				earlierWaits: false,
 				owed: 0,
 				attempted: 0,
@@ -67,14 +70,15 @@ export function createTurnEntries(
 	}
 
 	function publish(turn: Turn) {
+		const unread = turn.pages.length === 0;
 		let status: TurnEntries["status"] = "ready";
-		if (turn.failed) status = "failed";
-		else if (turn.pages.length === 0) status = "reading";
+		if (unread && turn.running) status = "reading";
+		else if (turn.refreshFailed || turn.earlierFailed) status = "failed";
 		turn.view = {
 			status,
 			entries: turn.pages.flatMap((page) => page.entries),
 			nextCursor: turn.pages.at(-1)?.nextCursor ?? null,
-			stale: turn.failed === "refresh" && turn.pages.length > 0,
+			stale: turn.refreshFailed && !unread,
 		};
 		version++;
 		for (const listener of listeners) listener();
@@ -107,7 +111,7 @@ export function createTurnEntries(
 		const owed = turn.owed;
 		if (operation === "refresh") turn.attempted = owed;
 		turn.running = operation;
-		turn.failed = null;
+		turn.earlierFailed = false;
 		publish(turn);
 		let pages: Page[] | null = null;
 		try {
@@ -122,11 +126,12 @@ export function createTurnEntries(
 		}
 		turn.running = null;
 		if (!attached) return;
-		if (pages) {
-			turn.pages = pages;
-			if (operation === "refresh") turn.settled = owed;
+		if (pages) turn.pages = pages;
+		if (operation === "earlier") {
+			turn.earlierFailed = pages === null;
 		} else {
-			turn.failed = operation;
+			turn.refreshFailed = pages === null;
+			if (pages) turn.settled = owed;
 		}
 		publish(turn);
 
@@ -158,15 +163,15 @@ export function createTurnEntries(
 	/** Reads what an expanded turn still lacks: its first page, a repeat of what failed, or a last refresh. */
 	function openTurn(turnId: string) {
 		const turn = turnOf(turnId);
-		if (turn.failed === "earlier") {
-			earlier(turnId);
-		} else if (
+		const { earlierFailed } = turn;
+		if (
 			turn.pages.length === 0 ||
-			turn.failed ||
+			turn.refreshFailed ||
 			turn.owed > turn.settled
 		) {
 			refresh(turnId);
 		}
+		if (earlierFailed) earlier(turnId);
 	}
 
 	return {
