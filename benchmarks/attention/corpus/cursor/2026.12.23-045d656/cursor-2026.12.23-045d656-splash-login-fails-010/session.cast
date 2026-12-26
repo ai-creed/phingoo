@@ -1,0 +1,11 @@
+{"version":2,"width":120,"height":40,"timestamp":1798262450}
+[0.657,"o","\u001b[36mTip: You can start the Cursor CLI with `agent` (same as `cursor-agent`).\u001b[0m\r\n"]
+[0.812,"o","\u001b[2J\u001b[H"]
+[0.828,"o","\u001b[2K\u001b[G\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n                                               \u001b[1mCursor Agent\u001b[22m\r\n                                               \u001b[2mv2026.12.23-045d656\u001b[22m\r\n                                               \u001b[32mPress any key to log in...\u001b[39m\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n"]
+[0.828,"o","\u001b[?25l"]
+[18.092,"i","l"]
+[18.113,"o","\u001b[2J\u001b[3J\u001b[H \u001b[1mSigning in\u001b[22m\r\n \u001b[2mIf your browser didn't open, click this link to log in:\u001b[22m\r\n\r\n\u001b[2mhttps://cursor.com/loginDeepControl?challenge=znHRNKWOPR9h_CfFGZbCEE4dRpgEbRzqe7QLGyDBt-A&uuid=cbdb789f-5394-41c8-8c26-88803a194073&mode=login&redirectTarget=cli&supportsSelectedTeamLogin=true\u001b[22m\r\n\r\n \u001b[2mPress q to show a QR code to log in from another device\u001b[22m\r\n"]
+[20.519,"o","\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[1A\u001b[2K\u001b[G\r\n \u001b[31m✗ Login failed\u001b[39m\r\n\r\n \u001b[1mLogin failed or timed out.\u001b[22m\r\n\r\n"]
+[23.519,"o","Authentication required to use Cursor Agent. Please run 'agent login' to authenticate.\r\n"]
+[23.52,"o","\u001b[?25h"]
+[23.522,"o","\u001b[?25h"]

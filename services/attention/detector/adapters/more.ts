@@ -1,11 +1,13 @@
 import type { AgentAdapter } from "../types.js";
 import { aiderAdapter } from "./aider.js";
 import { ampAdapter } from "./amp.js";
+import { antigravityAdapter } from "./antigravity.js";
 import { auggieAdapter } from "./auggie.js";
 import { clineAdapter } from "./cline.js";
 import { continueAdapter } from "./continue.js";
 import { copilotAdapter } from "./copilot.js";
 import { crushAdapter } from "./crush.js";
+import { cursorAdapter } from "./cursor.js";
 import { droidAdapter } from "./droid.js";
 import { grokAdapter } from "./grok.js";
 import { kiloAdapter } from "./kilo.js";
@@ -27,4 +29,6 @@ export const MORE_AGENT_ADAPTERS: readonly AgentAdapter[] = [
 	ampAdapter,
 	auggieAdapter,
 	droidAdapter,
+	antigravityAdapter,
+	cursorAdapter,
 ];

@@ -1,0 +1,15 @@
+{
+	"id": "antigravity-1.6.4-login-menu-exit-osc-008",
+	"cli": "antigravity",
+	"cliVersion": "1.6.4",
+	"tier": "no-login",
+	"repo": "plucky-garnet-antigravity-8",
+	"scenario": "login-menu-exit-osc",
+	"origin": "phingoo",
+	"command": "/usr/bin/env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u GOOGLE_APPLICATION_CREDENTIALS -u AGY_CLI_OSC7501_MESSAGES /tmp/claude-0/s/559388172298/scratchpad/antigravity/1.6.4/agy",
+	"cols": 120,
+	"rows": 40,
+	"startedAtMs": 1798261537085,
+	"durationSec": 13.617,
+	"exitCode": 0
+}

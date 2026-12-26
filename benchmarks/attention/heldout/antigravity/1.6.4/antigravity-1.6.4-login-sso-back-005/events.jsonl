@@ -1,0 +1,9 @@
+{"ts":1798260231669,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-login-dialog"}}
+{"ts":1798260290642,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.answered-dialog"}}
+{"ts":1798260291145,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-sso-url-prompt"}}
+{"ts":1798260341663,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.answered-dialog"}}
+{"ts":1798260341914,"kind":"driver","name":"label","data":{"state":"waiting","basis":"driver.forced-login-dialog"}}
+{"ts":1798260350295,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.before-final-key"}}
+{"ts":1798260351389,"kind":"exit","name":"exit","data":{"exitCode":0}}
+{"ts":1798260353295,"kind":"driver","name":"label","data":{"state":"unknown","basis":"driver.end"}}
+{"ts":1798260353304,"kind":"driver","name":"machine-load","data":{"atStart":0.04,"atEnd":0.18,"cpus":4}}
