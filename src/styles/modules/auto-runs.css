@@ -770,7 +770,7 @@
 		cursor: pointer;
 	}
 	.run-card:hover {
-		background: color-mix(in srgb, var(--panel-bg) 80%, transparent);
+		background: var(--muted);
 	}
 	/* The row clips whatever is drawn outside it. */
 	.run-card:focus-visible {
