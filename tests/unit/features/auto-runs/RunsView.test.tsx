@@ -75,19 +75,25 @@ const run = (id: string, over: Parameters<typeof makeRow>[0] = {}) =>
 
 describe("RunsView board", () => {
 	it("lists every run once, in order, and draws no empty group", async () => {
+		const listed = (id: string, state: string, name: string, age: number) =>
+			run(id, { run: { state, name, createdAt: ago(age * MINUTE) } });
+		// Within each group the list's order is neither the order by id, by name
+		// nor by age, either way round.
 		const rows = [
-			run("a"),
-			run("b", { run: { state: "halted" } }),
-			run("c", { run: { state: "canceled" } }),
-			run("d", { run: { state: "limit_wait" } }),
+			listed("e", "running", "kappa", 2),
+			listed("b", "halted", "gamma", 2),
+			listed("f", "running", "delta", 3),
+			listed("c", "canceled", "alpha", 3),
+			listed("d", "limit_wait", "epsilon", 1),
+			listed("a", "parked", "beta", 1),
 		];
 		const { rerender } = await show(ready(rows));
-		expect(rowIds()).toEqual(["b", "c", "a", "d"]);
-		expect(screen.getByText("needs you (2)")).toBeInTheDocument();
-		expect(screen.getByText("in flight (2)")).toBeInTheDocument();
+		expect(rowIds()).toEqual(["b", "c", "a", "e", "f", "d"]);
+		expect(screen.getByText("needs you (3)")).toBeInTheDocument();
+		expect(screen.getByText("in flight (3)")).toBeInTheDocument();
 
-		rerender(view(ready([rows[0], rows[3]])));
-		expect(rowIds()).toEqual(["a", "d"]);
+		rerender(view(ready([rows[0], rows[4]])));
+		expect(rowIds()).toEqual(["e", "d"]);
 		expect(screen.queryByText(/^needs you \(/)).not.toBeInTheDocument();
 
 		rerender(view(ready([rows[1]])));

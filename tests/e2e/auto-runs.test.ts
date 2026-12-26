@@ -238,14 +238,22 @@ test.describe("auto-runs board", () => {
 
 	test("the board lists exactly the runs whisper returns", async () => {
 		h = setUp();
-		const of = (suffix: string, state: string) =>
-			runIn(h.repo, { id: runId(suffix), name: `run-${suffix}`, state });
+		const of = (suffix: string, state: string, name: string, hour: number) =>
+			runIn(h.repo, {
+				id: runId(suffix),
+				name,
+				state,
+				createdAt: `2026-12-09T${hour}:00:00.000Z`,
+			});
+		// Within each group the list's order is neither the order by id, by name
+		// nor by age, either way round.
 		const runs = [
-			of("a1", "running"),
-			of("b2", "halted"),
-			of("c3", "canceled"),
-			of("d4", "running"),
-			of("e5", "paused_by_a_newer_whisper"),
+			of("e5", "running", "kappa", 11),
+			of("b2", "halted", "gamma", 11),
+			of("f6", "running", "delta", 10),
+			of("c3", "canceled", "alpha", 10),
+			of("d4", "running", "epsilon", 12),
+			of("a1", "paused_by_a_newer_whisper", "beta", 12),
 		];
 		h.stub.writeAutoRuns(answers(runs));
 		await launch(h);
@@ -268,9 +276,12 @@ test.describe("auto-runs board", () => {
 			.toEqual([
 				{
 					group: "needs you (3)",
-					ids: [runId("b2"), runId("c3"), runId("e5")],
+					ids: [runId("b2"), runId("c3"), runId("a1")],
 				},
-				{ group: "in flight (2)", ids: [runId("a1"), runId("d4")] },
+				{
+					group: "in flight (3)",
+					ids: [runId("e5"), runId("f6"), runId("d4")],
+				},
 			]);
 	});
 
@@ -288,15 +299,48 @@ test.describe("auto-runs board", () => {
 			() => boardRow(h.page, run.id).press("Enter"),
 		]) {
 			await open();
-			// One assertion, so all four are on screen at the same moment.
-			await expect(view.locator(".ld")).toHaveText([
-				"reading the phases",
-				"reading what they said",
-				"reading the timeline",
-				"reading halts and resumes",
-			]);
-			await expect(view.locator(".rv-name")).toHaveText("open-me");
-			await expect(view.locator(".rv-facts")).toContainText("task 61 of 66");
+			// Read in one go: the reading lines say `show` has not returned, so the
+			// name and the facts beside them were drawn without it.
+			await expect
+				.poll(() =>
+					view.evaluate((root) => {
+						const onScreen = (selector: string) =>
+							[...root.querySelectorAll(selector)]
+								.filter((element) => {
+									const box = element.getBoundingClientRect();
+									return (
+										element.checkVisibility() &&
+										box.width > 0 &&
+										box.height > 0 &&
+										box.top < window.innerHeight &&
+										box.bottom > 0
+									);
+								})
+								.map((element) => element.textContent);
+						return {
+							name: onScreen(".rv-name"),
+							labels: onScreen(".rv-fact .k"),
+							values: onScreen(".rv-fact .v"),
+							reading: onScreen(".ld"),
+						};
+					}),
+				)
+				.toEqual({
+					name: ["open-me"],
+					labels: ["where it is", "whose turn", "watched by", "resumes"],
+					values: [
+						"plan execution · task 61 of 66",
+						"claude",
+						"nobody",
+						"0 of 2 by the supervisor",
+					],
+					reading: [
+						"reading the phases",
+						"reading what they said",
+						"reading the timeline",
+						"reading halts and resumes",
+					],
+				});
 			await expect(view.locator(".ld")).toHaveCount(0);
 			await expectRunViewOnScreen(h.page);
 			await h.page.keyboard.press("Escape");
