@@ -300,6 +300,21 @@ describe("createAutoRunCli", () => {
 		},
 	);
 
+	it("stop ends the command that is running, logs nothing, and lets no other start", async () => {
+		const audit = { append: vi.fn() };
+		const getBinary = vi.fn(async () => ({
+			command: process.execPath,
+			prefixArgs: ["-e", "setInterval(() => {}, 1_000)", "--"],
+		}));
+		const cli = createAutoRunCli({ getBinary, stateRoot: "/root", audit });
+		const running = cli.list();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		cli.stop();
+		expect(await running).toMatchObject({ ok: false });
+		expect(await cli.list()).toMatchObject({ ok: false });
+		expect(audit.append).not.toHaveBeenCalled();
+	});
+
 	it("audits failed reads only", async () => {
 		const good = setup();
 		const bad = setup(() => exit(1, "boom"));

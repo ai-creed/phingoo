@@ -20,7 +20,7 @@ export function makeAutoRunsService(over: Partial<Deps> = {}) {
 		ok: true,
 		data: { entries: [], nextCursor: null },
 	}));
-	const cli: AutoRunCli = { list, show, turn };
+	const cli: AutoRunCli = { list, show, turn, stop: vi.fn() };
 	const buildRows = vi.fn(async (runs: AutoRun[]) =>
 		runs.map((run) => makeRow({ run })),
 	);

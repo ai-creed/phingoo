@@ -31,6 +31,8 @@ export type AutoRunCli = {
 	): Promise<
 		AutoRunRead<{ entries: AutoRunEntry[]; nextCursor: string | null }>
 	>;
+	/** Ends the command that is running, which would outlive the app. */
+	stop(): void;
 };
 
 type Failure = Extract<AutoRunRead<never>, { ok: false }>;
@@ -75,6 +77,7 @@ export function createAutoRunCli(options: {
 	const execFile = options.execFileImpl ?? nodeExecFile;
 	const timeoutMs = options.timeoutMs ?? 30_000;
 	const cwd = homedir();
+	const stopped = new AbortController();
 
 	async function execute(
 		binary: ResolvedBinary | null,
@@ -99,6 +102,7 @@ export function createAutoRunCli(options: {
 						AI_WHISPER_STATE_ROOT: options.stateRoot,
 					},
 					timeout: timeoutMs,
+					signal: stopped.signal,
 					maxBuffer: 64 * 1024 * 1024,
 				},
 				(error, stdout, stderr) => {
@@ -156,8 +160,9 @@ export function createAutoRunCli(options: {
 			}
 		}
 
-		// Successful polls would push the operator's commands out of the capped log.
-		if (!result.ok) {
+		// Successful polls would push the operator's commands out of the capped log,
+		// and a command ended by stop() has not failed.
+		if (!result.ok && !stopped.signal.aborted) {
 			options.audit.append({
 				ts: startedAt,
 				plugin: "whisper",
@@ -210,5 +215,6 @@ export function createAutoRunCli(options: {
 				return { ok: true, data: { entries, nextCursor } };
 			});
 		},
+		stop: () => stopped.abort(),
 	};
 }

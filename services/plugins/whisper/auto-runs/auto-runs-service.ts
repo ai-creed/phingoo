@@ -563,6 +563,7 @@ export function createAutoRunsService(deps: {
 			stopped = true;
 			clearTimeout(timer);
 			clearTimeout(showTimer);
+			deps.cli.stop();
 			stopAllPeeks();
 			listeners.clear();
 			detailListeners.clear();
