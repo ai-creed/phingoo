@@ -300,6 +300,11 @@ export type WorkspaceAction =
 	| { type: "session/setTitle"; worktreeId: string; title: string }
 	| { type: "workspace/reconcileWorktrees"; worktrees: Worktree[] }
 	| {
+			/** `movedIds` has the new id of each worktree that lies elsewhere now. */
+			type: "workspace/moveWorktrees";
+			movedIds: Record<string, string>;
+	  }
+	| {
 			type: "session/reportProcessAgentAttention";
 			worktreeId: string;
 			processId: string;
@@ -671,6 +676,37 @@ export function workspaceReducer(
 			pendingRestoreSessions: state.pendingRestoreSessions.filter(
 				({ worktreeId }) => worktreeId !== snapshot.worktreeId,
 			),
+		};
+	}
+
+	if (action.type === "workspace/moveWorktrees") {
+		const currentId = (id: string) => action.movedIds[id] ?? id;
+		const move = <T extends { worktreeId: string }>(each: T): T => ({
+			...each,
+			worktreeId: currentId(each.worktreeId),
+		});
+		return {
+			...state,
+			selectedWorktreeId:
+				state.selectedWorktreeId && currentId(state.selectedWorktreeId),
+			processSessionsById: Object.fromEntries(
+				Object.entries(state.processSessionsById).map(([id, process]) => [
+					id,
+					move(process),
+				]),
+			),
+			sessionsByWorktreeId: Object.fromEntries(
+				Object.values(state.sessionsByWorktreeId).map((session) => {
+					const id = currentId(session.worktreeId);
+					return [id, { ...session, id, worktreeId: id }];
+				}),
+			),
+			nextAdHocNumberByWorktreeId: Object.fromEntries(
+				Object.entries(state.nextAdHocNumberByWorktreeId).map(
+					([id, number]) => [currentId(id), number],
+				),
+			),
+			pendingRestoreSessions: state.pendingRestoreSessions.map(move),
 		};
 	}
 

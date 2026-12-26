@@ -1,4 +1,5 @@
 import type { AppWorkspace } from "../../../../shared/models/app-workspace";
+import type { Repository } from "../../../../shared/models/repository";
 import type { Worktree } from "../../../../shared/models/worktree";
 import { workspaceReducer, type WorkspaceState } from "./workspace-state";
 
@@ -21,6 +22,17 @@ export type AppWorkspacesAction =
 			type: "workspace/reconcileWorktrees";
 			workspaceId: string;
 			worktrees: Worktree[];
+	  }
+	| {
+			/**
+			 * Opened at another path. `movedIds` has the new id of each worktree that
+			 * lies elsewhere now.
+			 */
+			type: "workspace/relocate";
+			workspaceId: string;
+			repository: Repository;
+			worktrees: Worktree[];
+			movedIds: Record<string, string>;
 	  };
 
 export function createAppWorkspacesState(): AppWorkspacesState {
@@ -100,6 +112,33 @@ export function appWorkspacesReducer(
 						workspaceReducer(existing.workspaceState, {
 							type: "workspace/reconcileWorktrees",
 							worktrees,
+						}),
+				},
+			},
+		};
+	}
+
+	if (action.type === "workspace/relocate") {
+		const existing = state.workspacesById[action.workspaceId];
+		if (!existing) return state;
+		const { repository, worktrees, movedIds } = action;
+		return {
+			...state,
+			workspacesById: {
+				...state.workspacesById,
+				[action.workspaceId]: {
+					...existing,
+					repository,
+					// Any other change is for the next refresh, which also stops the
+					// terminals of the worktrees that are gone.
+					worktrees: existing.worktrees.map(
+						(was) => worktrees.find(({ id }) => id === movedIds[was.id]) ?? was,
+					),
+					workspaceState:
+						existing.workspaceState &&
+						workspaceReducer(existing.workspaceState, {
+							type: "workspace/moveWorktrees",
+							movedIds,
 						}),
 				},
 			},

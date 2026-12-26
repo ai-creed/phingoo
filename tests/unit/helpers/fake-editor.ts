@@ -28,16 +28,14 @@ export const editor = {
 	},
 };
 
-/** Like the real one, it is there only while its workspace is on the screen. */
-export function useFakeEditor({ activeWorkspaceId }: UseActiveWorkspace): void {
+/** Like the real one, it is there only while its session is on the screen. */
+export function useFakeEditor(workspaces: UseActiveWorkspace): void {
+	const { activeWorkspaceId, workspaceState } = workspaces;
+	const worktreeId = workspaceState.selectedWorktreeId;
 	useEffect(() => {
-		if (!activeWorkspaceId || activeWorkspaceId !== editor.workspaceId) return;
+		if (!worktreeId || activeWorkspaceId !== editor.workspaceId) return;
 		const close = registerInlineEditor(
-			{
-				workspaceId: activeWorkspaceId,
-				worktreeId: "its worktree",
-				relativePath: "a.ts",
-			},
+			{ workspaceId: activeWorkspaceId, worktreeId, relativePath: "a.ts" },
 			{
 				isDirty: () => editor.hasEdits,
 				requestSwitch: async () => {
@@ -55,5 +53,5 @@ export function useFakeEditor({ activeWorkspaceId }: UseActiveWorkspace): void {
 			editor.reply = null;
 			close();
 		};
-	}, [activeWorkspaceId]);
+	}, [activeWorkspaceId, worktreeId]);
 }

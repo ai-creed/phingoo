@@ -555,9 +555,12 @@ describe("a listed workspace is added by another path", () => {
 		expect(app.terminals(MOVED_FEATURE_B)).toEqual(["t1"]);
 	});
 
-	it.each<Actor>(["header", "background"])(
-		"it is built anew from what was saved when it is loaded at the old path (%s)",
-		async (by) => {
+	it.each<[Actor, string]>([
+		["header", FEATURE_B],
+		["background", MOVED_FEATURE_B],
+	])(
+		"it moves along as it is when it is loaded at the old path (%s)",
+		async (by, startedIn) => {
 			const app = setup();
 			await app.run(...loaded(by));
 			await app.goTo(A);
@@ -568,10 +571,8 @@ describe("a listed workspace is added by another path", () => {
 			expect(app.listed()).toEqual([A, B]);
 			expect(app.entry().worktrees).toEqual(moved.worktrees);
 			expect(app.note(MOVED_FEATURE_B)).toBe(`saved ${FEATURE_B}`);
-			expect(app.terminals(MOVED_FEATURE_B)).toEqual([
-				`t${backend.created.length}`,
-			]);
-			expect(backend.created.at(-1)).toBe(MOVED_FEATURE_B);
+			expect(app.terminals(MOVED_FEATURE_B)).toEqual(["t1"]);
+			expect(backend.created).toEqual([startedIn]);
 			expect(app.savedNote(MOVED_B)).toBe(`saved ${MAIN_B}`);
 			expect(app.savedNote(MAIN_B)).toBeUndefined();
 		},

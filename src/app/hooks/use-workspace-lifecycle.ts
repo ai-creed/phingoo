@@ -20,7 +20,7 @@ import {
 	workspace,
 } from "../../lib/desktop-client";
 import {
-	hasRepositoryMoved,
+	movedWorktreeIds,
 	relocateSnapshot,
 	shouldReattachSnapshot,
 } from "../../features/workspace/logic/workspace-persistence";
@@ -149,6 +149,15 @@ async function openRepositoryAt(path: string): Promise<OpenedRepository> {
 type Restored = WorkspaceSnapshot | null | undefined;
 type Loaded = { workspaceId: string; restored: Restored };
 
+async function rebaseReviewComments(movedIds: Record<string, string>) {
+	if (Object.keys(movedIds).length === 0) return;
+	try {
+		await reviewComments.rebaseWorktreeIds(movedIds);
+	} catch (err) {
+		console.warn("[review] rebase IPC failed", err);
+	}
+}
+
 /** What was saved of a repository, moved to the folder it is opened in now. */
 async function restoreInto(
 	{ workspaceId, repository, worktrees }: OpenedRepository,
@@ -163,13 +172,7 @@ async function restoreInto(
 		worktrees,
 	);
 	const snapshot = { ...relocated, repoId: repository.repoId };
-	if (Object.keys(movedIds).length > 0) {
-		try {
-			await reviewComments.rebaseWorktreeIds(movedIds);
-		} catch (err) {
-			console.warn("[review] rebase IPC failed", err);
-		}
-	}
+	await rebaseReviewComments(movedIds);
 	const state = workspaceReducer(fresh, {
 		type: "workspace/restoreSnapshot",
 		worktrees,
@@ -642,38 +645,63 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		],
 	);
 
+	/**
+	 * Takes a loaded workspace to the path that it is opened at now. The sessions
+	 * of worktrees that have moved go there as they are, in one step and with
+	 * their terminals running.
+	 */
+	const followTo = useCallback(
+		async ({ workspaceId, repository, worktrees }: OpenedRepository) => {
+			const { activeWorkspaceId, workspacesById } = appWorkspacesRef.current;
+			const entry = workspacesById[workspaceId];
+			if (!entry?.workspaceState) return;
+			const { rootPath } = entry.repository;
+			if (rootPath === repository.rootPath) return;
+			const { selectedWorktreeId, sessionsByWorktreeId } = entry.workspaceState;
+			const ids = new Set(Object.keys(sessionsByWorktreeId));
+			for (const { worktreeId } of entry.workspaceState
+				.pendingRestoreSessions) {
+				ids.add(worktreeId);
+			}
+			const movedIds = movedWorktreeIds(
+				{ rootPath, ids: [...ids], selectedId: selectedWorktreeId },
+				repository.rootPath,
+				worktrees,
+			);
+			// An open file is read again from where its worktree is now.
+			const isReread =
+				workspaceId === activeWorkspaceId &&
+				!!selectedWorktreeId &&
+				!!movedIds[selectedWorktreeId];
+			if (isReread && (await runInlineEditorDirtyGate()) === "cancel") return;
+			await rebaseReviewComments(movedIds);
+			dispatchAppWorkspaces({
+				type: "workspace/relocate",
+				workspaceId,
+				repository,
+				worktrees,
+				movedIds,
+			});
+		},
+		[appWorkspacesRef, dispatchAppWorkspaces],
+	);
+
 	const handleLoadPath = useCallback(
 		async (path: string) => {
 			const opened = await openRepositoryAt(path);
-			const { workspaceId, repository, worktrees } = opened;
-			const { activeWorkspaceId, workspacesById } = appWorkspacesRef.current;
-			const entry = workspacesById[workspaceId];
-			const hasMoved =
-				entry?.workspaceState &&
-				workspaceId !== activeWorkspaceId &&
-				hasRepositoryMoved(
-					entry.repository.rootPath,
-					Object.keys(entry.workspaceState.sessionsByWorktreeId),
-					worktrees,
-				);
-			if (hasMoved) {
-				// Sessions in use cannot follow their repository to another folder.
-				dispatchAppWorkspaces({
-					type: "workspace/register",
-					workspace: { ...entry, workspaceState: null },
-				});
-			}
+			const { workspaceId, repository } = opened;
+			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
 			const found =
-				(!entry || hasMoved) &&
-				shouldReattachSnapshot(repository, savedSnapshot)
+				!entry && shouldReattachSnapshot(repository, savedSnapshot)
 					? savedSnapshot
 					: null;
-			const restored = await registerOpened(
-				opened,
-				found ?? entry?.persistedSnapshot?.snapshot,
-				entry,
-			);
-			noteLoaded(restored);
+			let restored: Restored;
+			if (!entry?.workspaceState) {
+				const saved = found ?? entry?.persistedSnapshot?.snapshot;
+				restored = await registerOpened(opened, saved, entry);
+				noteLoaded(restored);
+			}
+			await followTo(opened);
 			setRestoreWarning(
 				found && restored ? recoveryWarning(opened, restored) : null,
 			);
@@ -687,10 +715,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[
 			appWorkspacesRef,
 			savedSnapshot,
-			dispatchAppWorkspaces,
 			beginRequest,
 			registerOpened,
 			noteLoaded,
+			followTo,
 			showWorkspace,
 			setError,
 			setStartupError,
