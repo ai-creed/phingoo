@@ -281,6 +281,12 @@ export function createAutoRunsService(deps: {
 
 	const readable = () => !stopped && version !== null && !tooOld;
 
+	/** Tells whether something begun now still counts: false once the runs are thrown away. */
+	function begin(): () => boolean {
+		const startedIn = generation;
+		return () => readable() && startedIn === generation;
+	}
+
 	function schedule(): void {
 		clearTimeout(timer);
 		if (stopped || version === null || tooOld || listRunning) return;
@@ -296,10 +302,10 @@ export function createAutoRunsService(deps: {
 		clearTimeout(timer);
 		listRunning = true;
 		lastStartedAt = now();
-		const startedIn = generation;
-		const result = await deps.cli.list();
+		const wanted = begin();
+		const result = await deps.cli.list(wanted);
 		listRunning = false;
-		if (startedIn === generation && !stopped) {
+		if (wanted()) {
 			if (result.ok) {
 				listFailed = false;
 				const before = reading;
@@ -368,10 +374,10 @@ export function createAutoRunsService(deps: {
 	async function show(runId: string): Promise<void> {
 		showing = runId;
 		shownAt.set(runId, now());
-		const startedIn = generation;
-		const { event, logs } = await readDetail(runId);
+		const wanted = begin();
+		const { event, logs } = await readDetail(runId, wanted);
 		showing = null;
-		if (startedIn === generation && !stopped) {
+		if (wanted()) {
 			for (const [viewerId, view] of views) {
 				if (view.runId === runId) tell(detailListeners, viewerId, event);
 			}
@@ -382,12 +388,13 @@ export function createAutoRunsService(deps: {
 
 	async function readDetail(
 		runId: string,
+		wanted: () => boolean,
 	): Promise<{ event: AutoRunDetailEvent; logs?: Map<string, string> }> {
 		const failure = (message: string) => ({
 			event: { runId, ok: false as const, failedAt: now(), message },
 		});
 		try {
-			const result = await deps.cli.show(runId);
+			const result = await deps.cli.show(runId, wanted);
 			if (!result.ok) return failure(result.message);
 			// whisper exits 0 on a busy database and leaves the phases out.
 			if (result.data.phases.length === 0)
@@ -405,21 +412,20 @@ export function createAutoRunsService(deps: {
 	}
 
 	async function turnPage(
-		startedIn: number,
+		wanted: () => boolean,
 		runId: string,
 		turnId: string,
 		before: string | null,
 	): Promise<AutoRunTurnResult> {
-		const outdated = () => !readable() || startedIn !== generation;
 		try {
-			if (outdated()) return UNREADABLE_TURN;
-			let result = await deps.cli.turn(runId, turnId, before);
+			if (!wanted()) return UNREADABLE_TURN;
+			let result = await deps.cli.turn(runId, turnId, before, wanted);
 			if (!result.ok && result.message.includes(BUSY_TURN_MESSAGE)) {
 				await wait(BUSY_RETRY_MS);
-				if (outdated()) return UNREADABLE_TURN;
-				result = await deps.cli.turn(runId, turnId, before);
+				if (!wanted()) return UNREADABLE_TURN;
+				result = await deps.cli.turn(runId, turnId, before, wanted);
 			}
-			if (outdated()) return UNREADABLE_TURN;
+			if (!wanted()) return UNREADABLE_TURN;
 			return result.ok
 				? { ok: true, ...result.data }
 				: { ok: false, message: result.message };
@@ -435,9 +441,8 @@ export function createAutoRunsService(deps: {
 
 	async function build(from: Reading): Promise<void> {
 		const order = ++buildsStarted;
-		const startedIn = generation;
-		const outdated = () =>
-			stopped || startedIn !== generation || order < buildApplied;
+		const wanted = begin();
+		const outdated = () => !wanted() || order < buildApplied;
 		try {
 			const [built, shownRoot] = await Promise.all([
 				deps.buildRows([...from.listed.values()].map((listed) => listed.run)),
@@ -541,9 +546,9 @@ export function createAutoRunsService(deps: {
 			return () => peekListeners.delete(cb);
 		},
 		readTurn(runId, turnId, before) {
-			const startedIn = generation;
+			const wanted = begin();
 			const result = lastTurnRead.then(() =>
-				turnPage(startedIn, runId, turnId, before),
+				turnPage(wanted, runId, turnId, before),
 			);
 			lastTurnRead = result;
 			return result;

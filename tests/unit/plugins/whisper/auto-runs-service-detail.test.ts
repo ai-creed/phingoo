@@ -139,17 +139,21 @@ describe("createAutoRunsService: an open run", () => {
 		const one = service.readTurn(A, "t-1", null);
 		const two = service.readTurn(B, "t-2", "c9");
 		await wait(30_000);
-		expect(show.mock.calls).toEqual([[A]]);
-		expect(turn.mock.calls).toEqual([[A, "t-1", null]]);
+		const wanted = expect.any(Function);
+		expect(show.mock.calls).toEqual([[A, wanted]]);
+		expect(turn.mock.calls).toEqual([[A, "t-1", null, wanted]]);
 		expect(list.mock.calls.length).toBeGreaterThan(1);
 
 		firstShow.resolve(shown(A));
 		firstTurn.resolve(page);
 		await settle();
-		expect(show.mock.calls.slice(0, 2)).toEqual([[A], [B]]);
+		expect(show.mock.calls.slice(0, 2)).toEqual([
+			[A, wanted],
+			[B, wanted],
+		]);
 		expect(turn.mock.calls).toEqual([
-			[A, "t-1", null],
-			[B, "t-2", "c9"],
+			[A, "t-1", null, wanted],
+			[B, "t-2", "c9", wanted],
 		]);
 		await expect(one).resolves.toEqual({
 			ok: true,
@@ -174,7 +178,7 @@ describe("createAutoRunsService: an open run", () => {
 		service.setView(1, open(null));
 		first.resolve(shown(A));
 		await wait(30_000);
-		expect(show.mock.calls).toEqual([[A]]);
+		expect(show.mock.calls.map(([runId]) => runId)).toEqual([A]);
 		expect(events).toEqual([]);
 	});
 

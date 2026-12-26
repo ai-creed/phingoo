@@ -17,13 +17,17 @@ export type AutoRunRead<T> =
 	| { ok: true; data: T }
 	| { ok: false; reason: "failed" | "too-old"; message: string };
 
+/** Asked once whisper is found, which can take a while: a read whose answer nobody waits for any more runs no command. */
+type Wanted = () => boolean;
+
 export type AutoRunCli = {
-	list(): Promise<AutoRunRead<AutoRun[]>>;
-	show(runId: string): Promise<AutoRunRead<AutoRunShow>>;
+	list(wanted?: Wanted): Promise<AutoRunRead<AutoRun[]>>;
+	show(runId: string, wanted?: Wanted): Promise<AutoRunRead<AutoRunShow>>;
 	turn(
 		runId: string,
 		turnId: string,
 		before: string | null,
+		wanted?: Wanted,
 	): Promise<
 		AutoRunRead<{ entries: AutoRunEntry[]; nextCursor: string | null }>
 	>;
@@ -40,6 +44,9 @@ const failed = (message: string): Failure => ({
 	reason: "failed",
 	message,
 });
+
+const always = () => true;
+const NOT_WANTED = failed("the answer is no longer needed");
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
@@ -69,8 +76,10 @@ export function createAutoRunCli(options: {
 	const timeoutMs = options.timeoutMs ?? 30_000;
 	const cwd = homedir();
 
-	async function execute(argv: string[]): Promise<Execution> {
-		const binary = await options.getBinary();
+	async function execute(
+		binary: ResolvedBinary | null,
+		argv: string[],
+	): Promise<Execution> {
 		if (binary === null) {
 			const message = "whisper binary not found";
 			return { ok: false, exitCode: null, stderr: message, message };
@@ -121,13 +130,17 @@ export function createAutoRunCli(options: {
 
 	async function read<T>(
 		argv: string[],
+		wanted: Wanted,
 		decode: (output: unknown) => AutoRunRead<T>,
 	): Promise<AutoRunRead<T>> {
 		const startedAt = Date.now();
 		let execution: Execution;
 		try {
-			execution = await execute(argv);
+			const binary = await options.getBinary();
+			if (!wanted()) return NOT_WANTED;
+			execution = await execute(binary, argv);
 		} catch (e) {
+			if (!wanted()) return NOT_WANTED;
 			const message = `could not run whisper: ${e instanceof Error ? e.message : String(e)}`;
 			execution = { ok: false, exitCode: null, stderr: message, message };
 		}
@@ -159,8 +172,9 @@ export function createAutoRunCli(options: {
 	}
 
 	return {
-		list() {
-			return read(["auto-run", "list", "--json", "--live"], (output) => {
+		list(wanted = always) {
+			const argv = ["auto-run", "list", "--json", "--live"];
+			return read(argv, wanted, (output) => {
 				// Checked before the schema so that an older list reads as too old.
 				if (isObject(output) && !isObject(output.filter)) {
 					return {
@@ -173,12 +187,11 @@ export function createAutoRunCli(options: {
 				return list.ok ? { ok: true, data: list.data.runs } : list;
 			});
 		},
-		show(runId) {
-			return read(["auto-run", "show", runId, "--json"], (output) =>
-				check(AutoRunShowSchema, output),
-			);
+		show(runId, wanted = always) {
+			const argv = ["auto-run", "show", runId, "--json"];
+			return read(argv, wanted, (output) => check(AutoRunShowSchema, output));
 		},
-		turn(runId, turnId, before) {
+		turn(runId, turnId, before, wanted = always) {
 			const argv = [
 				"auto-run",
 				"show",
@@ -190,7 +203,7 @@ export function createAutoRunCli(options: {
 				"50",
 				"--json",
 			];
-			return read(argv, (output) => {
+			return read(argv, wanted, (output) => {
 				const page = check(AutoRunTurnPageSchema, output);
 				if (!page.ok) return page;
 				const { entries, nextCursor } = page.data;

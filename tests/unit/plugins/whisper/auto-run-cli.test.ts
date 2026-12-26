@@ -268,6 +268,38 @@ describe("createAutoRunCli", () => {
 		expect(calls[0].options.timeout).toBe(30_000);
 	});
 
+	it.each([
+		["the whisper it found", { command: "/bin/whisper", prefixArgs: [] }],
+		["no whisper", null],
+	])(
+		"a read no longer wanted after the lookup leaves %s alone and is not audited",
+		async (_name, binary) => {
+			const execFileImpl = vi.fn();
+			const audit = { append: vi.fn() };
+			let wanted = true;
+			const cli = createAutoRunCli({
+				getBinary: async () => {
+					wanted = false;
+					return binary;
+				},
+				stateRoot: "/root",
+				audit,
+				execFileImpl: execFileImpl as unknown as typeof execFile,
+			});
+			const reads = [
+				() => cli.list(() => wanted),
+				() => cli.show(ID, () => wanted),
+				() => cli.turn(ID, "t-1", null, () => wanted),
+			];
+			for (const read of reads) {
+				wanted = true;
+				expect(await read()).toMatchObject({ ok: false, reason: "failed" });
+			}
+			expect(execFileImpl).not.toHaveBeenCalled();
+			expect(audit.append).not.toHaveBeenCalled();
+		},
+	);
+
 	it("audits failed reads only", async () => {
 		const good = setup();
 		const bad = setup(() => exit(1, "boom"));

@@ -1,3 +1,4 @@
+import type { execFile } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AutoRunRow } from "../../../../shared/contracts/auto-runs";
 import type { AutoRun } from "../../../../shared/models/auto-run";
@@ -11,7 +12,10 @@ import {
 	type EcosystemPlugin,
 	type PluginContext,
 } from "../../../../services/plugins/plugin-registry";
-import type { AutoRunRead } from "../../../../services/plugins/whisper/auto-runs/auto-run-cli";
+import {
+	type AutoRunRead,
+	createAutoRunCli,
+} from "../../../../services/plugins/whisper/auto-runs/auto-run-cli";
 import { makeRow, makeRun } from "../helpers/make-auto-run-json";
 import { makeAutoRunsService } from "../helpers/make-auto-runs-service";
 
@@ -388,6 +392,58 @@ describe("createAutoRunsService", () => {
 		await settle();
 		expect(rows(service.getState())).toEqual([makeRow({ run: provisional })]);
 	});
+
+	it.each([
+		["stays off", false, []],
+		["reads again once it is back", true, ["list", "show"]],
+	])(
+		"a plugin that goes off while whisper is looked up runs no command, and %s",
+		async (_name, comesBack, expected) => {
+			const lookups: (() => void)[] = [];
+			const commands: string[] = [];
+			const execFileImpl = (
+				_command: string,
+				args: string[],
+				_options: object,
+				done: (error: Error) => void,
+			) => {
+				commands.push(args[1]);
+				done(new Error("exit 1"));
+			};
+			const audit = { append: vi.fn() };
+			const { service } = makeAutoRunsService({
+				cli: createAutoRunCli({
+					getBinary: () =>
+						new Promise((resolve) =>
+							lookups.push(() =>
+								resolve({ command: "/bin/whisper", prefixArgs: [] }),
+							),
+						),
+					stateRoot: "/root",
+					audit,
+					execFileImpl: execFileImpl as unknown as typeof execFile,
+				}),
+			});
+			const found = async () => {
+				for (const answer of lookups.splice(0)) answer();
+				await settle();
+			};
+			service.setView(1, { visible: true, runId: "ar_1" });
+			service.setPluginStatus(healthy());
+			void service.readTurn("ar_1", "t-1", null);
+			await settle();
+			expect(lookups).toHaveLength(3);
+
+			service.setPluginStatus({ state: "installed-off", version: "0.25.0" });
+			if (comesBack) service.setPluginStatus(healthy());
+			await found();
+			expect(commands).toEqual([]);
+			expect(audit.append).not.toHaveBeenCalled();
+
+			await found();
+			expect(commands.sort()).toEqual(expected);
+		},
+	);
 
 	it("a repeated healthy status does nothing while runs are read, and a new version is checked again", async () => {
 		const { service, list } = makeAutoRunsService();
