@@ -323,6 +323,27 @@ describe("createAutoRunsService", () => {
 		expect(rows(service.getState())).toEqual([makeRow({ run: halted })]);
 	});
 
+	it.each([
+		["before", 10_000],
+		["after", 40_000],
+	])(
+		"keeps no reading once its rows and the next list failed (the rows %s the list)",
+		async (_name, failsAfter) => {
+			const { service, list, buildRows } = makeAutoRunsService();
+			buildRows.mockImplementationOnce(async () => {
+				await new Promise((resolve) => setTimeout(resolve, failsAfter));
+				throw new Error("git failed");
+			});
+			list
+				.mockResolvedValueOnce(listed(halted))
+				.mockResolvedValueOnce(broken)
+				.mockResolvedValue(listed(provisional));
+			service.setPluginStatus(healthy());
+			await wait(60_000);
+			expect(rows(service.getState())).toEqual([makeRow({ run: provisional })]);
+		},
+	);
+
 	it("shows a run first seen without a phase as given", async () => {
 		const { service, list } = makeAutoRunsService();
 		list.mockResolvedValue(listed(provisional));

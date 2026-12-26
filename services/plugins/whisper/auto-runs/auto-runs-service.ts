@@ -121,8 +121,13 @@ type Listed = { run: AutoRun; provisionalReadings: number };
 type Reading = {
 	listed: Map<string, Listed>;
 	readAt: number;
-	/** Its rows could not be built. */
-	failed: boolean;
+};
+/** A build that gave no rows. A failed list counts as a build of its own. */
+type Failure = {
+	order: number;
+	reading: Reading | null;
+	message: string;
+	failedAt: number;
 };
 type Peek = { sessionLog: string; follower: LogFollower };
 
@@ -191,16 +196,18 @@ export function createAutoRunsService(deps: {
 	let reading: Reading | null = null;
 	let rows: AutoRunRow[] = [];
 	let listFailed = false;
-	// Readings in a row that gave no rows, because the list or the rows failed.
-	let failures = 0;
 
 	let timer: NodeJS.Timeout | undefined;
 	let listRunning = false;
 	let lastStartedAt: number | null = null;
 	// Bumped when the runs are thrown away, so that a read in flight is ignored.
 	let generation = 0;
+	// Builds can end in any order; what is shown goes by the order they began in.
 	let buildsStarted = 0;
-	let buildApplied = 0;
+	let buildShown = 0;
+	// The failures since the shown build, newest first and one per reading. Two
+	// are as many as matter.
+	let failures: Failure[] = [];
 
 	let showTimer: NodeJS.Timeout | undefined;
 	let showing: string | null = null;
@@ -291,7 +298,7 @@ export function createAutoRunsService(deps: {
 		stopAllPeeks();
 		reading = null;
 		rows = [];
-		failures = 0;
+		failures = [];
 		lastStartedAt = null;
 		shownAt.clear();
 	}
@@ -329,7 +336,6 @@ export function createAutoRunsService(deps: {
 				reading = {
 					listed: holdProvisional(result.data, reading),
 					readAt: now(),
-					failed: false,
 				};
 				showChanged(before, reading);
 				void build(reading);
@@ -339,11 +345,7 @@ export function createAutoRunsService(deps: {
 				publish({ kind: "too-old", version });
 			} else {
 				listFailed = true;
-				failures++;
-				if (failures > 1) reading = null;
-				// Builds still running belong to readings older than this failure.
-				buildApplied = ++buildsStarted;
-				publishError(result.message);
+				fail(++buildsStarted, null, result.message);
 			}
 		}
 		schedule();
@@ -453,35 +455,46 @@ export function createAutoRunsService(deps: {
 		}
 	}
 
-	function publishError(message: string): void {
-		if (failures > 1) rows = [];
-		publish({ kind: "error", message, failedAt: now(), sidebarRuns: rows });
+	function fail(order: number, of: Reading | null, message: string): void {
+		// Changed workspaces build a reading more than once.
+		const again = failures.find((failure) => of && failure.reading === of);
+		if (again && again.order > order) return;
+		failures = failures
+			.filter((failure) => failure !== again)
+			.concat({ order, reading: of, message, failedAt: now() })
+			.sort((a, b) => b.order - a.order)
+			.slice(0, 2);
+		if (listFailed && failures.length > 1) reading = null;
+		publishFailure();
+	}
+
+	function publishFailure(): boolean {
+		const [last, another] = failures;
+		// A newer build has the say, unless they keep failing one after another.
+		if (!last || (!another && last.order < buildsStarted)) return false;
+		if (another) rows = [];
+		const { message, failedAt } = last;
+		publish({ kind: "error", message, failedAt, sidebarRuns: rows });
+		return true;
 	}
 
 	async function build(from: Reading): Promise<void> {
 		const order = ++buildsStarted;
 		const wanted = begin();
-		const outdated = () => !wanted() || order < buildApplied;
+		const outdated = () => !wanted() || order < buildShown;
 		try {
 			const [built, shownRoot] = await Promise.all([
 				deps.buildRows([...from.listed.values()].map((listed) => listed.run)),
 				deps.shownRoot().catch(() => null),
 			]);
 			if (outdated()) return;
-			buildApplied = order;
-			failures = 0;
-			from.failed = false;
+			buildShown = order;
+			failures = failures.filter((failure) => failure.order > order);
 			rows = built;
+			if (publishFailure()) return;
 			publish({ kind: "ready", runs: rows, readAt: from.readAt, shownRoot });
 		} catch (e) {
-			if (outdated()) return;
-			// Changed workspaces build a reading more than once.
-			if (!from.failed) failures++;
-			from.failed = true;
-			// The newer build has the say, unless these keep failing one after another.
-			if (order < buildsStarted && failures < 2) return;
-			buildApplied = order;
-			publishError(messageOf(e));
+			if (!outdated()) fail(order, from, messageOf(e));
 		}
 	}
 
