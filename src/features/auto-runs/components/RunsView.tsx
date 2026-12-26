@@ -6,8 +6,9 @@ import {
 	pluginStatusWord,
 } from "../../plugins/logic/plugin-status-label";
 import { formatShortAge } from "../../workspace/logic/sidebar-shell-summary";
-import { useFocusHandover } from "../hooks/use-focus-handover";
+import { useKeptFocus } from "../hooks/use-kept-focus";
 import { useNow } from "../hooks/use-now";
+import { runRowIn } from "../logic/focus-heir";
 import { ReadingLine } from "./ReadingLine";
 import { RunView } from "./RunView";
 import { RunsBoard } from "./RunsBoard";
@@ -50,12 +51,10 @@ function Body({
 	now,
 	onOpen,
 	onOpenPlugins,
-	retryRef,
 }: {
 	host: "overlay" | "window";
 	state: AutoRunsState;
 	now: number;
-	retryRef: React.Ref<HTMLButtonElement>;
 	onOpen: (runId: string) => void;
 	onOpenPlugins?: () => void;
 }): React.ReactElement {
@@ -84,7 +83,6 @@ function Body({
 					<button
 						type="button"
 						className="idb-act"
-						ref={retryRef}
 						onClick={() => void window.phingoo?.autoRuns?.refresh()}
 					>
 						retry
@@ -180,7 +178,7 @@ export function RunsView({
 
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const openedRef = useRef<string | null>(null);
-	const retryRef = useFocusHandover(bodyRef);
+	useKeptFocus(bodyRef);
 	useEffect(() => {
 		if (runId !== null) {
 			openedRef.current = runId;
@@ -188,14 +186,7 @@ export function RunsView({
 		}
 		const left = openedRef.current;
 		openedRef.current = null;
-		const body = bodyRef.current;
-		if (left === null || !body) return;
-		const leftRow = [
-			...body.querySelectorAll<HTMLElement>("[data-run-id]"),
-		].find((el) => el.dataset.runId === left);
-		if (leftRow) leftRow.focus();
-		// Focus fell out with the run view; keep it where Escape is still heard.
-		else if (document.activeElement === document.body) body.focus();
+		if (left !== null) runRowIn(bodyRef.current!, left)?.focus();
 	}, [runId]);
 
 	const open = runId !== null;
@@ -235,7 +226,6 @@ export function RunsView({
 							now={now}
 							onOpen={openRun}
 							onOpenPlugins={onOpenPlugins}
-							retryRef={retryRef}
 						/>
 					</>
 				)}

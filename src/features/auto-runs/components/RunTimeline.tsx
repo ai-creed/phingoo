@@ -1,11 +1,10 @@
 import type React from "react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type {
 	AutoRunDetail,
 	AutoRunRow,
 } from "../../../../shared/contracts/auto-runs";
 import type { AutoRunEntry } from "../../../../shared/models/auto-run";
-import { useFocusHandover } from "../hooks/use-focus-handover";
 import { useTurnEntries } from "../hooks/use-turn-entries";
 import { formatElapsed, formatStamp } from "../logic/ages";
 import { gapMinutes, newestTurnOf } from "../logic/timeline";
@@ -118,26 +117,18 @@ function TurnEntryList({
 	now,
 	onRetry,
 	onEarlier,
-	heir,
 }: {
 	read: TurnEntries;
 	saidOnly: boolean;
 	now: number;
 	onRetry: () => void;
 	onEarlier: () => void;
-	heir: React.RefObject<HTMLElement | null>;
 }): React.ReactElement {
-	const handover = useFocusHandover(heir);
 	const { status, entries, nextCursor, stale } = read;
 	const failure = status === "failed" && (
 		<div className="tle err">
 			<span className="x">can't read entries</span>
-			<button
-				type="button"
-				className="idb-act"
-				ref={handover}
-				onClick={onRetry}
-			>
+			<button type="button" className="idb-act" onClick={onRetry}>
 				retry
 			</button>
 		</div>
@@ -165,12 +156,7 @@ function TurnEntryList({
 			{status === "reading" && <ReadingLine>reading entries</ReadingLine>}
 			{!stale && failure}
 			{nextCursor !== null && (
-				<button
-					type="button"
-					className="tle more"
-					ref={handover}
-					onClick={onEarlier}
-				>
+				<button type="button" className="tle more" onClick={onEarlier}>
 					show earlier entries of this turn
 				</button>
 			)}
@@ -194,14 +180,12 @@ function TurnRow({
 	onRetry: () => void;
 	onEarlier: () => void;
 }): React.ReactElement {
-	const head = useRef<HTMLButtonElement>(null);
 	const { agent } = turn;
 	return (
 		<div className={`tlt ${agent}${open ? "" : " closed"}`} data-turn={turn.id}>
 			<button
 				type="button"
 				className="tl-hd"
-				ref={head}
 				aria-expanded={open}
 				onClick={onToggle}
 			>
@@ -216,7 +200,7 @@ function TurnRow({
 			</button>
 			{open && (
 				<div className="tlt-body">
-					<TurnEntryList {...list} now={now} heir={head} />
+					<TurnEntryList {...list} now={now} />
 				</div>
 			)}
 		</div>

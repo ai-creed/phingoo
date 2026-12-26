@@ -184,12 +184,7 @@ describe("RunTimeline rows", () => {
 		expect(lines("a1")).toHaveLength(50);
 		expect(texts("a1")[0]).toBe("newest");
 
-		const earlier = button(EARLIER);
-		earlier.focus();
-		const handedOn = vi.spyOn(turnHead("a1"), "focus");
-		await click(earlier);
-		// Scrolling the header into view would throw the reader back to the top.
-		expect(handedOn).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+		await click(button(EARLIER));
 		expect(whisper.calls("a1").map((call) => call.before)).toEqual([
 			null,
 			`c${whisper.ids("a1")[49]}`,
@@ -197,7 +192,6 @@ describe("RunTimeline rows", () => {
 		expect(lines("a1")).toHaveLength(51);
 		expect(texts("a1").at(-1)).toBe("oldest");
 		expect(screen.queryByRole("button", { name: EARLIER })).toBeNull();
-		expect(document.activeElement).toBe(turnHead("a1"));
 	});
 
 	it("a failed turn read affects that turn only", async () => {
@@ -209,14 +203,9 @@ describe("RunTimeline rows", () => {
 		expect(turnEl("a1").textContent).toContain("can't read entries");
 		expect(texts("a2")).toEqual(["from a2"]);
 
-		const retry = button("retry");
-		retry.focus();
-		const handedOn = vi.spyOn(turnHead("a1"), "focus");
-		await click(retry);
-		expect(handedOn).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+		await click(button("retry"));
 		expect(texts("a1")).toEqual(["from a1"]);
 		expect(screen.queryByRole("button", { name: "retry" })).toBeNull();
-		expect(document.activeElement).toBe(turnHead("a1"));
 
 		whisper.read.mockResolvedValueOnce(failed);
 		await view.show(detailOf());
@@ -472,7 +461,8 @@ describe("RunTimeline following", () => {
 });
 
 describe("RunTimeline in the overlay", () => {
-	it("Escape still closes after a focused retry goes away", async () => {
+	it("the turn's row takes the focus from a control in it that goes away", async () => {
+		whisper.add("a2", 60);
 		let emit: (event: AutoRunDetailEvent) => void = () => {};
 		const no = async () => ({ ok: false, reason: "disabled" });
 		const state = { kind: "ready", runs: [row], readAt: NOW, shownRoot: null };
@@ -511,10 +501,17 @@ describe("RunTimeline in the overlay", () => {
 		act(() => emit({ runId: "a", ok: true, readAt: NOW, detail: detailOf() }));
 		await flush();
 
-		const retry = button("retry");
-		retry.focus();
-		await click(retry);
-		expect(document.activeElement).toBe(turnHead("a2"));
+		const handedOn = vi.spyOn(turnHead("a2"), "focus");
+		for (const name of ["retry", EARLIER]) {
+			handedOn.mockClear();
+			const control = button(name);
+			control.focus();
+			await click(control);
+			expect(control).not.toBeInTheDocument();
+			// Scrolling the row into view would throw the reader back to the top.
+			expect(handedOn).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+			expect(document.activeElement).toBe(turnHead("a2"));
+		}
 		fireEvent.keyDown(document.activeElement!, { key: "Escape" });
 		await flush();
 		expect(screen.queryByTestId("run-view")).toBeNull();

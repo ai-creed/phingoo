@@ -487,6 +487,49 @@ test.describe("auto-runs board", () => {
 		}
 	});
 
+	test("Escape still works once the focused control has gone away", async () => {
+		h = setUp();
+		await launch(h);
+		const terminal = await openRepo(h);
+		// In no workspace, so without a supervisor there is nowhere to go.
+		const outside = join(h.home, "outside");
+		const list = (over: Partial<AutoRun>) => {
+			const run = runIn(h.repo, {
+				id: runId("a1"),
+				name: "focus",
+				repoRoot: outside,
+				worktree: join(outside, "worktree"),
+				...over,
+			});
+			h.stub.writeAutoRuns(answers([run]));
+		};
+		const view = runView(h.page);
+		const row = boardRow(h.page, runId("a1"));
+		const jump = view.locator(".rv-top .idb-act.primary");
+
+		list({ supervisor: terminalOrigin(terminal) });
+		await openRunsTab(h.page);
+		await expectBoard(h.page, [runId("a1")]);
+		await row.click();
+		await jump.focus();
+		await expect(jump).toBeFocused();
+		list({});
+		await expect(jump).toBeDisabled({ timeout: 20_000 });
+		await expect(view.getByRole("button", { name: "‹ runs" })).toBeFocused();
+		await h.page.keyboard.press("Escape");
+		await expect(view).toHaveCount(0);
+		await expect(row).toBeFocused();
+
+		list({ state: "halted" });
+		await expect(dashboard(h.page).locator(".rb-group")).toHaveText(
+			"needs you (1)",
+			{ timeout: 20_000 },
+		);
+		await expect(row).toBeFocused();
+		await h.page.keyboard.press("Escape");
+		await expect(dashboard(h.page)).toHaveCount(0);
+	});
+
 	test("a marked row opens the run until it has a terminal", async () => {
 		h = setUp();
 		const run = runIn(h.repo, { id: runId("a1"), name: "marked" });
@@ -615,6 +658,9 @@ test.describe("auto-runs board", () => {
 		await h.page.keyboard.press("Escape");
 		await expect(card).toHaveCount(0);
 		await expectBoard(h.page, [run.id]);
+		// The button that opened the panel is gone, and the focus with it.
+		await h.page.keyboard.press("Escape");
+		await expect(dashboard(h.page)).toHaveCount(0);
 	});
 
 	test("the detached window shows the runs tab", async () => {

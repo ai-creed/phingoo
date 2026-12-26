@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
 	AutoRunAgentView,
@@ -12,6 +12,7 @@ import type {
 } from "../../../../shared/contracts/auto-runs.js";
 import { RunsView } from "../../../../src/features/auto-runs/components/RunsView.js";
 import { InsightsOverlay } from "../../../../src/features/insights/InsightsOverlay.js";
+import { PluginsPanelDialog } from "../../../../src/features/plugins/components/PluginsPanelDialog.js";
 import { makeRow } from "../../plugins/helpers/make-auto-run-json.js";
 
 vi.mock("xterm", () => import("./fake-xterm.js"));
@@ -70,6 +71,13 @@ beforeEach(() => {
 			completedRunCount: vi.fn().mockResolvedValue(null),
 		},
 		usage: { queryRange: no },
+		plugins: {
+			list: async () => [],
+			reprobe: async () => {},
+			agentClis: async () => null,
+			onStateChanged: () => () => {},
+			onSamanthaHealth: () => () => {},
+		},
 	};
 });
 
@@ -575,21 +583,48 @@ describe("RunView keyboard and focus", () => {
 	const runsTab = () => screen.getByRole("button", { name: /^runs/ });
 	const overlayRoot = () => one(".insights-overlay") as HTMLElement;
 
-	async function overlay(runId: string | null) {
-		listState = ready([run(), run({ run: { id: "b" } })]);
-		onClose.mockClear();
-		render(
-			<InsightsOverlay
-				mainColRef={{ current: null }}
-				workspaces={[]}
-				initialView={{ view: "runs", runId }}
-				onClose={onClose}
-				onDetach={() => {}}
-				onOpenSettings={() => {}}
-			/>,
+	// The overlay beside the real plugins dialog, as App draws them.
+	function Shell({ runId }: { runId: string | null }) {
+		const [pluginsOpen, setPluginsOpen] = useState(false);
+		return (
+			<>
+				<InsightsOverlay
+					mainColRef={{ current: null }}
+					workspaces={[]}
+					initialView={{ view: "runs", runId }}
+					onClose={onClose}
+					onDetach={() => {}}
+					onOpenSettings={() => {}}
+					onOpenPlugins={() => setPluginsOpen(true)}
+				/>
+				<PluginsPanelDialog
+					open={pluginsOpen}
+					onOpenChange={setPluginsOpen}
+					onInstall={() => {}}
+					onConfigure={() => {}}
+				/>
+			</>
 		);
+	}
+
+	const second = () => run({ run: { id: "b" } });
+
+	async function overlay(runId: string | null, state?: AutoRunsState) {
+		listState = state ?? ready([run(), second()]);
+		onClose.mockClear();
+		render(<Shell runId={runId} />);
 		await act(async () => {});
 	}
+
+	// The view moves a lost focus once the change to the page is complete.
+	const settle = () => act(async () => {});
+	const push = (state: AutoRunsState) => act(async () => pushState(state));
+	const FAILED: AutoRunsState = {
+		kind: "error",
+		message: "boom",
+		failedAt: NOW,
+		sidebarRuns: [],
+	};
 
 	function clickRow() {
 		rowEl().focus();
@@ -645,7 +680,7 @@ describe("RunView keyboard and focus", () => {
 
 	it("keeps the focus inside the overlay when the run goes away", async () => {
 		await overlay("a");
-		act(() => pushState(ready([])));
+		await push(ready([]));
 		expect(runView()).toBeNull();
 		expect(overlayRoot().contains(document.activeElement)).toBe(true);
 		escape();
@@ -659,6 +694,7 @@ describe("RunView keyboard and focus", () => {
 		sendFailure();
 		retry().focus();
 		fireEvent.click(retry());
+		await settle();
 		expect(document.activeElement).toBe(back());
 		escape();
 		expect(runView()).toBeNull();
@@ -670,6 +706,7 @@ describe("RunView keyboard and focus", () => {
 		sendFailure();
 		retry().focus();
 		sendDetail(detailOf(run()));
+		await settle();
 		expect(document.activeElement).toBe(back());
 	});
 
@@ -678,21 +715,15 @@ describe("RunView keyboard and focus", () => {
 		sendFailure();
 		runsTab().focus();
 		sendDetail(detailOf(run()));
+		await settle();
 		expect(document.activeElement).toBe(runsTab());
 	});
 
 	it("Escape still closes the overlay after the board's retry goes away", async () => {
 		await overlay(null);
-		act(() =>
-			pushState({
-				kind: "error",
-				message: "boom",
-				failedAt: NOW,
-				sidebarRuns: [],
-			}),
-		);
+		await push(FAILED);
 		retry().focus();
-		act(() => pushState(ready([run()])));
+		await push(ready([run()]));
 		expect(overlayRoot().contains(document.activeElement)).toBe(true);
 		escape();
 		expect(onClose).toHaveBeenCalledOnce();
@@ -700,16 +731,9 @@ describe("RunView keyboard and focus", () => {
 
 	it("leaves the focus where it is when the board's retry goes away without it", async () => {
 		await overlay(null);
-		act(() =>
-			pushState({
-				kind: "error",
-				message: "boom",
-				failedAt: NOW,
-				sidebarRuns: [],
-			}),
-		);
+		await push(FAILED);
 		runsTab().focus();
-		act(() => pushState(ready([run()])));
+		await push(ready([run()]));
 		expect(document.activeElement).toBe(runsTab());
 	});
 
@@ -768,6 +792,7 @@ describe("RunView keyboard and focus", () => {
 			expect(document.activeElement).toBe(peekRegion());
 
 			lose();
+			await settle();
 			expect(document.activeElement).toBe(back());
 			escape();
 			expect(runView()).toBeNull();
@@ -780,6 +805,7 @@ describe("RunView keyboard and focus", () => {
 				await opened();
 				runsTab().focus();
 				lose();
+				await settle();
 				expect(document.activeElement).toBe(runsTab());
 			},
 		);
@@ -788,14 +814,165 @@ describe("RunView keyboard and focus", () => {
 			await opened();
 			peekRegion()!.focus();
 			sendPeek("reset");
+			await settle();
 			expect(document.activeElement).toBe(peekRegion());
 
 			sendPeek("unavailable");
 			expect(peekRegion()).toBeNull();
 			runsTab().focus();
 			sendPeek("reset");
+			await settle();
 			expect(peekRegion()).not.toBeNull();
 			expect(document.activeElement).toBe(runsTab());
+		});
+	});
+
+	describe("a control that goes away", () => {
+		const halted = () => run({ run: { state: "halted" } });
+
+		afterEach(() => vi.restoreAllMocks());
+
+		function expectEscapeCloses() {
+			expect(overlayRoot().contains(document.activeElement)).toBe(true);
+			escape();
+			expect(onClose).toHaveBeenCalledOnce();
+		}
+
+		it("a focused row keeps the focus when its run changes group", async () => {
+			await overlay(null);
+			rowEl().focus();
+			const focus = vi.spyOn(HTMLElement.prototype, "focus");
+			await push(ready([halted(), second()]));
+			expect(rowEl().closest(".rb-section")).toHaveTextContent(/^needs you/);
+			expect(document.activeElement).toBe(rowEl());
+			// The reader may have scrolled away from the row.
+			expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+
+			await push(ready([run(), second()]));
+			expect(document.activeElement).toBe(rowEl());
+			expectEscapeCloses();
+		});
+
+		it("Escape closes the overlay after a failed read took the focused row", async () => {
+			await overlay(null);
+			rowEl().focus();
+			await push(FAILED);
+			expect(rowEl()).toBeNull();
+			expectEscapeCloses();
+		});
+
+		it("Escape closes the overlay after the focused row's run left the list", async () => {
+			await overlay(null);
+			rowEl().focus();
+			await push(ready([second()]));
+			expect(rowEl()).toBeNull();
+			expectEscapeCloses();
+		});
+
+		describe("behind the plugins dialog", () => {
+			const openPlugins = () =>
+				screen.getByRole("button", { name: "open plugins" });
+			const dialog = () => screen.queryByTestId("plugins-panel-dialog");
+
+			async function openDialog() {
+				await overlay(null, {
+					kind: "plugin",
+					status: { state: "installed-off", version: "1" },
+				});
+				openPlugins().focus();
+				await act(async () => fireEvent.click(openPlugins()));
+				expect(dialog()!.contains(document.activeElement)).toBe(true);
+			}
+
+			async function closeDialog() {
+				await act(async () => escape());
+				// Radix hands the focus on in a timer of its own.
+				await act(() => vi.advanceTimersByTimeAsync(1));
+				expect(dialog()).toBeNull();
+				expect(onClose).not.toHaveBeenCalled();
+			}
+
+			it("Escape closes the overlay once whisper was switched on there", async () => {
+				await openDialog();
+				await push({ kind: "loading" });
+				await push(ready([run()]));
+				expect(dialog()!.contains(document.activeElement)).toBe(true);
+				await closeDialog();
+				expectEscapeCloses();
+			});
+
+			it("the focus returns to the button that is still there", async () => {
+				await openDialog();
+				await closeDialog();
+				expect(document.activeElement).toBe(openPlugins());
+			});
+
+			it("leaves the focus to the dialog for as long as it is open", async () => {
+				await openDialog();
+				(document.activeElement as HTMLElement).blur();
+				const focus = vi.spyOn(HTMLElement.prototype, "focus");
+				await push(ready([run()]));
+				expect(focus).not.toHaveBeenCalled();
+			});
+		});
+
+		it("the back control takes the focus from a jump button that is disabled", async () => {
+			await overlay("a");
+			jumpButton().focus();
+			await push(ready([run({ jump: null }), second()]));
+			expect(jumpButton()).toBeDisabled();
+			expect(document.activeElement).toBe(back());
+			escape();
+			expect(runView()).toBeNull();
+			expect(onClose).not.toHaveBeenCalled();
+		});
+
+		it("the back control takes the focus when the first real phase replaces a focused row", async () => {
+			const phaseRow = () => one(".tlp > .tl-hd") as HTMLElement;
+			await overlay("a");
+			sendDetail(detailOf(run(), { phases: [phase(null, null, null)] }));
+			expect(phaseRow()).toHaveTextContent("before the first phase");
+			phaseRow().focus();
+
+			sendDetail(
+				detailOf(run(), { phases: [phase("plan-writing", ago(0), null)] }),
+			);
+			await settle();
+			expect(phaseRow()).toHaveTextContent("plan writing");
+			expect(document.activeElement).toBe(back());
+			escape();
+			expect(runView()).toBeNull();
+			expect(onClose).not.toHaveBeenCalled();
+		});
+
+		describe("leaves a focus outside the view alone", () => {
+			let terminal: HTMLTextAreaElement;
+			beforeEach(() => {
+				terminal = document.body.appendChild(
+					document.createElement("textarea"),
+				);
+			});
+			afterEach(() => terminal.remove());
+
+			it("in a terminal, and when that terminal goes away", async () => {
+				await overlay(null);
+				rowEl().focus();
+				terminal.focus();
+				await push(ready([halted(), second()]));
+				expect(document.activeElement).toBe(terminal);
+				terminal.remove();
+				await push(ready([run(), second()]));
+				expect(document.activeElement).toBe(document.body);
+			});
+
+			it("after a click on something that takes no focus", async () => {
+				await overlay(null);
+				rowEl().focus();
+				// What the browser does on such a click.
+				await act(async () => rowEl().blur());
+				await push(ready([halted(), second()]));
+				expect(document.activeElement).toBe(document.body);
+			});
 		});
 	});
 
