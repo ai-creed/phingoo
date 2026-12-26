@@ -4,6 +4,8 @@ import type { IPty } from "node-pty";
 import {
 	LEGACY_TERMINAL_SESSION_ENV_VAR,
 	TERMINAL_SESSION_ENV_VAR,
+	WHISPER_ORIGIN_ENV_VAR,
+	phingooOrigin,
 } from "../../shared/contracts/terminal-env.js";
 import {
 	TERMINAL_SPAWN_COLS,
@@ -90,6 +92,8 @@ export class TerminalService {
 	// Sessions a paired phone currently "owns" the viewport of: while present,
 	// resize() records the desktop's desired geometry but does not apply it.
 	private readonly phoneOwnedSessions = new Set<string>();
+	// Outlives the session: a run can still name a terminal that has exited.
+	private readonly exitedWorkspaces = new Map<string, string>();
 	private disposed = false;
 
 	constructor(
@@ -172,6 +176,7 @@ export class TerminalService {
 					...(process.env as Record<string, string>),
 					[TERMINAL_SESSION_ENV_VAR]: id,
 					[LEGACY_TERMINAL_SESSION_ENV_VAR]: id,
+					[WHISPER_ORIGIN_ENV_VAR]: phingooOrigin(id),
 				},
 			});
 		} catch (err: unknown) {
@@ -315,6 +320,7 @@ export class TerminalService {
 			);
 			this.handlers.onState(id, "exited");
 			this.handlers.onExit(id, exitCode, signal);
+			this.exitedWorkspaces.set(id, workspaceId);
 			this.sessions.delete(id);
 			// A mirror never adopted by the catalog (plain shell) is disposed
 			// here; an adopted mirror is owned by the catalog from `takeMirror()`
@@ -350,6 +356,15 @@ export class TerminalService {
 			return all.filter((session) => session.workspaceId === workspaceId);
 		}
 		return all;
+	}
+
+	/** The workspace of a session, including one that has already exited. */
+	workspaceOf(sessionId: string): string | null {
+		return (
+			this.sessions.get(sessionId)?.meta.workspaceId ??
+			this.exitedWorkspaces.get(sessionId) ??
+			null
+		);
 	}
 
 	// -----------------------------------------------------------------------

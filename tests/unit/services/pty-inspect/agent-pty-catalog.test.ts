@@ -157,4 +157,26 @@ describe("AgentPtyCatalog", () => {
 		expect(catalog.getEntry("wt-1", "proc-1")).toBeUndefined();
 		expect(catalog.listPtys("wt-1")).toHaveLength(0);
 	});
+
+	it("providerForTerminal finds an agent by its terminal, and is null for a plain shell", () => {
+		const { catalog, spawn, upsert } = harness();
+		spawn("term-1");
+		upsert();
+		spawn("term-2");
+		upsert({
+			agentId: "proc-2",
+			terminalSessionId: "term-2",
+			provider: "codex",
+		});
+		spawn("term-9");
+		upsert({
+			agentId: "shell-1",
+			terminalSessionId: "term-9",
+			provider: null,
+			agentDetected: false,
+		});
+		expect(catalog.providerForTerminal("term-1")).toBe("claude");
+		expect(catalog.providerForTerminal("term-2")).toBe("codex");
+		expect(catalog.providerForTerminal("term-9")).toBeNull();
+	});
 });

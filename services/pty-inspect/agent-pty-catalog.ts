@@ -205,6 +205,13 @@ export class AgentPtyCatalog {
 		}));
 	}
 
+	providerForTerminal(terminalSessionId: string): AgentProvider | null {
+		const entry = [...this.entries.values()].find(
+			(e) => e.terminalSessionId === terminalSessionId,
+		);
+		return entry?.provider ?? null;
+	}
+
 	getEntry(worktreeId: string, agentId: string) {
 		const entry = this.entries.get(this.key(worktreeId, agentId));
 		return entry
