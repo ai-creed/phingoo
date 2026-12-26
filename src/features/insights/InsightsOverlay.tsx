@@ -111,7 +111,8 @@ export function InsightsOverlay({
 	// point into the overlay's own tab order (tabIndex=-1 makes the div
 	// programmatically focusable without adding it to the Tab sequence).
 	useEffect(() => {
-		portalRef.current?.focus();
+		const portal = portalRef.current;
+		if (!portal?.contains(document.activeElement)) portal?.focus();
 	}, []);
 
 	useEffect(() => {

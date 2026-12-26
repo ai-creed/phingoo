@@ -242,9 +242,10 @@ describe("RunsView opening a run", () => {
 
 	it("holds an initial run until the first state arrives", async () => {
 		const { rerender } = await show({ kind: "loading" }, { initialRunId: "a" });
-		expect(setView).toHaveBeenLastCalledWith({ visible: true, runId: "a" });
+		expect(setView).toHaveBeenLastCalledWith({ visible: true, runId: null });
 		rerender(view(ready([run("a")]), { initialRunId: "a" }));
 		expect(screen.getByTestId("run-view")).toBeInTheDocument();
+		expect(setView).toHaveBeenLastCalledWith({ visible: true, runId: "a" });
 	});
 
 	it.each<[string, AutoRunsState]>([

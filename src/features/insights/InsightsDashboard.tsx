@@ -75,10 +75,12 @@ export function InsightsDashboard({
 		autoRunsState.kind === "ready"
 			? autoRunsState.runs.filter((r) => healthOf(r.run).needsOperator).length
 			: 0;
+	const [runsHomeSignal, setRunsHomeSignal] = useState(0);
 	// A requested run is shown once; coming back to the tab shows the board.
 	const openTab = (view: DashboardView) => {
 		setInitialRunId(null);
 		data.setView(view);
+		if (view === "runs") setRunsHomeSignal((n) => n + 1);
 	};
 	const domain = data.domain ?? EMPTY_DOMAIN;
 	const ownsStates = data.view === "memory" || data.view === "runs";
@@ -239,6 +241,7 @@ export function InsightsDashboard({
 						host={host}
 						state={autoRunsState}
 						initialRunId={initialRunId}
+						homeSignal={runsHomeSignal}
 						onOpenPlugins={onOpenPlugins}
 					/>
 				)}
