@@ -763,6 +763,28 @@ describe("while a dormant workspace reopens its terminals", () => {
 		},
 	);
 
+	it("a workspace that is left while it loads is selected again when its path is added", async () => {
+		const app = setup();
+		await app.activate();
+		app.type(FEATURE_B, "typed");
+		await app.selectRow(A, OTHER_A);
+		const { done } = await app.beginAdd();
+
+		// In one act, so that the add goes on before the load's last step renders.
+		await act(async () => {
+			finishReopening();
+			await done;
+		});
+
+		expect(app.active()).toBe(B);
+		app.expectSession(FEATURE_B, "typed", "t1");
+		await app.selectRow(B, MAIN_B);
+		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
+		expect(createSessionMock).toHaveBeenCalledTimes(2);
+		expect(app.stored(A).selectedWorktreeId).toBe(OTHER_A);
+		expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
+	});
+
 	it("a path is added although a load of its workspace fails meanwhile", async () => {
 		const opening = holdOpening();
 		const app = setup();

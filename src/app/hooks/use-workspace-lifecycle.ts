@@ -732,6 +732,12 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				? null
 				: await repositoryClient.listWorktrees(newWorkspaceId);
 			if (!newWorktrees || (await loadedByAnother(newWorkspaceId))) {
+				// Not selectLoaded: it reads the last render, which can lack the
+				// terminal that the load has reopened last.
+				dispatchAppWorkspaces({
+					type: "workspace/select",
+					workspaceId: newWorkspaceId,
+				});
 				setError(null);
 				setStartupError(null);
 				setRestoreWarning(null);
