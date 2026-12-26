@@ -1,11 +1,40 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { z } from "zod";
+import type {
+	AutoRunListSchema,
+	AutoRunShow,
+	AutoRunTurnPageSchema,
+} from "../../../shared/models/auto-run";
 import {
 	makeWhisperFixtureDb,
 	type WhisperFixture,
 } from "../../unit/plugins/helpers/make-whisper-fixture-db";
+
+/** What the stub answers `auto-run` commands with, read anew on each call. */
+export type StubAutoRuns = {
+	list?: z.infer<typeof AutoRunListSchema>;
+	shows?: Record<string, AutoRunShow>;
+	/** Keyed `<turnId>|<cursor or empty>`. */
+	turns?: Record<string, z.infer<typeof AutoRunTurnPageSchema>>;
+	fail?: { list?: string; show?: string };
+	showDelayMs?: number;
+};
+
+export type StubAutoRunInvocation = {
+	argv: string[];
+	stateRoot: string | null;
+};
 
 export type WhisperStubEnv = {
 	userDataDir: string;
@@ -13,10 +42,14 @@ export type WhisperStubEnv = {
 	stubLogPath: string;
 	env: Record<string, string>;
 	writeFixture: (fx: WhisperFixture) => void;
+	writeAutoRuns: (data: StubAutoRuns, root?: string) => void;
+	/** Only the `auto-run` commands the stub has been asked so far. */
+	autoRunInvocations: () => StubAutoRunInvocation[];
 };
 
 export function setUpWhisperStub(options: {
 	enabled: boolean;
+	engineVersion?: string;
 }): WhisperStubEnv {
 	const userDataDir = realpathSync(mkdtempSync(join(tmpdir(), "ofa-plug-ud-")));
 	const stateRoot = realpathSync(
@@ -40,8 +73,27 @@ export function setUpWhisperStub(options: {
 			PHINGOO_WHISPER_STATE_ROOT: stateRoot,
 			WHISPER_STUB_LOG: stubLogPath,
 			WHISPER_STUB_STATE_ROOT: stateRoot,
+			...(options.engineVersion
+				? { WHISPER_STUB_ENGINE_VERSION: options.engineVersion }
+				: {}),
 		},
 		writeFixture: (fx) => makeWhisperFixtureDb(join(stateRoot, "state.db"), fx),
+		writeAutoRuns: (data, root = stateRoot) => {
+			// Renamed into place: the app may be reading while a test rewrites.
+			const file = join(root, "stub-auto-runs.json");
+			writeFileSync(`${file}.next`, JSON.stringify(data), "utf8");
+			renameSync(`${file}.next`, file);
+		},
+		autoRunInvocations: () => {
+			if (!existsSync(stubLogPath)) return [];
+			// The piece after the last newline is a line still being written.
+			return readFileSync(stubLogPath, "utf8")
+				.split("\n")
+				.slice(0, -1)
+				.map((line) => JSON.parse(line) as StubAutoRunInvocation)
+				.filter(({ argv }) => argv[0] === "auto-run")
+				.map(({ argv, stateRoot }) => ({ argv, stateRoot }));
+		},
 	};
 }
 

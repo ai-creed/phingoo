@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Stub whisper for ai-14all e2e. Records argv; answers `env --json`.
+// Stub whisper for ai-14all e2e. Records argv; answers `env --json` and
+// `auto-run` reads.
 // ESM on purpose: the file has no extension, so Node treats it as ESM under
 // the repo's "type": "module". It must not depend on CommonJS `require`.
-import { appendFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -11,8 +12,18 @@ const argv = process.argv.slice(2);
 if (process.env.WHISPER_STUB_LOG) {
 	appendFileSync(
 		process.env.WHISPER_STUB_LOG,
-		`${JSON.stringify({ argv, cwd: process.cwd() })}\n`,
+		`${JSON.stringify({
+			argv,
+			cwd: process.cwd(),
+			stateRoot: process.env.AI_WHISPER_STATE_ROOT ?? null,
+		})}\n`,
 	);
+}
+
+// Exiting before the write has drained would cut a long answer off in the pipe.
+async function answer(stream, text, code) {
+	await new Promise((resolve) => stream.write(text, resolve));
+	process.exit(code);
 }
 
 if (argv[0] === "env" && argv.includes("--json")) {
@@ -22,7 +33,7 @@ if (argv[0] === "env" && argv.includes("--json")) {
 	const evaluatorRaw = process.env.WHISPER_STUB_EVALUATOR;
 	process.stdout.write(
 		JSON.stringify({
-			engineVersion: "0.6.0-stub",
+			engineVersion: process.env.WHISPER_STUB_ENGINE_VERSION || "0.6.0-stub",
 			installPath: __dirname,
 			stateRoot: process.env.WHISPER_STUB_STATE_ROOT ?? "/tmp",
 			dbSchemaVersion: 6,
@@ -31,6 +42,46 @@ if (argv[0] === "env" && argv.includes("--json")) {
 		}),
 	);
 	process.exit(0);
+}
+
+if (argv[0] === "auto-run") {
+	// As whisper does, the runs belong to the root the command names.
+	const root =
+		process.env.AI_WHISPER_STATE_ROOT || process.env.WHISPER_STUB_STATE_ROOT;
+	const file = join(root ?? "", "stub-auto-runs.json");
+	const data = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+	const reply = (value) =>
+		value === undefined
+			? answer(process.stderr, `stub: no data for ${argv.join(" ")}\n`, 1)
+			: answer(process.stdout, JSON.stringify(value), 0);
+	const option = (name) => {
+		const at = argv.indexOf(name);
+		return at === -1 ? undefined : argv[at + 1];
+	};
+
+	if (argv[1] === "list") {
+		if (data.fail?.list)
+			await answer(process.stderr, `${data.fail.list}\n`, 1);
+		await reply(
+			data.list ?? {
+				schemaVersion: 1,
+				filter: { live: true, since: "all" },
+				runs: [],
+			},
+		);
+	}
+	if (argv[1] === "show") {
+		const turnId = option("--turn");
+		if (turnId !== undefined) {
+			await reply(data.turns?.[`${turnId}|${option("--before") ?? ""}`]);
+		}
+		if (data.showDelayMs) {
+			await new Promise((resolve) => setTimeout(resolve, data.showDelayMs));
+		}
+		if (data.fail?.show)
+			await answer(process.stderr, `${data.fail.show}\n`, 1);
+		await reply(data.shows?.[argv[2]]);
+	}
 }
 // All control commands succeed silently in the stub.
 process.exit(0);

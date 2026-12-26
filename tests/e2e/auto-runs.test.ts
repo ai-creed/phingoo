@@ -1,0 +1,919 @@
+/**
+ * The auto-runs board in the built app, against the whisper stub: the runs tab,
+ * a run's view, the sidebar rows and the jump to a terminal.
+ */
+import {
+	test,
+	expect,
+	_electron as electron,
+	type ElectronApplication,
+	type Page,
+} from "@playwright/test";
+import {
+	appendFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import type { AutoRun, AutoRunShow } from "../../shared/models/auto-run";
+import { phingooOrigin } from "../../shared/contracts/terminal-env";
+import {
+	makeList,
+	makeRun,
+	makeShow,
+	makeTurnPage,
+} from "../unit/plugins/helpers/make-auto-run-json";
+import { closeApp } from "./fixtures/close-app";
+import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
+import { createSecondTestRepo } from "./fixtures/create-second-test-repo";
+import {
+	setUpWhisperStub,
+	type StubAutoRuns,
+	type WhisperStubEnv,
+} from "./fixtures/whisper-stub";
+import {
+	activeElementIn,
+	ensureViewerClosed,
+	expectLine,
+	expectPresentation,
+	featureSessionButton,
+	fullToggle,
+	inViewer,
+	mainSessionButton,
+	openViewer,
+	selectSession,
+	sessionNav,
+	setWorkAreaWidth,
+	visibleTerminalSessionId,
+	WIDE_WORK_AREA,
+} from "./helpers/companion";
+import { git } from "./helpers/repo-git";
+import { ensureReviewRailOpen } from "./helpers/review-overlay";
+
+const NEW_WHISPER = "0.25.0";
+const PEEK = "live session · last screen · read-only";
+
+type Harness = {
+	repo: TestRepo;
+	stub: WhisperStubEnv;
+	home: string;
+	app?: ElectronApplication;
+	page: Page;
+};
+
+function setUp(
+	options: { enabled?: boolean; engineVersion?: string | null } = {},
+): Harness {
+	const { enabled = true, engineVersion = NEW_WHISPER } = options;
+	const stub = setUpWhisperStub({
+		enabled,
+		engineVersion: engineVersion ?? undefined,
+	});
+	stub.writeFixture({ schemaVersion: 6 });
+	return {
+		repo: createTestRepo(),
+		stub,
+		home: realpathSync(mkdtempSync(join(tmpdir(), "ofa-ar-home-"))),
+		page: undefined as unknown as Page,
+	};
+}
+
+async function launch(
+	h: Harness,
+	extraEnv: Record<string, string> = {},
+): Promise<void> {
+	h.app = await electron.launch({
+		args: ["out/main/index.js"],
+		env: {
+			...process.env,
+			...h.stub.env,
+			PHINGOO_E2E_PICK_PATH: h.repo.repoPath,
+			// Keeps the operator's own shell setup and agent folders out.
+			HOME: h.home,
+			ZDOTDIR: h.home,
+			...extraEnv,
+			PHINGOO_E2E: "1",
+		},
+	});
+	h.page = await h.app.firstWindow({ timeout: 60_000 });
+}
+
+async function tearDown(h: Harness): Promise<void> {
+	await closeApp(h.app);
+	rmSync(h.stub.userDataDir, { recursive: true, force: true });
+	rmSync(h.stub.stateRoot, { recursive: true, force: true });
+	rmSync(h.home, { recursive: true, force: true });
+	h.repo.cleanup();
+}
+
+/** Loads the repository and waits for the main worktree's terminal. */
+async function openRepo({ page, repo }: Harness): Promise<string> {
+	await page.getByRole("button", { name: "Browse" }).click();
+	await expect(page.locator("#repo-path")).toHaveValue(repo.repoPath);
+	await page.getByRole("button", { name: "Load" }).click();
+	await selectSession(page, mainSessionButton(page));
+	return visibleTerminalSessionId(page);
+}
+
+const runId = (suffix: string) => `ar_20261209170705_${suffix}`;
+
+/** A run on `worktree` of `repo` that no terminal started or supervises. */
+function runIn(
+	repo: TestRepo,
+	over: Partial<AutoRun> & Pick<AutoRun, "id" | "name">,
+): AutoRun {
+	return makeRun({
+		repoRoot: repo.repoPath,
+		worktree: repo.worktreePath,
+		supervisor: null,
+		startedBy: null,
+		...over,
+	});
+}
+
+function answers(
+	runs: AutoRun[],
+	over: Omit<StubAutoRuns, "list"> = {},
+): StubAutoRuns {
+	return {
+		list: makeList(runs),
+		shows: Object.fromEntries(runs.map((run) => [run.id, makeShow(run)])),
+		turns: { "t-1|": makeTurnPage("t-1", []) },
+		...over,
+	};
+}
+
+const terminalOrigin = (terminalSessionId: string) => ({
+	origin: phingooOrigin(terminalSessionId),
+	since: "2026-12-09T19:12:00.000Z",
+});
+
+const dashboard = (page: Page) => page.getByTestId("insights-dashboard");
+const runView = (page: Page) => dashboard(page).getByTestId("run-view");
+const boardRow = (page: Page, id: string) =>
+	dashboard(page).locator(`[data-run-id="${id}"]`);
+const autoRunRow = (page: Page, name: string) =>
+	sessionNav(page).getByRole("button", {
+		name: new RegExp(`^auto-run ${name}`),
+	});
+
+async function showRunsTab(page: Page): Promise<void> {
+	await dashboard(page)
+		.getByRole("button", { name: /^runs\d*$/ })
+		.click();
+}
+
+async function openRunsTab(page: Page): Promise<void> {
+	if ((await dashboard(page).count()) === 0) {
+		await page.getByTestId("insights-entry-button").click();
+	}
+	await showRunsTab(page);
+}
+
+async function closeInsights(page: Page): Promise<void> {
+	if ((await dashboard(page).count()) > 0) {
+		await dashboard(page).getByTitle("Close").click();
+	}
+	await expect(dashboard(page)).toHaveCount(0);
+}
+
+/** A list the stub changed reaches an open runs tab within one 10 s poll. */
+async function expectBoard(page: Page, ids: string[]): Promise<void> {
+	await expect
+		.poll(
+			() =>
+				dashboard(page)
+					.locator("[data-run-id]")
+					.evaluateAll((rows) =>
+						rows.map((row) => row.getAttribute("data-run-id")).sort(),
+					),
+			{ timeout: 20_000 },
+		)
+		.toEqual([...ids].sort());
+}
+
+async function expectRunViewOnScreen(page: Page): Promise<void> {
+	for (const part of [".rv-top", ".rv-tl"]) {
+		const locator = runView(page).locator(part);
+		await expect(locator).toBeInViewport();
+		await expect
+			.poll(async () => {
+				const box = await locator.boundingBox();
+				return box !== null && box.width > 0 && box.height > 0;
+			})
+			.toBe(true);
+	}
+}
+
+/** The terminal holds the keyboard, and what is typed reaches its shell. */
+async function expectTerminalFocused(
+	page: Page,
+	terminalSessionId: string,
+	marker: string,
+): Promise<void> {
+	await expect
+		.poll(() =>
+			activeElementIn(
+				page,
+				`[data-terminal-session-id="${terminalSessionId}"]`,
+			),
+		)
+		.toBe(true);
+	// The quotes keep the typed line itself from matching the printed one.
+	await page.keyboard.type(`echo ${marker.slice(0, 1)}""${marker.slice(1)}\n`);
+	await expectLine(page, terminalSessionId, marker);
+}
+
+test.describe("auto-runs board", () => {
+	let h: Harness;
+
+	test.afterEach(async () => {
+		await tearDown(h);
+	});
+
+	test("the board lists exactly the runs whisper returns", async () => {
+		h = setUp();
+		const of = (suffix: string, state: string) =>
+			runIn(h.repo, { id: runId(suffix), name: `run-${suffix}`, state });
+		const runs = [
+			of("a1", "running"),
+			of("b2", "halted"),
+			of("c3", "canceled"),
+			of("d4", "running"),
+			of("e5", "paused_by_a_newer_whisper"),
+		];
+		h.stub.writeAutoRuns(answers(runs));
+		await launch(h);
+		await openRepo(h);
+		await openRunsTab(h.page);
+
+		await expect
+			.poll(() =>
+				dashboard(h.page)
+					.locator(".rb-section")
+					.evaluateAll((sections) =>
+						sections.map((section) => ({
+							group: section.querySelector(".rb-group")?.textContent,
+							ids: [...section.querySelectorAll("[data-run-id]")].map((row) =>
+								row.getAttribute("data-run-id"),
+							),
+						})),
+					),
+			)
+			.toEqual([
+				{
+					group: "needs you (3)",
+					ids: [runId("b2"), runId("c3"), runId("e5")],
+				},
+				{ group: "in flight (2)", ids: [runId("a1"), runId("d4")] },
+			]);
+	});
+
+	test("a row opens its run", async () => {
+		h = setUp();
+		const run = runIn(h.repo, { id: runId("a1"), name: "open-me" });
+		h.stub.writeAutoRuns(answers([run], { showDelayMs: 3_000 }));
+		await launch(h);
+		await openRepo(h);
+		await openRunsTab(h.page);
+		const view = runView(h.page);
+
+		for (const open of [
+			() => boardRow(h.page, run.id).click(),
+			() => boardRow(h.page, run.id).press("Enter"),
+		]) {
+			await open();
+			// One assertion, so all four are on screen at the same moment.
+			await expect(view.locator(".ld")).toHaveText([
+				"reading the phases",
+				"reading what they said",
+				"reading the timeline",
+				"reading halts and resumes",
+			]);
+			await expect(view.locator(".rv-name")).toHaveText("open-me");
+			await expect(view.locator(".rv-facts")).toContainText("task 61 of 66");
+			await expect(view.locator(".ld")).toHaveCount(0);
+			await expectRunViewOnScreen(h.page);
+			await h.page.keyboard.press("Escape");
+			await expect(view).toHaveCount(0);
+			await expect(boardRow(h.page, run.id)).toBeVisible();
+		}
+	});
+
+	test("expanding a turn reads it once", async () => {
+		h = setUp();
+		const run = runIn(h.repo, { id: runId("a1"), name: "turns" });
+		const turn = (id: string, agent: string, startedAt: string) => ({
+			id,
+			agent,
+			role: null,
+			round: 1,
+			startedAt,
+			endedAt: null,
+			entryCount: 2,
+			summary: null,
+		});
+		const phases: AutoRunShow["phases"] = [
+			{
+				name: "plan-execution",
+				startedAt: run.createdAt,
+				endedAt: null,
+				outcome: null,
+				turns: [
+					turn("t-new", "claude", "2026-12-09T18:30:00.000Z"),
+					turn("t-old", "codex", "2026-12-09T17:30:00.000Z"),
+				],
+			},
+		];
+		const entry = (text: string) => ({
+			at: "2026-12-09T17:40:00.000Z",
+			actor: "codex",
+			kind: "message",
+			text,
+		});
+		h.stub.writeAutoRuns(
+			answers([run], {
+				shows: { [run.id]: makeShow(run, { phases }) },
+				turns: {
+					"t-new|": makeTurnPage("t-new", []),
+					"t-old|": makeTurnPage("t-old", [entry("the later words")], "c1"),
+					"t-old|c1": makeTurnPage("t-old", [entry("the earlier words")]),
+				},
+			}),
+		);
+		await launch(h);
+		await openRepo(h);
+		await openRunsTab(h.page);
+		await boardRow(h.page, run.id).click();
+
+		const old = runView(h.page).locator('[data-turn="t-old"]');
+		const head = old.locator(".tl-hd");
+		const more = old.getByRole("button", {
+			name: "show earlier entries of this turn",
+		});
+		await head.click();
+		await expect(old).toContainText("the later words");
+		await head.click();
+		await expect(old).not.toContainText("the later words");
+		await head.click();
+		await expect(old).toContainText("the later words");
+
+		await more.click();
+		await expect(old).toContainText("the earlier words");
+		await expect(old).toContainText("the later words");
+		await expect(more).toHaveCount(0);
+
+		// Turn reads run one at a time, so a second first-page read asked for by
+		// the reopening would be listed before the earlier page's.
+		const argv = ["auto-run", "show", run.id, "--turn", "t-old"];
+		const tail = ["--limit", "50", "--json"];
+		expect(
+			h.stub
+				.autoRunInvocations()
+				.map((call) => call.argv)
+				.filter((call) => call.includes("t-old")),
+		).toEqual([
+			[...argv, ...tail],
+			[...argv, "--before", "c1", ...tail],
+		]);
+	});
+
+	test("the peek shows bytes and takes no input", async () => {
+		h = setUp();
+		const run = runIn(h.repo, { id: runId("a1"), name: "peek" });
+		const logDir = join(h.stub.stateRoot, "auto-runs", run.id);
+		mkdirSync(logDir, { recursive: true });
+		const logOf = (agent: string) => join(logDir, `mount-${agent}.log`);
+		writeFileSync(logOf("claude"), "first-line\r\n");
+		writeFileSync(logOf("codex"), "codex-said-this\r\n");
+		const show = makeShow(run);
+		const [claude, codex] = show.agents;
+		const screen = { cols: 80, rows: 10 };
+		show.agents = [
+			{ ...claude!, sessionLog: logOf("claude"), screen },
+			{ ...codex!, sessionLog: logOf("codex"), screen, alive: false },
+		];
+		h.stub.writeAutoRuns(answers([run], { shows: { [run.id]: show } }));
+		await launch(h);
+		await openRepo(h);
+		await openRunsTab(h.page);
+		await boardRow(h.page, run.id).click();
+		await expectRunViewOnScreen(h.page);
+
+		const panes = runView(h.page).locator(".rv-agent");
+		const peek = runView(h.page).getByRole("region", { name: PEEK });
+		const rows = peek.locator(".xterm-rows");
+		await expect(rows).toContainText("first-line");
+		// The session that is over says so where its screen would be.
+		await expect(panes.nth(1).locator(".rv-peek")).toHaveText("session ended");
+		await expect(peek).toHaveCount(1);
+		await expect(panes.nth(1).locator(".xterm")).toHaveCount(0);
+
+		appendFileSync(logOf("claude"), "appended-line\r\n");
+		await expect(rows).toContainText("appended-line", { timeout: 3_000 });
+
+		const log = readFileSync(logOf("claude"));
+		const before = h.stub.autoRunInvocations().length;
+		await peek.click();
+		await expect(peek).toBeFocused();
+		await h.page.keyboard.type("typed-into-the-peek\n");
+		for (const target of [peek, peek.locator(".xterm-helper-textarea")]) {
+			await target.evaluate((element) => {
+				const clipboardData = new DataTransfer();
+				clipboardData.setData("text/plain", "pasted-into-the-peek\n");
+				element.dispatchEvent(
+					new ClipboardEvent("paste", { clipboardData, bubbles: true }),
+				);
+			});
+		}
+		expect(readFileSync(logOf("claude"))).toEqual(log);
+
+		// A further round trip through the app: anything the typing had sent
+		// would have reached the stub by now.
+		appendFileSync(logOf("claude"), "after-typing\r\n");
+		await expect(rows).toContainText("after-typing");
+		await expect(rows).not.toContainText("into-the-peek");
+		for (const { argv } of h.stub.autoRunInvocations().slice(before)) {
+			expect(["list", "show"]).toContain(argv[1]);
+		}
+	});
+
+	test("a marked row opens the run until it has a terminal", async () => {
+		h = setUp();
+		const run = runIn(h.repo, { id: runId("a1"), name: "marked" });
+		h.stub.writeAutoRuns(answers([run]));
+		await launch(h);
+		await openRepo(h);
+		const row = autoRunRow(h.page, "feature-a");
+		const main = mainSessionButton(h.page);
+
+		await row.click();
+		await expectRunViewOnScreen(h.page);
+		await expect(main).toHaveAttribute("data-selected", "true");
+		await expect(row).toHaveAttribute("data-selected", "false");
+		await h.page.keyboard.press("Escape");
+		await expect(boardRow(h.page, run.id)).toBeVisible();
+
+		h.stub.writeAutoRuns(answers([]));
+		await expectBoard(h.page, []);
+		await closeInsights(h.page);
+		await selectSession(h.page, featureSessionButton(h.page));
+		await visibleTerminalSessionId(h.page);
+
+		h.stub.writeAutoRuns(answers([run]));
+		await openRunsTab(h.page);
+		await expectBoard(h.page, [run.id]);
+		await closeInsights(h.page);
+
+		await selectSession(h.page, main);
+		await selectSession(h.page, row);
+		await expect(dashboard(h.page)).toHaveCount(0);
+
+		await selectSession(h.page, main);
+		await sessionNav(h.page).locator(".run-card").click();
+		await expectRunViewOnScreen(h.page);
+		await expect(main).toHaveAttribute("data-selected", "true");
+		await expect(row).toHaveAttribute("data-selected", "false");
+	});
+
+	test("an older whisper changes nothing but the runs tab", async () => {
+		h = setUp({ engineVersion: null });
+		h.stub.writeFixture({
+			schemaVersion: 6,
+			collabs: [
+				{
+					collab_id: "c1",
+					workspace_root: h.repo.worktreePath,
+					status: "active",
+				},
+			],
+			daemons: [
+				{ collab_id: "c1", last_heartbeat_at: new Date().toISOString() },
+			],
+			workflows: [
+				{
+					workflow_id: "wf1",
+					collab_id: "c1",
+					status: "running",
+					current_phase_index: 0,
+				},
+			],
+			phases: [
+				{
+					phase_run_id: "pr1",
+					workflow_id: "wf1",
+					phase_index: 0,
+					phase_name: "implementation",
+					chain_id: "ch1",
+				},
+			],
+			chains: [{ chain_id: "ch1", collab_id: "c1" }],
+		});
+		h.stub.writeAutoRuns(
+			answers([runIn(h.repo, { id: runId("a1"), name: "unseen" })]),
+		);
+		await launch(h, { PHINGOO_WHISPER_POLL_MS: "1000" });
+		await expect(h.page.getByRole("button", { name: "Browse" })).toBeVisible();
+		// A toast leaves after a few seconds, so each one is noted as it comes.
+		await h.page.evaluate(() => {
+			const seen: string[] = [];
+			(window as unknown as { seenToasts: string[] }).seenToasts = seen;
+			new MutationObserver(() => {
+				for (const toast of document.querySelectorAll(".shell-toast")) {
+					seen.push(toast.textContent ?? "");
+				}
+			}).observe(document.body, { childList: true, subtree: true });
+		});
+		await openRepo(h);
+		const workflow = sessionNav(h.page).locator(".workflow-row");
+		await expect(workflow).toBeVisible({ timeout: 30_000 });
+
+		await openRunsTab(h.page);
+		await expect(dashboard(h.page)).toContainText(
+			"This view needs a newer whisper",
+		);
+		await expect(dashboard(h.page)).toContainText("0.6.0-stub");
+		await expect(dashboard(h.page).locator("[data-run-id]")).toHaveCount(0);
+		await closeInsights(h.page);
+
+		await expect(workflow).toBeVisible();
+		await expect(sessionNav(h.page).locator(".run-card")).toHaveCount(0);
+		await expect(autoRunRow(h.page, "feature-a")).toHaveCount(0);
+		expect(h.stub.autoRunInvocations()).toEqual([]);
+		expect(
+			await h.page.evaluate(
+				() => (window as unknown as { seenToasts: string[] }).seenToasts,
+			),
+		).toEqual([]);
+	});
+
+	test("the plugins panel opens above the runs tab", async () => {
+		h = setUp({ enabled: false });
+		const run = runIn(h.repo, { id: runId("a1"), name: "behind-the-switch" });
+		h.stub.writeAutoRuns(answers([run]));
+		await launch(h);
+		await openRepo(h);
+		await openRunsTab(h.page);
+		await expect(dashboard(h.page)).toContainText("The whisper plugin is off");
+
+		await dashboard(h.page)
+			.getByRole("button", { name: "open plugins" })
+			.click();
+		const card = h.page.locator('[data-plugin-id="whisper"]');
+		// The click fails if anything is drawn over the switch.
+		await card.getByRole("switch").click();
+		await expect(card.locator(".plugin-chip")).toContainText(/on/);
+		await h.page.keyboard.press("Escape");
+		await expect(card).toHaveCount(0);
+		await expectBoard(h.page, [run.id]);
+	});
+
+	test("the detached window shows the runs tab", async () => {
+		h = setUp();
+		const marked = join(h.repo.repoPath, ".worktrees", "feature-b");
+		git(h.repo.repoPath, "worktree", "add", "-b", "feature-b", marked);
+		await launch(h);
+		const mainTerminal = await openRepo(h);
+		await selectSession(h.page, featureSessionButton(h.page));
+		const supervising = await visibleTerminalSessionId(h.page);
+		expect(supervising).not.toBe(mainTerminal);
+		await selectSession(h.page, mainSessionButton(h.page));
+
+		const supervised = runIn(h.repo, {
+			id: runId("a1"),
+			name: "supervised",
+			worktree: join(h.repo.repoPath, ".worktrees", "gone"),
+			supervisor: terminalOrigin(supervising),
+		});
+		const unattended = runIn(h.repo, {
+			id: runId("b2"),
+			name: "unattended",
+			worktree: realpathSync(marked),
+		});
+		h.stub.writeAutoRuns(answers([supervised, unattended]));
+
+		await openRunsTab(h.page);
+		const opened = h.app!.waitForEvent("window");
+		await dashboard(h.page).getByTitle("Detach into its own window").click();
+		const detached = await opened;
+		await expect(dashboard(h.page)).toHaveCount(0);
+		await showRunsTab(detached);
+		await expectBoard(detached, [supervised.id, unattended.id]);
+		await boardRow(detached, supervised.id).click();
+		await expectRunViewOnScreen(detached);
+
+		await autoRunRow(h.page, "feature-b").click();
+		await expect(runView(detached).locator(".rv-name")).toHaveText(
+			"unattended",
+		);
+		await expectRunViewOnScreen(detached);
+		await expect(dashboard(h.page)).toHaveCount(0);
+		await expect(mainSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+
+		await runView(detached).getByRole("button", { name: "‹ runs" }).click();
+		await boardRow(detached, supervised.id).click();
+		await runView(detached)
+			.getByRole("button", {
+				name: `go to ${basename(h.repo.repoPath)} · terminal`,
+				exact: true,
+			})
+			.click();
+		await expect(featureSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+		await expectTerminalFocused(h.page, supervising, "from-the-window");
+		await expect(dashboard(h.page)).toHaveCount(0);
+	});
+
+	test("a jump to a workspace that is not loaded selects its main session", async () => {
+		h = setUp();
+		const other = createSecondTestRepo();
+		try {
+			const saved = (repo: TestRepo) => ({
+				workspaceId: `workspace:${repo.repoPath}`,
+				repositoryPath: repo.repoPath,
+				repoId: null,
+				snapshot: {
+					repositoryPath: repo.repoPath,
+					repoId: null,
+					selectedWorktreeId: repo.repoPath,
+					commandPresets: [],
+					worktreeSessions: [],
+				},
+			});
+			const state = join(h.stub.userDataDir, "workspace-state.json");
+			writeFileSync(
+				state,
+				JSON.stringify({
+					version: 2,
+					restorePreference: "alwaysRestore",
+					activeWorkspaceId: saved(h.repo).workspaceId,
+					workspaceOrder: [h.repo, other].map((r) => saved(r).workspaceId),
+					workspaces: [saved(h.repo), saved(other)],
+				}),
+			);
+			writeFileSync(
+				join(h.stub.userDataDir, "settings.json"),
+				JSON.stringify({
+					version: 1,
+					restorePreference: "alwaysRestore",
+					restoreDepth: "activeOnly",
+				}),
+			);
+			const run = runIn(other, { id: runId("a1"), name: "elsewhere" });
+			h.stub.writeAutoRuns(answers([run]));
+			await launch(h, { PHINGOO_WORKSPACE_STATE_PATH: state });
+
+			const name = basename(other.repoPath);
+			const group = sessionNav(h.page).getByRole("group", { name });
+			await expect(group).toContainText(
+				"Open this workspace to load its worktree sessions.",
+				{ timeout: 30_000 },
+			);
+			await openRunsTab(h.page);
+			await boardRow(h.page, run.id).click();
+			await runView(h.page)
+				.getByRole("button", { name: `go to ${name}`, exact: true })
+				.click();
+
+			await expect(dashboard(h.page)).toHaveCount(0);
+			await expect(
+				group.getByRole("button", { name: / main$/i }),
+			).toHaveAttribute("data-selected", "true");
+		} finally {
+			await closeApp(h.app);
+			h.app = undefined;
+			other.cleanup();
+		}
+	});
+
+	test("a canceled jump leaves insights and the selection as they were", async () => {
+		h = setUp();
+		await launch(h);
+		const mainTerminal = await openRepo(h);
+		const run = runIn(h.repo, {
+			id: runId("a1"),
+			name: "canceled-jump",
+			worktree: h.repo.repoPath,
+			supervisor: terminalOrigin(mainTerminal),
+		});
+		h.stub.writeAutoRuns(answers([run]));
+		const feature = featureSessionButton(h.page);
+		await selectSession(h.page, feature);
+		await ensureReviewRailOpen(h.page);
+		await h.page.getByRole("tab", { name: "Files" }).click();
+		await h.page
+			.locator(".shell-list__item--tree")
+			.filter({ hasText: /^NOTES\.md/ })
+			.click();
+		await inViewer(h.page, "button").getByText("Source").click();
+		await h.page.locator(".monaco-editor .view-lines").first().click();
+		await h.page.keyboard.type("unsaved");
+		await expect(h.page.getByTestId("editor-dirty-bar")).toBeVisible();
+
+		await openRunsTab(h.page);
+		await expectBoard(h.page, [run.id]);
+		await boardRow(h.page, run.id).click();
+		await runView(h.page)
+			.getByRole("button", { name: /^go to .* · terminal$/ })
+			.click();
+		const question = h.page.getByRole("heading", { name: /unsaved changes/i });
+		await expect(question).toBeVisible();
+		await h.page.getByRole("button", { name: "Cancel", exact: true }).click();
+		await expect(question).toHaveCount(0);
+
+		await expect(runView(h.page)).toBeVisible();
+		await expect(feature).toHaveAttribute("data-selected", "true");
+		await expect(mainSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"false",
+		);
+	});
+
+	test("reads the app's root, not the one whisper env reports", async () => {
+		h = setUp();
+		const other = realpathSync(
+			mkdtempSync(join(tmpdir(), "ofa-ar-other-root-")),
+		);
+		try {
+			const own = runIn(h.repo, { id: runId("a1"), name: "in-the-app-root" });
+			const foreign = runIn(h.repo, { id: runId("b2"), name: "in-the-other" });
+			h.stub.writeAutoRuns(answers([own]));
+			h.stub.writeAutoRuns(answers([foreign]), other);
+			await launch(h, {
+				WHISPER_STUB_STATE_ROOT: other,
+				AI_WHISPER_STATE_ROOT: other,
+			});
+			await openRepo(h);
+			await openRunsTab(h.page);
+			await expectBoard(h.page, [own.id]);
+			await expect(dashboard(h.page).locator(".idb-foot")).toContainText(
+				`live from whisper at ${h.stub.stateRoot}`,
+			);
+			await boardRow(h.page, own.id).click();
+			await expect(runView(h.page).locator(".tlp")).toBeVisible();
+
+			const calls = h.stub.autoRunInvocations();
+			expect(calls.map((call) => call.argv[1])).toEqual(
+				expect.arrayContaining(["list", "show"]),
+			);
+			expect([...new Set(calls.map((call) => call.stateRoot))]).toEqual([
+				h.stub.stateRoot,
+			]);
+		} finally {
+			rmSync(other, { recursive: true, force: true });
+		}
+	});
+});
+
+// One app for the four steps of the jump: the runs name the ids of its
+// terminals, so each launch would cost a poll before the board has them. Every
+// test selects its own starting session and opens the overlay itself.
+test.describe("auto-runs jump", () => {
+	let h: Harness;
+	let workspaceName: string;
+	let mainTerminal: string;
+	let featureTerminal: string;
+	const runs = {
+		supervised: runId("a1"),
+		started: runId("b2"),
+		abandoned: runId("c3"),
+		nowhere: runId("d4"),
+	};
+
+	test.beforeAll(async () => {
+		h = setUp();
+		await launch(h);
+		mainTerminal = await openRepo(h);
+		// Wide enough for a viewer to sit beside the terminals.
+		await setWorkAreaWidth(h.app!, h.page, WIDE_WORK_AREA);
+		await selectSession(h.page, featureSessionButton(h.page));
+		featureTerminal = await visibleTerminalSessionId(h.page);
+		workspaceName = basename(h.repo.repoPath);
+
+		// None of these sits on a worktree, so no sidebar row is marked and every
+		// row still selects its session.
+		const unplaced = join(h.repo.repoPath, ".worktrees", "gone");
+		const closed = terminalOrigin("closed-terminal");
+		const run = (id: string, over: Partial<AutoRun>) =>
+			runIn(h.repo, { id, name: id, worktree: unplaced, ...over });
+		h.stub.writeAutoRuns(
+			answers([
+				run(runs.supervised, {
+					supervisor: terminalOrigin(featureTerminal),
+					startedBy: terminalOrigin(mainTerminal),
+				}),
+				run(runs.started, {
+					supervisor: closed,
+					startedBy: terminalOrigin(featureTerminal),
+				}),
+				run(runs.abandoned, { supervisor: closed, startedBy: closed }),
+				run(runs.nowhere, {
+					supervisor: closed,
+					startedBy: closed,
+					repoRoot: join(h.home, "outside"),
+					worktree: join(h.home, "outside", "worktree"),
+				}),
+			]),
+		);
+		await openRunsTab(h.page);
+		await expectBoard(h.page, Object.values(runs));
+		await closeInsights(h.page);
+	});
+
+	test.afterAll(async () => {
+		await tearDown(h);
+	});
+
+	async function jumpButton(
+		startOn: ReturnType<typeof mainSessionButton>,
+		id: string,
+		label: string,
+	) {
+		await closeInsights(h.page);
+		await selectSession(h.page, startOn);
+		await openRunsTab(h.page);
+		await boardRow(h.page, id).click();
+		const button = runView(h.page).locator(".rv-top .idb-act.primary");
+		await expect(button).toHaveText(label);
+		return button;
+	}
+
+	test("the jump focuses the supervisor's terminal", async () => {
+		await closeInsights(h.page);
+		await selectSession(h.page, featureSessionButton(h.page));
+		await openViewer(h.page);
+		await fullToggle(h.page).click();
+		await expectPresentation(h.page, "full");
+
+		const button = await jumpButton(
+			mainSessionButton(h.page),
+			runs.supervised,
+			`go to ${workspaceName} · terminal`,
+		);
+		await button.click();
+
+		await expect(dashboard(h.page)).toHaveCount(0);
+		await expect(featureSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+		await expectPresentation(h.page, "split");
+		await expectTerminalFocused(h.page, featureTerminal, "at-the-supervisor");
+		await ensureViewerClosed(h.page);
+	});
+
+	test("with the supervisor's terminal closed the jump goes to the starter's", async () => {
+		const button = await jumpButton(
+			mainSessionButton(h.page),
+			runs.started,
+			`go to ${workspaceName} · terminal (started it)`,
+		);
+		await button.click();
+
+		await expect(dashboard(h.page)).toHaveCount(0);
+		await expect(featureSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+		await expectTerminalFocused(h.page, featureTerminal, "at-the-starter");
+	});
+
+	test("with both closed the jump selects the workspace's main session", async () => {
+		const button = await jumpButton(
+			featureSessionButton(h.page),
+			runs.abandoned,
+			`go to ${workspaceName}`,
+		);
+		await button.click();
+
+		await expect(dashboard(h.page)).toHaveCount(0);
+		await expect(mainSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+	});
+
+	test("with nowhere to go the jump is disabled", async () => {
+		const button = await jumpButton(
+			featureSessionButton(h.page),
+			runs.nowhere,
+			"no session to go to",
+		);
+		await expect(button).toBeDisabled();
+		await expect(runView(h.page)).toBeVisible();
+		await expect(featureSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+	});
+});
