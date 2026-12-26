@@ -95,7 +95,10 @@ import {
 	createAutoRunsService,
 	type AutoRunsService,
 } from "../../services/plugins/whisper/auto-runs/auto-runs-service.js";
-import { rootToName } from "../../services/plugins/whisper/auto-runs/state-root.js";
+import {
+	appStateRoot,
+	rootToName,
+} from "../../services/plugins/whisper/auto-runs/state-root.js";
 import { followWhisperStatus } from "../../services/plugins/whisper/auto-runs/whisper-status.js";
 import { PluginCommandLogger } from "../../services/diagnostics/plugin-command-logger.js";
 import { ActingAuditLogger } from "../../services/diagnostics/acting-audit-logger.js";
@@ -378,8 +381,11 @@ app.whenReady().then(async () => {
 		},
 	});
 
-	const whisperStateRoot =
-		readEnv("WHISPER_STATE_ROOT") ?? join(homedir(), ".ai-whisper");
+	const whisperStateRoot = appStateRoot({
+		configured: readEnv("WHISPER_STATE_ROOT"),
+		cwd: process.cwd(),
+		home: homedir(),
+	});
 	const whisperPollMsEnv = readEnv("WHISPER_POLL_MS");
 
 	// Insights capture (spec §7): a gated utilityProcess that mines whisper run
