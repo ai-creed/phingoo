@@ -561,8 +561,6 @@ function restorePersistedSession(
 				? snapshot.activeProcessSessionId
 				: (restoredSlots.find((s): s is string => s !== null) ?? null),
 		attentionState: "idle",
-		agentAttentionReasons: {},
-		agentAttentionClearedAt: null,
 		mcpReportingActive: false,
 		terminalLayoutId: restoredLayoutId,
 		slotProcessIds: restoredSlots,

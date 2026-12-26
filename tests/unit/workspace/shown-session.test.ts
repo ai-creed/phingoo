@@ -188,6 +188,24 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 			does(() => now().lifecycle.restoreWorkspace(saved.snapshot, "prompt")),
 		type: (worktreeId: string, note: string) =>
 			does(() => dispatchToB({ type: "session/setNote", worktreeId, note })),
+		report: (source: "mcp" | "workflow", worktreeId = FEATURE_B) =>
+			does(() =>
+				dispatchToB({
+					type: "session/reportAgentAttention",
+					worktreeId,
+					reason: {
+						source,
+						state: "failed",
+						summary: `${source} stopped`,
+						nextAction: null,
+						reportedAt: 1_000,
+					},
+				}),
+			),
+		reports: (worktreeId = FEATURE_B) =>
+			Object.keys(
+				stateB().sessionsByWorktreeId[worktreeId].agentAttentionReasons,
+			),
 		/** As the cross of a pane does it. */
 		closePane: (worktreeId: string, processId = `p:${worktreeId}`) =>
 			does(() => {
@@ -643,6 +661,42 @@ describe("while a file of A is open in an editor", () => {
 		expect(asked).toBe(1);
 		expect(app.shown()).toBe(MAIN_B);
 	});
+});
+
+describe("what was reported to a session", () => {
+	it("stays when a click on the header opens it", async () => {
+		const app = setup();
+		await app.hydrate();
+		await app.report("workflow");
+		await app.report("mcp");
+
+		await app.header();
+
+		expect(app.panes(FEATURE_B)).toEqual(["t1"]);
+		expect(app.reports()).toEqual(["workflow", "mcp"]);
+	});
+
+	it.each([
+		["waits", false],
+		["is open", true],
+	])(
+		"is seen by a click on its row if the agent did, not if the workflow did (it %s)",
+		async (_name, isOpen) => {
+			const app = setup();
+			await app.hydrate();
+			if (isOpen) {
+				await app.header();
+				await app.header(A);
+			}
+			await app.report("workflow");
+			await app.report("mcp");
+
+			await app.row(FEATURE_B);
+
+			expect(app.panes(FEATURE_B)).toEqual(["t1"]);
+			expect(app.reports()).toEqual(["workflow"]);
+		},
+	);
 });
 
 it("a saved terminal without a pane is not started", async () => {

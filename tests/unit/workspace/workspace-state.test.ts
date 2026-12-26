@@ -2881,23 +2881,23 @@ describe("restore resets agentAttentionReasons", () => {
 		expect(proc?.agentAttentionClearedAt).toBeNull();
 	});
 
-	it("session/restoreSnapshot resets agentAttentionReasons on worktree sessions", () => {
-		// Seed mcp reason
+	it("session/restoreSnapshot keeps the reports a worktree session got since its load", () => {
 		let state = createWorkspaceState(worktrees);
 		state = workspaceReducer(state, {
 			type: "session/reportAgentAttention",
 			worktreeId: "feature-a",
 			reason: {
 				source: "mcp",
-				state: "waiting",
-				summary: "awaiting input",
+				state: "ready",
+				summary: "done",
 				nextAction: null,
 				reportedAt: 1_000,
 			},
 		});
-		expect(
-			state.sessionsByWorktreeId["feature-a"].agentAttentionReasons.mcp,
-		).toBeDefined();
+		const { agentAttentionReasons, agentAttentionClearedAt } =
+			state.sessionsByWorktreeId["feature-a"];
+		expect(agentAttentionReasons.mcp).toBeDefined();
+		expect(agentAttentionClearedAt).toBe(1_000);
 
 		state = workspaceReducer(state, {
 			type: "session/restoreSnapshot",
@@ -2924,9 +2924,11 @@ describe("restore resets agentAttentionReasons", () => {
 			},
 		});
 
-		expect(
-			state.sessionsByWorktreeId["feature-a"].agentAttentionReasons,
-		).toEqual({});
+		expect(state.sessionsByWorktreeId["feature-a"]).toMatchObject({
+			note: "lazy restore",
+			agentAttentionReasons,
+			agentAttentionClearedAt,
+		});
 	});
 
 	it("session/restoreSnapshot resets agentAttentionReasons and agentAttentionClearedAt on process sessions", () => {

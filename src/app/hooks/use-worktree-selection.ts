@@ -110,6 +110,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				dispatch({
 					type: "session/clearSessionAgentAttention",
 					worktreeId,
+					source: "mcp",
 				});
 			}
 
