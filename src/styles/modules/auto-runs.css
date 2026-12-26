@@ -45,7 +45,7 @@
 	.hw--stalled,
 	.hw--lost,
 	.hw--setup {
-		color: color-mix(in srgb, var(--danger) 90%, var(--foreground));
+		color: color-mix(in srgb, var(--danger) 80%, var(--foreground));
 	}
 	.hw--finished {
 		color: color-mix(in srgb, var(--ready) 90%, var(--foreground));
@@ -399,7 +399,8 @@
 	.rv-state.hw .age {
 		margin-left: 0;
 	}
-	.rv-agent-hd .rv-state.hw {
+	.rv-agent-hd .rv-state.hw,
+	.run-card .hw {
 		white-space: normal;
 		overflow-wrap: anywhere;
 		min-width: 0;
@@ -747,8 +748,7 @@
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 2px;
-		/* Indented no further than the row's text, so the usual position fits on
-		 * one line. */
+		/* Indented no further than the row's text: its lines have little room. */
 		margin: 0 var(--space-1) var(--space-2) var(--space-3);
 		padding: 0 0 0 var(--space-2);
 		border: none;
@@ -772,6 +772,7 @@
 	/* The browser's own ring is under 3:1 on light. Inset, because sidebar rows
 	 * and segmented controls clip whatever is drawn outside them. */
 	:is(.rb-row, .rv-back, .tl-hd, .tle.more, .rv-peek, .run-card):focus-visible,
+	:is(.rv-hist-list, .idb-body[tabindex]):focus-visible,
 	:is(.rv .idb-act, .rv .idb-seg button, .rb-state .idb-act):focus-visible {
 		outline: 1px solid var(--ring);
 		outline-offset: -1px;
