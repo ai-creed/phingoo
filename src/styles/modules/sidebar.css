@@ -1564,10 +1564,21 @@
 			.shell-sidebar__item,
 			.shell-sidebar__card-task,
 			.shell-sidebar__processes,
-			.workflow-row,
-			.run-card
+			.workflow-row
 		) {
 		opacity: 0.6;
+	}
+
+	/* An auto-run title is muted on its own; dimmed too it falls under 4.5:1.
+	 * An attention colour stays. */
+	[data-theme="tui"]
+		.shell-sidebar__row[data-selected="false"]:not(
+			[data-attention="actionRequired"],
+			[data-attention="activity"]
+		)
+		.shell-sidebar__auto-mark
+		+ strong {
+		color: inherit;
 	}
 
 	[data-theme="tui"]

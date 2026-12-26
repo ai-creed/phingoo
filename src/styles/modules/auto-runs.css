@@ -139,8 +139,7 @@
 		min-width: 0;
 		font-variant-numeric: tabular-nums;
 	}
-	.rb-row:hover,
-	.rb-row:focus-visible {
+	:is(.rb-row, .tl-hd):is(:hover, :focus-visible) {
 		background: var(--muted);
 	}
 	.rb-name {
@@ -461,10 +460,6 @@
 		overflow-x: auto;
 		overflow-y: hidden;
 	}
-	.rv-peek:focus-visible {
-		outline: 1px solid var(--ring);
-		outline-offset: -1px;
-	}
 	.rv-peek--none {
 		/* as tall as the labelled screen, so a change of state moves nothing */
 		min-height: 188px;
@@ -517,6 +512,7 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--muted-foreground);
+		flex-wrap: wrap;
 	}
 	.rv-tl-list,
 	.rv-hist-list {
@@ -543,9 +539,6 @@
 
 	/* timeline: one solid rail with a node per phase and per turn; the node row
 	 * is the collapse control */
-	.rv-sec-hd {
-		flex-wrap: wrap;
-	}
 	.rv-tl-status {
 		white-space: nowrap;
 	}
@@ -569,10 +562,6 @@
 		text-align: left;
 		font-size: inherit;
 		cursor: pointer;
-	}
-	.tl-hd:hover,
-	.tl-hd:focus-visible {
-		background: var(--muted);
 	}
 	.tl-hd .node {
 		position: absolute;
@@ -774,15 +763,22 @@
 	.run-card:hover {
 		background: var(--muted);
 	}
-	/* The row clips whatever is drawn outside it. */
-	.run-card:focus-visible {
-		outline: 1px solid var(--primary);
-		outline-offset: -1px;
-	}
 	/* Wraps: an ellipsis would cut off the task number first. */
 	.run-card__position {
 		overflow-wrap: anywhere;
 		color: var(--text-secondary);
+	}
+
+	/* The browser's own ring is under 3:1 on light. Inset, because sidebar rows
+	 * and segmented controls clip whatever is drawn outside them. */
+	:is(.rb-row, .rv-back, .tl-hd, .tle.more, .rv-peek, .run-card):focus-visible,
+	:is(.rv .idb-act, .rv .idb-seg button, .rb-state .idb-act):focus-visible {
+		outline: 1px solid var(--ring);
+		outline-offset: -1px;
+	}
+	/* Inside the border, where the ring cannot pass for a change of its colour. */
+	:is(.rv, .rb-state) button.idb-act:focus-visible {
+		outline-offset: -3px;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
