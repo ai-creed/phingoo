@@ -27,6 +27,8 @@ type Entry = {
 	agentId: string;
 	terminalSessionId: string;
 	provider: AgentProvider | null;
+	/** Unlike `provider`, it does not outlive the terminal it was seen in. */
+	terminalProvider: AgentProvider | null;
 	label: string;
 	live: boolean;
 	mirror: PtyMirror;
@@ -80,6 +82,7 @@ export class AgentPtyCatalog {
 				agentId: msg.agentId,
 				terminalSessionId: msg.terminalSessionId,
 				provider: msg.provider,
+				terminalProvider: msg.provider,
 				label: msg.label,
 				live: msg.live,
 				mirror,
@@ -107,6 +110,7 @@ export class AgentPtyCatalog {
 			next.setEpochFloor(existing.epochFloor);
 			existing.mirror = next;
 			existing.terminalSessionId = msg.terminalSessionId;
+			existing.terminalProvider = msg.provider;
 			existing.live = true;
 			this.resolveIntent(existing);
 			this.emit({
@@ -116,6 +120,7 @@ export class AgentPtyCatalog {
 			});
 			return;
 		}
+		if (msg.provider) existing.terminalProvider = msg.provider;
 		if (msg.live) existing.live = true;
 	}
 
@@ -209,7 +214,7 @@ export class AgentPtyCatalog {
 		const entry = [...this.entries.values()].find(
 			(e) => e.terminalSessionId === terminalSessionId,
 		);
-		return entry?.provider ?? null;
+		return entry?.terminalProvider ?? null;
 	}
 
 	getEntry(worktreeId: string, agentId: string) {
