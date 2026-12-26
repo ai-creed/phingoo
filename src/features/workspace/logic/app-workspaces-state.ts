@@ -1,5 +1,6 @@
 import type { AppWorkspace } from "../../../../shared/models/app-workspace";
-import type { WorkspaceState } from "./workspace-state";
+import type { Worktree } from "../../../../shared/models/worktree";
+import { workspaceReducer, type WorkspaceState } from "./workspace-state";
 
 export type AppWorkspacesState = {
 	activeWorkspaceId: string | null;
@@ -15,6 +16,11 @@ export type AppWorkspacesAction =
 			type: "workspace/updateWorkspaceState";
 			workspaceId: string;
 			workspaceState: WorkspaceState;
+	  }
+	| {
+			type: "workspace/reconcileWorktrees";
+			workspaceId: string;
+			worktrees: Worktree[];
 	  };
 
 export function createAppWorkspacesState(): AppWorkspacesState {
@@ -73,6 +79,28 @@ export function appWorkspacesReducer(
 				[action.workspaceId]: {
 					...existing,
 					workspaceState: action.workspaceState,
+				},
+			},
+		};
+	}
+
+	if (action.type === "workspace/reconcileWorktrees") {
+		const existing = state.workspacesById[action.workspaceId];
+		if (!existing) return state;
+		const { worktrees } = action;
+		return {
+			...state,
+			workspacesById: {
+				...state.workspacesById,
+				[action.workspaceId]: {
+					...existing,
+					worktrees,
+					workspaceState:
+						existing.workspaceState &&
+						workspaceReducer(existing.workspaceState, {
+							type: "workspace/reconcileWorktrees",
+							worktrees,
+						}),
 				},
 			},
 		};

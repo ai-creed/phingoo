@@ -16,11 +16,7 @@ import { type SessionSidebarWorkspace } from "../features/workspace/components/S
 import { sortSidebarWorkspaces } from "../features/workspace/logic/sort-sidebar-workspaces";
 import { useCollapsedWorkspaces } from "../features/workspace/logic/use-collapsed-workspaces";
 import { useExpandedProcesses } from "../features/workspace/logic/use-expanded-processes";
-import {
-	workspaceReducer,
-	worktreeTerminalProcessIds,
-	MAX_FLOATING_SHELLS,
-} from "../features/workspace/logic/workspace-state";
+import { MAX_FLOATING_SHELLS } from "../features/workspace/logic/workspace-state";
 import { PresetManager } from "../features/terminals/components/PresetManager";
 import { CompanionViewer } from "../features/review/components/CompanionViewer";
 import { CompanionDivider } from "../features/review/components/CompanionDivider";
@@ -59,7 +55,6 @@ import type {
 	GitChangeStatus,
 } from "../../shared/models/git-change";
 import {
-	repository as repositoryClient,
 	files,
 	system,
 	noteBridge,
@@ -119,6 +114,7 @@ import { useGitActions } from "./hooks/use-git-actions";
 import { useProcessActions } from "./hooks/use-process-actions";
 import { useAgentPtyPublisher } from "./hooks/use-agent-pty-publisher";
 import { useWorktreeActions } from "./hooks/use-worktree-actions";
+import { useWorktreeInventory } from "./hooks/use-worktree-inventory";
 import { useStartupRestore } from "./hooks/use-startup-restore";
 import { SettingsProvider, useSettings } from "./hooks/use-settings";
 import { useGitSummaryLoader } from "./hooks/use-git-summary-loader";
@@ -1391,72 +1387,17 @@ function AppContent() {
 		workspaceId: activeWorkspaceId,
 	});
 
-	async function refreshWorktreeInventory(options?: {
-		preferredSelectedWorktreeId?: string | null;
-		skipRuntimeCleanupWorktreeIds?: string[];
-	}) {
-		if (!repository || !activeWorkspaceId) return;
-		const latest = await repositoryClient.listWorktrees(activeWorkspaceId);
-		const latestIds = new Set(latest.map((worktree) => worktree.id));
-		const skipCleanupIds = new Set(
-			options?.skipRuntimeCleanupWorktreeIds ?? [],
-		);
-		const removedWorktreeIds = worktreesRef.current
-			.filter((worktree) => !latestIds.has(worktree.id))
-			.filter((worktree) => !skipCleanupIds.has(worktree.id))
-			.map((worktree) => worktree.id);
-
-		for (const removedWorktreeId of removedWorktreeIds) {
-			const removedSession =
-				workspaceStateRef.current.sessionsByWorktreeId[removedWorktreeId];
-			if (!removedSession) continue;
-			for (const processId of worktreeTerminalProcessIds(removedSession)) {
-				const process =
-					workspaceStateRef.current.processSessionsById[processId];
-				if (!process?.terminalSessionId) continue;
-				try {
-					await stopSession(process.terminalSessionId);
-				} catch {
-					// External worktree removal already invalidated the cwd; still
-					// clear the renderer's runtime copy so stale terminals disappear.
-				}
-				removeSession(process.terminalSessionId);
-			}
-		}
-
-		// Update the active workspace's worktrees list in appWorkspaces
-		if (appWorkspaces.activeWorkspaceId) {
-			const currentWs =
-				appWorkspaces.workspacesById[appWorkspaces.activeWorkspaceId];
-			if (currentWs) {
-				const reconciled = workspaceReducer(workspaceStateRef.current, {
-					type: "workspace/reconcileWorktrees",
-					worktrees: latest,
-				});
-				dispatchAppWorkspaces({
-					type: "workspace/register",
-					workspace: {
-						...currentWs,
-						worktrees: latest,
-						workspaceState: reconciled,
-					},
-				});
-				// Sync the shadow ref so subsequent dispatch() calls in this function
-				// see the reconciled state rather than the pre-reconcile snapshot.
-				activeWorkspaceStateRef.current = reconciled;
-			}
-		}
-
-		if (
-			options?.preferredSelectedWorktreeId &&
-			latestIds.has(options.preferredSelectedWorktreeId)
-		) {
-			dispatch({
-				type: "session/selectWorktree",
-				worktreeId: options.preferredSelectedWorktreeId,
-			});
-		}
-	}
+	const refreshWorktreeInventory = useWorktreeInventory({
+		activeWorkspaceId,
+		dispatchAppWorkspaces,
+		dispatch,
+		appWorkspacesRef,
+		activeWorkspaceStateRef,
+		inactiveWorkspaceStatesRef,
+		prevActiveWorkspaceIdRef,
+		stopSession,
+		removeSession,
+	});
 
 	const { handleRefreshChanges, handleDiscardChange, handlePushBranch } =
 		useGitActions({
