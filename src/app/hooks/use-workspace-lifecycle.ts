@@ -663,8 +663,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					},
 				});
 				// Canonical-id drift: the reopened workspace resolved to a different
-				// id than the dormant stub — drop the stale entry (mirrors
-				// activateWorkspace's `openedId !== workspaceId` handling).
+				// id than the dormant stub — drop the stale entry, as `selectOpened`
+				// does.
 				if (openedId !== workspaceId) {
 					dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
 				}

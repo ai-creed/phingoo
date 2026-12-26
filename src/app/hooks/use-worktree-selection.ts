@@ -33,14 +33,14 @@ export type UseWorktreeSelection = {
 };
 
 /**
- * Worktree-selection handlers. Two entry points:
+ * Worktree-selection handlers. Three entry points:
  *
  * - `handleSelectWorktree` switches the selected worktree within a (possibly
  *   non-active) workspace, applying any pending session restore and emitting
  *   binding-change telemetry.
  * - `handleSelectSidebarWorktree` is the sidebar wrapper that first activates
  *   the target workspace if the user crossed a workspace boundary, then
- *   delegates to `handleSelectWorktree`.
+ *   selects the worktree in it.
  * - `handleSelectMainWorktree` does the same for a workspace's main worktree,
  *   which is only known once the workspace is loaded.
  */
@@ -197,8 +197,8 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				selectedId && appWorkspacesRef.current.workspacesById[selectedId];
 			const worktreeId = selected && pick(selected.worktrees);
 			if (!worktreeId) return false;
-			// Asked above, and nothing was waited for since. During a load the
-			// operator can have edited something again.
+			// Asked above, and nothing was waited for since. Waiting for a second
+			// answer would show, and so open, the session selected there before.
 			return isCrossWorkspace && isLoaded
 				? selectWorktree(worktreeId, workspaceId)
 				: handleSelectWorktree(worktreeId, selectedId);
