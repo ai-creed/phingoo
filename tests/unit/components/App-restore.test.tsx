@@ -935,7 +935,7 @@ describe("App — Phase 5 restore flow", () => {
 	});
 
 	it("silently reattaches a preserved snapshot when the same repo is reopened manually", async () => {
-		// Snapshot uses old paths — rebaseSnapshotPaths must rewrite them to match
+		// Snapshot uses old paths — relocateSnapshot must rewrite them to match
 		// the new worktree IDs returned by listWorktrees.
 		readRestoreStateMock.mockResolvedValue({
 			version: 2,

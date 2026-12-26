@@ -530,6 +530,19 @@ describe("a listed workspace is added by another path", () => {
 		]);
 	});
 
+	it("a linked worktree that git still lists at its old path keeps its id, also for its review comments", async () => {
+		const app = setup();
+
+		await app.add(MOVED_B, { worktrees: treesAt(MOVED_B, FEATURE_B) });
+		await app.selectRow(MOVED_B);
+
+		expect(app.note(MOVED_B)).toBe(`saved ${MAIN_B}`);
+		expect(app.note(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
+		expect(backend.rebaseWorktreeIds.mock.calls).toEqual([
+			[{ [MAIN_B]: MOVED_B }],
+		]);
+	});
+
 	it("a load of the saved path that fails during the add changes nothing", async () => {
 		const app = setup();
 		await app.does(() => app.fire("add begins", MOVED_B));
@@ -576,6 +589,113 @@ describe("a listed workspace is added by another path", () => {
 		expect(app.savedNote(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
 		expect(backend.rebaseWorktreeIds).not.toHaveBeenCalled();
 	});
+});
+
+describe("a workspace saved at the folder of a linked worktree", () => {
+	// Git names the same repository, and the same worktrees, in both folders.
+	const repoId = "one repository";
+	const savedAtFeature = savedWithTerminals(
+		B,
+		FEATURE_B,
+		[MAIN_B, FEATURE_B],
+		FEATURE_B,
+	);
+	savedAtFeature.repoId = repoId;
+	savedAtFeature.snapshot.repoId = repoId;
+	const at = (rootPath: string) => ({
+		workspaceId: B,
+		repository: { ...repo(rootPath), repoId },
+	});
+	const isListed = { entries: [dormantWorkspace(savedAtFeature)] };
+	const isFromStartup = { entries: [], atStartup: savedAtFeature.snapshot };
+
+	it.each([
+		["listed", isListed],
+		["known from the last start", isFromStartup],
+	])(
+		"keeps notes, terminals and review comments where they are when it is added at the main one (%s)",
+		async (_name, options) => {
+			const app = setup(options);
+
+			await app.add(MAIN_B, { opened: at(MAIN_B) });
+			expect(app.note(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
+			expect(app.terminals(FEATURE_B)).toEqual(["t1"]);
+			expect(app.savedNote(MAIN_B)).toBe(`saved ${MAIN_B}`);
+
+			await app.selectRow(MAIN_B);
+			expect(app.note(MAIN_B)).toBe(`saved ${MAIN_B}`);
+			expect(app.terminals(MAIN_B)).toEqual(["t2"]);
+			expect(backend.created).toEqual([FEATURE_B, MAIN_B]);
+			expect(backend.rebaseWorktreeIds).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		["listed", isListed],
+		["known from the last start", isFromStartup],
+	])(
+		"keeps them also when that folder is deleted (%s)",
+		async (_name, options) => {
+			const app = setup(options);
+			if (options === isListed) await app.run(...notOpened("background"));
+
+			await app.add(MAIN_B, {
+				opened: at(MAIN_B),
+				worktrees: [worktree(MAIN_B, true)],
+			});
+
+			expect(app.note(MAIN_B)).toBe(`saved ${MAIN_B}`);
+			expect(app.terminals(MAIN_B)).toEqual(["t1"]);
+			expect(app.savedNote(MAIN_B)).toBe(`saved ${MAIN_B}`);
+			expect(app.savedNote(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
+			expect(backend.created).toEqual([MAIN_B]);
+			expect(backend.rebaseWorktreeIds).not.toHaveBeenCalled();
+		},
+	);
+
+	it("is selected as it is when it is loaded there and added at the main one", async () => {
+		const app = setup(isListed);
+		await app.run("header begins");
+		await app.does(() => app.fire("header opens", at(FEATURE_B)));
+		await app.run("header lists", "terminals open");
+		await app.type(FEATURE_B, "typed");
+		await app.goTo(A);
+
+		await app.add(MAIN_B, { opened: at(MAIN_B) });
+
+		expect(app.active()).toBe(B);
+		expect(app.note(FEATURE_B)).toBe("typed");
+		expect(app.terminals(FEATURE_B)).toEqual(["t1"]);
+		expect(app.savedNote(MAIN_B)).toBe(`saved ${MAIN_B}`);
+	});
+
+	it.each([
+		["saved at the linked one, added at the main one", FEATURE_B, MOVED_B],
+		["saved at the main one, added at the linked one", MAIN_B, MOVED_FEATURE_B],
+	])(
+		"moves along with both worktrees when the repository has moved (%s)",
+		async (_name, savedAt, addedAt) => {
+			const saved = savedWithTerminals(
+				B,
+				savedAt,
+				[MAIN_B, FEATURE_B],
+				FEATURE_B,
+			);
+			const app = setup({ entries: [dormantWorkspace(saved)] });
+
+			await app.add(addedAt, {
+				worktrees: treesAt(MOVED_B, MOVED_FEATURE_B),
+			});
+			await app.selectRow(MOVED_B);
+
+			expect(app.note(MOVED_B)).toBe(`saved ${MAIN_B}`);
+			expect(app.note(MOVED_FEATURE_B)).toBe(`saved ${FEATURE_B}`);
+			expect(backend.created).toEqual([MOVED_FEATURE_B, MOVED_B]);
+			expect(backend.rebaseWorktreeIds.mock.calls).toEqual([
+				[{ [MAIN_B]: MOVED_B, [FEATURE_B]: MOVED_FEATURE_B }],
+			]);
+		},
+	);
 });
 
 describe("a workspace is added while a load finds its new id", () => {

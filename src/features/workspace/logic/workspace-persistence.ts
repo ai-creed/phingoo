@@ -1,3 +1,4 @@
+import type { Worktree } from "../../../../shared/models/worktree";
 import type { WorkspaceState } from "./workspace-state";
 import type {
 	PersistedProcessSession,
@@ -36,57 +37,64 @@ export function shouldReattachSnapshot(
 	return savedName !== undefined && savedName === repo.name;
 }
 
+type ListedWorktree = Pick<Worktree, "id" | "isMain">;
+
 /**
- * Replaces the old repository path prefix with the new one in all path-based
- * worktree IDs (selectedWorktreeId and worktreeSessions[*].worktreeId).
- * Returns the snapshot unchanged (same reference) when prefixes are equal.
+ * Whether the repository of a workspace, opened at `path` with sessions in
+ * `worktreeIds`, now lies in another folder. A workspace can also be opened at
+ * a linked worktree, or at a path that leads there through a link.
  */
-export function rebaseSnapshotPaths(
-	snapshot: WorkspaceSnapshot,
-	oldPrefix: string,
-	newPrefix: string,
-): WorkspaceSnapshot {
-	if (oldPrefix === newPrefix) return snapshot;
-
-	const rebase = (id: string | null): string | null => {
-		if (!id) return id;
-		if (id === oldPrefix) return newPrefix;
-		if (id.startsWith(oldPrefix + "/"))
-			return newPrefix + id.slice(oldPrefix.length);
-		return id;
-	};
-
-	return {
-		...snapshot,
-		selectedWorktreeId: rebase(snapshot.selectedWorktreeId),
-		worktreeSessions: snapshot.worktreeSessions.map((session) => ({
-			...session,
-			worktreeId: rebase(session.worktreeId) ?? session.worktreeId,
-		})),
-	};
+export function hasRepositoryMoved(
+	path: string,
+	worktreeIds: string[],
+	worktrees: ListedWorktree[],
+): boolean {
+	return !worktrees.some(
+		({ id, isMain }) => id === path || (isMain && worktreeIds.includes(id)),
+	);
 }
 
-export function buildWorktreeIdRebaseMapping(
-	originalSnapshot: WorkspaceSnapshot,
-	oldPrefix: string,
-	newPrefix: string,
-): Record<string, string> {
-	if (oldPrefix === newPrefix) return {};
-	const map: Record<string, string> = {};
-	const consider = (id: string | null) => {
-		if (!id) return;
-		if (map[id]) return;
-		let next: string | null = null;
-		if (id === oldPrefix) next = newPrefix;
-		else if (id.startsWith(oldPrefix + "/"))
-			next = newPrefix + id.slice(oldPrefix.length);
-		if (next && next !== id) map[id] = next;
-	};
-	consider(originalSnapshot.selectedWorktreeId);
-	for (const s of originalSnapshot.worktreeSessions) {
-		consider(s.worktreeId);
+/**
+ * A saved workspace as it is opened at `rootPath` now. If its repository has
+ * moved, the ids of its worktrees, which are paths, move along; `movedIds` has
+ * the new id of each. An id that git still lists stays: after a move git can
+ * go on naming a linked worktree by its old path.
+ */
+export function relocateSnapshot(
+	saved: WorkspaceSnapshot,
+	rootPath: string,
+	worktrees: ListedWorktree[],
+): { snapshot: WorkspaceSnapshot; movedIds: Record<string, string> } {
+	const savedIds = saved.worktreeSessions.map(({ worktreeId }) => worktreeId);
+	const movedIds: Record<string, string> = {};
+	if (hasRepositoryMoved(saved.repositoryPath, savedIds, worktrees)) {
+		// Sessions are saved in git's order, the main worktree first.
+		const from = savedIds.includes(saved.repositoryPath)
+			? savedIds[0]
+			: saved.repositoryPath;
+		const to = worktrees.find(({ isMain }) => isMain)?.id ?? rootPath;
+		for (const id of [saved.selectedWorktreeId, ...savedIds]) {
+			if (!id || worktrees.some((worktree) => worktree.id === id)) continue;
+			if (id === from || id.startsWith(`${from}/`)) {
+				movedIds[id] = to + id.slice(from.length);
+			}
+		}
 	}
-	return map;
+
+	const currentId = (id: string) => movedIds[id] ?? id;
+	return {
+		snapshot: {
+			...saved,
+			repositoryPath: rootPath,
+			selectedWorktreeId:
+				saved.selectedWorktreeId && currentId(saved.selectedWorktreeId),
+			worktreeSessions: saved.worktreeSessions.map((session) => ({
+				...session,
+				worktreeId: currentId(session.worktreeId),
+			})),
+		},
+		movedIds,
+	};
 }
 
 export function buildWorkspaceSnapshot(
@@ -138,64 +146,6 @@ export function buildWorkspaceSnapshot(
 					})),
 			}),
 		),
-	};
-}
-
-/**
- * After a repository rename, `git worktree list` may still report linked
- * worktrees at their old paths (stale gitdir back-references). This function
- * reconciles the rebased snapshot so that any session whose rebased worktreeId
- * is not present in `wts` but whose original worktreeId IS present is mapped
- * back to the original id — allowing the reducer to find and restore it.
- *
- * The same fallback is applied to `selectedWorktreeId`.
- *
- * Returns `rebasedSnapshot` unchanged when no reconciliation is needed.
- */
-export function reconcileSnapshotToWorktrees(
-	rebasedSnapshot: WorkspaceSnapshot,
-	originalSnapshot: WorkspaceSnapshot,
-	wts: { id: string }[],
-): WorkspaceSnapshot {
-	const wtsIds = new Set(wts.map((w) => w.id));
-
-	const reconcileId = (
-		rebasedId: string | null,
-		originalId: string | null,
-	): string | null => {
-		if (!rebasedId || wtsIds.has(rebasedId)) return rebasedId;
-		if (originalId && wtsIds.has(originalId)) return originalId;
-		return rebasedId;
-	};
-
-	const reconciledSelectedId = reconcileId(
-		rebasedSnapshot.selectedWorktreeId,
-		originalSnapshot.selectedWorktreeId,
-	);
-
-	const reconciledSessions = rebasedSnapshot.worktreeSessions.map(
-		(session, i) => {
-			const originalId =
-				originalSnapshot.worktreeSessions[i]?.worktreeId ?? null;
-			const reconciledId = reconcileId(session.worktreeId, originalId);
-			if (reconciledId === session.worktreeId) return session;
-			return { ...session, worktreeId: reconciledId ?? session.worktreeId };
-		},
-	);
-
-	if (
-		reconciledSelectedId === rebasedSnapshot.selectedWorktreeId &&
-		reconciledSessions.every(
-			(s, i) => s === rebasedSnapshot.worktreeSessions[i],
-		)
-	) {
-		return rebasedSnapshot;
-	}
-
-	return {
-		...rebasedSnapshot,
-		selectedWorktreeId: reconciledSelectedId,
-		worktreeSessions: reconciledSessions,
 	};
 }
 

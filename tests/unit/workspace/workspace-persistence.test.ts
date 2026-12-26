@@ -3,11 +3,9 @@ import { DEFAULT_COMMAND_PRESETS } from "../../../shared/models/command-preset";
 import {
 	buildSavedWorkspace,
 	buildWorkspaceSnapshot,
-	buildWorktreeIdRebaseMapping,
 	findSavedWorkspaceMatch,
 	mergePendingIntoSaved,
-	rebaseSnapshotPaths,
-	reconcileSnapshotToWorktrees,
+	relocateSnapshot,
 	shouldReattachSnapshot,
 	splitPendingRestores,
 } from "../../../src/features/workspace/logic/workspace-persistence";
@@ -568,108 +566,6 @@ function makeMinimalSnapshot(
 	};
 }
 
-describe("rebaseSnapshotPaths", () => {
-	it("replaces old prefix in selectedWorktreeId and worktree session IDs", () => {
-		const snapshot = makeMinimalSnapshot({
-			repositoryPath: "/old-repo",
-			selectedWorktreeId: "/old-repo/.worktrees/feature-a",
-			worktreeSessions: [
-				{
-					worktreeId: "/old-repo",
-					title: "",
-					note: "main",
-					reviewMode: "files",
-					viewerOpen: false,
-					viewerFull: false,
-					filesPaneMode: "files",
-					viewerMode: "file",
-					selectedFilePath: null,
-					selectedChangedFilePath: null,
-					selectedCommitSha: null,
-					selectedCommitFilePath: null,
-					reviewSidebarWidth: 280,
-					reviewedFiles: [],
-					reviewOverviewExpanded: false,
-					activeProcessSessionId: null,
-					nextAdHocNumber: 1,
-					processSessions: [],
-				},
-				{
-					worktreeId: "/old-repo/.worktrees/feature-a",
-					title: "",
-					note: "feature",
-					reviewMode: "files",
-					viewerOpen: false,
-					viewerFull: false,
-					filesPaneMode: "files",
-					viewerMode: "file",
-					selectedFilePath: null,
-					selectedChangedFilePath: null,
-					selectedCommitSha: null,
-					selectedCommitFilePath: null,
-					reviewSidebarWidth: 280,
-					reviewedFiles: [],
-					reviewOverviewExpanded: false,
-					activeProcessSessionId: null,
-					nextAdHocNumber: 1,
-					processSessions: [],
-				},
-			],
-		});
-
-		const rebased = rebaseSnapshotPaths(snapshot, "/old-repo", "/new-repo");
-		expect(rebased.selectedWorktreeId).toBe("/new-repo/.worktrees/feature-a");
-		expect(rebased.worktreeSessions[0].worktreeId).toBe("/new-repo");
-		expect(rebased.worktreeSessions[1].worktreeId).toBe(
-			"/new-repo/.worktrees/feature-a",
-		);
-		expect(rebased.worktreeSessions[1].note).toBe("feature");
-	});
-
-	it("returns the same reference when prefixes are equal", () => {
-		const snapshot = makeMinimalSnapshot({ selectedWorktreeId: "/repo" });
-		expect(rebaseSnapshotPaths(snapshot, "/repo", "/repo")).toBe(snapshot);
-	});
-
-	it("leaves IDs that do not match the old prefix untouched", () => {
-		const snapshot = makeMinimalSnapshot({
-			selectedWorktreeId: "unrelated-id",
-			worktreeSessions: [
-				{
-					worktreeId: "unrelated-id",
-					title: "",
-					note: "",
-					reviewMode: "files",
-					viewerOpen: false,
-					viewerFull: false,
-					filesPaneMode: "files",
-					viewerMode: "file",
-					selectedFilePath: null,
-					selectedChangedFilePath: null,
-					selectedCommitSha: null,
-					selectedCommitFilePath: null,
-					reviewSidebarWidth: 280,
-					reviewedFiles: [],
-					reviewOverviewExpanded: false,
-					activeProcessSessionId: null,
-					nextAdHocNumber: 1,
-					processSessions: [],
-				},
-			],
-		});
-
-		const rebased = rebaseSnapshotPaths(snapshot, "/old-repo", "/new-repo");
-		expect(rebased.selectedWorktreeId).toBe("unrelated-id");
-		expect(rebased.worktreeSessions[0].worktreeId).toBe("unrelated-id");
-	});
-
-	it("handles null selectedWorktreeId", () => {
-		const snapshot = makeMinimalSnapshot({ selectedWorktreeId: null });
-		const rebased = rebaseSnapshotPaths(snapshot, "/old", "/new");
-		expect(rebased.selectedWorktreeId).toBeNull();
-	});
-});
-
 describe("shouldReattachSnapshot", () => {
 	it("returns true when both repoIds match", () => {
 		expect(
@@ -764,89 +660,137 @@ function makeSession(
 	};
 }
 
-describe("reconcileSnapshotToWorktrees", () => {
-	const wts = [{ id: "/old/repo" }, { id: "/old/repo/.worktrees/feature-a" }];
+describe("relocateSnapshot", () => {
+	const wasIn = (repositoryPath: string, ...worktreeIds: string[]) =>
+		makeMinimalSnapshot({
+			repositoryPath,
+			selectedWorktreeId: worktreeIds.at(-1),
+			worktreeSessions: worktreeIds.map((id) => makeSession(id, `in ${id}`)),
+		});
+	/** As git lists them: the main worktree first. */
+	const listed = (...ids: string[]) =>
+		ids.map((id, index) => ({ id, isMain: index === 0 }));
 
-	it("returns rebasedSnapshot unchanged when all ids are already in wts", () => {
-		const rebased = makeMinimalSnapshot({
-			selectedWorktreeId: "/old/repo/.worktrees/feature-a",
-			worktreeSessions: [
-				makeSession("/old/repo"),
-				makeSession("/old/repo/.worktrees/feature-a", "note"),
-			],
+	it.each<
+		[string, WorkspaceSnapshot, string, ReturnType<typeof listed>, string[]]
+	>([
+		[
+			"worktrees inside the repository",
+			wasIn("/old", "/old", "/old/f"),
+			"/new",
+			listed("/new", "/new/f"),
+			["/new", "/new/f"],
+		],
+		[
+			"a worktree that is gone",
+			wasIn("/old", "/old", "/old/f"),
+			"/new",
+			listed("/new"),
+			["/new", "/new/f"],
+		],
+		[
+			"no worktree that git still lists at its old path",
+			wasIn("/old", "/old", "/old/f"),
+			"/new",
+			listed("/new", "/old/f"),
+			["/new", "/old/f"],
+		],
+		[
+			"no worktree in a folder of its own, however alike its name",
+			wasIn("/old", "/old", "/older/f"),
+			"/new",
+			listed("/new", "/older/f"),
+			["/new", "/older/f"],
+		],
+		[
+			"both when it was saved at the linked one",
+			wasIn("/old/f", "/old", "/old/f"),
+			"/new",
+			listed("/new", "/new/f"),
+			["/new", "/new/f"],
+		],
+		[
+			"both when it is opened at the linked one",
+			wasIn("/old", "/old", "/old/f"),
+			"/new/f",
+			listed("/new", "/new/f"),
+			["/new", "/new/f"],
+		],
+	])(
+		"moves with its repository %s",
+		(_name, saved, rootPath, worktrees, ids) => {
+			const { snapshot, movedIds } = relocateSnapshot(
+				saved,
+				rootPath,
+				worktrees,
+			);
+
+			expect(snapshot.repositoryPath).toBe(rootPath);
+			expect(snapshot.selectedWorktreeId).toBe(ids.at(-1));
+			expect(snapshot.worktreeSessions).toEqual(
+				saved.worktreeSessions.map((session, index) => ({
+					...session,
+					worktreeId: ids[index],
+				})),
+			);
+			expect(movedIds).toEqual(
+				Object.fromEntries(
+					saved.worktreeSessions
+						.map(({ worktreeId }, index) => [worktreeId, ids[index]])
+						.filter(([before, after]) => before !== after),
+				),
+			);
+		},
+	);
+
+	it.each<[string, WorkspaceSnapshot, string, ReturnType<typeof listed>]>([
+		[
+			"the same folder",
+			wasIn("/repo", "/repo", "/repo/f"),
+			"/repo",
+			listed("/repo", "/repo/f"),
+		],
+		[
+			"the main worktree after a linked one",
+			wasIn("/repo/f", "/repo", "/repo/f"),
+			"/repo",
+			listed("/repo", "/repo/f"),
+		],
+		[
+			"the main worktree after a linked one that is gone",
+			wasIn("/repo/f", "/repo", "/repo/f"),
+			"/repo",
+			listed("/repo"),
+		],
+		[
+			"a linked worktree after the main one",
+			wasIn("/repo", "/repo", "/repo/f"),
+			"/repo/f",
+			listed("/repo", "/repo/f"),
+		],
+		[
+			"the same folder through a link",
+			wasIn("/repo", "/repo", "/repo/f"),
+			"/link",
+			listed("/repo", "/repo/f"),
+		],
+		[
+			"the folder itself after a link to it",
+			wasIn("/link", "/repo", "/repo/f"),
+			"/repo",
+			listed("/repo", "/repo/f"),
+		],
+	])("keeps every id when it is opened at %s", (_name, saved, path, trees) => {
+		expect(relocateSnapshot(saved, path, trees)).toEqual({
+			snapshot: { ...saved, repositoryPath: path },
+			movedIds: {},
 		});
-		const original = makeMinimalSnapshot({
-			selectedWorktreeId: "/old/repo/.worktrees/feature-a",
-			worktreeSessions: [
-				makeSession("/old/repo"),
-				makeSession("/old/repo/.worktrees/feature-a", "note"),
-			],
-		});
-		expect(reconcileSnapshotToWorktrees(rebased, original, wts)).toBe(rebased);
 	});
 
-	it("falls back to original id for linked worktree whose rebased id is absent from wts", () => {
-		// Simulates: repo renamed old→new, main worktree id updated in wts but
-		// linked worktree still reports the old path (stale gitdir).
-		const wtsAfterRename = [
-			{ id: "/new/repo" },
-			{ id: "/old/repo/.worktrees/feature-a" }, // stale — git didn't update this
-		];
-		const rebased = makeMinimalSnapshot({
-			selectedWorktreeId: "/new/repo/.worktrees/feature-a", // correctly rebased
-			worktreeSessions: [
-				makeSession("/new/repo"),
-				makeSession("/new/repo/.worktrees/feature-a", "resume here"),
-			],
-		});
-		const original = makeMinimalSnapshot({
-			selectedWorktreeId: "/old/repo/.worktrees/feature-a",
-			worktreeSessions: [
-				makeSession("/old/repo"),
-				makeSession("/old/repo/.worktrees/feature-a", "resume here"),
-			],
-		});
-
-		const result = reconcileSnapshotToWorktrees(
-			rebased,
-			original,
-			wtsAfterRename,
-		);
-
-		// Main worktree rebased id IS in wts → keep rebased
-		expect(result.worktreeSessions[0].worktreeId).toBe("/new/repo");
-		// Linked worktree rebased id is NOT in wts, original IS → fall back to original
-		expect(result.selectedWorktreeId).toBe("/old/repo/.worktrees/feature-a");
-		expect(result.worktreeSessions[1].worktreeId).toBe(
-			"/old/repo/.worktrees/feature-a",
-		);
-		// Note is preserved
-		expect(result.worktreeSessions[1].note).toBe("resume here");
-	});
-
-	it("keeps rebased id when neither rebased nor original id is in wts (worktree gone)", () => {
-		const wtsGone = [{ id: "/new/repo" }];
-		const rebased = makeMinimalSnapshot({
-			selectedWorktreeId: "/new/repo/.worktrees/feature-a",
-			worktreeSessions: [makeSession("/new/repo/.worktrees/feature-a", "note")],
-		});
-		const original = makeMinimalSnapshot({
-			selectedWorktreeId: "/old/repo/.worktrees/feature-a",
-			worktreeSessions: [makeSession("/old/repo/.worktrees/feature-a", "note")],
-		});
-
-		const result = reconcileSnapshotToWorktrees(rebased, original, wtsGone);
-		expect(result.selectedWorktreeId).toBe("/new/repo/.worktrees/feature-a");
-		expect(result.worktreeSessions[0].worktreeId).toBe(
-			"/new/repo/.worktrees/feature-a",
-		);
-	});
-
-	it("handles null selectedWorktreeId without throwing", () => {
-		const rebased = makeMinimalSnapshot({ selectedWorktreeId: null });
-		const original = makeMinimalSnapshot({ selectedWorktreeId: null });
-		const result = reconcileSnapshotToWorktrees(rebased, original, wts);
-		expect(result.selectedWorktreeId).toBeNull();
+	it("leaves a snapshot without a selected worktree without one", () => {
+		const saved = makeMinimalSnapshot({ repositoryPath: "/old" });
+		const { snapshot } = relocateSnapshot(saved, "/new", listed("/new"));
+		expect(snapshot.selectedWorktreeId).toBeNull();
 	});
 });
 
@@ -1077,44 +1021,6 @@ describe("reviewSidebarWidth persistence", () => {
 			processSessions: [],
 		});
 		expect(parsed.reviewSidebarWidth).toBe(280);
-	});
-});
-
-function makeSnapshot(sessions: { worktreeId: string }[]): WorkspaceSnapshot {
-	return {
-		repositoryPath: "/repo",
-		repoId: null,
-		selectedWorktreeId: sessions[0]?.worktreeId ?? null,
-		commandPresets: [],
-		worktreeSessions: sessions.map((s) => makeSession(s.worktreeId)),
-	};
-}
-
-describe("buildWorktreeIdRebaseMapping", () => {
-	it("derives from prefixes regardless of session ordering", () => {
-		const snap = makeSnapshot([
-			{ worktreeId: "/old/keep-me" },
-			{ worktreeId: "/old/a" },
-		]);
-		expect(buildWorktreeIdRebaseMapping(snap, "/old", "/new")).toEqual({
-			"/old/keep-me": "/new/keep-me",
-			"/old/a": "/new/a",
-		});
-	});
-
-	it("returns empty when prefixes match", () => {
-		const snap = makeSnapshot([{ worktreeId: "/x" }]);
-		expect(buildWorktreeIdRebaseMapping(snap, "/x", "/x")).toEqual({});
-	});
-
-	it("ignores ids that don't share the prefix", () => {
-		const snap = makeSnapshot([
-			{ worktreeId: "/old/a" },
-			{ worktreeId: "/unrelated/b" },
-		]);
-		expect(buildWorktreeIdRebaseMapping(snap, "/old", "/new")).toEqual({
-			"/old/a": "/new/a",
-		});
 	});
 });
 

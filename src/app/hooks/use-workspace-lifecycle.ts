@@ -19,9 +19,8 @@ import {
 	workspace,
 } from "../../lib/desktop-client";
 import {
-	buildWorktreeIdRebaseMapping,
-	rebaseSnapshotPaths,
-	reconcileSnapshotToWorktrees,
+	hasRepositoryMoved,
+	relocateSnapshot,
 	shouldReattachSnapshot,
 	splitPendingRestores,
 	type PendingRestoreEntry,
@@ -138,27 +137,15 @@ async function restoreInto(
 	const fresh = createWorkspaceState(worktrees);
 	if (!original) return { snapshot: null, state: fresh };
 
-	const { rootPath, repoId } = repository;
-	// A path that leads there through a link is not a move: git's paths, which
-	// are the ids of the worktrees, stay the same.
-	const savedPath = worktrees.some(
-		({ id, isMain }) => isMain && id === original.repositoryPath,
-	)
-		? rootPath
-		: original.repositoryPath;
-	const snapshot = {
-		...reconcileSnapshotToWorktrees(
-			rebaseSnapshotPaths(original, savedPath, rootPath),
-			original,
-			worktrees,
-		),
-		repositoryPath: rootPath,
-		repoId,
-	};
-	const moved = buildWorktreeIdRebaseMapping(original, savedPath, rootPath);
-	if (Object.keys(moved).length > 0) {
+	const { snapshot: relocated, movedIds } = relocateSnapshot(
+		original,
+		repository.rootPath,
+		worktrees,
+	);
+	const snapshot = { ...relocated, repoId: repository.repoId };
+	if (Object.keys(movedIds).length > 0) {
 		try {
-			await reviewComments.rebaseWorktreeIds(moved);
+			await reviewComments.rebaseWorktreeIds(movedIds);
 		} catch (err) {
 			console.warn("[review] rebase IPC failed", err);
 		}
@@ -704,9 +691,13 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			const worktrees = await repositoryClient.listWorktrees(workspaceId);
 			const opened = { workspaceId, repository, worktrees };
 			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
-			const sessions = entry?.workspaceState?.sessionsByWorktreeId;
 			const hasMoved =
-				sessions && !worktrees.some(({ id, isMain }) => isMain && sessions[id]);
+				entry?.workspaceState &&
+				hasRepositoryMoved(
+					entry.repository.rootPath,
+					Object.keys(entry.workspaceState.sessionsByWorktreeId),
+					worktrees,
+				);
 			if (hasMoved) {
 				// Sessions in use cannot follow their repository to another folder.
 				dispatchAppWorkspaces({
