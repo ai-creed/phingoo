@@ -15,7 +15,7 @@ type Operation = "refresh" | "earlier";
 type Turn = {
 	pages: Page[];
 	running: Operation | null;
-	/** Until a refresh succeeds: earlier entries do not bring the newest ones. */
+	// Each until its own read succeeds: neither brings what the other lacks.
 	refreshFailed: boolean;
 	earlierFailed: boolean;
 	earlierWaits: boolean;
@@ -111,7 +111,6 @@ export function createTurnEntries(
 		const owed = turn.owed;
 		if (operation === "refresh") turn.attempted = owed;
 		turn.running = operation;
-		turn.earlierFailed = false;
 		publish(turn);
 		let pages: Page[] | null = null;
 		try {
@@ -132,6 +131,7 @@ export function createTurnEntries(
 		} else {
 			turn.refreshFailed = pages === null;
 			if (pages) turn.settled = owed;
+			if (pages?.at(-1)?.nextCursor === null) turn.earlierFailed = false;
 		}
 		publish(turn);
 
@@ -163,7 +163,6 @@ export function createTurnEntries(
 	/** Reads what an expanded turn still lacks: its first page, a repeat of what failed, or a last refresh. */
 	function openTurn(turnId: string) {
 		const turn = turnOf(turnId);
-		const { earlierFailed } = turn;
 		if (
 			turn.pages.length === 0 ||
 			turn.refreshFailed ||
@@ -171,7 +170,7 @@ export function createTurnEntries(
 		) {
 			refresh(turnId);
 		}
-		if (earlierFailed) earlier(turnId);
+		if (turn.earlierFailed) earlier(turnId);
 	}
 
 	return {

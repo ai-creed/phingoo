@@ -8,7 +8,7 @@ import { failed, fakeWhisper, type FakeEntry } from "./fake-whisper.js";
 let whisper: ReturnType<typeof fakeWhisper>;
 let store: TurnEntriesStore;
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 const shown = (turnId: string) =>
 	(store.get(turnId).entries as FakeEntry[]).map((entry) => entry.id);
 const befores = (turnId: string) =>
@@ -25,13 +25,15 @@ async function show(
 	await settle();
 }
 
-beforeEach(() => {
+function reset() {
 	whisper = fakeWhisper();
 	store = createTurnEntries((turnId, before) =>
 		whisper.read({ runId: "a", turnId, before }),
 	);
 	store.attach();
-});
+}
+
+beforeEach(reset);
 
 describe("turn entries refresh", () => {
 	async function twoPages() {
@@ -283,6 +285,123 @@ describe("turn entries last refresh", () => {
 		expect(befores("A")).toEqual([null]);
 		expect(shown("A")).toEqual(whisper.ids("A"));
 	});
+});
+
+describe("turn entries failures", () => {
+	const STEPS = ["show", "end", "earlier", "retry", "ok", "fail"] as const;
+	type Step = (typeof STEPS)[number];
+
+	/**
+	 * Plays the steps on a turn with four pages, where "ok" and "fail" answer the
+	 * read that waits. Returns the statuses that break the rule.
+	 */
+	async function play(steps: Step[]) {
+		reset();
+		whisper.add("A", 160);
+		await show("A", ["A"]);
+		const page = whisper.read.getMockImplementation()!;
+		const waiting: ((ok: boolean) => void)[] = [];
+		const failing = { refresh: false, earlier: false };
+		whisper.read.mockImplementation(
+			(request) =>
+				new Promise((resolve) => {
+					waiting.push((ok) => {
+						failing[request.before === null ? "refresh" : "earlier"] = !ok;
+						resolve(ok ? page(request) : failed);
+					});
+				}),
+		);
+
+		const wrong: string[] = [];
+		let running = true;
+		for (const [index, step] of steps.entries()) {
+			if (step === "earlier") store.earlier("A");
+			else if (step === "retry") store.open("A");
+			else if (step === "ok" || step === "fail") {
+				const answer = waiting.shift();
+				// The same steps without this one are played too.
+				if (!answer) return wrong;
+				answer(step === "ok");
+			} else {
+				if (step === "end") running = false;
+				store.observe("A", running);
+			}
+			await settle();
+			const want = failing.refresh || failing.earlier ? "failed" : "ready";
+			const { status } = store.get("A");
+			if (status !== want || waiting.length > 1) {
+				wrong.push(`${steps.slice(0, index + 1)}: ${status}, not ${want}`);
+			}
+		}
+		return wrong;
+	}
+
+	it("a failed show earlier stays visible when the turn has ended meanwhile", async () => {
+		expect(await play(["earlier", "end", "fail", "ok"])).toEqual([]);
+	});
+
+	it("a failure stays visible until its own read succeeds, whatever is read meanwhile", async () => {
+		const sequences = (length: number): Step[][] =>
+			length === 0
+				? [[]]
+				: sequences(length - 1).flatMap((before) =>
+						STEPS.map((step) => [...before, step]),
+					);
+		const wrong: string[] = [];
+		for (const steps of sequences(5)) wrong.push(...(await play(steps)));
+		expect(wrong.length, wrong.slice(0, 5).join("\n")).toBe(0);
+	});
+
+	it("a failed show earlier is over once no older entry is left", async () => {
+		whisper.add("A", 60);
+		await show("A", ["A"]);
+		whisper.read.mockResolvedValueOnce(failed);
+		store.earlier("A");
+		await settle();
+		whisper.read.mockResolvedValueOnce({
+			ok: true,
+			entries: [],
+			nextCursor: null,
+		});
+		await show("A", ["A"]);
+		expect(store.get("A").status).toBe("ready");
+	});
+
+	it.each<[string, (string | null)[], () => Promise<void>]>([
+		["a refresh", [null], () => show("B", ["A"])],
+		["a show earlier", ["c11"], async () => store.earlier("A")],
+		[
+			"both",
+			[null, "c11"],
+			async () => {
+				await show("B", ["A"]);
+				store.earlier("A");
+			},
+		],
+	])(
+		"a retry of %s that is pressed again while it runs reads nothing twice",
+		async (_name, reads, fail) => {
+			whisper.add("A", 60);
+			await show("A", ["A"]);
+			whisper.read.mockResolvedValueOnce(failed);
+			if (reads.length > 1) whisper.read.mockResolvedValueOnce(failed);
+			await fail();
+			await settle();
+			expect(store.get("A").status).toBe("failed");
+
+			whisper.read.mockClear();
+			whisper.hold();
+			store.open("A");
+			store.open("A");
+			await settle();
+			store.open("A");
+			expect(whisper.calls("A")).toHaveLength(1);
+			whisper.release();
+			await settle();
+			expect(befores("A")).toEqual(reads);
+			expect(store.get("A").status).toBe("ready");
+		},
+	);
 });
 
 describe("turn entries retry and leaving", () => {
