@@ -34,10 +34,14 @@ export function useFakeEditor(workspaces: UseActiveWorkspace): void {
 	const worktreeId = workspaceState.selectedWorktreeId;
 	useEffect(() => {
 		if (!worktreeId || activeWorkspaceId !== editor.workspaceId) return;
+		let hasMoved = false;
 		const close = registerInlineEditor(
 			{ workspaceId: activeWorkspaceId, worktreeId, relativePath: "a.ts" },
 			{
 				isDirty: () => editor.hasEdits,
+				followWorktree: (movedIds) => {
+					hasMoved = worktreeId in movedIds;
+				},
 				requestSwitch: async () => {
 					if (!editor.hasEdits) return "proceed";
 					if (editor.reply) return "cancel";
@@ -49,7 +53,7 @@ export function useFakeEditor(workspaces: UseActiveWorkspace): void {
 			},
 		);
 		return () => {
-			if (editor.hasEdits) editor.lost++;
+			if (editor.hasEdits && !hasMoved) editor.lost++;
 			editor.reply = null;
 			close();
 		};

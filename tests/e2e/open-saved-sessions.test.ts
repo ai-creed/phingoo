@@ -16,6 +16,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -105,7 +106,6 @@ async function launch(restoreDepth: "activeOnly" | "stateEagerTerminalsLazy") {
 		env: {
 			...process.env,
 			PHINGOO_E2E: "1",
-			PHINGOO_E2E_PICK_PATH: repoB.repoPath,
 			PHINGOO_WORKSPACE_STATE_PATH: statePath(),
 			PHINGOO_USER_DATA_PATH: userDataDir,
 			// Keeps the operator's own shell setup out.
@@ -160,13 +160,28 @@ async function addByPath(repo: TestRepo) {
 	await page
 		.getByRole("button", { name: "Load workspace", exact: true })
 		.click();
-	await page.getByRole("button", { name: "Browse" }).click();
 	const path = page.locator("#load-workspace-path");
-	await expect(path).toHaveValue(repo.repoPath);
+	await path.fill(repo.repoPath);
 	await page.getByRole("button", { name: "Load", exact: true }).click();
 	await expect(path).toHaveCount(0);
 }
 
+/** In the inline editor. Resolves to its text. */
+async function openReadme() {
+	await ensureReviewRailOpen(page);
+	await page.getByRole("tab", { name: "Files" }).click();
+	await page
+		.locator(".shell-list__item--tree")
+		.filter({ hasText: /^README\.md/ })
+		.click();
+	await page.getByRole("button", { name: "Source" }).click();
+	const text = page.locator(".monaco-editor .view-lines").first();
+	await expect(text).toContainText("Test Repo");
+	return text;
+}
+
+const dirtyBar = () => page.getByTestId("editor-dirty-bar");
+const question = () => page.getByRole("heading", { name: /unsaved changes/i });
 const note = () => page.getByRole("textbox", { name: /session note/i });
 
 async function openNote() {
@@ -221,30 +236,60 @@ test("a saved workspace added by its path has its note and one terminal, and kee
 	expect(await terminalsOf(repoB)).toEqual([repoB.repoPath]);
 });
 
+test("an unsaved edit goes along when its repository has moved, and is saved there", async () => {
+	await launch("activeOnly");
+	const text = await openReadme();
+	await text.click();
+	await page.keyboard.type("typed-before");
+	await expect(dirtyBar()).toBeVisible();
+
+	const oldPath = repoA.repoPath;
+	const movedPath = `${oldPath}-moved`;
+	renameSync(oldPath, movedPath);
+	repoA = {
+		repoPath: movedPath,
+		worktreePath: repoA.worktreePath.replace(oldPath, movedPath),
+		cleanup: () => rmSync(movedPath, { recursive: true, force: true }),
+	};
+	// Until then git names the linked worktree by its old path.
+	git(movedPath, "worktree", "repair", repoA.worktreePath);
+	await addByPath(repoA);
+	await expect(mainOf(repoA)).toHaveAttribute("data-selected", "true");
+	await expect(question()).toHaveCount(0);
+	await expect(text).toContainText("typed-before");
+
+	git(movedPath, "worktree", "add", "-b", "added", ".worktrees/added");
+	await page.getByRole("button", { name: "Refresh", exact: true }).click();
+	for (const name of ["added", "feature-a"]) {
+		await expect(
+			groupOf(repoA).getByRole("button", { name, exact: true }),
+		).toBeVisible();
+	}
+	await expect(text).toContainText("typed-before");
+	// It runs on, and the main process knows it by the path it began in.
+	expect(await terminalsOf(repoA)).toEqual([oldPath]);
+	await dirtyBar().getByRole("button", { name: "Save" }).click();
+	await expect(dirtyBar()).toHaveCount(0);
+	expect(readFileSync(join(movedPath, "README.md"), "utf8")).toContain(
+		"typed-before",
+	);
+});
+
 test("an edit typed while a workspace loads is asked about, and a cancel keeps it on the screen", async () => {
 	await launch("activeOnly");
-	await ensureReviewRailOpen(page);
-	await page.getByRole("tab", { name: "Files" }).click();
-	await page
-		.locator(".shell-list__item--tree")
-		.filter({ hasText: /^README\.md/ })
-		.click();
-	await page.getByRole("button", { name: "Source" }).click();
-	const text = page.locator(".monaco-editor .view-lines").first();
-	await expect(text).toContainText("Test Repo");
-	const question = page.getByRole("heading", { name: /unsaved changes/i });
+	const text = await openReadme();
 
 	const release = await holdLoads();
 	await headerOf(repoB).click();
 	await text.click();
 	await page.keyboard.type("typed-meanwhile");
-	await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
-	await expect(question).toHaveCount(0);
+	await expect(dirtyBar()).toBeVisible();
+	await expect(question()).toHaveCount(0);
 
 	await release();
-	await expect(question).toBeVisible();
+	await expect(question()).toBeVisible();
 	await page.getByRole("button", { name: "Cancel", exact: true }).click();
-	await expect(question).toHaveCount(0);
+	await expect(question()).toHaveCount(0);
 	await expect(mainOf(repoB)).toHaveAttribute("data-selected", "false");
 	await expect(mainOf(repoA)).toHaveAttribute("data-selected", "true");
 	await expect(text).toContainText("typed-meanwhile");
