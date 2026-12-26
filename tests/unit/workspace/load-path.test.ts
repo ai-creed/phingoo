@@ -581,8 +581,10 @@ describe("a listed workspace is added by another path", () => {
 	it("worktrees and review comments keep their ids when the path is a link to the same folder", async () => {
 		const app = setup();
 
-		await app.add("/link/repoB", { worktrees: [worktree(MAIN_B, true)] });
+		await app.add("/link/repoB");
+		await app.run("add opens", "add lists", "terminals open");
 
+		expect(app.entry().repository.rootPath).toBe(MAIN_B);
 		expect(app.savedNote(MAIN_B)).toBe(`saved ${MAIN_B}`);
 		expect(app.savedNote(FEATURE_B)).toBe(`saved ${FEATURE_B}`);
 		expect(backend.rebaseWorktreeIds).not.toHaveBeenCalled();

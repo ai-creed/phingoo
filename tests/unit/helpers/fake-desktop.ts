@@ -15,6 +15,8 @@ type Terminal = { id: string; workspaceId: string; worktreeId: string };
 const untouched = () => ({
 	/** The workspace that each folder opens. */
 	folders: {} as Record<string, string>,
+	/** The folder that each was opened at last; git runs there. */
+	roots: {} as Record<string, string>,
 	/** What git lists for each workspace. */
 	worktrees: {} as Record<string, Worktree[]>,
 	running: new Map<string, Terminal>(),
@@ -55,6 +57,7 @@ export const desktopClient = {
 			await answered("open");
 			const workspaceId = backend.folders[path];
 			if (!workspaceId) throw new Error(`no repository at ${path}`);
+			backend.roots[workspaceId] = path;
 			return { workspaceId, repository: repo(path) };
 		},
 		writeRestoreState: async () => {},
@@ -62,7 +65,9 @@ export const desktopClient = {
 	repository: {
 		listWorktrees: async (workspaceId: string) => {
 			const listed = backend.worktrees[workspaceId];
+			const root = backend.roots[workspaceId];
 			await answered("list worktrees");
+			if (root && !backend.folders[root]) throw new Error(`no ${root}`);
 			return listed;
 		},
 		createWorktree: async (workspaceId: string, name: string) => {
@@ -77,6 +82,7 @@ export const desktopClient = {
 		},
 		removeWorktree: async (workspaceId: string, worktreeId: string) => {
 			await answered("remove worktree");
+			delete backend.folders[worktreeId];
 			backend.worktrees[workspaceId] = backend.worktrees[workspaceId].filter(
 				({ id }) => id !== worktreeId,
 			);

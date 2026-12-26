@@ -20,6 +20,7 @@ import {
 	workspace,
 } from "../../lib/desktop-client";
 import {
+	keepsRoot,
 	movedWorktreeIds,
 	relocateSnapshot,
 	shouldReattachSnapshot,
@@ -687,9 +688,27 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[appWorkspacesRef, dispatchAppWorkspaces],
 	);
 
+	/** Opens a folder that is added, or the root that its workspace keeps. */
+	const openAdded = useCallback(
+		async (path: string): Promise<OpenedRepository> => {
+			const opened = await openRepositoryAt(path);
+			const { workspaceId, repository, worktrees } = opened;
+			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+			if (!entry || !keepsRoot(entry, repository.rootPath, worktrees)) {
+				return opened;
+			}
+			// The main process works in the folder that was opened last.
+			const kept = await openRepositoryAt(entry.repository.rootPath).catch(
+				() => null,
+			);
+			return kept?.workspaceId === workspaceId ? kept : opened;
+		},
+		[appWorkspacesRef],
+	);
+
 	const handleLoadPath = useCallback(
 		async (path: string) => {
-			const opened = await openRepositoryAt(path);
+			const opened = await openAdded(path);
 			const { workspaceId, repository } = opened;
 			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
 			const found =
@@ -716,6 +735,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[
 			appWorkspacesRef,
 			savedSnapshot,
+			openAdded,
 			beginRequest,
 			registerOpened,
 			noteLoaded,

@@ -1,3 +1,4 @@
+import type { AppWorkspace } from "../../../../shared/models/app-workspace";
 import type { Worktree } from "../../../../shared/models/worktree";
 import type { WorktreeSession } from "../../../../shared/models/worktree-session";
 import { pendingSessionOf, type WorkspaceState } from "./workspace-state";
@@ -38,6 +39,31 @@ function hasRepositoryMoved(
 ): boolean {
 	return !worktrees.some(
 		({ id, isMain }) => id === path || (isMain && worktreeIds.includes(id)),
+	);
+}
+
+/**
+ * Whether a listed workspace keeps its root when `addedPath`, another folder of
+ * it, is added: while that is one of its worktrees, unless the main one is
+ * added. A linked one can go at any time, and the workspace would no longer
+ * open. A root that was not among the worktrees before is a link to one, and
+ * only opening it tells whether that still works.
+ */
+export function keepsRoot(
+	{ repository, worktrees: known, persistedSnapshot }: AppWorkspace,
+	addedPath: string,
+	worktrees: ListedWorktree[],
+): boolean {
+	const { rootPath } = repository;
+	const wasListed =
+		known.some(({ id }) => id === rootPath) ||
+		persistedSnapshot?.snapshot.worktreeSessions.some(
+			({ worktreeId }) => worktreeId === rootPath,
+		);
+	return (
+		addedPath !== rootPath &&
+		!worktrees.some(({ id, isMain }) => isMain && id === addedPath) &&
+		(!wasListed || worktrees.some(({ id }) => id === rootPath))
 	);
 }
 
