@@ -574,6 +574,9 @@
 		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 		max-width: 320px;
 		font-size: 13px;
+		/* An open dialog turns them off for the body; the click would reach its
+		 * backdrop and close it. */
+		pointer-events: auto;
 	}
 
 	.shell-toast__action {
