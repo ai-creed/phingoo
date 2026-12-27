@@ -132,6 +132,7 @@ export type UseWorkspaceLifecycle = {
 	 * What git lists for a workspace, to bring a loaded one in line with. While
 	 * the main process already works at a new path of it and its sessions are not
 	 * there yet, this waits for them: applied to the old ones, it would end them.
+	 * An add that has failed since its opening is finished first.
 	 */
 	readWorktrees: (workspaceId: string) => Promise<Worktree[]>;
 	restoreWorkspace: (
@@ -774,9 +775,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	 * Adds of one workspace take turns from the moment they are opened. Only the
 	 * answer names the workspace, so an opening without one holds up nothing.
 	 */
-	const addFolder = useCallback(
-		async (path: string) => {
-			const added = await workspace.openRepository(path);
+	const finishAdd = useCallback(
+		(added: RegisteredRepository) => {
 			const { workspaceId, repository } = added;
 			const earlier = rootsRef.current.get(workspaceId)?.settled;
 			const adding = Promise.resolve(earlier).then(() => takeIn(added));
@@ -789,32 +789,35 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 	const readWorktrees = useCallback(
 		async (workspaceId: string) => {
-			for (;;) {
-				const root = rootsRef.current.get(workspaceId);
+			const currentRoot = () => rootsRef.current.get(workspaceId);
+			const hasSessionsElsewhere = (root: Repository) => {
 				const entry = appWorkspacesRef.current.workspacesById[workspaceId];
-				if (root?.repository.rootPath !== entry?.repository.rootPath) {
-					await root?.settled;
+				return (
+					!!entry?.workspaceState && entry.repository.rootPath !== root.rootPath
+				);
+			};
+			for (;;) {
+				const root = currentRoot();
+				if (root && hasSessionsElsewhere(root.repository)) {
+					await root.settled;
+					// The add could not list the worktrees, and nobody else is at it.
+					if (root === currentRoot() && hasSessionsElsewhere(root.repository)) {
+						await finishAdd({ workspaceId, repository: root.repository });
+					}
+					continue;
 				}
 				const worktrees = await repositoryClient.listWorktrees(workspaceId);
-				// It may be a listing of the folder before.
-				if (root !== rootsRef.current.get(workspaceId)) continue;
-				if (root) {
-					// Still to be done if the add could not list them.
-					void followTo({
-						workspaceId,
-						repository: root.repository,
-						worktrees,
-					});
-				}
-				return worktrees;
+				// Otherwise it may be a listing of the folder before.
+				if (root === currentRoot()) return worktrees;
 			}
 		},
-		[appWorkspacesRef, followTo],
+		[appWorkspacesRef, finishAdd],
 	);
 
 	const handleLoadPath = useCallback(
 		async (path: string) => {
-			const { workspaceId, warning } = await addFolder(path);
+			const added = await workspace.openRepository(path);
+			const { workspaceId, warning } = await finishAdd(added);
 			setRestoreWarning(warning);
 			// What was added is shown, whatever else was asked for meanwhile.
 			beginRequest();
@@ -824,7 +827,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			setWorkspacePickerOpen(false);
 		},
 		[
-			addFolder,
+			finishAdd,
 			beginRequest,
 			showWorkspace,
 			setError,

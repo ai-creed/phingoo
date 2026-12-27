@@ -146,6 +146,71 @@ describe("an add of a moved folder that is opened, and whose listing", () => {
 	});
 });
 
+describe("an add of a linked folder that is opened, and whose listing fails", () => {
+	const roots = (app: App) => [appRoot(app), backend.roots[B]];
+	const startAdd = async () => {
+		const app = await start();
+		backend.fails = ["list worktrees"];
+		await app.add(LINKED);
+		backend.fails = [];
+		return app;
+	};
+
+	it("keeps the root of the workspace at the next refresh", async () => {
+		const app = await startAdd();
+
+		await app.refresh();
+		expect(roots(app)).toEqual([MAIN, MAIN]);
+
+		await app.removeWorktree(LINKED);
+		await app.createWorktree("new");
+		expect(sessions(app, B)).toEqual([MAIN, `${MAIN}/.worktrees/new`]);
+	});
+
+	it("makes it the root if the one before is gone", async () => {
+		const app = await startAdd();
+		delete backend.folders[MAIN];
+		backend.worktrees[B] = [worktree("/bare", true), worktree(LINKED, false)];
+
+		await app.refresh();
+
+		expect(roots(app)).toEqual([LINKED, LINKED]);
+		expect(app.session(B, LINKED)?.note).toBe(`saved ${LINKED}`);
+	});
+
+	it("is finished once by two refreshes", async () => {
+		const app = await startAdd();
+		backend.holds = ["open", "list worktrees"];
+
+		await app.refresh();
+		await app.refresh();
+		const calls: string[][] = [];
+		while (backend.held.length > 0) {
+			calls.push(backend.held.map(({ call }) => call));
+			await app.release();
+		}
+
+		expect(roots(app)).toEqual([MAIN, MAIN]);
+		expect(calls).toEqual([
+			["list worktrees"],
+			["open"],
+			["list worktrees", "list worktrees"],
+			["list worktrees"],
+		]);
+	});
+
+	it("is still to be finished after a refresh that fails too", async () => {
+		const app = await startAdd();
+		backend.fails = ["list worktrees"];
+		await app.refresh();
+		backend.fails = [];
+
+		await app.refresh();
+
+		expect(roots(app)).toEqual([MAIN, MAIN]);
+	});
+});
+
 it.each([["open"], ["list worktrees"]] as const)(
 	"both sides stay in one folder when the root is to be kept and '%s' fails then",
 	async (call) => {
@@ -218,6 +283,23 @@ describe("in any order", () => {
 		await inEveryOrder(begin, [add(OTHER), add(MAIN)], async (app) => {
 			expect([appRoot(app), backend.roots[B]]).toEqual([MAIN, MAIN]);
 			expect(app.active()).toBe(B);
+			expect(app.session(B, LINKED)?.note).toBe(`saved ${LINKED}`);
+			expect(app.hidden()).toEqual([]);
+		});
+	});
+
+	it("the root is kept when a refresh finishes an add and another comes", async () => {
+		const begin = async () => {
+			const app = await start();
+			backend.worktrees[B] = list(MAIN, LINKED, OTHER);
+			backend.fails = ["list worktrees"];
+			await app.add(LINKED);
+			backend.fails = [];
+			return app;
+		};
+		const refresh: Step = (app) => app.refresh();
+		await inEveryOrder(begin, [refresh, add(OTHER)], async (app) => {
+			expect([appRoot(app), backend.roots[B]]).toEqual([MAIN, MAIN]);
 			expect(app.session(B, LINKED)?.note).toBe(`saved ${LINKED}`);
 			expect(app.hidden()).toEqual([]);
 		});
