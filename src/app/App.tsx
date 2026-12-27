@@ -1070,11 +1070,7 @@ function AppContent() {
 	// Spawns a session, registers it as a process, and sends the command; uses a
 	// "collab: <agent>" label so the terminals are identifiable.
 	const launchCollabTerminal = useCallback(
-		async (
-			command: string,
-			slotIndex?: number,
-			hasJumped?: () => boolean,
-		) => {
+		async (command: string, slotIndex?: number, hasJumped?: () => boolean) => {
 			if (!activeWorktree || !activeWorkspaceId) return;
 			const targetWorkspaceId = activeWorkspaceId;
 			const targetWorktree = activeWorktree;

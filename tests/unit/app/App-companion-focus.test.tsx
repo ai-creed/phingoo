@@ -246,7 +246,6 @@ import {
 	git,
 	plugins,
 	repository,
-	terminals,
 	workspace,
 } from "../../../src/lib/desktop-client";
 
