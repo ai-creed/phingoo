@@ -762,6 +762,9 @@ test.describe("auto-runs board", () => {
 			"true",
 		);
 
+		await h.page.getByRole("button", { name: "Open note" }).click();
+		const note = h.page.getByRole("textbox", { name: "Session note" });
+		await note.fill("of the main session");
 		await runView(detached).getByRole("button", { name: "‹ runs" }).click();
 		await boardRow(detached, supervised.id).click();
 		await runView(detached)
@@ -774,6 +777,7 @@ test.describe("auto-runs board", () => {
 			"data-selected",
 			"true",
 		);
+		await expect(note).toHaveCount(0);
 		await expectTerminalFocused(h.page, supervising, "from-the-window");
 		await expect(dashboard(h.page)).toHaveCount(0);
 	});

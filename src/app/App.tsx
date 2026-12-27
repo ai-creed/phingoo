@@ -1387,7 +1387,11 @@ function AppContent() {
 		selectTerminal: handleSelectTerminal,
 		dispatchTo: createScopedWorkspaceDispatch,
 		workAreaWidth,
-		requestTerminalFocus: terminalFocus.requestTerminalFocus,
+		requestTerminalFocus: (terminalSessionId) => {
+			// The sheet's focus trap would take the focus back.
+			setNoteSheetOpen(false);
+			terminalFocus.requestTerminalFocus(terminalSessionId);
+		},
 		openRunInOverlay: openRunInInsights,
 		closeInsights,
 		showError: (message) => {

@@ -7,6 +7,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import type { AutoRunJump } from "../../../shared/contracts/auto-runs";
 
 let terminalIdCounter = 0;
 
@@ -487,6 +488,49 @@ describe("App companion viewer focus", () => {
 			await waitFor(() => expect(presentationOf()).toBe("full"));
 			expect(viewerRoot()).not.toBe(document.activeElement);
 		});
+	});
+
+	// Raising the main window focuses the note again before the jump comes, and
+	// from then on the sheet's focus trap holds it.
+	it("a jump to a terminal takes the focus out of an open session note", async () => {
+		pinRail(false);
+		let jump: (target: AutoRunJump) => void = () => {};
+		Object.assign(window.phingoo!, {
+			autoRuns: {
+				onState: () => () => {},
+				getState: () => new Promise(() => {}),
+				onJump: (listener: typeof jump) => {
+					jump = listener;
+					return () => {};
+				},
+			},
+		});
+		const xterm = document.body.appendChild(document.createElement("textarea"));
+		try {
+			await loadRepository();
+			await addShell();
+			const [[terminalSessionId, term]] = terms;
+			term.focus.mockImplementation(() => xterm.focus());
+			fireEvent.click(screen.getByRole("button", { name: "Open note" }));
+			const note = await screen.findByRole("textbox", { name: "Session note" });
+			fireEvent.change(note, { target: { value: "typed" } });
+			note.blur();
+			note.focus();
+
+			jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
+
+			await waitFor(() => expect(document.activeElement).toBe(xterm));
+			expect(
+				screen.queryByRole("textbox", { name: "Session note" }),
+			).toBeNull();
+			fireEvent.click(screen.getByRole("button", { name: "Open note" }));
+			expect(
+				await screen.findByRole("textbox", { name: "Session note" }),
+			).toHaveValue("typed");
+		} finally {
+			xterm.remove();
+			unpinRail();
+		}
 	});
 
 	it("opening the split does not move focus to the terminal", async () => {
