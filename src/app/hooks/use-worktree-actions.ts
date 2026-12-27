@@ -13,7 +13,9 @@ import {
 	repository as repositoryClient,
 	terminals,
 } from "../../lib/desktop-client";
+import { watchJumps } from "../../lib/last-jump";
 import type { UseActiveWorkspace } from "./use-active-workspace";
+import type { RefreshWorktreeInventory } from "./use-worktree-inventory";
 
 type Options = Pick<
 	UseActiveWorkspace,
@@ -45,9 +47,7 @@ type Options = Pick<
 	stopSession: (sessionId: string) => Promise<void>;
 	removeSession: (sessionId: string) => void;
 	forgetDefaultShellEnsuredForWorktree: (worktreeId: string) => void;
-	refreshWorktreeInventory: (options?: {
-		preferredSelectedWorktreeId?: string | null;
-	}) => Promise<void>;
+	refreshWorktreeInventory: RefreshWorktreeInventory;
 };
 
 export type UseWorktreeActions = {
@@ -128,6 +128,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 
 	const handleConfirmCreateWorktree = useCallback(async () => {
 		if (!createPreview || !workspaceId) return;
+		const hasJumped = watchJumps();
 		setCreateBusy(true);
 		try {
 			const created = await repositoryClient.createWorktree(
@@ -140,6 +141,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 			// silently drops the user's typed title.
 			await refreshWorktreeInventory({
 				preferredSelectedWorktreeId: created.id,
+				hasJumped,
 			});
 			if (createSessionTitle.trim()) {
 				createScopedWorkspaceDispatch(workspaceId)({

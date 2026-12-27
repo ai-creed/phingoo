@@ -12,7 +12,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "../../../src/components/ui/dropdown-menu";
-import { endJump } from "../../../src/lib/last-jump";
+import { runJump } from "../../../src/lib/last-jump";
 
 type Props = { onCloseAutoFocus?: (event: Event) => void };
 
@@ -81,16 +81,16 @@ describe.each(menus)("%s that has closed", (_, view, press) => {
 		await new Promise((done) => setTimeout(done, 20));
 	};
 
-	beforeEach(() => endJump({ terminalSessionId: "t1", end: () => {} }));
+	const jump = (terminalSessionId?: string, end = () => {}) =>
+		runJump(async (arrive) => arrive({ terminalSessionId, end }));
+
+	beforeEach(() => jump("t1"));
 
 	it("leaves the focus with the terminal that a jump went to meanwhile", async () => {
 		await open();
 
 		escape();
-		endJump({
-			terminalSessionId: "t1",
-			end: () => inTerminal("t1").focus(),
-		});
+		await jump("t1", () => inTerminal("t1").focus());
 		await closed();
 
 		expect(document.activeElement).toBe(inTerminal("t1"));
@@ -113,6 +113,16 @@ describe.each(menus)("%s that has closed", (_, view, press) => {
 
 		fireEvent.click(item);
 		inTerminal("t2").focus();
+		await closed();
+
+		expect(document.activeElement).toBe(opener());
+	});
+
+	it("gives it back if the jump went to a session", async () => {
+		await open();
+
+		escape();
+		await jump();
 		await closed();
 
 		expect(document.activeElement).toBe(opener());

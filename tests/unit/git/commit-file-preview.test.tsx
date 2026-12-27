@@ -8,7 +8,7 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 
 import { CommitList } from "../../../src/features/git/components/CommitList";
 import { git } from "../../../src/lib/desktop-client";
-import { endJump } from "../../../src/lib/last-jump";
+import { runJump } from "../../../src/lib/last-jump";
 
 const commit = { sha: "abc", shortSha: "abc", subject: "one" };
 const file = { path: "R.md", oldPath: null, status: "M" } as const;
@@ -17,7 +17,7 @@ describe("the preview of a file of a commit", () => {
 	it.each([
 		["opens once the file is read", false, true, 1],
 		["opens if the file cannot be read", false, false, 1],
-		["does not open over the terminal of a jump", true, true, 0],
+		["does not open over what a jump has gone to", true, true, 0],
 		["does not open there without its file", true, false, 0],
 	])("%s", async (_, isJumping, isRead, dialogs) => {
 		let end = () => {};
@@ -46,7 +46,7 @@ describe("the preview of a file of a commit", () => {
 		);
 		fireEvent.contextMenu(screen.getByText("R.md"));
 		fireEvent.click(await screen.findByRole("menuitem", { name: "Preview" }));
-		if (isJumping) endJump({ terminalSessionId: "t1", end: () => {} });
+		if (isJumping) await runJump(async (arrive) => arrive({ end: () => {} }));
 
 		await act(async () => end());
 

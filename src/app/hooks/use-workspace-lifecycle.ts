@@ -48,6 +48,7 @@ import {
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
 import { commandSubmitKey } from "../../lib/command-submit-key";
+import { watchJumps } from "../../lib/last-jump";
 import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
 import {
 	discardPanes,
@@ -1019,14 +1020,18 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 	const handleLoadPath = useCallback(
 		async (path: string) => {
+			const hasJumped = watchJumps();
 			const { workspaceId, warning } = await roots.openAdded(path, takeIn);
 			const lasting: (string | null)[] = [...blockedRef.current.values()];
 			setRestoreWarning(
 				warning ?? ((shown) => (lasting.includes(shown) ? shown : null)),
 			);
-			// What was added is shown, whatever else was asked for meanwhile.
-			beginRequest();
-			await showWorkspace(workspaceId);
+			// What was added is shown, also after a click on a row, but not over
+			// what a jump has gone to since. That one may still be loading.
+			if (!hasJumped()) {
+				beginRequest();
+				await showWorkspace(workspaceId);
+			}
 			setError(null);
 			setStartupError(null);
 			setWorkspacePickerOpen(false);

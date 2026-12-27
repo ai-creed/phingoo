@@ -22,7 +22,7 @@ import {
 	type WorkspaceAction,
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
-import { endJump } from "../../lib/last-jump";
+import { runJump } from "../../lib/last-jump";
 import type {
 	SelectedPane,
 	UseWorktreeSelection,
@@ -117,20 +117,22 @@ function jumpTo(
 	latest: MutableRefObject<Options>,
 ): Promise<void> {
 	const { selectMainWorktree, selectTerminal } = latest.current;
-	if (target.kind === "workspace") {
-		return selectMainWorktree(target.workspaceId, () =>
-			latest.current.closeInsights(),
-		);
-	}
-	const { workspaceId, terminalSessionId } = target;
-	return selectTerminal(workspaceId, terminalSessionId, (pane) => {
-		const end = () => {
-			cancelLookups();
-			uncoverPane(pane, latest.current);
-			latest.current.requestTerminalFocus(terminalSessionId);
-			latest.current.closeInsights();
-		};
-		endJump({ terminalSessionId, end });
+	return runJump((arrive) => {
+		if (target.kind === "workspace") {
+			return selectMainWorktree(target.workspaceId, () =>
+				arrive({ end: () => latest.current.closeInsights() }),
+			);
+		}
+		const { workspaceId, terminalSessionId } = target;
+		return selectTerminal(workspaceId, terminalSessionId, (pane) => {
+			const end = () => {
+				cancelLookups();
+				uncoverPane(pane, latest.current);
+				latest.current.requestTerminalFocus(terminalSessionId);
+				latest.current.closeInsights();
+			};
+			arrive({ terminalSessionId, end });
+		});
 	});
 }
 

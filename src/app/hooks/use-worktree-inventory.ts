@@ -19,6 +19,8 @@ type Options = Pick<
 
 export type RefreshWorktreeInventory = (options?: {
 	preferredSelectedWorktreeId?: string | null;
+	/** Asked as it would be selected: a jump that came later has the last word. */
+	hasJumped?: () => boolean;
 }) => Promise<void>;
 
 /**
@@ -63,6 +65,7 @@ export function useWorktreeInventory(
 			if (
 				preferredId &&
 				latest.some(({ id }) => id === preferredId) &&
+				!refreshOptions?.hasJumped?.() &&
 				appWorkspacesRef.current.activeWorkspaceId === workspaceId
 			) {
 				dispatch({ type: "session/selectWorktree", worktreeId: preferredId });

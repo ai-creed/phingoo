@@ -1,12 +1,31 @@
-type Jump = { terminalSessionId: string; end: () => void };
+/** Without a terminal it goes to a session. */
+type Jump = { terminalSessionId?: string; end: () => void };
 
 let last: Jump | null = null;
 
-/** Ends a jump at its terminal, which nothing may take the focus from by itself. */
-export const endJump = (jump: Jump): void => {
-	last = jump;
-	jump.end();
-};
+let pressed = 0;
+let arrived = 0;
+const underWay = new Set<number>();
+
+/**
+ * Runs a jump. `go` calls `arrive` in the step in which it shows its target, and
+ * from then on nothing may take the focus from its terminal by itself.
+ */
+export async function runJump(
+	go: (arrive: (jump: Jump) => void) => Promise<void>,
+): Promise<void> {
+	const id = ++pressed;
+	underWay.add(id);
+	try {
+		await go((jump) => {
+			arrived = id;
+			last = jump;
+			jump.end();
+		});
+	} finally {
+		underWay.delete(id);
+	}
+}
 
 const isFocusAtJump = (): boolean => {
 	const pane = document.activeElement?.closest("[data-terminal-session-id]");
@@ -16,10 +35,13 @@ const isFocusAtJump = (): boolean => {
 	);
 };
 
-/** Tells later whether a jump has come since this call. */
+/**
+ * Tells later whether the operator has pressed for a jump since this call. One
+ * that has failed or was canceled does not count.
+ */
 export const watchJumps = () => {
-	const before = last;
-	return (): boolean => last !== before;
+	const before = pressed;
+	return (): boolean => [arrived, ...underWay].some((id) => id > before);
 };
 
 /**
