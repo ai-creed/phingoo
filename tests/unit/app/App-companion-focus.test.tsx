@@ -871,9 +871,11 @@ describe("App companion viewer focus", () => {
 			});
 
 			it.each([
-				["leaves the focus where a jump took it", true],
-				["takes the focus without one", false],
-			])("an agent that waited for the collab %s", async (_, isJumping) => {
+				["leaves the focus where a jump took it", "since"],
+				["takes the focus without a jump", "never"],
+				["takes the focus if the jump was before its order", "before"],
+				["takes the focus if the operator has left the jump", "left"],
+			])("an agent that waited for the collab %s", async (_, jumped) => {
 				vi.mocked(plugins.list).mockResolvedValue([
 					{
 						id: "whisper",
@@ -898,13 +900,16 @@ describe("App companion viewer focus", () => {
 					);
 				const terminalSessionId = await started(() => void addShell());
 				const area = focusable(terminalSessionId);
-				await started(() => void launch("claude"));
-				await launch("codex");
-				await screen.findByTestId("agent-queued-codex");
-				if (isJumping) {
+				const arrive = async () => {
 					jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
 					await waitFor(() => expect(focused()).toBe(area));
-				}
+				};
+				const first = await started(() => void launch("claude"));
+				if (jumped === "before") await arrive();
+				await launch("codex");
+				await screen.findByTestId("agent-queued-codex");
+				if (jumped === "since" || jumped === "left") await arrive();
+				if (jumped === "left") focusable(first).focus();
 
 				nextFocusable();
 				const late = await started(() =>
@@ -924,9 +929,9 @@ describe("App companion viewer focus", () => {
 				await settled();
 
 				expect(paneOf(late)).toBeInTheDocument();
-				expect(paneOf(isJumping ? terminalSessionId : late)).toContainElement(
-					focused(),
-				);
+				expect(
+					paneOf(jumped === "since" ? terminalSessionId : late),
+				).toContainElement(focused());
 			});
 		});
 

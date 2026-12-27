@@ -265,6 +265,17 @@ describe("the draft of a new comment", () => {
 
 		expect(document.activeElement).toBe(field());
 	});
+
+	it("leaves the focus alone when it is drawn again", async () => {
+		const { app } = await editing();
+		await click(app, "Cancel");
+		await draft(app);
+		terminal.focus();
+
+		await type(app, "new, and more");
+
+		expect(document.activeElement).toBe(terminal);
+	});
 });
 
 describe("the answer of a save", () => {

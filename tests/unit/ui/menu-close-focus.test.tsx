@@ -14,10 +14,7 @@ import {
 } from "../../../src/components/ui/dropdown-menu";
 import { endJump } from "../../../src/lib/last-jump";
 
-type Props = {
-	onSelect?: () => void;
-	onCloseAutoFocus?: (event: Event) => void;
-};
+type Props = { onCloseAutoFocus?: (event: Event) => void };
 
 const terminal = (terminalSessionId: string) => (
 	<div data-terminal-session-id={terminalSessionId}>
@@ -31,11 +28,11 @@ const opener = () => screen.getByText("open");
 const menus: [string, (props: Props) => React.ReactNode, () => void][] = [
 	[
 		"a dropdown menu",
-		({ onSelect, ...props }) => (
+		(props) => (
 			<DropdownMenu>
 				<DropdownMenuTrigger>open</DropdownMenuTrigger>
 				<DropdownMenuContent {...props}>
-					<DropdownMenuItem onSelect={onSelect}>item</DropdownMenuItem>
+					<DropdownMenuItem>item</DropdownMenuItem>
 				</DropdownMenuContent>
 			</DropdownMenu>
 		),
@@ -43,13 +40,13 @@ const menus: [string, (props: Props) => React.ReactNode, () => void][] = [
 	],
 	[
 		"a context menu",
-		({ onSelect, ...props }) => (
+		(props) => (
 			<ContextMenu>
 				<ContextMenuTrigger asChild>
 					<button type="button">open</button>
 				</ContextMenuTrigger>
 				<ContextMenuContent {...props}>
-					<ContextMenuItem onSelect={onSelect}>item</ContextMenuItem>
+					<ContextMenuItem>item</ContextMenuItem>
 				</ContextMenuContent>
 			</ContextMenu>
 		),
@@ -111,10 +108,11 @@ describe.each(menus)("%s that has closed", (_, view, press) => {
 		expect(document.activeElement).toBe(opener());
 	});
 
-	it("gives it back also from what an item gave it to", async () => {
-		const item = await open({ onSelect: () => inTerminal("t2").focus() });
+	it("gives it back also from a terminal that an item has started", async () => {
+		const item = await open();
 
 		fireEvent.click(item);
+		inTerminal("t2").focus();
 		await closed();
 
 		expect(document.activeElement).toBe(opener());
