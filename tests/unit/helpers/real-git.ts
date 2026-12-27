@@ -22,6 +22,8 @@ export function makeRepository(main: string, ...linked: string[]) {
 	for (const path of linked) git(main, "worktree", "add", "-q", path);
 }
 
+type Call = "openRepository" | "listWorktrees";
+
 /**
  * Puts the app's own services behind the fake client: repositories are opened
  * and listed as the main process does it, in a folder that `clean` removes.
@@ -30,9 +32,14 @@ export function useRealGit() {
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "git-")));
 	const service = new WorktreeService();
 	let registry = new WorkspaceRegistryService();
-	const working = async <T>(work: () => Promise<T>) => {
+	let failing: Call | null = null;
+	const working = async <T>(work: () => Promise<T>, call?: Call) => {
 		backend.working++;
 		try {
+			if (call && failing === call) {
+				failing = null;
+				throw new Error(`${call} failed once`);
+			}
 			return await work();
 		} finally {
 			backend.working--;
@@ -46,7 +53,7 @@ export function useRealGit() {
 					workspaceId: `workspace:${repository.repoId}`,
 					repository,
 				});
-			}),
+			}, "openRepository"),
 	);
 	vi.spyOn(desktopClient.repository, "listWorktrees").mockImplementation(
 		(workspaceId) =>
@@ -54,7 +61,7 @@ export function useRealGit() {
 				const listed = await service.listWorktrees(registry.get(workspaceId));
 				backend.worktrees[workspaceId] = listed;
 				return listed;
-			}),
+			}, "listWorktrees"),
 	);
 	vi.spyOn(desktopClient.repository, "removeWorktree").mockImplementation(
 		(workspaceId, worktreeId) =>
@@ -75,6 +82,8 @@ export function useRealGit() {
 		get registry() {
 			return registry;
 		},
+		/** The next call of this kind fails; with `null`, none does any more. */
+		failOnce: (call: Call | null) => void (failing = call),
 		/** The app is quit: no folder is open in the main process any more. */
 		quit: () => {
 			registry = new WorkspaceRegistryService();

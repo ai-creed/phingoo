@@ -76,23 +76,30 @@ export function createWorkspaceRoots({
 		return undefined;
 	};
 
-	const settle = async (workspaceId: string) => {
+	const settle = async (workspaceId: string, added?: Repository) => {
 		const entry = entryOf(workspaceId);
 		const opened = roots.get(workspaceId);
 		if (!entry || !opened) return;
 		const { rootPath } = entry.repository;
 		if (opened.rootPath === rootPath) return;
-		const own = await findOwn(workspaceId, knownRepository(entry));
-		const repository = own ?? opened;
-		if (repository.rootPath !== rootPath) setRoot(workspaceId, repository);
+		const known = knownRepository(entry);
+		const own = await findOwn(workspaceId, known);
+		// The link of another workspace can lead to this one. That does not tell
+		// where a linked worktree is that is away.
+		const elsewhere = known.isLinked ? undefined : opened;
+		const repository = own ?? added ?? elsewhere;
+		if (repository && repository.rootPath !== rootPath) {
+			setRoot(workspaceId, repository);
+		}
 	};
 
 	const inTurn = async <T>(
 		workspaceId: string,
 		work: () => Promise<T>,
+		added?: Repository,
 	): Promise<T> => {
 		while (turns.has(workspaceId)) await turns.get(workspaceId);
-		const working = work().finally(() => settle(workspaceId));
+		const working = work().finally(() => settle(workspaceId, added));
 		const end = () => void turns.delete(workspaceId);
 		turns.set(workspaceId, working.then(end, end));
 		return working;
@@ -112,13 +119,18 @@ export function createWorkspaceRoots({
 	const openFor = async <T>(
 		opening: () => Promise<RegisteredRepository>,
 		use: Use<T>,
+		isAdded = false,
 	): Promise<T> => {
 		let opened = await opening();
 		while (turns.has(opened.workspaceId)) {
 			await turns.get(opened.workspaceId);
 			opened = await opening();
 		}
-		return inTurn(opened.workspaceId, () => use(opened));
+		return inTurn(
+			opened.workspaceId,
+			() => use(opened),
+			isAdded ? opened.repository : undefined,
+		);
 	};
 
 	return {
@@ -135,14 +147,18 @@ export function createWorkspaceRoots({
 		 * root. `makeWay` comes before, when nobody waits for that workspace yet.
 		 */
 		openAdded: <T>(path: string, makeWay: Use<void>, use: Use<T>) =>
-			openFor(async () => {
-				const opened = await open(path);
-				await makeWay(opened).catch((error) => {
-					letGo(opened);
-					throw error;
-				});
-				return opened;
-			}, use),
+			openFor(
+				async () => {
+					const opened = await open(path);
+					await makeWay(opened).catch((error) => {
+						letGo(opened);
+						throw error;
+					});
+					return opened;
+				},
+				use,
+				true,
+			),
 
 		/** Opens a loaded workspace where its repository is by now. */
 		openAgain: <T>(entry: AppWorkspace, use: Use<T>) =>
@@ -168,6 +184,7 @@ export function createWorkspaceRoots({
 			findOwn(workspaceId, {
 				repoId: repository.repoId,
 				folders: [repository.rootPath],
+				isLinked: false,
 				ids: [],
 			}),
 	};

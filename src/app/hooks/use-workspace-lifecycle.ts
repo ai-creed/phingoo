@@ -25,6 +25,7 @@ import {
 	workspace,
 } from "../../lib/desktop-client";
 import {
+	folderOf,
 	keepsRoot,
 	knownRepository,
 	leadsElsewhere,
@@ -522,7 +523,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			const { workspaceId, repository, worktrees } = opened;
 			const { state, snapshot } = await restoreInto(
 				opened,
-				original,
+				original && {
+					...original,
+					// If the root has gone ahead, the ids are still those of this folder.
+					repositoryPath: entry?.sessionsRoot ?? original.repositoryPath,
+				},
 				!entry || entry.workspaceId === workspaceId,
 			);
 
@@ -754,16 +759,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		async ({ workspaceId, repository, worktrees }: OpenedRepository) => {
 			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
 			if (!entry?.workspaceState) return;
-			const rootPath = entry.sessionsRoot ?? entry.repository.rootPath;
 			const was = entry.workspaceState;
 			const { selectedWorktreeId, sessionsByWorktreeId } = was;
-			const ids = new Set(Object.keys(sessionsByWorktreeId));
-			for (const { worktreeId } of was.pendingRestoreSessions) {
-				ids.add(worktreeId);
-			}
 			const movedIds = movedWorktreeIds(
-				{ rootPath, ids: [...ids], selectedId: selectedWorktreeId },
-				repository.rootPath,
+				{
+					openedAt: entry.sessionsRoot ?? folderOf(entry.repository),
+					ids: knownRepository(entry).ids,
+					selectedId: selectedWorktreeId,
+				},
+				folderOf(repository),
 				worktrees,
 			);
 			const placeOf = (id: string) => movedIds[id] ?? id;
@@ -922,15 +926,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				const entry = appWorkspacesRef.current.workspacesById[workspaceId];
 				const state = entry?.workspaceState;
 				if (state) {
-					const { repository, sessionsRoot, worktrees } = entry;
-					const ids = worktrees.map(({ id }) => id);
+					const ids = entry.worktrees.map(({ id }) => id);
 					const mainId = listed && movedMainId(ids, listed);
 					const isElsewhere = listed
-						? !!sessionsRoot || (!!mainId && mainId !== followedTo)
-						: // The folder of a worktree can be away for a moment. If that is
-							// the root, its session would end in any other one.
-							!ids.includes(repository.rootPath);
-					if (isElsewhere) {
+						? !!entry.sessionsRoot || (!!mainId && mainId !== followedTo)
+						: knownRepository(entry).folders.length > 1;
+					// The main process could not go back to a linked worktree that was
+					// away: this is the listing of another folder.
+					const isAway = root && root.rootPath !== entry.repository.rootPath;
+					if (isElsewhere || isAway) {
 						followedTo = mainId || undefined;
 						await goAlong(entry);
 						continue;

@@ -748,13 +748,6 @@ describe("relocateSnapshot", () => {
 			["/repos/B", "/repos/B-f"],
 		],
 		[
-			"it is opened at a link to a folder",
-			wasIn("/repos/B-f", "/repos/B", "/repos/B-f"),
-			"/link",
-			listed("/repos/B", "/repos/C-f"),
-			["/repos/B", "/repos/B-f"],
-		],
-		[
 			"git still lists the saved one",
 			wasIn("/repos/B-f", "/repos/B", "/repos/B-f"),
 			"/repos/new",
@@ -783,6 +776,27 @@ describe("relocateSnapshot", () => {
 			["/new", "/new/g", "/new/f"],
 		],
 	])("does not take the opened worktree for the saved one when %s", expectIds);
+
+	it.each([
+		["the main folder", "/repos/B", ["/repos/B", "/repos/B-f"]],
+		["the moved one", "/repos/C-f", ["/repos/B", "/repos/C-f"]],
+		["the moved one, not listed yet", "/repos/D-f", ["/repos/B", "/repos/D-f"]],
+	])(
+		"follows the linked worktree it was saved at to where a link leads: %s",
+		(_, realPath, ids) => {
+			const { snapshot } = relocateSnapshot(
+				wasIn("/repos/B-f", "/repos/B", "/repos/B-f"),
+				{ rootPath: "/link", realPath, repoId: null },
+				listed("/repos/B", "/repos/C-f"),
+				true,
+			);
+
+			expect(snapshot.repositoryPath).toBe("/link");
+			expect(snapshot.worktreeSessions.map((each) => each.worktreeId)).toEqual(
+				ids,
+			);
+		},
+	);
 
 	it.each<[string, WorkspaceSnapshot, string, ReturnType<typeof listed>]>([
 		[

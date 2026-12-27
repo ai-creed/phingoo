@@ -9,8 +9,9 @@ export type AppWorkspace = {
 	workspaceId: string;
 	repository: Repository;
 	/**
-	 * The root before that of `repository`, while the sessions have not followed
-	 * from there yet: their worktree ids, which are paths, are still the old ones.
+	 * The folder that was opened before that of `repository`, while the sessions
+	 * have not followed from there yet: their worktree ids, which are paths, are
+	 * still the old ones.
 	 */
 	sessionsRoot?: string;
 	worktrees: Worktree[];

@@ -1,7 +1,7 @@
 import type { AppWorkspace } from "../../../../shared/models/app-workspace";
 import type { Repository } from "../../../../shared/models/repository";
 import type { Worktree } from "../../../../shared/models/worktree";
-import { relocateState } from "./workspace-persistence";
+import { folderOf, relocateState } from "./workspace-persistence";
 import { workspaceReducer, type WorkspaceState } from "./workspace-state";
 
 export type AppWorkspacesState = {
@@ -140,7 +140,7 @@ export function appWorkspacesReducer(
 				[action.workspaceId]: {
 					...existing,
 					repository,
-					sessionsRoot: existing.sessionsRoot ?? existing.repository.rootPath,
+					sessionsRoot: existing.sessionsRoot ?? folderOf(existing.repository),
 					// What is saved of a workspace that is not loaded.
 					persistedSnapshot: saved && {
 						...saved,
