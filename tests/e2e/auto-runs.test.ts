@@ -782,6 +782,61 @@ test.describe("auto-runs board", () => {
 		await expect(dashboard(h.page)).toHaveCount(0);
 	});
 
+	test("a jump from the detached window waits until New session is closed", async () => {
+		h = setUp();
+		await launch(h);
+		await openRepo(h);
+		const main = mainSessionButton(h.page);
+		const feature = featureSessionButton(h.page);
+		await selectSession(h.page, feature);
+		const supervising = await visibleTerminalSessionId(h.page);
+		await selectSession(h.page, main);
+		const run = runIn(h.repo, {
+			id: runId("a1"),
+			name: "supervised",
+			worktree: join(h.repo.repoPath, ".worktrees", "gone"),
+			supervisor: terminalOrigin(supervising),
+		});
+		h.stub.writeAutoRuns(answers([run]));
+
+		await openRunsTab(h.page);
+		const opened = h.app!.waitForEvent("window");
+		await dashboard(h.page).getByTitle("Detach into its own window").click();
+		const detached = await opened;
+		await showRunsTab(detached);
+		await expectBoard(detached, [run.id]);
+		await boardRow(detached, run.id).click();
+		const goTo = runView(detached).getByRole("button", {
+			name: /^go to .* · terminal$/,
+		});
+
+		await h.page.getByRole("button", { name: "New session" }).click();
+		const dialog = h.page.getByRole("dialog", { name: "New session" });
+		const name = dialog.getByLabel("Name");
+		await name.fill("half typed");
+		await goTo.click();
+
+		const message = h.page.locator(".shell-toast").filter({
+			hasText:
+				"Could not go to the session. A dialog is open in the main window.",
+		});
+		await expect(message).toBeVisible();
+		await expect(name).toBeFocused();
+		// The click fails if the dialog or its backdrop is drawn over the message.
+		await message.getByRole("button", { name: "dismiss" }).click();
+		await expect(message).toHaveCount(0);
+		await expect(name).toHaveValue("half typed");
+		await expect(main).toHaveAttribute("data-selected", "true");
+		await expect(feature).toHaveAttribute("data-selected", "false");
+
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await expect(dialog).toHaveCount(0);
+		await goTo.click();
+
+		await expect(feature).toHaveAttribute("data-selected", "true");
+		await expectTerminalFocused(h.page, supervising, "after-the-dialog");
+	});
+
 	test("the detached window's count of completed runs follows capture", async () => {
 		h = setUp();
 		h.stub.writeAutoRuns(answers([]));
