@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReviewCommentService } from "../../../services/review/review-comment-service";
 import { renderApp } from "../helpers/app-hooks";
 import { fromTerminal } from "../helpers/auto-runs-main";
-import { backend } from "../helpers/fake-desktop";
+import { backend, desktopClient } from "../helpers/fake-desktop";
 import {
 	commentIn,
+	startComment,
 	startReviewComments,
 	useDiffView,
 } from "../helpers/open-diff";
@@ -266,6 +267,13 @@ describe("the answer of a save", () => {
 		["nothing happened since", async () => {}],
 		["the file view was closed and opened", ({ app }) => reopen(app)],
 		[
+			"the field of a file view that was opened again has the focus",
+			async ({ app }) => {
+				await reopen(app);
+				field().focus();
+			},
+		],
+		[
 			"a letter was typed and removed again",
 			async ({ app }) => {
 				await type(app, "typedx");
@@ -426,5 +434,126 @@ describe("the answer of a save", () => {
 
 		expect(texts()).toEqual([]);
 		expect(document.activeElement).toBe(terminal);
+	});
+});
+
+describe("the answer of a new comment or a delete", () => {
+	const diff = () => screen.getByTestId("diff-editor");
+	/** As with the mouse, which also focuses the button. */
+	const pressButton = (app: App, name: string, index = 0) =>
+		app.does(() => {
+			const button = screen.getAllByRole("button", { name })[index];
+			button.focus();
+			fireEvent.click(button);
+		});
+	const hold = (method: "create" | "delete") => {
+		let answer = () => {};
+		const call = service[method].bind(service) as (
+			...args: unknown[]
+		) => Promise<unknown>;
+		vi.spyOn(service, method).mockImplementation((async (
+			...args: unknown[]
+		) => {
+			const done = await call(...args);
+			await new Promise<void>((resolve) => (answer = resolve));
+			return done;
+		}) as never);
+		return (app: App) => app.does(() => answer());
+	};
+	const draft = async (app: App) => {
+		await app.does(() => startComment());
+		await type(app, "new");
+		expect(document.activeElement).toBe(field());
+	};
+
+	const actions: [string, "create" | "delete", (app: App) => Promise<void>][] =
+		[
+			[
+				"Enter in a new comment",
+				"create",
+				async (app) => {
+					await draft(app);
+					await app.does(() => fireEvent.keyDown(field(), { key: "Enter" }));
+				},
+			],
+			[
+				"Save of a new comment",
+				"create",
+				async (app) => {
+					await draft(app);
+					await pressButton(app, "Save");
+				},
+			],
+			["Delete", "delete", (app) => pressButton(app, "Delete comment")],
+		];
+
+	describe.each(actions)("%s", (_, method, act) => {
+		const acting = async () => {
+			const { app, board } = await editing();
+			await click(app, "Cancel");
+			await app.does(() => commentIn(service, LINKED, "another", 5));
+			const answer = hold(method);
+			await act(app);
+			expect(service[method]).toHaveBeenCalledOnce();
+			return { app, board, answer };
+		};
+
+		it("gives the focus to the diff", async () => {
+			const { app, answer } = await acting();
+
+			await answer(app);
+
+			expect(fields()).toEqual([]);
+			expect(document.activeElement).toBe(diff());
+		});
+
+		it("leaves it with the terminal that a jump went to", async () => {
+			const { app, board, answer } = await acting();
+			await board.press();
+			expect(app.jumped.at(-1)).toBe("close the board");
+			expect(diff()).toBeInTheDocument();
+			terminal.focus();
+
+			await answer(app);
+
+			expect(document.activeElement).toBe(terminal);
+		});
+
+		it("leaves it with another comment that is being edited", async () => {
+			const { app, answer } = await acting();
+			await app.does(() =>
+				fireEvent.click(
+					screen.getAllByRole("button", { name: "Edit comment" })[0],
+				),
+			);
+			const edited = document.activeElement;
+			expect(edited?.tagName).toBe("TEXTAREA");
+
+			await answer(app);
+
+			expect(document.activeElement).toBe(edited);
+		});
+	});
+
+	it("comes before the thread of a deleted comment has gone", async () => {
+		const { app } = await editing();
+		await click(app, "Cancel");
+		const client = desktopClient.reviewComments as unknown as {
+			list: (worktreeId: string) => Promise<unknown>;
+		};
+		const { list } = client;
+		let answer = () => {};
+		client.list = async (worktreeId) => {
+			await new Promise<void>((resolve) => (answer = resolve));
+			return list(worktreeId);
+		};
+		await pressButton(app, "Delete comment");
+		expect(screen.getByText("old")).toBeInTheDocument();
+		expect(document.activeElement).toBe(diff());
+
+		await app.does(() => answer());
+
+		expect(screen.queryByText("old")).toBeNull();
+		expect(document.activeElement).toBe(diff());
 	});
 });

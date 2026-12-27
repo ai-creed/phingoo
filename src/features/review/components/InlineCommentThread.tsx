@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 import type { ReviewComment } from "../../../../shared/models/review-comment";
 import { commentEdits } from "../logic/comment-edits";
 import type { ThreadActions } from "../logic/inline-thread-mount";
+import { watchThreadFocus } from "../logic/thread-focus";
 
 type Props = {
 	comment: ReviewComment;
@@ -58,12 +59,12 @@ export function InlineCommentThread({
 		if (saving || !draft?.trim()) return;
 		setSaving(true);
 		const endIfSaved = commentEdits.whenSaved(comment.id);
+		const mayMoveFocus = watchThreadFocus();
 		try {
 			if (!(await onSave(draft.trim()))) return;
+			// At once, so that the focus is not found in a field about to go away.
 			const hasEnded = flushSync(endIfSaved);
-			// Unless the operator, or a jump, has taken the focus elsewhere, it went
-			// away with the field.
-			if (hasEnded && document.activeElement === document.body) onEditEnd();
+			if (hasEnded && mayMoveFocus()) onEditEnd();
 		} finally {
 			setSaving(false);
 		}

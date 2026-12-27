@@ -34,6 +34,7 @@ import { useToast } from "../../ui/toast/use-toast";
 import type { DiffEditorRegistry } from "../logic/diff-editor-registry";
 import type { useReviewComments } from "../hooks/use-review-comments";
 import type { ThreadActions } from "../logic/inline-thread-mount";
+import { watchThreadFocus } from "../logic/thread-focus";
 
 type ReviewState = ReturnType<typeof useReviewComments>;
 
@@ -514,6 +515,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 				}}
 				onDelete={async (id) => {
 					const snapshot = reviewState.comments.find((c) => c.id === id);
+					const mayMoveFocus = watchThreadFocus();
 					try {
 						await reviewState.remove(id);
 					} catch (e) {
@@ -534,11 +536,12 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 						},
 					});
 					pendingUndoRef.current = { toastId, snapshot };
-					focusHostEditor(currentFilePath);
+					if (mayMoveFocus()) focusHostEditor(currentFilePath);
 				}}
 				onEditEnd={() => focusHostEditor(currentFilePath)}
 				onSubmitDraft={async () => {
 					if (!addingDraft || addingDraft.body.trim().length === 0) return;
+					const mayMoveFocus = watchThreadFocus();
 					try {
 						await reviewState.create({
 							filePath: addingDraft.filePath,
@@ -550,7 +553,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 							commitSha: addingDraft.commitSha,
 						});
 						setAddingDraft(null);
-						focusHostEditor(currentFilePath);
+						if (mayMoveFocus()) focusHostEditor(currentFilePath);
 					} catch (e) {
 						toast.show(`Failed to save: ${(e as Error).message}`);
 					}

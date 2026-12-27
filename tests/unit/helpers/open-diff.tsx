@@ -3,6 +3,7 @@ import { vi } from "vitest";
 import type { ReviewComment } from "../../../shared/models/review-comment";
 import { ReviewCommentService } from "../../../services/review/review-comment-service";
 import type { ReviewCommentStore } from "../../../services/review/review-comment-store";
+import type { NewCommentDraft } from "../../../src/app/components/ReviewArea";
 import type { UseActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
 import { DiffViewerPane } from "../../../src/features/review/components/DiffViewerPane";
 import { useReviewComments } from "../../../src/features/review/hooks/use-review-comments";
@@ -11,6 +12,9 @@ import { ToastProvider } from "../../../src/features/ui/toast/ToastProvider";
 import { desktopClient } from "./fake-desktop";
 
 const FILE = "a.ts";
+
+/** As a click on the plus of a line in the diff. */
+export let startComment: () => void;
 
 vi.mock("../../../src/features/viewer/components/DiffViewer", () => ({
 	DiffViewer: function FakeDiffViewer({
@@ -47,7 +51,18 @@ vi.mock("../../../src/features/review/logic/comment-key-bindings", () => ({
 	installCommentKeyBindings: () => {},
 }));
 vi.mock("../../../src/features/review/logic/diff-editor-decorations", () => ({
-	installAddAffordances: () => () => {},
+	installAddAffordances: (
+		_editor: unknown,
+		options: { filePath: string; onAddSingleLine: (at: unknown) => void },
+	) => {
+		startComment = () =>
+			options.onAddSingleLine({
+				filePath: options.filePath,
+				line: 9,
+				snippet: "x",
+			});
+		return () => {};
+	},
 	scrollToLineRange: () => {},
 }));
 vi.mock("../../../src/features/review/logic/inline-comment-widgets", () => ({
@@ -64,6 +79,8 @@ export function startReviewComments(): ReviewCommentService {
 		list: async (worktreeId: string) => ({
 			comments: structuredClone(service.listByWorktree(worktreeId)),
 		}),
+		create: (input: Parameters<typeof service.create>[0]) =>
+			service.create(input),
 		update: (id: string, body: string) => service.update(id, { body }),
 		markAddressed: (id: string) => service.markAddressed(id),
 		reopen: async (id: string) => ({ comment: await service.reopen(id) }),
@@ -106,6 +123,7 @@ export function useDiffView({
 	const { selectedWorktreeId, sessionsByWorktreeId } = workspaceState;
 	const reviewState = useReviewComments(selectedWorktreeId);
 	const [registry] = useState(createDiffEditorRegistry);
+	const [draft, setDraft] = useState<NewCommentDraft | null>(null);
 	const worktree = worktrees.find(({ id }) => id === selectedWorktreeId);
 	const session = worktree && sessionsByWorktreeId[worktree.id];
 	if (!session?.viewerOpen) return null;
@@ -139,9 +157,11 @@ export function useDiffView({
 				resolvedTheme="light"
 				hideAddressed={false}
 				currentFilePath={FILE}
-				addingDraft={null}
-				setAddingDraft={none}
-				updateAddingDraftBody={none}
+				addingDraft={draft}
+				setAddingDraft={setDraft}
+				updateAddingDraftBody={(body) =>
+					setDraft((current) => current && { ...current, body })
+				}
 				bumpRefreshKey={none}
 				dispatch={dispatch}
 				inlineEditorRef={{ current: null }}

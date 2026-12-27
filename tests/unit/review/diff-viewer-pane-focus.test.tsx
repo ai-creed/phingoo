@@ -45,7 +45,7 @@ vi.mock("../../../src/features/review/components/InlineMountsBridge", () => ({
 	}) => {
 		hoisted.threadActionsRef = props.threadActions;
 		return (
-			<div data-testid="bridge-stub">
+			<div data-testid="bridge-stub" className="shell-inline-thread">
 				<button onClick={() => props.onDelete("c1")}>delete-c1</button>
 				<button onClick={() => props.onSubmitDraft()}>submit-draft</button>
 				<button onClick={() => props.onCancelDraft()}>cancel-draft</button>
