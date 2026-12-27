@@ -222,6 +222,7 @@ export class WorktreeService {
 		repository: Repository,
 	): Promise<{ ok: boolean; error?: string }> {
 		try {
+			await assertSameRepository(repository);
 			await execFileAsync(gitBinary, ["fetch", "origin", "--prune"], {
 				cwd: repository.rootPath,
 				timeout: 20_000,

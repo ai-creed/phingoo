@@ -136,6 +136,21 @@ describe("a new worktree", () => {
 			expect(stateOf(x)).toEqual(before[1]);
 		});
 
+		it("the dialog for one does not fetch into another repository", async () => {
+			await startAt(link);
+			linkTo(x);
+			git(x, "remote", "add", "origin", z);
+			git(x, "update-ref", "refs/remotes/origin/pruned", "HEAD");
+			const refs = git(x, "for-each-ref");
+
+			expect(await real.service.refreshRemote(real.registry.get(B))).toEqual({
+				ok: false,
+				error: refusalAt(link),
+			});
+
+			expect(git(x, "for-each-ref")).toBe(refs);
+		});
+
 		it("is not made if the link leads elsewhere after the preview", async () => {
 			await startAt(link);
 			const preview = real.service.previewCreateWorktree.bind(real.service);
