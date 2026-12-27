@@ -18,6 +18,7 @@ function Controlled({
 		<InlineDraftThread
 			range={{ startLine: 3, endLine: 3 }}
 			body={body}
+			justOpened={{ current: false }}
 			onChange={setBody}
 			onSubmit={() => onSubmit(body.trim())}
 			onCancel={onCancel}
@@ -50,6 +51,7 @@ describe("InlineDraftThread", () => {
 			<InlineDraftThread
 				range={{ startLine: 1, endLine: 1 }}
 				body=""
+				justOpened={{ current: false }}
 				onChange={() => {}}
 				onSubmit={() => {}}
 				onCancel={() => {}}
@@ -71,6 +73,7 @@ describe("InlineDraftThread", () => {
 			<InlineDraftThread
 				range={{ startLine: 1, endLine: 1 }}
 				body="hello"
+				justOpened={{ current: false }}
 				onChange={() => {}}
 				onSubmit={onSubmit}
 				onCancel={() => {}}
@@ -100,6 +103,7 @@ describe("InlineDraftThread", () => {
 			<InlineDraftThread
 				range={{ startLine: 1, endLine: 1 }}
 				body=""
+				justOpened={{ current: false }}
 				onChange={() => {}}
 				onSubmit={() => {}}
 				onCancel={onCancel}
@@ -119,6 +123,7 @@ describe("InlineDraftThread", () => {
 			<InlineDraftThread
 				range={{ startLine: 1, endLine: 1 }}
 				body="a draft in progress"
+				justOpened={{ current: false }}
 				onChange={() => {}}
 				onSubmit={() => {}}
 				onCancel={onCancel}
@@ -138,6 +143,7 @@ describe("InlineDraftThread", () => {
 			<InlineDraftThread
 				range={{ startLine: 1, endLine: 1 }}
 				body="a draft in progress"
+				justOpened={{ current: false }}
 				onChange={() => {}}
 				onSubmit={() => {}}
 				onCancel={onCancel}

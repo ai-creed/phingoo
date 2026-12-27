@@ -11,6 +11,7 @@ type Props = {
 	comments: ReviewComment[];
 	draft: { startLine: number; endLine: number } | null;
 	draftBody: string;
+	draftJustOpened: React.MutableRefObject<boolean>;
 	onDraftChange: (body: string) => void;
 	onSave: (id: string, body: string) => Promise<boolean>;
 	onToggleAddressed: (id: string) => void;
@@ -51,6 +52,7 @@ export function InlineMountsBridge(props: Props) {
 		threadActions: props.threadActions,
 		draft: editor ? props.draft : null,
 		draftBody: props.draftBody,
+		draftJustOpened: props.draftJustOpened,
 		onDraftChange: props.onDraftChange,
 		onSubmitDraft: props.onSubmitDraft,
 		onCancelDraft: props.onCancelDraft,

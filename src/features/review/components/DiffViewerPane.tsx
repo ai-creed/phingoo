@@ -153,6 +153,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 		[activeWorktree, activeSession, dispatch],
 	);
 
+	const draftJustOpenedRef = useRef(false);
 	const startDraft = useCallback(
 		(
 			arg: Pick<
@@ -178,6 +179,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 				activeSession?.reviewMode === "commits"
 					? (activeSession?.selectedCommitSha ?? null)
 					: null;
+			draftJustOpenedRef.current = true;
 			setAddingDraft({ ...arg, body: "", source, commitSha });
 		},
 		[addingDraft, setAddingDraft, activeSession],
@@ -486,6 +488,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 						: null
 				}
 				draftBody={draftBelongsHere ? (addingDraft?.body ?? "") : ""}
+				draftJustOpened={draftJustOpenedRef}
 				onDraftChange={updateAddingDraftBody}
 				threadActions={threadActionsRef}
 				onSave={async (id, body) => {

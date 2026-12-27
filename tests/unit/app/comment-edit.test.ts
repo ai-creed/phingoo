@@ -84,6 +84,12 @@ const editing = async (workAreaWidth = WIDE) => {
 };
 type Editing = Awaited<ReturnType<typeof editing>>;
 
+const draft = async (app: App) => {
+	await app.does(() => startComment());
+	await type(app, "new");
+	expect(document.activeElement).toBe(field());
+};
+
 const ways: [string, number, (started: Editing) => Promise<unknown>][] = [
 	["go to its session, on the screen", NARROW, ({ board }) => board.press()],
 	["closing the file view", WIDE, ({ app }) => closeView(app)],
@@ -227,6 +233,37 @@ describe("an unsaved edit of a review comment", () => {
 			"typed",
 			"typed second",
 		]);
+	});
+});
+
+describe("the draft of a new comment", () => {
+	it.each(ways)(
+		"is still there after %s, and leaves the focus alone",
+		async (_, width, leave) => {
+			const started = await editing(width);
+			await click(started.app, "Cancel");
+			await draft(started.app);
+			terminal.focus();
+
+			await leave(started);
+			await openView(started.app);
+
+			expect(field().value).toBe("new");
+			expect(document.activeElement).toBe(terminal);
+		},
+	);
+
+	it("takes the focus each time the operator opens one, also once it has come back", async () => {
+		const { app } = await editing();
+		await click(app, "Cancel");
+		await draft(app);
+		await closeView(app);
+		await openView(app);
+		terminal.focus();
+
+		await app.does(() => startComment());
+
+		expect(document.activeElement).toBe(field());
 	});
 });
 
@@ -494,12 +531,6 @@ describe("the answer of a new comment or a delete", () => {
 		}) as never);
 		return (app: App) => app.does(() => answer());
 	};
-	const draft = async (app: App) => {
-		await app.does(() => startComment());
-		await type(app, "new");
-		expect(document.activeElement).toBe(field());
-	};
-
 	const actions: [string, "create" | "delete", (app: App) => Promise<void>][] =
 		[
 			[
