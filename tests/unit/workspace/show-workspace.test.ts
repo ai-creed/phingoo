@@ -321,6 +321,7 @@ describe.each([
 				let isEdited = !edits;
 				const order: string[] = [];
 				const shown = new Set([MAIN_A]);
+				let hasJumpedLast = false;
 				for (;;) {
 					const events: [string, () => Promise<void> | void][] = [];
 					if (todo.length > 0) {
@@ -350,8 +351,10 @@ describe.each([
 					if (events.length === 0) break;
 					const [name, run] = events[choose(events.length)];
 					order.push(name);
+					const mayArrive = todo.length === 0 && onScreen(app) !== MAIN_C;
 					await run();
 					shown.add(onScreen(app)!);
+					hasJumpedLast ||= mayArrive && onScreen(app) === MAIN_C;
 				}
 
 				const found: string[] = [];
@@ -362,11 +365,11 @@ describe.each([
 				if (new Set(backend.created).size < backend.created.length) {
 					found.push("a session was opened twice");
 				}
-				// The latest one, or a path whose load has ended after that.
-				const wanted = [
-					pair[1],
-					...pair.filter((name) => name === "path of B"),
-				];
+				// The latest one, or a path whose load has ended after that, but not
+				// what was asked for before a jump has arrived.
+				const wanted = hasJumpedLast
+					? ["jump to C"]
+					: [pair[1], ...pair.filter((name) => name === "path of B")];
 				if (
 					!edits &&
 					!wanted.some((name) => requests[name][0].includes(onScreen(app)!))
