@@ -147,18 +147,43 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 			? (sessions.find((s) => s.id === process.terminalSessionId) ?? null)
 			: null;
 
-	// The panes that had no shell in the last commit. Nobody has just asked for one
-	// that gets its shell now, so it must not pull the focus out of an open floating
-	// shell. A new terminal has its shell from the start, and may.
-	const waitingRef = useRef<(string | null)[]>([]);
-	useEffect(() => {
-		waitingRef.current = slotProcessIds.filter(
-			(id) => id && !sessionOf(workspaceState.processSessionsById[id] ?? null),
-		);
+	const floatingShellId = activeSession?.expandedFloatingShellId ?? null;
+	const lastCommitRef = useRef({
+		floatingShellId,
+		companion,
+		terminalFocusSignal,
+		chosenId: null as string | null,
+		waitingIds: [] as (string | null)[],
 	});
-	const comesLateBehindFloatingShell = (processId: string) =>
-		!!activeSession?.expandedFloatingShellId &&
-		waitingRef.current.includes(processId);
+	const last = lastCommitRef.current;
+	// The pane that the operator has chosen since the floating shell was opened or
+	// gone to. Closing the file view raises the signal too, but chooses none.
+	const chosenId =
+		focusRequest || floatingShellId !== last.floatingShellId
+			? null
+			: terminalFocusSignal !== last.terminalFocusSignal &&
+				  companion === last.companion
+				? activeProcessId
+				: last.chosenId;
+	useEffect(() => {
+		lastCommitRef.current = {
+			floatingShellId,
+			companion,
+			terminalFocusSignal,
+			chosenId,
+			waitingIds: slotProcessIds.filter(
+				(id) =>
+					id && !sessionOf(workspaceState.processSessionsById[id] ?? null),
+			),
+		};
+	});
+	// The shell of a restored or restarted pane can come long after the operator,
+	// or a jump, has gone to a floating shell.
+	const leavesFocusToFloatingShell = (processId: string) =>
+		floatingShellId !== null &&
+		last.waitingIds.includes(processId) &&
+		chosenId !== processId &&
+		!!document.activeElement?.closest(".floating-shell-popover");
 
 	// Per-process refit counters; bumping one tells that slot's pane to re-fit
 	// and scroll to the bottom (manual recovery for vanished shell text).
@@ -398,7 +423,7 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 										process?.id === activeSession?.activeProcessSessionId
 									}
 									suppressAutoFocus={
-										suppressAutoFocus || comesLateBehindFloatingShell(processId)
+										suppressAutoFocus || leavesFocusToFloatingShell(processId)
 									}
 									focusSignal={terminalFocusSignal}
 									focusRequest={focusRequest}

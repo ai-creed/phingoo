@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_PERSISTED_SETTINGS } from "../../../shared/models/persisted-settings";
@@ -77,6 +77,8 @@ type Shown = {
 	started: string[];
 	active: string;
 	floating?: boolean;
+	/** Beside the terminals, with a text field. */
+	fileView?: boolean;
 	focusSignal?: number;
 	focusRequest?: PanelProps["focusRequest"];
 };
@@ -86,6 +88,7 @@ function Session({
 	started,
 	active,
 	floating = false,
+	fileView = false,
 	focusSignal = 0,
 	focusRequest,
 }: Shown) {
@@ -124,6 +127,7 @@ function Session({
 					} as PanelProps["activeSession"]
 				}
 				sessions={started.map(sessionOf)}
+				companion={fileView}
 				layoutId="2-v"
 				slotProcessIds={slots}
 				terminalFocusSignal={focusSignal}
@@ -138,6 +142,7 @@ function Session({
 				onLaunchAgentInSlot={none}
 				findProcessByTerminalSessionId={() => null}
 			/>
+			{fileView && <input aria-label="file" />}
 		</>
 	);
 }
@@ -191,6 +196,102 @@ describe("a pane that gets its shell late", () => {
 
 		await then({ ...jumped, started: ["late"], focusSignal: 1 });
 		expect(focused()).toBe("t-late");
+	});
+
+	describe("behind a floating shell", () => {
+		/** The floating shell has the focus, nothing else runs. */
+		const behind = async (over: Partial<Shown> = {}) => {
+			let shown: Shown = {
+				slots: ["other", "late"],
+				active: "other",
+				started: [],
+				floating: true,
+				...over,
+			};
+			const then = await show({ ...shown, ...jumpTo("floating") });
+			const goOn = async (next: Partial<Shown>, once?: Partial<Shown>) => {
+				shown = { ...shown, ...next };
+				await then({ ...shown, ...once });
+			};
+			await goOn({});
+			expect(focused()).toBe("t-floating");
+			return {
+				goOn,
+				/** By a shortcut, which leaves the focus where it is. */
+				choose: () => goOn({ active: "late", focusSignal: 1 }),
+				comes: () => goOn({ started: ["late"] }),
+			};
+		};
+
+		it.each(["other", "late"])(
+			"takes the focus if the operator has chosen it meanwhile, with %s active before",
+			async (active) => {
+				const { choose, comes } = await behind({ active });
+				await choose();
+				expect(focused()).toBe("t-floating");
+
+				await comes();
+
+				expect(focused()).toBe("t-late");
+			},
+		);
+
+		it("takes the focus if the file view was closed with the focus in it", async () => {
+			const { goOn, comes } = await behind({ active: "late" });
+			await goOn({ fileView: true });
+			screen.getByLabelText("file").focus();
+			await goOn({ fileView: false, focusSignal: 1 });
+			expect(document.body).toHaveFocus();
+
+			await comes();
+
+			expect(focused()).toBe("t-late");
+		});
+
+		it.each<[string, Partial<Shown>, Partial<Shown> | undefined]>([
+			["opened", { floating: true }, undefined],
+			["gone to by a jump", {}, jumpTo("floating")],
+		])(
+			"does not if the floating shell was %s after that choice",
+			async (_, next, once) => {
+				const { goOn, choose, comes } = await behind();
+				if (next.floating) await goOn({ floating: false });
+				await choose();
+				await goOn(next, once);
+
+				await comes();
+
+				expect(focused()).toBe("t-floating");
+			},
+		);
+
+		it("does not if only the file view was closed, and it is no choice then", async () => {
+			const { goOn, comes } = await behind({ active: "late" });
+			await goOn({ fileView: true });
+			await goOn({ fileView: false, focusSignal: 1 });
+
+			await comes();
+
+			expect(focused()).toBe("t-floating");
+		});
+
+		it("does if the floating shell closes in the same moment", async () => {
+			const { goOn } = await behind({ active: "late" });
+
+			await goOn({ floating: false, started: ["late"] });
+
+			expect(focused()).toBe("t-late");
+		});
+
+		it("does if the file view was closed after the choice", async () => {
+			const { goOn, choose, comes } = await behind({ fileView: true });
+			await choose();
+			await goOn({ fileView: false, focusSignal: 2 });
+
+			await comes();
+
+			expect(focused()).toBe("t-late");
+		});
 	});
 
 	it("takes the focus as the active pane if no floating shell is open", async () => {
