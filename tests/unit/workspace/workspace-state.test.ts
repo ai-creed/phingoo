@@ -4026,6 +4026,28 @@ describe("workspaceReducer — openTerminalLink", () => {
 		expect(reveal?.keepFocus).toBeUndefined();
 	});
 
+	it("revealWithoutFocus changes nothing else about a reveal, and none without one", () => {
+		const opened = workspaceReducer(fresh(), {
+			type: "session/selectFileAtLocation",
+			worktreeId: id,
+			relativePath: "src/a.ts",
+			revealLine: 3,
+			transient: false,
+		});
+		const { pendingReveal } = sessionOf(opened);
+		const quiet = {
+			type: "session/revealWithoutFocus",
+			worktreeId: id,
+		} as const;
+
+		expect(sessionOf(workspaceReducer(opened, quiet))).toEqual({
+			...sessionOf(opened),
+			pendingReveal: { ...pendingReveal, keepFocus: true },
+		});
+		const without = fresh();
+		expect(workspaceReducer(without, quiet)).toBe(without);
+	});
+
 	describe("a superseded reveal is dropped", () => {
 		const withReveal = (kind: "file" | "diff") => {
 			const state = link(fresh(), { changed: kind === "diff" });

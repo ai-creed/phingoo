@@ -84,6 +84,7 @@ function uncoverPane(
 		getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[worktreeId];
 	const dispatch = dispatchTo(workspaceId);
 	dispatch({ type: "session/setViewerFull", worktreeId, full: false });
+	dispatch({ type: "session/revealWithoutFocus", worktreeId });
 	if (workAreaWidth !== null && workAreaWidth < COMPANION_MIN_SPLIT_WIDTH) {
 		dispatch({ type: "session/closeViewer", worktreeId });
 	}

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { AUTO_RUNS_ON_JUMP } from "../../../shared/contracts/auto-runs";
 import type { AutoRun } from "../../../shared/models/auto-run";
 import type { PersistedSavedWorkspace } from "../../../shared/models/persisted-workspace-state";
@@ -11,6 +11,7 @@ import { backend, exitTerminal } from "../helpers/fake-desktop";
 import { editor, useFakeEditor } from "../helpers/fake-editor";
 import {
 	isAsked,
+	monaco,
 	press,
 	readme,
 	text,
@@ -853,5 +854,57 @@ describe("a jump that cannot be carried out says so and changes nothing else", (
 
 		expect(editor.asked).toBe(1);
 		expect(app.failures).toEqual([]);
+	});
+});
+
+describe("a file opened at a line, which is still read", () => {
+	const reading = async () => {
+		const app = start();
+		await app.header(B);
+		await app.row(B, LINKED);
+		const [terminal] = app.panes(B, LINKED);
+		backend.files[readme(LINKED)] = { content: "text", mtimeMs: 1 };
+		backend.holds = ["open file"];
+		await app.dispatch(B, {
+			type: "session/selectFileAtLocation",
+			worktreeId: LINKED,
+			relativePath: "README.md",
+			revealLine: 20,
+			revealColumn: 3,
+			transient: false,
+		});
+		const focused = document.body.appendChild(document.createElement("input"));
+		onTestFinished(() => focused.remove());
+		focused.focus();
+		return { app, terminal: terminal!, focused };
+	};
+
+	it.each<[string, (app: App) => Promise<unknown>]>([
+		["at once", async () => {}],
+		["after one to the main session", (app) => app.jump(B)],
+	])(
+		"goes to its line without the focus after a jump, %s",
+		async (_, before) => {
+			const { app, terminal, focused } = await reading();
+			await before(app);
+			await app.jumpToTerminal(terminal);
+			expect(app.jumped.at(-1)).toBe("close the board");
+			focused.focus();
+
+			while (backend.held.length > 0) await app.release();
+
+			expect(text()).toBe("text");
+			expect(monaco().dataset.line).toBe("20");
+			expect(document.activeElement).toBe(focused);
+		},
+	);
+
+	it("takes the focus without a jump", async () => {
+		const { app } = await reading();
+
+		await app.release();
+
+		expect(monaco().dataset.line).toBe("20");
+		expect(document.activeElement).toBe(monaco());
 	});
 });

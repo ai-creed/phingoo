@@ -133,6 +133,7 @@ export type WorkspaceAction =
 			transient: boolean;
 	  }
 	| { type: "session/consumePendingReveal"; worktreeId: string }
+	| { type: "session/revealWithoutFocus"; worktreeId: string }
 	| { type: "session/consumePendingDiffReveal"; worktreeId: string }
 	| {
 			type: "session/openTerminalLink";
@@ -1860,6 +1861,12 @@ export function workspaceReducer(
 	} else if (action.type === "session/consumePendingReveal") {
 		if (!session.pendingReveal) return state;
 		nextSession = { ...session, pendingReveal: null };
+	} else if (action.type === "session/revealWithoutFocus") {
+		if (!session.pendingReveal) return state;
+		nextSession = {
+			...session,
+			pendingReveal: { ...session.pendingReveal, keepFocus: true },
+		};
 	} else if (action.type === "session/consumePendingDiffReveal") {
 		if (!session.pendingDiffReveal) return state;
 		nextSession = { ...session, pendingDiffReveal: null };

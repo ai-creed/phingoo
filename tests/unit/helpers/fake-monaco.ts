@@ -19,7 +19,7 @@ export function fakeMonaco({ value = "", onChange, onMount }: EditorProps) {
 				area.dataset.line = String(line);
 			},
 			setPosition: () => {},
-			focus: () => {},
+			focus: () => area.focus(),
 		};
 		onMount?.(
 			editor as unknown as Parameters<OnMount>[0],

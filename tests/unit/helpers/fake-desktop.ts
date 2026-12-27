@@ -11,6 +11,7 @@ type Call =
 	| "create terminal"
 	| "stop terminal"
 	| "rebind"
+	| "open file"
 	| "save file";
 type Terminal = { id: string; workspaceId: string; worktreeId: string };
 type OpenFile = {
@@ -136,6 +137,7 @@ export const desktopClient = {
 		) => {
 			const file =
 				backend.files[pathOf({ workspaceId, worktreeId, relativePath })];
+			await answered("open file");
 			return file ? { ok: true, ...file } : { ok: false, reason: "not-found" };
 		},
 		save: async ({
