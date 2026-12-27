@@ -38,6 +38,7 @@ import type { WhisperWorktreeState } from "../../../shared/models/ecosystem-plug
 import type { ProcessSession } from "../../../shared/models/process-session";
 import type { Worktree } from "../../../shared/models/worktree";
 import { changesNothing, pictureOf } from "../helpers/changes-nothing";
+import { lookingEditor } from "../helpers/looking-editor";
 import { lifecycleOptions } from "../helpers/workspace-lifecycle-options";
 import { makeRow } from "../plugins/helpers/make-auto-run-json";
 
@@ -426,23 +427,18 @@ describe("jumping", () => {
 	});
 
 	it("cancels the code lookups of every editor, unless it is refused", async () => {
-		const editors = [{ trigger: vi.fn() }, { trigger: vi.fn() }];
+		const editors = [lookingEditor(2), lookingEditor(1)];
+		const lookups = () => editors.map((editor) => editor.lookups);
 		vi.stubGlobal("monaco", { editor: { getEditors: () => editors } });
 		onTestFinished(() => void vi.unstubAllGlobals());
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const app = setup();
 
 		await app.jump(terminalJump("ws-1", "t-gone"));
-		for (const { trigger } of editors) expect(trigger).not.toHaveBeenCalled();
+		expect(lookups()).toEqual([2, 1]);
 
 		await app.jump(terminalJump("ws-1", "t-slot1"));
-		for (const { trigger } of editors) {
-			expect(trigger).toHaveBeenCalledExactlyOnceWith(
-				"jump",
-				"editor.cancelOperation",
-				null,
-			);
-		}
+		expect(lookups()).toEqual([0, 0]);
 	});
 
 	it.each([
