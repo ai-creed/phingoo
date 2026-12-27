@@ -29,6 +29,7 @@ import {
 	selectSession,
 	sessionNav,
 } from "./helpers/companion";
+import { holdIpc } from "./helpers/hold-ipc";
 import { git, moveRepo } from "./helpers/repo-git";
 import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
@@ -132,24 +133,6 @@ const headerOf = (repo: TestRepo) =>
 		name: basename(repo.repoPath),
 		exact: true,
 	});
-
-/** A load of a workspace waits in the main process until it is released. */
-async function holdLoads(): Promise<() => Promise<void>> {
-	const gate = await app!.evaluateHandle(({ ipcMain }) => {
-		const { _invokeHandlers: handlers } = ipcMain as unknown as {
-			_invokeHandlers: Map<string, (...args: unknown[]) => unknown>;
-		};
-		const list = handlers.get("repository:listWorktrees")!;
-		let release = () => {};
-		const released = new Promise<void>((resolve) => (release = resolve));
-		handlers.set("repository:listWorktrees", async (...args) => {
-			await released;
-			return list(...args);
-		});
-		return { release };
-	});
-	return () => gate.evaluate(({ release }) => release());
-}
 
 /** The worktree of each terminal that runs in a workspace. */
 const terminalsOf = (repo: TestRepo) =>
@@ -267,14 +250,14 @@ test("an edit typed while a workspace loads is asked about, and a cancel keeps i
 	await launch("activeOnly");
 	const text = await openReadme();
 
-	const release = await holdLoads();
+	const loads = await holdIpc(app!, "repository:listWorktrees");
 	await headerOf(repoB).click();
 	await text.click();
 	await page.keyboard.type("typed-meanwhile");
 	await expect(dirtyBar()).toBeVisible();
 	await expect(question()).toHaveCount(0);
 
-	await release();
+	await loads.release();
 	await expect(question()).toBeVisible();
 	await page.getByRole("button", { name: "Cancel", exact: true }).click();
 	await expect(question()).toHaveCount(0);

@@ -63,6 +63,7 @@ import {
 	inViewer,
 	mainSessionButton,
 	MOD,
+	NARROW_WORK_AREA,
 	openViewer,
 	openViewerInMode,
 	selectSession,
@@ -71,6 +72,7 @@ import {
 	visibleTerminalSessionId,
 	WIDE_WORK_AREA,
 } from "./helpers/companion";
+import { holdIpc } from "./helpers/hold-ipc";
 import { git, moveRepo } from "./helpers/repo-git";
 import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
@@ -91,8 +93,8 @@ const runningTerminals = (page: Page) =>
 		return (await terminals.list()).map(({ id }) => id);
 	});
 
-const savedPane = (command: string) => ({
-	id: "saved-pane",
+const savedPane = (id: string, command: string | null = null) => ({
+	id,
 	origin: "adHoc",
 	presetId: null,
 	label: "saved shell",
@@ -101,14 +103,32 @@ const savedPane = (command: string) => ({
 	terminalSessionId: null,
 });
 
-/**
- * Saves workspaces for a start that loads only the first; gives its env. The
- * feature sessions have a pane with `featureCommand`, if there is one.
- */
+const statePath = (stub: Harness["stub"]) =>
+	join(stub.userDataDir, "workspace-state.json");
+
+/** The selected worktree and the terminals of the feature session, as saved. */
+function savedSelection({ stub, repo }: Harness) {
+	const { snapshot } = JSON.parse(readFileSync(statePath(stub), "utf8"))
+		.workspaces[0];
+	return {
+		selected: snapshot.selectedWorktreeId,
+		inFeature: snapshot.worktreeSessions
+			.find(
+				({ worktreeId }: { worktreeId: string }) =>
+					worktreeId === repo.worktreePath,
+			)
+			.processSessions.map(
+				({ terminalSessionId }: { terminalSessionId: string | null }) =>
+					terminalSessionId,
+			),
+	};
+}
+
+/** Saves workspaces for a start that loads only the first; gives its env. */
 function saveWorkspaces(
 	{ stub }: Harness,
 	repos: TestRepo[],
-	featureCommand?: string,
+	featurePanes: ReturnType<typeof savedPane>[] = [],
 ) {
 	const workspaces = repos.map(({ repoPath, worktreePath }) => ({
 		workspaceId: `workspace:${repoPath}`,
@@ -119,24 +139,29 @@ function saveWorkspaces(
 			repoId: null,
 			selectedWorktreeId: repoPath,
 			commandPresets: [],
-			worktreeSessions: [repoPath, worktreePath].map((worktreeId) => ({
-				worktreeId,
-				title: "",
-				note: "",
-				reviewMode: "files",
-				viewerMode: "file",
-				selectedFilePath: null,
-				selectedChangedFilePath: null,
-				activeProcessSessionId: null,
-				nextAdHocNumber: 1,
-				processSessions:
-					featureCommand && worktreeId === worktreePath
-						? [savedPane(featureCommand)]
-						: [],
-			})),
+			worktreeSessions: [repoPath, worktreePath].map((worktreeId) => {
+				const panes = worktreeId === worktreePath ? featurePanes : [];
+				return {
+					worktreeId,
+					title: "",
+					note: "",
+					reviewMode: "files",
+					viewerMode: "file",
+					selectedFilePath: null,
+					selectedChangedFilePath: null,
+					activeProcessSessionId: null,
+					nextAdHocNumber: 1,
+					processSessions: panes,
+					// Saved without a layout, a session keeps only one of its panes.
+					...(panes.length === 2 && {
+						terminalLayoutId: "2-v",
+						slotProcessIds: panes.map(({ id }) => id),
+					}),
+				};
+			}),
 		},
 	}));
-	const state = join(stub.userDataDir, "workspace-state.json");
+	const state = statePath(stub);
 	writeFileSync(
 		state,
 		JSON.stringify({
@@ -938,24 +963,8 @@ test.describe("auto-runs board", () => {
 		const ran = join(h.home, "saved-command-ran");
 		const timesRun = () =>
 			existsSync(ran) ? readFileSync(ran, "utf8").split("\n").length - 1 : 0;
-		await launch(h, saveWorkspaces(h, [h.repo], `echo ran >> '${ran}'`));
-		const state = join(h.stub.userDataDir, "workspace-state.json");
-		const saved = () => {
-			const { snapshot } = JSON.parse(readFileSync(state, "utf8"))
-				.workspaces[0];
-			return {
-				selected: snapshot.selectedWorktreeId,
-				inFeature: snapshot.worktreeSessions
-					.find(
-						({ worktreeId }: { worktreeId: string }) =>
-							worktreeId === h.repo.worktreePath,
-					)
-					.processSessions.map(
-						({ terminalSessionId }: { terminalSessionId: string | null }) =>
-							terminalSessionId,
-					),
-			};
-		};
+		const pane = savedPane("supervisor", `echo ran >> '${ran}'`);
+		await launch(h, saveWorkspaces(h, [h.repo], [pane]));
 		const main = mainSessionButton(h.page);
 		const feature = featureSessionButton(h.page);
 		await selectSession(h.page, feature);
@@ -964,7 +973,7 @@ test.describe("auto-runs board", () => {
 		await selectSession(h.page, main);
 		// The reload finds what was saved by then.
 		await expect
-			.poll(saved)
+			.poll(() => savedSelection(h))
 			.toEqual({ selected: h.repo.repoPath, inFeature: [supervisor] });
 
 		// The feature session is not opened again, while its terminal runs on.
@@ -1023,6 +1032,101 @@ test.describe("auto-runs board", () => {
 		// A shell that was started for the session would be listed by now.
 		expect(await runningTerminals(h.page)).toEqual(others);
 		expect(timesRun()).toBe(1);
+	});
+
+	test("what is typed after a jump stays when another shell of the session comes up", async () => {
+		test.setTimeout(120_000);
+		h = setUp();
+		const panes = [savedPane("supervisor"), savedPane("sibling")];
+		await launch(h, saveWorkspaces(h, [h.repo], panes));
+		const main = mainSessionButton(h.page);
+		const feature = featureSessionButton(h.page);
+		await selectSession(h.page, feature);
+		await expect
+			.poll(() => savedSelection(h).inFeature, { timeout: 15_000 })
+			.toEqual([expect.any(String), expect.any(String)]);
+		const [supervisor, sibling] = savedSelection(h).inFeature;
+		await selectSession(h.page, main);
+		// The reload finds what was saved by then.
+		await expect
+			.poll(() => savedSelection(h).selected, { timeout: 15_000 })
+			.toBe(h.repo.repoPath);
+
+		// The feature session is not opened again, while its terminals run on.
+		await h.page.reload();
+		await expect(main).toHaveAttribute("data-selected", "true", {
+			timeout: 30_000,
+		});
+		await visibleTerminalSessionId(h.page);
+		await setWorkAreaWidth(h.app!, h.page, NARROW_WORK_AREA);
+		await h.page.evaluate(
+			(id) => (window as unknown as BridgeWindow).phingoo.terminals.stop(id),
+			sibling,
+		);
+		await expect.poll(() => runningTerminals(h.page)).not.toContain(sibling);
+		const before = await runningTerminals(h.page);
+		expect(before).toContain(supervisor);
+
+		const run = runIn(h.repo, {
+			id: runId("a1"),
+			name: "supervised",
+			worktree: join(h.repo.repoPath, ".worktrees", "gone"),
+			supervisor: terminalOrigin(supervisor),
+		});
+		h.stub.writeAutoRuns(answers([run]));
+		await openRunsTab(h.page);
+		const opened = h.app!.waitForEvent("window");
+		await dashboard(h.page).getByTitle("Detach into its own window").click();
+		const detached = await opened;
+		await showRunsTab(detached);
+		await expectBoard(detached, [run.id]);
+		await boardRow(detached, run.id).click();
+		const goTo = runView(detached).getByRole("button", {
+			name: /^go to .* · terminal$/,
+		});
+
+		const creations = await holdIpc(h.app!, "terminals:create");
+		await goTo.click();
+		await expect(feature).toHaveAttribute("data-selected", "true");
+		await expectTerminalFocused(h.page, supervisor, "while-it-is-held");
+		await expect.poll(creations.waiting).toBe(1);
+
+		await ensureReviewRailOpen(h.page);
+		await expectPresentation(h.page, "forced-full");
+		await h.page.getByRole("tab", { name: "Files" }).click();
+		await h.page
+			.locator(".shell-list__item--tree")
+			.filter({ hasText: /^NOTES\.md/ })
+			.click();
+		await inViewer(h.page, "button").getByText("Source").click();
+		const text = h.page.locator(".monaco-editor .view-lines").first();
+		await text.click();
+		await h.page.keyboard.type("typed-meanwhile");
+		const expectTextKept = async () => {
+			await expectPresentation(h.page, "forced-full");
+			await expect(text).toContainText("typed-meanwhile");
+			await expect(h.page.getByTestId("editor-dirty-bar")).toBeVisible();
+			await expect(feature).toHaveAttribute("data-selected", "true");
+		};
+		await expectTextKept();
+
+		const started = async () =>
+			(await runningTerminals(h.page)).filter((id) => !before.includes(id));
+		expect(await started()).toEqual([]);
+		await creations.release();
+		await expect.poll(started).toHaveLength(1);
+		// Saved only once the window has given the new shell to its pane.
+		await expect
+			.poll(() => savedSelection(h).inFeature, { timeout: 15_000 })
+			.toEqual([supervisor, ...(await started())]);
+		await expectTextKept();
+
+		await goTo.click();
+		const question = h.page.getByRole("heading", { name: /unsaved changes/i });
+		await expect(question).toBeVisible();
+		await h.page.getByRole("button", { name: "Cancel", exact: true }).click();
+		await expect(question).toHaveCount(0);
+		await expectTextKept();
 	});
 
 	test("a jump whose only session has just exited says so above insights", async () => {
