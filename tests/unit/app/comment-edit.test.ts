@@ -633,3 +633,100 @@ describe("the answer of a new comment or a delete", () => {
 		expect(document.activeElement).toBe(diff());
 	});
 });
+
+describe("the text of a comment that was just saved", () => {
+	/** Every list has the comments of the moment in which it was asked for. */
+	const holdLists = () => {
+		const answers: (() => void)[] = [];
+		const { list } = desktopClient.reviewComments;
+		vi.spyOn(desktopClient.reviewComments, "list").mockImplementation(
+			async (worktreeId) => {
+				const answer = await list(worktreeId);
+				await new Promise<void>((resolve) => answers.push(resolve));
+				return answer;
+			},
+		);
+		return answers;
+	};
+	const release = (app: App, answers: (() => void)[]) =>
+		app.does(() => answers.splice(0).forEach((answer) => answer()));
+	/** Presses the button in the moment in which the page has it. */
+	const pressAsSoonAsThere = (name: string) => {
+		const observer = new MutationObserver(() => {
+			const button = screen.queryByRole("button", { name });
+			if (!button) return;
+			observer.disconnect();
+			button.click();
+		});
+		observer.observe(document.body, { childList: true, subtree: true });
+	};
+	const save = (app: App) =>
+		app.does(() => fireEvent.keyDown(field(), { key: "Enter" }));
+	const bodies = () =>
+		[...document.querySelectorAll(".shell-inline-thread__body")].map(
+			({ textContent }) => textContent,
+		);
+	const saved = () => service.listByWorktree(LINKED).map(({ body }) => body);
+
+	it("is what Edit offers, and what is saved again", async () => {
+		const { app } = await editing();
+		const lists = holdLists();
+		pressAsSoonAsThere("Edit comment");
+
+		await save(app);
+		await release(app, lists);
+
+		expect(field().value).toBe("typed");
+		await save(app);
+		await release(app, lists);
+		expect(saved()).toEqual(["typed"]);
+		expect(bodies()).toEqual(["typed"]);
+	});
+
+	it("is what Undo brings back after a delete", async () => {
+		const { app } = await editing();
+		const lists = holdLists();
+		pressAsSoonAsThere("Delete comment");
+
+		await save(app);
+		await release(app, lists);
+		expect(saved()).toEqual([]);
+		await click(app, "Undo");
+
+		expect(saved()).toEqual(["typed"]);
+	});
+
+	it("stays when a list from before the save comes after it", async () => {
+		const { app } = await editing();
+		const lists = holdLists();
+		await app.does(() => commentIn(service, MAIN, "in main"));
+		const [older] = lists.splice(0);
+
+		await save(app);
+		await release(app, lists);
+		expect(bodies()).toEqual(["typed"]);
+		await app.does(older);
+
+		expect(bodies()).toEqual(["typed"]);
+	});
+
+	it("does not come to another session that is on the screen by then", async () => {
+		await commentIn(service, MAIN, "in main");
+		const { app } = await editing();
+		const update = service.update.bind(service);
+		let answer = () => {};
+		vi.spyOn(service, "update").mockImplementationOnce(async (id, patch) => {
+			await new Promise<void>((resolve) => (answer = resolve));
+			return update(id, patch);
+		});
+		await save(app);
+		await app.row(B, MAIN);
+		await openView(app, B, MAIN);
+
+		await app.does(() => answer());
+
+		expect(bodies()).toEqual(["in main"]);
+		await app.row(B, LINKED);
+		expect(bodies()).toEqual(["typed"]);
+	});
+});

@@ -84,14 +84,7 @@ describe("useReviewComments", () => {
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
 	});
 
-	it("update() calls reviewComments.update and refreshes on 'updated' event", async () => {
-		const handlers: Array<(evt: { kind: string }) => void> = [];
-		(reviewComments.onChanged as ReturnType<typeof vi.fn>).mockImplementation(
-			(h: (e: { kind: string }) => void) => {
-				handlers.push(h);
-				return () => {};
-			},
-		);
+	it("update() resolves when the comment has its new text", async () => {
 		(reviewComments.list as ReturnType<typeof vi.fn>)
 			.mockResolvedValueOnce({ comments: [] })
 			.mockResolvedValueOnce({
@@ -107,16 +100,10 @@ describe("useReviewComments", () => {
 
 		await act(async () => {
 			await result.current.update("1", "new");
+			expect(result.current.comments).toEqual([{ id: "1", body: "new" }]);
 		});
 
 		expect(reviewComments.update).toHaveBeenCalledWith("1", "new");
-
-		await act(async () => {
-			handlers[0]?.({ kind: "updated" });
-		});
-		await waitFor(() =>
-			expect(result.current.comments).toEqual([{ id: "1", body: "new" }]),
-		);
 	});
 
 	it("clearAddressed() forwards to bulkRemoveAddressed with the addressed ids", async () => {
