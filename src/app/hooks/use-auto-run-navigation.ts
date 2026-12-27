@@ -4,6 +4,7 @@ import type {
 	AutoRunJump,
 	AutoRunRow,
 } from "../../../shared/contracts/auto-runs";
+import { jumpFailure } from "../../features/auto-runs/logic/go-to-session";
 import {
 	runOfWorktree,
 	worktreeHasTerminals,
@@ -191,7 +192,7 @@ export function useAutoRunNavigation(options: Options) {
 				void jumpTo(target, latest).catch((error) => {
 					console.warn("[auto-runs] jump failed", error);
 					latest.current.showError(
-						`Could not go to the session. ${describeRepositoryLoadError(error)}`,
+						jumpFailure(describeRepositoryLoadError(error)),
 					);
 				});
 			}),

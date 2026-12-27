@@ -14,9 +14,11 @@ import {
 	AutoRunIdSchema,
 	AutoRunTurnRequestSchema,
 	AutoRunViewSchema,
+	type AutoRunJump,
+	type AutoRunJumpResult,
 	type InsightsShowView,
 } from "../../../../shared/contracts/auto-runs.js";
-import type { AutoRunsService } from "./auto-runs-service.js";
+import { messageOf, type AutoRunsService } from "./auto-runs-service.js";
 
 function send(
 	contents: WebContents | null,
@@ -93,12 +95,27 @@ export function registerAutoRunsIpc(deps: {
 		deps.showInInsightsWindow({ view: "runs", runId });
 		return { target: "window" };
 	});
-	handle(AUTO_RUNS_JUMP, async (event, payload) => {
-		const target = await service.jumpTarget(AutoRunIdSchema.parse(payload));
+	handle(AUTO_RUNS_JUMP, async (event, payload): Promise<AutoRunJumpResult> => {
+		const runId = AutoRunIdSchema.parse(payload);
+		const refuse = (message: string) => ({ ok: false as const, message });
+		let target: AutoRunJump | null;
+		try {
+			target = await service.jumpTarget(runId);
+		} catch (error) {
+			return refuse(messageOf(error));
+		}
+		if (!target) return refuse("There is no session to go to any more.");
 		const main = deps.mainWindow();
-		if (!target || !main || main.isDestroyed()) return;
+		if (!main || main.isDestroyed()) {
+			return refuse("The main window is closed.");
+		}
+		// Nobody listens there yet, so the jump would be lost.
+		if (main.isLoadingMainFrame()) {
+			return refuse("The main window is still loading.");
+		}
 		if (event.sender.id !== main.id) deps.raiseMainWindow();
 		main.send(AUTO_RUNS_ON_JUMP, target);
+		return { ok: true };
 	});
 
 	const unsubscribe = [

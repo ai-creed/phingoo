@@ -35,7 +35,8 @@ const UNREADABLE_TURN: AutoRunTurnResult = {
 	message: "auto-runs can't be read right now",
 };
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const messageOf = (e: unknown) =>
+	e instanceof Error ? e.message : String(e);
 
 function tell<A extends unknown[]>(
 	listeners: Set<(...args: A) => void>,

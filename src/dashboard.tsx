@@ -15,6 +15,7 @@ import { useMemoryStatus } from "./features/insights/memory/hooks/use-memory-sta
 import { useRendererMemoryReporter } from "./features/insights/memory/hooks/use-renderer-memory-reporter";
 import { loadWorkspaceIndex } from "./features/insights/workspaceIndex";
 import type { WorkspaceIndex } from "./features/insights/workspaceRows";
+import { ToastProvider } from "./features/ui/toast/ToastProvider";
 import { useTheme } from "./lib/use-theme";
 // All app CSS flows through the single cascade authority (src/main.tsx does
 // the same import) — see src/styles/index.css and
@@ -97,4 +98,8 @@ function DashboardRoot() {
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element not found");
-createRoot(rootEl).render(<DashboardRoot />);
+createRoot(rootEl).render(
+	<ToastProvider>
+		<DashboardRoot />
+	</ToastProvider>,
+);

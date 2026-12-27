@@ -10,6 +10,7 @@ import { usePeekStream } from "../hooks/use-peek-stream";
 import { useRunDetail } from "../hooks/use-run-detail";
 import { formatElapsed } from "../logic/ages";
 import { bannerOf } from "../logic/banner";
+import { goToSession } from "../logic/go-to-session";
 import { healthSince } from "../logic/health";
 import { AgentPane } from "./AgentPane";
 import { HealthWord } from "./HealthWord";
@@ -117,7 +118,7 @@ export function RunView({
 					type="button"
 					className="idb-act primary"
 					disabled={row.jump === null}
-					onClick={() => void window.phingoo?.autoRuns?.jump?.(run.id)}
+					onClick={() => void goToSession(run.id)}
 				>
 					{row.jump?.label ?? "no session to go to"}
 				</button>

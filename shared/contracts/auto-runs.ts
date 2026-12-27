@@ -101,6 +101,7 @@ export type AutoRunTurnResult =
 export type AutoRunJump =
 	| { kind: "terminal"; workspaceId: string; terminalSessionId: string }
 	| { kind: "workspace"; workspaceId: string };
+export type AutoRunJumpResult = { ok: true } | { ok: false; message: string };
 export type InsightsShowView =
 	| "memory"
 	| { view: "runs"; runId: string | null };
@@ -119,6 +120,7 @@ export type AutoRunsApi = {
 		before: string | null;
 	}): Promise<AutoRunTurnResult>;
 	openRun(runId: string): Promise<{ target: "overlay" | "window" }>;
-	jump(runId: string): Promise<void>;
+	/** Ok once the main window has been told where to go. It says itself what fails there. */
+	jump(runId: string): Promise<AutoRunJumpResult>;
 	onJump(cb: (target: AutoRunJump) => void): () => void;
 };

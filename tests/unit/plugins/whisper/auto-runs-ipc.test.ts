@@ -14,6 +14,7 @@ function fakeContents(id: number) {
 		id,
 		send: vi.fn(),
 		isDestroyed: () => destroyed,
+		isLoadingMainFrame: (): boolean => false,
 		destroy() {
 			destroyed = true;
 			contents.emit("destroyed");
@@ -291,7 +292,9 @@ describe("auto-runs ipc opening and jumping", () => {
 		const insights = fakeContents(2);
 		t.windows.insights = insights;
 
-		await t.invoke(contract.AUTO_RUNS_JUMP, insights, RUN_ID);
+		expect(await t.invoke(contract.AUTO_RUNS_JUMP, insights, RUN_ID)).toEqual({
+			ok: true,
+		});
 
 		expect(t.service.jumpTarget).toHaveBeenCalledWith(RUN_ID);
 		expect(t.calls).toEqual(["raise", `send ${contract.AUTO_RUNS_ON_JUMP}`]);
@@ -306,12 +309,38 @@ describe("auto-runs ipc opening and jumping", () => {
 		expect(t.calls).toEqual([`send ${contract.AUTO_RUNS_ON_JUMP}`]);
 	});
 
-	it("a jump with no target sends nothing", async () => {
-		t.service.jumpTarget.mockResolvedValue(null);
+	it.each<[string, string, () => void]>([
+		[
+			"no target",
+			"There is no session to go to any more.",
+			() => t.service.jumpTarget.mockResolvedValue(null),
+		],
+		[
+			"a service that fails",
+			"no terminals",
+			() => t.service.jumpTarget.mockRejectedValue(new Error("no terminals")),
+		],
+		[
+			"a main window that is destroyed",
+			"The main window is closed.",
+			() => t.main.destroy(),
+		],
+		[
+			"a main window that is loading",
+			"The main window is still loading.",
+			() => void (t.main.isLoadingMainFrame = () => true),
+		],
+	])(
+		"a jump with %s sends nothing and says so",
+		async (_, message, happens) => {
+			happens();
 
-		await t.invoke(contract.AUTO_RUNS_JUMP, fakeContents(2), RUN_ID);
+			expect(
+				await t.invoke(contract.AUTO_RUNS_JUMP, fakeContents(2), RUN_ID),
+			).toEqual({ ok: false, message });
 
-		expect(t.raiseMainWindow).not.toHaveBeenCalled();
-		expect(t.main.send).not.toHaveBeenCalled();
-	});
+			expect(t.raiseMainWindow).not.toHaveBeenCalled();
+			expect(t.main.send).not.toHaveBeenCalled();
+		},
+	);
 });

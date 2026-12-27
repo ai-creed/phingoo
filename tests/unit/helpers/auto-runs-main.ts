@@ -13,7 +13,7 @@ import { phingooOrigin } from "../../../shared/contracts/terminal-env";
 import type { AutoRun } from "../../../shared/models/auto-run";
 import { makeAutoRunsService } from "../plugins/helpers/make-auto-runs-service";
 import { backend } from "./fake-desktop";
-import { repo } from "./saved-workspace";
+import { repo, savedWorkspace } from "./saved-workspace";
 
 type Handler = (event: unknown, payload: unknown) => unknown;
 
@@ -78,15 +78,15 @@ export function startAutoRunsMain(
 	runs: AutoRun[],
 	{ detached = false }: { detached?: boolean } = {},
 ) {
-	/** What the windows were made to do, in that order. */
+	/** What the presses made the windows do, in that order. */
 	const done: string[] = [];
 	const contentsOf = (id: number, name: string) =>
 		Object.assign(new EventEmitter(), {
 			id,
 			isDestroyed: () => false,
-			isLoadingMainFrame: () => false,
+			isLoadingMainFrame: (): boolean => false,
 			send: (channel: string, payload: unknown) => {
-				done.push(`${name}: ${channel}`);
+				if (channel === AUTO_RUNS_ON_JUMP) done.push(`jump in ${name}`);
 				deliver(channel, payload);
 			},
 		});
@@ -104,7 +104,9 @@ export function startAutoRunsMain(
 			restorePreference: "prompt",
 			activeWorkspaceId: null,
 			workspaceOrder: [],
-			workspaces: [],
+			workspaces: Object.entries(backend.folders).map(([path, workspaceId]) =>
+				savedWorkspace(workspaceId, path, [], null),
+			),
 		}),
 		openWorkspaces: () =>
 			Object.entries(backend.folders).map(([path, workspaceId]) => ({
