@@ -9,6 +9,7 @@ import {
 	runOfWorktree,
 	worktreeHasTerminals,
 } from "../../features/auto-runs/logic/sidebar-runs";
+import { cancelLookups } from "../../features/code-nav/monaco/cancel-lookups";
 import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
 import { COMPANION_MIN_SPLIT_WIDTH } from "../../features/review/logic/companion-layout";
 import type {
@@ -124,6 +125,7 @@ function jumpTo(
 	const { workspaceId, terminalSessionId } = target;
 	return selectTerminal(workspaceId, terminalSessionId, (pane) => {
 		const end = () => {
+			cancelLookups();
 			uncoverPane(pane, latest.current);
 			latest.current.requestTerminalFocus(terminalSessionId);
 			latest.current.closeInsights();

@@ -1,5 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import {
 	skipAutoRunReports,
 	useAutoRunNavigation,
@@ -415,6 +423,26 @@ describe("jumping", () => {
 		expect(app.session("ws-2", "wt-2").expandedFloatingShellId).toBe("float2");
 		expect(app.requestTerminalFocus).toHaveBeenLastCalledWith("t-float2");
 		expect(app.closeInsights).toHaveBeenCalledTimes(2);
+	});
+
+	it("cancels the code lookups of every editor, unless it is refused", async () => {
+		const editors = [{ trigger: vi.fn() }, { trigger: vi.fn() }];
+		vi.stubGlobal("monaco", { editor: { getEditors: () => editors } });
+		onTestFinished(() => void vi.unstubAllGlobals());
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const app = setup();
+
+		await app.jump(terminalJump("ws-1", "t-gone"));
+		for (const { trigger } of editors) expect(trigger).not.toHaveBeenCalled();
+
+		await app.jump(terminalJump("ws-1", "t-slot1"));
+		for (const { trigger } of editors) {
+			expect(trigger).toHaveBeenCalledExactlyOnceWith(
+				"jump",
+				"editor.cancelOperation",
+				null,
+			);
+		}
 	});
 
 	it.each([
