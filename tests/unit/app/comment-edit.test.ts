@@ -43,6 +43,11 @@ afterEach(() => {
 
 type App = ReturnType<typeof renderApp>;
 
+const client = () =>
+	desktopClient.reviewComments as unknown as {
+		list: (worktreeId: string) => Promise<unknown>;
+	};
+
 const openView = (app: App, workspaceId = B, worktreeId = LINKED) =>
 	app.dispatch(workspaceId, { type: "session/openViewer", worktreeId });
 const closeView = (app: App) =>
@@ -614,12 +619,9 @@ describe("the answer of a new comment or a delete", () => {
 	it("comes before the thread of a deleted comment has gone", async () => {
 		const { app } = await editing();
 		await click(app, "Cancel");
-		const client = desktopClient.reviewComments as unknown as {
-			list: (worktreeId: string) => Promise<unknown>;
-		};
-		const { list } = client;
+		const { list } = client();
 		let answer = () => {};
-		client.list = async (worktreeId) => {
+		client().list = async (worktreeId) => {
 			await new Promise<void>((resolve) => (answer = resolve));
 			return list(worktreeId);
 		};
@@ -638,14 +640,12 @@ describe("the text of a comment that was just saved", () => {
 	/** Every list has the comments of the moment in which it was asked for. */
 	const holdLists = () => {
 		const answers: (() => void)[] = [];
-		const { list } = desktopClient.reviewComments;
-		vi.spyOn(desktopClient.reviewComments, "list").mockImplementation(
-			async (worktreeId) => {
-				const answer = await list(worktreeId);
-				await new Promise<void>((resolve) => answers.push(resolve));
-				return answer;
-			},
-		);
+		const { list } = client();
+		client().list = async (worktreeId) => {
+			const answer = await list(worktreeId);
+			await new Promise<void>((resolve) => answers.push(resolve));
+			return answer;
+		};
 		return answers;
 	};
 	const release = (app: App, answers: (() => void)[]) =>
