@@ -61,6 +61,7 @@ import {
 	fullToggle,
 	inViewer,
 	mainSessionButton,
+	MOD,
 	openViewer,
 	openViewerInMode,
 	selectSession,
@@ -75,7 +76,7 @@ import { ensureReviewRailOpen } from "./helpers/review-overlay";
 const PEEK = "live session · last screen · read-only";
 
 type BridgeWindow = {
-	phingoo: Pick<PhingooDesktopApi, "autoRuns" | "plugins">;
+	phingoo: Pick<PhingooDesktopApi, "autoRuns" | "plugins" | "terminals">;
 };
 
 const terminalOrigin = (terminalSessionId: string) => ({
@@ -838,7 +839,6 @@ test.describe("auto-runs board", () => {
 				{
 					kind: "terminal",
 					workspaceId: "workspace:gone",
-					worktreeId: "/gone",
 					terminalSessionId: "gone",
 				} satisfies AutoRunJump,
 			] as const,
@@ -849,6 +849,114 @@ test.describe("auto-runs board", () => {
 			.getByText("Could not go to the session.")
 			.click({ trial: true });
 		await expect(dashboard(h.page)).toBeVisible();
+	});
+
+	test("a jump to a floating shell that lost its pane in a reload says so and changes nothing", async () => {
+		h = setUp();
+		await launch(h, saveWorkspaces(h, [h.repo]));
+		const state = join(h.stub.userDataDir, "workspace-state.json");
+		const savedSelection = () =>
+			JSON.parse(readFileSync(state, "utf8")).workspaces[0].snapshot
+				.selectedWorktreeId;
+		await selectSession(h.page, featureSessionButton(h.page));
+		await expect.poll(savedSelection).toBe(h.repo.worktreePath);
+
+		await h.page.keyboard.press(`${MOD}+Shift+T`);
+		const popover = h.page.getByTestId("floating-shell-popover");
+		await expect(popover).toBeVisible();
+		const floating = (await popover
+			.locator(".shell-terminal-pane")
+			.getAttribute("data-terminal-session-id"))!;
+		await h.page.getByTestId("floating-shell-minimize").click();
+		await expect(popover).toHaveCount(0);
+		await selectSession(h.page, mainSessionButton(h.page));
+		// The reload finds what was saved by then.
+		await expect.poll(savedSelection).toBe(h.repo.repoPath);
+
+		await h.page.reload();
+		await expect(mainSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+			{ timeout: 30_000 },
+		);
+		const run = runIn(h.repo, {
+			id: runId("a1"),
+			name: "supervised-without-a-pane",
+			worktree: join(h.repo.repoPath, ".worktrees", "gone"),
+			supervisor: terminalOrigin(floating),
+		});
+		h.stub.writeAutoRuns(answers([run]));
+		await openRunsTab(h.page);
+		await expectBoard(h.page, [run.id]);
+		await boardRow(h.page, run.id).click();
+		await runView(h.page)
+			.getByRole("button", { name: /^go to .* · terminal$/ })
+			.click();
+
+		await expect(
+			h.page.getByText(
+				"Could not go to the session. Its terminal runs without a pane.",
+			),
+		).toBeVisible();
+		await expect(runView(h.page)).toBeVisible();
+		await expect(mainSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+		const running = await h.page.evaluate(async () => {
+			const { terminals } = (window as unknown as BridgeWindow).phingoo;
+			return (await terminals.list()).map(({ id }) => id);
+		});
+		expect(running).toContain(floating);
+	});
+
+	test("a jump whose only session has just exited says so above insights", async () => {
+		h = setUp();
+		await launch(h);
+		const terminal = await openRepo(h);
+		const run = runIn(h.repo, {
+			id: runId("a1"),
+			name: "outside-every-workspace",
+			repoRoot: "/nowhere",
+			worktree: "/nowhere/.worktrees/a",
+			supervisor: terminalOrigin(terminal),
+		});
+		h.stub.writeAutoRuns(answers([run]));
+		await openRunsTab(h.page);
+		await expectBoard(h.page, [run.id]);
+		await boardRow(h.page, run.id).click();
+		const goTo = runView(h.page).getByRole("button", {
+			name: /^go to .* · terminal$/,
+		});
+		await expect(goTo).toBeEnabled();
+
+		// Pressed as the exit is announced: no reading that knows of it can have
+		// reached the window before.
+		const wasEnabled = await goTo.evaluate(
+			(button, id) =>
+				new Promise<boolean>((resolve) => {
+					const { terminals } = (window as unknown as BridgeWindow).phingoo;
+					terminals.onExit(({ sessionId }) => {
+						if (sessionId !== id) return;
+						resolve(!(button as HTMLButtonElement).disabled);
+						(button as HTMLButtonElement).click();
+					});
+					void terminals.stop(id);
+				}),
+			terminal,
+		);
+
+		expect(wasEnabled).toBe(true);
+		// The trial click needs it to lie on top.
+		await h.page
+			.getByText(
+				"Could not go to the session. There is no session to go to any more.",
+			)
+			.click({ trial: true });
+		await expect(runView(h.page)).toBeVisible();
+		await expect(
+			runView(h.page).getByRole("button", { name: "no session to go to" }),
+		).toBeDisabled({ timeout: 20_000 });
 	});
 
 	test("a canceled jump leaves insights and the selection as they were", async () => {
