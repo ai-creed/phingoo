@@ -679,6 +679,39 @@ describe("App companion viewer focus", () => {
 			await expectArrival(target);
 		});
 
+		it.each([
+			[
+				"the Presets menu",
+				() => {
+					const presets = screen.getByRole("button", { name: /Presets/ });
+					presets.focus();
+					fireEvent.keyDown(presets, { key: "Enter" });
+				},
+			],
+			[
+				"the menu of a row",
+				() => {
+					row().focus();
+					fireEvent.contextMenu(row());
+				},
+			],
+		])("keeps the focus if %s was closed just before", async (_, open) => {
+			await loadRepository();
+			await addShell();
+			const terminalSessionId = lastTerminal();
+			(terms.get(terminalSessionId)!.element as HTMLElement).append(xterm);
+			open();
+			const menu = await screen.findByRole("menu");
+			await waitFor(() => expect(menu).toContainElement(focused()));
+
+			fireEvent.keyDown(focused(), { key: "Escape" });
+			jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
+			await waitFor(() => expect(focused()).toBe(xterm));
+			await new Promise((done) => setTimeout(done, 20));
+
+			expect(focused()).toBe(xterm);
+		});
+
 		it("arrives with a floating shell open", async () => {
 			await loadRepository();
 			await addShell();

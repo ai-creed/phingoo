@@ -21,6 +21,7 @@ import {
 	type WorkspaceAction,
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
+import { endJump } from "../../lib/last-jump";
 import type {
 	SelectedPane,
 	UseWorktreeSelection,
@@ -122,9 +123,12 @@ function jumpTo(
 	}
 	const { workspaceId, terminalSessionId } = target;
 	return selectTerminal(workspaceId, terminalSessionId, (pane) => {
-		uncoverPane(pane, latest.current);
-		latest.current.requestTerminalFocus(terminalSessionId);
-		latest.current.closeInsights();
+		const end = () => {
+			uncoverPane(pane, latest.current);
+			latest.current.requestTerminalFocus(terminalSessionId);
+			latest.current.closeInsights();
+		};
+		endJump({ terminalSessionId, end });
 	});
 }
 
