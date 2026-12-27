@@ -704,6 +704,49 @@ describe("App companion viewer focus", () => {
 			await expectArrival(target);
 		});
 
+		describe("a title that is being typed", () => {
+			const field = () =>
+				screen.queryByRole("textbox", { name: "Rename session" });
+			const titled = () =>
+				within(screen.getByRole("group", { name: "test-repo" })).queryByRole(
+					"button",
+					{ name: /^typed main/ },
+				);
+			const typeTitle = async () => {
+				const target = await twoWorkspaces();
+				fireEvent.keyDown(row(), { key: "F2" });
+				fireEvent.change(field()!, { target: { value: "typed" } });
+				return target;
+			};
+
+			it("is saved when a jump to a terminal of another workspace ends it", async () => {
+				await expectArrival(await typeTitle());
+
+				expect(field()).toBeNull();
+				expect(titled()).toBeInTheDocument();
+			});
+
+			it.each([
+				["Enter", "saved"],
+				["Escape", "dropped"],
+			])(
+				"is still there after a jump that leaves its field open, and with %s it is %s",
+				async (key) => {
+					await typeTitle();
+					// Without a terminal that takes the focus.
+					xterm.remove();
+					jump({ kind: "workspace", workspaceId: "r2" });
+					await waitFor(() => expect(shown()).toBe("r2"));
+					expect(field()).toHaveValue("typed");
+
+					fireEvent.keyDown(field()!, { key });
+
+					expect(field()).toBeNull();
+					expect(!!titled()).toBe(key === "Enter");
+				},
+			);
+		});
+
 		it("does not begin a rename that did not get to its workspace", async () => {
 			await twoWorkspaces();
 			const requestSwitch = vi.fn(async () => "cancel" as const);

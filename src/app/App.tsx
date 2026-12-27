@@ -2501,6 +2501,14 @@ function AppContent() {
 								setWorkflowDetailTarget({ workspaceId, worktreeId })
 							}
 							dispatch={dispatch}
+							// A jump can leave the workspace while the title is typed.
+							renameSession={(workspaceId, worktreeId, title) =>
+								createScopedWorkspaceDispatch(workspaceId)({
+									type: "session/setTitle",
+									worktreeId,
+									title,
+								})
+							}
 							collapsedWorkspaceIds={collapsedWorkspaceIds}
 							onToggleWorkspaceCollapsed={toggleWorkspaceCollapsed}
 							palette={palette}
