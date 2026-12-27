@@ -3,9 +3,16 @@ import type {
 	CreateWorktreePreview,
 	RemoveWorktreePreview,
 } from "../../../shared/models/worktree-lifecycle";
-import { discardPanes } from "../../features/terminals/logic/discard-terminal";
-import { repository as repositoryClient } from "../../lib/desktop-client";
+import {
+	discardPanes,
+	discardTerminal,
+} from "../../features/terminals/logic/discard-terminal";
+import { terminalsWithoutPane } from "../../features/workspace/logic/terminal-places";
 import { worktreeTerminalProcessIds } from "../../features/workspace/logic/workspace-state";
+import {
+	repository as repositoryClient,
+	terminals,
+} from "../../lib/desktop-client";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 
 type Options = Pick<
@@ -169,12 +176,18 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 
 	const handleConfirmRemoveWorktree = useCallback(async () => {
 		if (!removePreview || !workspaceId) return;
+		const { worktreeId } = removePreview;
 		setRemoveBusy(true);
 		try {
-			await closeProcessesForWorktree(removePreview.worktreeId);
-			await repositoryClient.removeWorktree(
-				workspaceId,
-				removePreview.worktreeId,
+			const listed = await terminals.list(workspaceId).catch(() => null);
+			const workspaceState = getWorkspaceStateById(workspaceId);
+			const hidden = terminalsWithoutPane({ workspaceState }, listed);
+			await closeProcessesForWorktree(worktreeId);
+			await repositoryClient.removeWorktree(workspaceId, worktreeId);
+			await Promise.all(
+				hidden
+					.filter((terminal) => terminal.worktreeId === worktreeId)
+					.map(({ id }) => discardTerminal({ stopSession, removeSession }, id)),
 			);
 			await refreshWorktreeInventory();
 			setRemoveDialogOpen(false);
@@ -189,6 +202,9 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 	}, [
 		removePreview,
 		workspaceId,
+		getWorkspaceStateById,
+		stopSession,
+		removeSession,
 		closeProcessesForWorktree,
 		refreshWorktreeInventory,
 		setRemoveBusy,

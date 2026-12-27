@@ -1309,6 +1309,7 @@ function AppContent() {
 
 	const {
 		preview: removePreview,
+		runningLabels: removeRunningLabels,
 		error: removeError,
 		setPreview: setRemovePreview,
 		setError: setRemoveError,
@@ -1316,6 +1317,7 @@ function AppContent() {
 		open: removeDialogOpen,
 		worktreeId: removeTargetId,
 		workspaceId: activeWorkspaceId,
+		workspaceState,
 	});
 
 	const refreshWorktreeInventory = useWorktreeInventory({
@@ -2955,13 +2957,12 @@ function AppContent() {
 						removeDialogOpen={removeDialogOpen}
 						setRemoveDialogOpen={setRemoveDialogOpen}
 						removePreview={removePreview}
+						removeRunningLabels={removeRunningLabels}
 						removeError={removeError}
 						removeBusy={removeBusy}
-						removeTargetId={removeTargetId}
 						setRemoveTargetId={setRemoveTargetId}
 						confirmedDirtyRemoval={confirmedDirtyRemoval}
 						setConfirmedDirtyRemoval={setConfirmedDirtyRemoval}
-						workspaceState={workspaceState}
 						handleConfirmRemoveWorktree={handleConfirmRemoveWorktree}
 						discardPath={discardPath}
 						setDiscardPath={setDiscardPath}

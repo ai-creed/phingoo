@@ -12,6 +12,7 @@ const upsertMock = vi.fn().mockResolvedValue(undefined);
 const removeMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("../../../src/lib/desktop-client", () => ({
+	terminals: { list: async () => [] },
 	agentPtys: {
 		upsert: (...args: unknown[]) => upsertMock(...args),
 		remove: (...args: unknown[]) => removeMock(...args),

@@ -1,15 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { TerminalSession } from "../../../shared/models/terminal-session";
 import type { RemoveWorktreePreview } from "../../../shared/models/worktree-lifecycle";
-import { repository as repositoryClient } from "../../lib/desktop-client";
+import { runningTerminals } from "../../features/workspace/logic/terminal-places";
+import type { WorkspaceState } from "../../features/workspace/logic/workspace-state";
+import {
+	repository as repositoryClient,
+	terminals,
+} from "../../lib/desktop-client";
 
 type Options = {
 	open: boolean;
 	worktreeId: string | null;
 	workspaceId: string | null;
+	workspaceState: WorkspaceState;
 };
 
 export type RemoveWorktreePreviewState = {
 	preview: RemoveWorktreePreview | null;
+	/** Of the terminals that run in the worktree. */
+	runningLabels: string[];
 	error: string | null;
 	setPreview: (next: RemoveWorktreePreview | null) => void;
 	setError: (next: string | null) => void;
@@ -22,8 +31,9 @@ export type RemoveWorktreePreviewState = {
 export function useRemoveWorktreePreview(
 	options: Options,
 ): RemoveWorktreePreviewState {
-	const { open, worktreeId, workspaceId } = options;
+	const { open, worktreeId, workspaceId, workspaceState } = options;
 	const [preview, setPreview] = useState<RemoveWorktreePreview | null>(null);
+	const [listed, setListed] = useState<TerminalSession[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -33,11 +43,14 @@ export function useRemoveWorktreePreview(
 			return;
 		}
 		let cancelled = false;
-		repositoryClient
-			.previewRemoveWorktree(workspaceId, worktreeId)
-			.then((next) => {
+		Promise.all([
+			repositoryClient.previewRemoveWorktree(workspaceId, worktreeId),
+			terminals.list(workspaceId).catch(() => null),
+		])
+			.then(([next, live]) => {
 				if (cancelled) return;
 				setPreview(next);
+				setListed(live);
 				setError(null);
 			})
 			.catch((err) => {
@@ -50,5 +63,13 @@ export function useRemoveWorktreePreview(
 		};
 	}, [open, worktreeId, workspaceId]);
 
-	return { preview, error, setPreview, setError };
+	const runningLabels = useMemo(
+		() =>
+			runningTerminals({ workspaceState }, listed)
+				.filter((terminal) => terminal.worktreeId === worktreeId)
+				.map(({ label }) => label),
+		[workspaceState, listed, worktreeId],
+	);
+
+	return { preview, runningLabels, error, setPreview, setError };
 }

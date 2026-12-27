@@ -1,9 +1,7 @@
-import type { ProcessSession } from "../../../shared/models/process-session";
 import type {
 	CreateWorktreePreview,
 	RemoveWorktreePreview,
 } from "../../../shared/models/worktree-lifecycle";
-import type { WorkspaceState } from "../../features/workspace/logic/workspace-state";
 import { LoadWorkspaceDialog } from "../../features/workspace/components/LoadWorkspaceDialog";
 import { NewWorktreeDialog } from "../../features/workspace/components/NewWorktreeDialog";
 import { RemoveWorktreeDialog } from "../../features/workspace/components/RemoveWorktreeDialog";
@@ -40,13 +38,12 @@ type Props = {
 	removeDialogOpen: boolean;
 	setRemoveDialogOpen: (open: boolean) => void;
 	removePreview: RemoveWorktreePreview | null;
+	removeRunningLabels: string[];
 	removeError: string | null;
 	removeBusy: boolean;
-	removeTargetId: string | null;
 	setRemoveTargetId: (next: string | null) => void;
 	confirmedDirtyRemoval: boolean;
 	setConfirmedDirtyRemoval: (next: boolean) => void;
-	workspaceState: WorkspaceState;
 	handleConfirmRemoveWorktree: () => Promise<void>;
 
 	// Discard change
@@ -103,20 +100,7 @@ export function DialogStack(props: Props): React.ReactElement {
 			<RemoveWorktreeDialog
 				open={props.removeDialogOpen}
 				preview={props.removePreview}
-				runningProcessLabels={
-					props.removeTargetId
-						? (
-								props.workspaceState.sessionsByWorktreeId[props.removeTargetId]
-									?.processSessionIds ?? []
-							)
-								.map((id) => props.workspaceState.processSessionsById[id])
-								.filter(
-									(process): process is ProcessSession =>
-										!!process && process.status === "running",
-								)
-								.map((process) => process.label)
-						: []
-				}
+				runningProcessLabels={props.removeRunningLabels}
 				error={props.removeError}
 				busy={props.removeBusy}
 				confirmedDirty={props.confirmedDirtyRemoval}

@@ -7,6 +7,7 @@ import {
 } from "../../../src/app/hooks/use-active-workspace";
 import { useAutoRunNavigation } from "../../../src/app/hooks/use-auto-run-navigation";
 import { useProcessActions } from "../../../src/app/hooks/use-process-actions";
+import { useRemoveWorktreePreview } from "../../../src/app/hooks/use-remove-worktree-preview";
 import { useTerminalRuntime } from "../../../src/app/hooks/use-terminal-runtime";
 import { useWorkspaceLifecycle } from "../../../src/app/hooks/use-workspace-lifecycle";
 import { useWorkspaceRemoval } from "../../../src/app/hooks/use-workspace-removal";
@@ -30,10 +31,7 @@ import type {
 	PersistedSavedWorkspace,
 	WorkspaceSnapshot,
 } from "../../../shared/models/persisted-workspace-state";
-import type {
-	CreateWorktreePreview,
-	RemoveWorktreePreview,
-} from "../../../shared/models/worktree-lifecycle";
+import type { CreateWorktreePreview } from "../../../shared/models/worktree-lifecycle";
 import { backend } from "./fake-desktop";
 import { nextSaved } from "./saved-workspace";
 import { lifecycleOptions } from "./workspace-lifecycle-options";
@@ -66,6 +64,7 @@ export function renderApp(
 	const openedRuns: string[] = [];
 	const jumped: string[] = [];
 	const failures: string[] = [];
+	const questions: string[] = [];
 	let pushJump: (target: AutoRunJump) => void = () => {};
 	(window as unknown as { phingoo: unknown }).phingoo = {
 		autoRuns: {
@@ -122,7 +121,13 @@ export function renderApp(
 			name: "",
 			title: "",
 			created: null as CreateWorktreePreview | null,
-			removed: null as RemoveWorktreePreview | null,
+		});
+		const [removeTargetId, setRemoveTargetId] = useState<string | null>(null);
+		const removePreview = useRemoveWorktreePreview({
+			open: removeTargetId !== null,
+			worktreeId: removeTargetId,
+			workspaceId: activeWorkspaceId,
+			workspaceState,
 		});
 		const worktreeActions = useWorktreeActions({
 			...workspaces,
@@ -138,12 +143,12 @@ export function renderApp(
 			setCreateSessionTitle: () => {},
 			setCreatePreview: () => {},
 			setCreateError: () => {},
-			removePreview: form.removed,
+			removePreview: removePreview.preview,
 			setRemoveBusy: () => {},
 			setRemoveDialogOpen: () => {},
-			setRemoveTargetId: () => {},
-			setRemovePreview: () => {},
-			setRemoveError: () => {},
+			setRemoveTargetId,
+			setRemovePreview: removePreview.setPreview,
+			setRemoveError: removePreview.setError,
 			forgetDefaultShellEnsuredForWorktree: () => {},
 			refreshWorktreeInventory: refresh,
 		});
@@ -172,6 +177,8 @@ export function renderApp(
 			selection,
 			refresh,
 			removal,
+			removePreview,
+			setRemoveTargetId,
 			fill,
 			worktreeActions,
 			navigation,
@@ -273,9 +280,14 @@ export function renderApp(
 		voice: (worktreeId: string) =>
 			does(() => now().selection.handleFocusWorktree(worktreeId)),
 		add: (path: string) => does(() => now().lifecycle.handleLoadPath(path)),
-		remove: (workspaceId: string) =>
+		/** What the operator was asked before a removal. */
+		questions,
+		remove: (workspaceId: string, answer = true) =>
 			does(() => {
-				vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+				vi.spyOn(window, "confirm").mockImplementation((question) => {
+					questions.push(question ?? "");
+					return answer;
+				});
 				return now().removal.handleRemoveWorkspace(workspaceId);
 			}),
 		refresh: () => does(() => now().refresh()),
@@ -286,9 +298,12 @@ export function renderApp(
 			);
 			await does(() => now().worktreeActions.handleConfirmCreateWorktree());
 		},
+		/** Opens the dialog, which names what runs in the worktree. */
+		askToRemoveWorktree: (worktreeId: string | null) =>
+			does(() => now().setRemoveTargetId(worktreeId)),
+		namedInDialog: () => now().removePreview.runningLabels,
 		removeWorktree: async (worktreeId: string) => {
-			const removed = { worktreeId } as RemoveWorktreePreview;
-			await does(() => now().fill((form) => ({ ...form, removed })));
+			await does(() => now().setRemoveTargetId(worktreeId));
 			await does(() => now().worktreeActions.handleConfirmRemoveWorktree());
 		},
 		/** In a workspace on the screen, by other means than its row. */

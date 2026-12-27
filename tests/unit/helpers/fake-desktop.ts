@@ -101,6 +101,14 @@ export const desktopClient = {
 			];
 			return created;
 		},
+		previewRemoveWorktree: async (
+			_workspaceId: string,
+			worktreeId: string,
+		) => ({
+			...worktree(worktreeId, false),
+			worktreeId,
+			isDirty: false,
+		}),
 		removeWorktree: async (workspaceId: string, worktreeId: string) => {
 			await answered("remove worktree");
 			delete backend.folders[worktreeId];

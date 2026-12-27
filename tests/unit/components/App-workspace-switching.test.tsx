@@ -44,6 +44,7 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 		removeWorktree: vi.fn(),
 	},
 	terminals: {
+		list: vi.fn(async () => []),
 		create: createMock,
 		stop: vi.fn(),
 		sendInput: vi.fn(),
