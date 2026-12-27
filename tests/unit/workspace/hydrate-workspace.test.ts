@@ -618,12 +618,20 @@ describe("while a dormant workspace reopens its terminals", () => {
 		app.expectSession(MAIN_B, `saved ${MAIN_B}`, "t2");
 	});
 
+	/** Neither waits for the load. */
+	const byRow = (app: App) =>
+		act(async () => {
+			void app.selectRow(B, MAIN_B);
+		});
+	const byJump = (app: App) => app.jump(B);
 	it.each([
-		["opens the repository", true],
-		["reopens the terminals", false],
+		["row", "opens the repository", byRow, true, FEATURE_B, MAIN_B],
+		["row", "reopens the terminals", byRow, false, MAIN_B, FEATURE_B],
+		["jump", "opens the repository", byJump, true, MAIN_B, FEATURE_B],
+		["jump", "reopens the terminals", byJump, false, MAIN_B, FEATURE_B],
 	])(
-		"a workspace whose load begins while its path is being added gets its saved sessions once (the load %s)",
-		async (_name, stillOpening) => {
+		"a workspace whose load begins by a %s while its path is being added gets its saved sessions once (the load %s)",
+		async (_by, _name, load, stillOpening, shown, other) => {
 			const trees = [worktree(MAIN_B, true), worktree(FEATURE_B, false)];
 			let list!: () => void;
 			listWorktreesMock.mockImplementationOnce(
@@ -632,20 +640,20 @@ describe("while a dormant workspace reopens its terminals", () => {
 			const app = setup();
 			const { done } = await app.beginAdd();
 			const opening = stillOpening ? holdOpening() : undefined;
-			await app.jump(B);
+			await load(app);
 
 			await act(async () => list());
 			await opening?.succeed(B, MAIN_B);
-			app.type(MAIN_B, "typed");
+			app.type(shown, "typed");
 			await app.finish();
 			await done;
 
-			app.expectSession(MAIN_B, "typed", "t1");
+			app.expectSession(shown, "typed", "t1");
 			expect(createSessionMock).toHaveBeenCalledTimes(1);
 			expect(app.active()).toBe(B);
 			expect(app.setWorkspacePickerOpen.mock.calls).toEqual([[false]]);
-			await app.selectRow(B, FEATURE_B);
-			app.expectSession(FEATURE_B, `saved ${FEATURE_B}`, "t2");
+			await app.selectRow(B, other);
+			app.expectSession(other, `saved ${other}`, "t2");
 		},
 	);
 
