@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { reviewComments } from "../../../lib/desktop-client";
+import { commentEdits } from "../logic/comment-edits";
 import type { ReviewComment } from "../../../../shared/models/review-comment";
 import type { ReviewCreateRequest } from "../../../../shared/contracts/review-comments";
 
@@ -17,6 +18,7 @@ export function useReviewComments(worktreeId: string | null) {
 		setError(null);
 		try {
 			const { comments } = await reviewComments.list(worktreeId);
+			commentEdits.keepOnly(worktreeId, comments);
 			setComments(comments);
 		} catch (e) {
 			setError((e as Error).message ?? "failed to load review comments");

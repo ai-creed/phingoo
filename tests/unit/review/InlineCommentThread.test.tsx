@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	act,
 	fireEvent,
@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { InlineCommentThread } from "../../../src/features/review/components/InlineCommentThread";
+import { commentEdits } from "../../../src/features/review/logic/comment-edits";
 import type { ReviewComment } from "../../../shared/models/review-comment";
 import type { ThreadActions } from "../../../src/features/review/logic/inline-thread-mount";
 
@@ -58,6 +59,9 @@ function renderThread(
 		/>,
 	);
 }
+
+// An edit outlives its thread.
+afterEach(() => commentEdits.end(c.id));
 
 describe("InlineCommentThread", () => {
 	it("renders open state with body and actions", () => {
@@ -153,6 +157,37 @@ describe("InlineCommentThread", () => {
 		expect(screen.getByRole("textbox")).toBeTruthy(); // edit textarea opened
 		unmount();
 		expect(onRegisterActions).toHaveBeenLastCalledWith(null);
+	});
+
+	it("takes the focus when Edit is pressed, not when it comes back with an edit", async () => {
+		const user = userEvent.setup();
+		const onRegisterActions = vi.fn();
+		const first = renderThread();
+		await user.click(screen.getByRole("button", { name: /edit/i }));
+		expect(screen.getByRole("textbox")).toHaveFocus();
+		await user.type(screen.getByRole("textbox"), " typed");
+		first.unmount();
+
+		renderThread({}, { onRegisterActions });
+		expect(screen.getByRole("textbox")).toHaveValue("body text typed");
+		expect(document.body).toHaveFocus();
+
+		act(() => onRegisterActions.mock.lastCall![0].openEdit());
+		expect(screen.getByRole("textbox")).toHaveFocus();
+		expect(screen.getByRole("textbox")).toHaveValue("body text typed");
+	});
+
+	it("keeps the caret where a letter was typed", async () => {
+		const user = userEvent.setup();
+		renderThread();
+		await user.click(screen.getByRole("button", { name: /edit/i }));
+		const field = screen.getByRole<HTMLTextAreaElement>("textbox");
+		await user.type(field, "XY", {
+			initialSelectionStart: 4,
+			initialSelectionEnd: 4,
+		});
+		expect(field).toHaveValue("bodyXY text");
+		expect(field.selectionStart).toBe(6);
 	});
 
 	it("openEdit is a no-op for addressed comments", () => {
