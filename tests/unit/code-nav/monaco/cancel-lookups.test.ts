@@ -25,6 +25,8 @@ describe("cancelLookups", () => {
 		["the same at the beginning", { text: "𝒳", at: [1, 1] }],
 		["on an empty line", { text: "one\n\ntwo", at: [2, 1] }],
 		["on an empty first line", { text: "\none", at: [1, 1] }],
+		["on an empty last line", { text: "one\n", at: [2, 1] }],
+		["at the end of the only line", { text: "one", at: [1, 4] }],
 	])("ends them with the cursor %s, and leaves it there", (_, where) => {
 		const editor = lookingEditor(2, where);
 		const { selections } = editor;
