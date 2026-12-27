@@ -8,12 +8,21 @@ import {
 	within,
 } from "@testing-library/react";
 import type { AutoRunJump } from "../../../shared/contracts/auto-runs";
+import type {
+	AgentCliProbes,
+	PluginSnapshot,
+	WhisperWorktreeState,
+} from "../../../shared/models/ecosystem-plugin";
+import type { GitSummary } from "../../../shared/models/git-summary";
+import type { TerminalLinkTarget } from "../../../src/features/terminals/logic/terminal-link-provider";
 
 let terminalIdCounter = 0;
 
-const { terms, makeFakeTerm } = vi.hoisted(() => {
+const { terms, links, makeFakeTerm } = vi.hoisted(() => {
 	type FakeTerm = { focus: ReturnType<typeof vi.fn> } & Record<string, unknown>;
 	const terms = new Map<string, FakeTerm>();
+	/** What a press on a link in a terminal calls. */
+	const links = new Map<string, (target: TerminalLinkTarget) => void>();
 	function makeFakeTerm(): FakeTerm {
 		return {
 			cols: 80,
@@ -31,7 +40,7 @@ const { terms, makeFakeTerm } = vi.hoisted(() => {
 			_core: { viewport: { reset: vi.fn(), _ignoreNextScrollEvent: false } },
 		};
 	}
-	return { terms, makeFakeTerm };
+	return { terms, links, makeFakeTerm };
 });
 
 // The real registry builds xterm instances; swap only attach so the real
@@ -41,7 +50,12 @@ vi.mock("../../../src/features/terminals/logic/terminal-registry", async () => {
 		typeof import("../../../src/features/terminals/logic/terminal-registry")
 	>("../../../src/features/terminals/logic/terminal-registry");
 	const overrides: Record<string, unknown> = {
-		attach: (sessionId: string, container: HTMLElement) => {
+		attach: (
+			sessionId: string,
+			container: HTMLElement,
+			options?: { links: { onOpen: (target: TerminalLinkTarget) => void } },
+		) => {
+			if (options) links.set(sessionId, options.links.onOpen);
 			let term = terms.get(sessionId);
 			if (!term) {
 				term = makeFakeTerm();
@@ -228,7 +242,13 @@ import { CommandRegistryProvider } from "../../../src/features/command-palette/c
 import { detectPlatform } from "../../../src/app/shortcut-registry";
 import { writeTourVersionSeen } from "../../../src/features/onboarding/logic/onboarding-storage";
 import { CURRENT_TOUR_VERSION } from "../../../src/features/onboarding/logic/tour-steps";
-import { workspace, repository } from "../../../src/lib/desktop-client";
+import {
+	git,
+	plugins,
+	repository,
+	terminals,
+	workspace,
+} from "../../../src/lib/desktop-client";
 
 async function loadRepository() {
 	vi.mocked(workspace.openRepository).mockResolvedValueOnce({
@@ -286,6 +306,14 @@ const focusSpies = () => [...terms.values()].map((t) => t.focus);
 const clearFocusSpies = () => focusSpies().forEach((spy) => spy.mockClear());
 const totalFocusCalls = () =>
 	focusSpies().reduce((sum, spy) => sum + spy.mock.calls.length, 0);
+
+const NO_CHANGES: GitSummary = {
+	branchName: "main",
+	isDirty: false,
+	changedFileCount: 0,
+	changedFiles: [],
+	recentCommits: [],
+};
 
 describe("App companion viewer focus", () => {
 	beforeEach(() => {
@@ -591,8 +619,25 @@ describe("App companion viewer focus", () => {
 				"button",
 				{ name: /^main/ },
 			);
-		/** r1 is on the screen, and the target is a terminal of r2. */
-		const twoWorkspaces = async () => {
+		const paneOf = (terminalSessionId: string) =>
+			document.querySelector<HTMLElement>(
+				`[data-terminal-session-id="${terminalSessionId}"]`,
+			);
+		const closeShell = async () => {
+			const buttons = () =>
+				document.querySelectorAll<HTMLElement>(
+					'.shell-terminal-host[data-active="true"] [aria-label="Close shell"]',
+				);
+			const { length } = buttons();
+			fireEvent.click(buttons()[0]);
+			const question = screen.queryByTestId("confirm-dialog");
+			if (question) {
+				fireEvent.click(within(question).getAllByRole("button").at(-1)!);
+			}
+			await waitFor(() => expect(buttons()).toHaveLength(length - 1));
+		};
+		/** Beside r1, and shows it. */
+		const loadOther = async () => {
 			const main = (repositoryId: string, path: string) => ({
 				id: path,
 				repositoryId,
@@ -601,7 +646,6 @@ describe("App companion viewer focus", () => {
 				label: "main",
 				isMain: true,
 			});
-			await loadRepository();
 			vi.mocked(repository.listWorktrees).mockImplementation(async (id) => [
 				id === "r1" ? main("r1", "/repo") : main("r2", "/other"),
 			]);
@@ -616,6 +660,11 @@ describe("App companion viewer focus", () => {
 			fireEvent.click(screen.getByRole("button", { name: "Load" }));
 			await waitFor(() => expect(shown()).toBe("r2"));
 			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		};
+		/** r1 is on the screen, and the target is a terminal of r2. */
+		const twoWorkspaces = async () => {
+			await loadRepository();
+			await loadOther();
 			await addShell();
 			const target = {
 				kind: "terminal",
@@ -710,6 +759,176 @@ describe("App companion viewer focus", () => {
 			await new Promise((done) => setTimeout(done, 20));
 
 			expect(focused()).toBe(xterm);
+		});
+
+		describe("what was begun before it and comes late", () => {
+			/** Each terminal takes the focus for real, inside its pane. */
+			const focusable = (terminalSessionId: string) => {
+				const { element, focus } = terms.get(terminalSessionId)!;
+				const area = document.createElement("textarea");
+				(element as HTMLElement).replaceChildren(area);
+				focus.mockImplementation(() => area.focus());
+				return area;
+			};
+			const created = () => [...terms.keys()].at(-1)!;
+			const started = async (order: () => void) => {
+				const before = created();
+				order();
+				await waitFor(() => expect(created()).not.toBe(before));
+				return created();
+			};
+			const settled = () => new Promise((done) => setTimeout(done, 20));
+			/** The next terminal is focusable as soon as it is attached. */
+			const nextFocusable = () => {
+				const set = vi.spyOn(terms, "set").mockImplementation((id, term) => {
+					set.mockRestore();
+					terms.set(id, term);
+					focusable(id);
+					return terms;
+				});
+			};
+
+			it.each([
+				["narrow", 700, "leaves the view closed after a jump", true, "closed"],
+				["narrow", 700, "opens the view without one", false, "forced-full"],
+				["wide", 1400, "opens the view beside a jump", true, "split"],
+			])(
+				"a terminal link on a %s window (%d) %s",
+				async (_, width, __, isJumping, presentation) => {
+					vi.stubGlobal(
+						"ResizeObserver",
+						class {
+							constructor(
+								private tell: (
+									entries: { contentRect: { width: number } }[],
+								) => void,
+							) {}
+							observe = () => this.tell([{ contentRect: { width } }]);
+							unobserve = () => {};
+							disconnect = () => {};
+						},
+					);
+					await loadRepository();
+					const terminalSessionId = await started(() => void addShell());
+					const area = focusable(terminalSessionId);
+					area.focus();
+					let answer = (_summary: GitSummary) => {};
+					vi.mocked(git.readSummary).mockReturnValueOnce(
+						new Promise((resolve) => (answer = resolve)),
+					);
+					links.get(terminalSessionId)!({
+						relativePath: "b.ts",
+						line: 20,
+						column: null,
+					});
+					if (isJumping) {
+						jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
+					}
+					await settled();
+
+					answer(NO_CHANGES);
+					await settled();
+
+					expect(presentationOf()).toBe(presentation);
+					if (isJumping) expect(focused()).toBe(area);
+					vi.unstubAllGlobals();
+				},
+			);
+
+			it.each([
+				["a jump to its floating shell leaves it the focus", true],
+				["its row takes the focus from its floating shell", false],
+			])("the first shell of a session opened by %s", async (_, isJumping) => {
+				const before = terms.size;
+				await loadRepository();
+				await waitFor(() => expect(terms.size).toBeGreaterThan(before));
+				const floating = await started(() => shortcut("t", true));
+				const area = focusable(floating);
+				await closeShell();
+				jump({
+					kind: "terminal",
+					workspaceId: "r1",
+					terminalSessionId: floating,
+				});
+				await waitFor(() => expect(focused()).toBe(area));
+				await loadOther();
+
+				nextFocusable();
+				const first = await started(() =>
+					isJumping
+						? jump({
+								kind: "terminal",
+								workspaceId: "r1",
+								terminalSessionId: floating,
+							})
+						: fireEvent.click(row()),
+				);
+				await settled();
+
+				expect(paneOf(first)).toBeInTheDocument();
+				expect(paneOf(isJumping ? floating : first)).toContainElement(
+					focused(),
+				);
+			});
+
+			it.each([
+				["leaves the focus where a jump took it", true],
+				["takes the focus without one", false],
+			])("an agent that waited for the collab %s", async (_, isJumping) => {
+				vi.mocked(plugins.list).mockResolvedValue([
+					{
+						id: "whisper",
+						enabled: true,
+						installPath: null,
+						status: { state: "on-healthy" },
+					} as PluginSnapshot,
+				]);
+				vi.mocked(plugins.agentClis).mockResolvedValue({
+					claude: { kind: "found", path: "", version: null },
+					codex: { kind: "found", path: "", version: null },
+				} as AgentCliProbes);
+				let push = (_states: WhisperWorktreeState[]) => {};
+				vi.mocked(plugins.onWhisperStateChanged).mockImplementation((tell) => {
+					push = tell;
+					return () => {};
+				});
+				await loadRepository();
+				const launch = async (provider: string) =>
+					fireEvent.click(
+						await screen.findByTestId(`agent-launch-${provider}`),
+					);
+				const terminalSessionId = await started(() => void addShell());
+				const area = focusable(terminalSessionId);
+				await started(() => void launch("claude"));
+				await launch("codex");
+				await screen.findByTestId("agent-queued-codex");
+				if (isJumping) {
+					jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
+					await waitFor(() => expect(focused()).toBe(area));
+				}
+
+				nextFocusable();
+				const late = await started(() =>
+					push([
+						{
+							worktreeId: "wt1",
+							collabId: "c",
+							daemonAlive: true,
+							liveFeed: "socket",
+							bindings: [{ agentType: "claude", bindingState: "bound" }],
+							workflow: null,
+							escalation: null,
+							handoffs: [],
+						},
+					]),
+				);
+				await settled();
+
+				expect(paneOf(late)).toBeInTheDocument();
+				expect(paneOf(isJumping ? terminalSessionId : late)).toContainElement(
+					focused(),
+				);
+			});
 		});
 
 		it("arrives with a floating shell open", async () => {

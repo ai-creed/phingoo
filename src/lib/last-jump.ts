@@ -16,6 +16,20 @@ const isFocusAtJump = (): boolean => {
 	);
 };
 
+/** Tells later whether a jump has come since this call. */
+export const watchJumps = () => {
+	const before = last;
+	return (): boolean => last !== before;
+};
+
+/**
+ * For a pane or a view that was ordered before a jump and has come after it: the
+ * jump has the last word, unless the operator has left its terminal since.
+ */
+export const endJumpAgain = (): void => {
+	if (isFocusAtJump()) last?.end();
+};
+
 /**
  * For `onCloseAutoFocus`: a menu gives the focus back to its opener once it has
  * faded out, and a jump can have come in that time.

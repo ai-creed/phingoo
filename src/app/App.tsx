@@ -67,6 +67,7 @@ import type { TerminalLinkTarget } from "../features/terminals/logic/terminal-li
 import { runInlineEditorDirtyGate } from "../features/viewer/inline-editor-registry";
 import { countOpenCommentsInFiles } from "../features/git/logic/commit-list-badge";
 import { commandSubmitKey } from "../lib/command-submit-key";
+import { endJumpAgain, watchJumps } from "../lib/last-jump";
 import { useTheme } from "../lib/use-theme";
 import { terminalThemeFor } from "../features/terminals/logic/terminal-themes";
 import { detectPlatform } from "./shortcut-registry";
@@ -1069,7 +1070,11 @@ function AppContent() {
 	// Spawns a session, registers it as a process, and sends the command; uses a
 	// "collab: <agent>" label so the terminals are identifiable.
 	const launchCollabTerminal = useCallback(
-		async (command: string, slotIndex?: number) => {
+		async (
+			command: string,
+			slotIndex?: number,
+			hasJumped?: () => boolean,
+		) => {
 			if (!activeWorktree || !activeWorkspaceId) return;
 			const targetWorkspaceId = activeWorkspaceId;
 			const targetWorktree = activeWorktree;
@@ -1111,6 +1116,7 @@ function AppContent() {
 			// An empty-slot launcher passes a slotIndex to land in THAT slot; the
 			// chrome bar omits it and auto-places (fill first empty, else promote).
 			if (!(await placeProcess(process, slotIndex))) return;
+			if (hasJumped?.()) endJumpAgain();
 			await sendInput(terminal.id, `${command}${commandSubmitKey()}`);
 		},
 		[activeWorktree, activeWorkspaceId, createSession, sendInput, placeProcess],
@@ -1128,15 +1134,24 @@ function AppContent() {
 	// Single-slot deferred-mount queue: a rapid second click on an empty collab is
 	// parked here while the first mount settles, then auto-mounted once a real slot
 	// frees up — or vendor-launched if the collab never becomes ready in time.
+	const hasJumpedSinceDeferRef = useRef(watchJumps());
 	const deferredMount = useDeferredMount({
 		whisperState: activeWhisperState,
 		mountInFlight: mountGuard.mountPending,
 		onReady: (provider, slot) => {
-			void launchCollabTerminal(`whisper collab mount ${provider}`, slot);
+			void launchCollabTerminal(
+				`whisper collab mount ${provider}`,
+				slot,
+				hasJumpedSinceDeferRef.current,
+			);
 			mountGuard.beginMount();
 		},
 		onTimeout: (provider, slot) => {
-			void launchCollabTerminal(providerDef(provider).binary, slot);
+			void launchCollabTerminal(
+				providerDef(provider).binary,
+				slot,
+				hasJumpedSinceDeferRef.current,
+			);
 			notifyToast("Collab init timed out — launched without collab");
 		},
 	});
@@ -1158,6 +1173,7 @@ function AppContent() {
 				deferredOccupied: deferredMount.deferredOccupied,
 			});
 			if (decision.kind === "defer") {
+				hasJumpedSinceDeferRef.current = watchJumps();
 				deferredMount.enqueue(provider, slot);
 				return;
 			}
@@ -1207,6 +1223,7 @@ function AppContent() {
 		[activeWorktree, dispatch],
 	);
 
+	const terminalFocus = useTerminalFocusRequest();
 	const {
 		resetAll: resetDefaultShellEnsured,
 		forgetWorktree: forgetDefaultShellEnsuredForWorktree,
@@ -1222,7 +1239,12 @@ function AppContent() {
 		// rather than racing a default shell in before detection resolves.
 		agentsAvailable:
 			agentClis === null ? null : visibleProviders(agentClis).length > 0,
-		createDefaultShell: handleAddAdHoc,
+		createDefaultShell: async () => {
+			// Then a jump has shown the session, to a floating shell of it.
+			const isJump = terminalFocus.request !== null;
+			await handleAddAdHoc();
+			if (isJump) endJumpAgain();
+		},
 	});
 
 	const {
@@ -1376,7 +1398,6 @@ function AppContent() {
 		listRunning,
 	});
 
-	const terminalFocus = useTerminalFocusRequest();
 	const autoRunRows = sidebarRunsOf(useAutoRunsState());
 	const autoRunNavigation = useAutoRunNavigation({
 		rows: autoRunRows,
@@ -2124,6 +2145,7 @@ function AppContent() {
 			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
 			if (!workspaceId || !worktreeId) return;
 			const seq = ++terminalLinkSeqRef.current;
+			const hasJumped = watchJumps();
 			const subjectNow = () =>
 				viewerSubjectKey(
 					workspaceStateRef.current.sessionsByWorktreeId[worktreeId],
@@ -2165,6 +2187,7 @@ function AppContent() {
 					column: target.column,
 					changed: changedFiles.some((c) => c.path === target.relativePath),
 				});
+				if (hasJumped()) endJumpAgain();
 			});
 		},
 		[dispatch, workspaceStateRef],
