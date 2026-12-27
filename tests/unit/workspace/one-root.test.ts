@@ -65,6 +65,101 @@ describe("a move is held by unsaved text, as git does not list its worktree", ()
 			three.check();
 		},
 	);
+
+	const discard = async () => {
+		await three.app.header(three.ids.c);
+		await three.answer("Discard");
+		await three.app.header(three.ids.a);
+	};
+	const repairedAndBack = () => {
+		three.repair("a");
+		three.rename("a");
+	};
+	const deletedAndBack = () => {
+		three.deleteInside("a");
+		three.rename("a");
+	};
+	const toThirdPlace = () => three.rename("a", "a3");
+	const repairedAndToThirdPlace = () => {
+		three.repair("a");
+		toThirdPlace();
+	};
+
+	it.each<[string, () => void, boolean]>([
+		["was repaired and has its former name again", repairedAndBack, true],
+		["lost the worktree", () => three.deleteInside("a"), false],
+		["lost it and has its former name again", deletedAndBack, false],
+		["is at a third place", toThirdPlace, true],
+		["was repaired and is at a third place", repairedAndToThirdPlace, true],
+	])(
+		"it goes on when the folder %s, until the operator does as told",
+		async (_, change, isThere) => {
+			await hold("folder");
+			change();
+
+			for (const act of [
+				() => three.app.refresh(),
+				() => three.app.add(three.folders.a),
+				// It fails, as git does not list the worktree.
+				() => three.save(),
+				() => three.app.refresh(),
+			]) {
+				await act();
+				// The text is still there.
+				three.check();
+				expect(three.isHeld("a")).toBe(true);
+			}
+			expect(three.root("a")).toBe(three.folders.a);
+			expect(three.app.banner()).toContain(
+				`git worktree repair "${three.folders.a}/trees/i" in "${three.folders.a}"`,
+			);
+
+			three.app.failures.length = 0;
+			if (isThere) {
+				await three.doAsTold();
+				expect(three.hasUnsaved()).toBe(true);
+				three.check();
+				await three.save();
+			} else {
+				await discard();
+				await three.app.refresh();
+			}
+			expect(three.hasUnsaved()).toBe(false);
+			expect(three.app.failures).toEqual([]);
+			expect(three.app.banner()).toBeNull();
+		},
+	);
+
+	// Without a hold a refresh ends an open session that git does not list, if the
+	// main folder is where the session has it.
+	it.each<[string, "stays" | "ends", () => void]>([
+		["has its former name again", "stays", () => three.rename("a")],
+		["was repaired and has its former name again", "ends", repairedAndBack],
+		["lost the worktree", "stays", () => three.deleteInside("a")],
+		["lost it and has its former name again", "ends", deletedAndBack],
+		["is at a third place", "stays", toThirdPlace],
+		["was repaired and is at a third place", "stays", repairedAndToThirdPlace],
+	])(
+		"once the text is discarded nothing is held when the folder %s, and the session %s",
+		async (_, session, change) => {
+			await hold("folder");
+			await discard();
+			change();
+			three.app.failures.length = 0;
+
+			await three.app.add(three.folders.a);
+			await three.app.refresh();
+
+			expect(three.app.failures).toEqual([]);
+			expect(three.app.banner()).toBeNull();
+			expect(three.root("a")).toBe(three.folders.a);
+			if (session === "stays") three.check();
+			expect(!!three.noteOf("a inside")).toBe(session === "stays");
+			expect(three.noteOf("a main")).toBeDefined();
+			expect(three.noteOf("a outside")).toBeDefined();
+			expect(three.app.hidden()).toEqual([]);
+		},
+	);
 });
 
 /** Numbers from 0 to 1, always the same ones for a seed. */
@@ -101,10 +196,12 @@ const expectRootOpens = (name: Name) => {
 };
 /**
  * An older defect: a refresh or an add ends an open session whose worktree git
- * does not list for the moment. So git is told of the folder before.
+ * does not list for the moment. So git is told of the folder before, unless
+ * unsaved text holds the sessions.
  */
 const listAll = (name: Name) => {
-	if (three.isKnown(name) && three.hasUnlisted(name)) three.repair(name);
+	if (three.isHeld(name) || !three.isKnown(name)) return;
+	if (three.hasUnlisted(name)) three.repair(name);
 };
 const add = async (path: string, name: Name) => {
 	listAll(name);
@@ -144,7 +241,8 @@ const steps: Record<
 	string,
 	(name: Name, number: number) => Promise<void> | void
 > = {
-	"rename the folder": (name) => three.rename(name),
+	"rename the folder": (name, number) =>
+		three.rename(name, number < 250 ? `${name}3` : undefined),
 	"repair the worktree": (name) => void three.repair(name),
 	"lead the link to": (name) => three.leadLinkTo(name),
 	"add the folder": (name) => add(three.folders[name], name),
@@ -173,8 +271,14 @@ const steps: Record<
 	"reload the window": () => start(three.reload),
 };
 
-/** Together they lead to a move that is held. */
-const often = ["type unsaved text", "rename the folder", "add the folder"];
+/** Together they lead to a move that is held, and to what can follow on it. */
+const often = [
+	"type unsaved text",
+	"rename the folder",
+	"add the folder",
+	"repair the worktree",
+	"refresh",
+];
 
 /**
  * A few that get to a held move, a link that leads elsewhere or nowhere, and a
@@ -183,7 +287,7 @@ const often = ["type unsaved text", "rename the folder", "add the folder"];
 const { ONE_ROOT_ORDERS: length, ONE_ROOT_FIRST: first = 1 } = process.env;
 const orders = length
 	? Array.from({ length: Number(length) }, (_, index) => Number(first) + index)
-	: [12, 21, 36, 53, 65, 84, 116, 133];
+	: [12, 24, 53, 65, 105, 133, 163, 956];
 
 it.each(orders)(
 	"the roots agree and nothing changes its repository in the random order %i",

@@ -281,7 +281,7 @@ describe("unsaved text in a workspace whose folder has moved", () => {
 
 describe("unsaved text in a worktree that git does not list after the move", () => {
 	const message = (main = NEW_MAIN) =>
-		`"${LINKED}" has unsaved text, and git does not find that worktree in the new folder. Discard the edit, or run git worktree repair "${main}/.worktrees/f" in "${main}", then add the folder again.`;
+		`"${LINKED}" has unsaved text, and git does not find that worktree in "${main}". Discard the edit or, if the worktree's folder still exists, run git worktree repair "${main}/.worktrees/f" in "${main}", then add the folder again.`;
 	/** Only the root has gone along. */
 	const expectHeld = (app: App, root = NEW_MAIN) => {
 		expect(app.active()).toBe(B);

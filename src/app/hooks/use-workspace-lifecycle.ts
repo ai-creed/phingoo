@@ -747,7 +747,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	 * terminals running and with unsaved text in the open editor. One that git
 	 * does not list there waits instead, and its terminals end. With unsaved text
 	 * in it only the root goes: this throws, and the next refresh or add tries
-	 * again.
+	 * again. That goes on until git lists the worktree or the text is discarded,
+	 * also if the folder has its former name again.
 	 */
 	const followTo = useCallback(
 		async ({ workspaceId, repository, worktrees }: OpenedRepository) => {
@@ -765,12 +766,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				repository.rootPath,
 				worktrees,
 			);
-			const isWaiting = (id: string) =>
-				movedIds[id] && !worktrees.some((each) => each.id === movedIds[id]);
+			const placeOf = (id: string) => movedIds[id] ?? id;
+			const isListed = (id: string) =>
+				worktrees.some((each) => each.id === placeOf(id));
+			const isWaiting = (id: string) => movedIds[id] && !isListed(id);
 			if (
 				appWorkspacesRef.current.activeWorkspaceId === workspaceId &&
 				selectedWorktreeId &&
-				isWaiting(selectedWorktreeId) &&
+				(movedIds[selectedWorktreeId] || entry.sessionsRoot) &&
+				!isListed(selectedWorktreeId) &&
 				hasDirtyInlineEditors()
 			) {
 				const shown = entry.worktrees.find(
@@ -785,7 +789,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				});
 				throw block(
 					workspaceId,
-					`"${shown?.label}" has unsaved text, and git does not find that worktree in the new folder. Discard the edit, or run git worktree repair "${movedIds[selectedWorktreeId]}" in "${folder}", then add the folder again.`,
+					`"${shown?.label}" has unsaved text, and git does not find that worktree in "${folder}". Discard the edit or, if the worktree's folder still exists, run git worktree repair "${placeOf(selectedWorktreeId)}" in "${folder}", then add the folder again.`,
 				);
 			}
 			announceMovedWorktrees(movedIds);

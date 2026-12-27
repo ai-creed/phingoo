@@ -112,10 +112,13 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 	const leadsTo = (name: Name, path: string) =>
 		existsSync(path) && realpathSync(path) === folders[name];
 	/** Whether one of its known folders still opens a workspace. */
-	const isKnown = (name: Name) =>
-		[entry(name).repository.rootPath, sessionsOf(name)[0].worktreeId].some(
-			(path) => leadsTo(name, path),
+	const isKnown = (name: Name) => {
+		const { repository, sessionsRoot } = entry(name);
+		const [{ worktreeId }] = sessionsOf(name);
+		return [repository.rootPath, worktreeId, sessionsRoot].some(
+			(path) => !!path && leadsTo(name, path),
 		);
+	};
 
 	/**
 	 * Whether an open session is in the main folder where it was, and git does not
@@ -257,9 +260,17 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 		at: (path: string) => NAMES.find((name) => leadsTo(name, path)),
 		hasUnsaved: () => unsaved !== null,
 
-		rename: (name: Name) => {
+		/** Whether unsaved text keeps the sessions of a workspace where they are. */
+		isHeld: (name: Name) =>
+			!!entry(name).sessionsRoot && !!unsaved?.place.startsWith(name),
+		noteOf: (place: Place) =>
+			sessionsOf(place[0] as Name).find(
+				({ worktreeId, note }) => note !== "" && placeOf(worktreeId) === place,
+			)?.note,
+
+		rename: (name: Name, to?: string) => {
 			const was = folders[name];
-			const is = was === at(name) ? at(`${name}2`) : at(name);
+			const is = at(to ?? (was === at(name) ? `${name}2` : name));
 			renameSync(was, is);
 			folders[name] = is;
 			for (const [path, file] of Object.entries(backend.files)) {
@@ -276,6 +287,16 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 				"repair",
 				join(folders[name], "trees", "i"),
 			),
+		deleteInside: (name: Name) =>
+			rmSync(join(folders[name], "trees", "i"), { recursive: true }),
+		/** Repairs and adds as the banner of a held move says. */
+		doAsTold: async () => {
+			const [, worktree, folder] = app
+				.banner()!
+				.match(/git worktree repair "(.+?)" in "(.+?)"/)!;
+			git(folder, "worktree", "repair", worktree);
+			await app.add(folder);
+		},
 		leadLinkTo: (name: Name) => {
 			rmSync(link);
 			symlinkSync(folders[name], link);
