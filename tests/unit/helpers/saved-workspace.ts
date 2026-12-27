@@ -79,7 +79,7 @@ export const dormantWorkspace = (
 	saved: PersistedSavedWorkspace,
 ): AppWorkspace => ({
 	workspaceId: saved.workspaceId,
-	repository: repo(saved.repositoryPath),
+	repository: { ...repo(saved.repositoryPath), repoId: saved.repoId ?? null },
 	worktrees: [],
 	workspaceState: null,
 	persistedSnapshot: saved,

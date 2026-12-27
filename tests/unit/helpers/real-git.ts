@@ -1,0 +1,71 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { vi } from "vitest";
+import { WorkspaceRegistryService } from "../../../services/workspace/workspace-registry-service";
+import { WorktreeService } from "../../../services/worktrees/worktree-service";
+import { backend, desktopClient } from "./fake-desktop";
+
+export const git = (cwd: string, ...args: string[]) =>
+	execFileSync(
+		"git",
+		["-c", "user.name=test", "-c", "user.email=test@example.com", ...args],
+		{ cwd, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" },
+	);
+
+/** With `linked` as the paths of its linked worktrees. */
+export function makeRepository(main: string, ...linked: string[]) {
+	mkdirSync(main, { recursive: true });
+	git(main, "init", "-q", "-b", "main");
+	git(main, "commit", "-q", "--allow-empty", "-m", "first");
+	for (const path of linked) git(main, "worktree", "add", "-q", path);
+}
+
+/**
+ * Puts the app's own services behind the fake client: repositories are opened
+ * and listed as the main process does it, in a folder that `clean` removes.
+ */
+export function useRealGit() {
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "git-")));
+	const service = new WorktreeService();
+	const registry = new WorkspaceRegistryService();
+	const working = async <T>(work: () => Promise<T>) => {
+		backend.working++;
+		try {
+			return await work();
+		} finally {
+			backend.working--;
+		}
+	};
+	vi.spyOn(desktopClient.workspace, "openRepository").mockImplementation(
+		(path) =>
+			working(async () => {
+				const repository = await service.setRepositoryRoot(path);
+				return registry.register({
+					workspaceId: `workspace:${repository.repoId}`,
+					repository,
+				});
+			}),
+	);
+	vi.spyOn(desktopClient.repository, "listWorktrees").mockImplementation(
+		(workspaceId) =>
+			working(async () => {
+				const listed = await service.listWorktrees(registry.get(workspaceId));
+				backend.worktrees[workspaceId] = listed;
+				return listed;
+			}),
+	);
+	return {
+		dir,
+		service,
+		registry,
+		/** The workspace that a folder opens after a start of the app. */
+		workspaceAt: async (path: string) =>
+			`workspace:${(await service.setRepositoryRoot(path)).repoId}`,
+		clean: () => {
+			vi.restoreAllMocks();
+			rmSync(dir, { recursive: true, force: true });
+		},
+	};
+}

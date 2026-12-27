@@ -117,6 +117,7 @@ export class WorktreeService {
 			id: randomUUID(),
 			name: basename(toplevel),
 			rootPath,
+			realPath: toplevel,
 			repoId,
 		};
 	}

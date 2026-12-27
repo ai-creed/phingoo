@@ -16,6 +16,7 @@ const MAIN = "/repos/B";
 const LINKED = "/work/linked";
 const OTHER = "/work/other";
 const NEW_MAIN = "/new/B";
+const LINK = "/links/B";
 
 const list = (...ids: string[]) =>
 	ids.map((id, index) => worktree(id, index === 0));
@@ -29,6 +30,7 @@ async function start(root = MAIN) {
 		[MAIN]: B,
 		[LINKED]: B,
 		[OTHER]: B,
+		[LINK]: B,
 	};
 	backend.worktrees = { [A]: list(MAIN_A, LINKED_A), [B]: list(MAIN, LINKED) };
 	const app = renderApp([
@@ -319,6 +321,30 @@ describe("in any order", () => {
 			expect(app.hidden()).toEqual([]);
 		});
 	});
+
+	it.each<[string, Step, string]>([
+		["another refresh", (app) => app.refresh(), LINK],
+		["an add of the link", add(LINK), LINK],
+		["an add of the new folder", add(NEW_MAIN), NEW_MAIN],
+	])(
+		"every session goes along when a refresh finds its link at a new folder, with %s",
+		async (_, other, root) => {
+			const begin = async () => {
+				const app = await start(LINK);
+				moveMain();
+				return app;
+			};
+			const refresh: Step = (app) => app.refresh();
+			await inEveryOrder(begin, [refresh, other], async (app) => {
+				expect(app.failures).toEqual([]);
+				expect([appRoot(app), backend.roots[B]]).toEqual([root, root]);
+				expect(sessions(app, B)).toEqual([NEW_MAIN, LINKED]);
+				expect(app.session(B, NEW_MAIN)?.note).toBe(`saved ${MAIN}`);
+				expect(app.panes(B, NEW_MAIN)).toHaveLength(1);
+				expect(app.hidden()).toEqual([]);
+			});
+		},
+	);
 
 	it("both sides end in one folder when a load in the background and an add meet", async () => {
 		const begin = async () => {

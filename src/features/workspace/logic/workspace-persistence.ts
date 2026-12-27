@@ -1,4 +1,5 @@
 import type { AppWorkspace } from "../../../../shared/models/app-workspace";
+import type { Repository } from "../../../../shared/models/repository";
 import type { Worktree } from "../../../../shared/models/worktree";
 import type { WorktreeSession } from "../../../../shared/models/worktree-session";
 import {
@@ -31,18 +32,43 @@ export function shouldReattachSnapshot(
 
 type ListedWorktree = Pick<Worktree, "id" | "isMain">;
 
+/** The worktrees that a workspace has sessions for, in git's order. */
+const sessionIdsOf = ({ worktreeSessions }: WorkspaceSnapshot) =>
+	worktreeSessions.map(({ worktreeId }) => worktreeId);
+
 /**
- * Whether the repository of a workspace, opened at `path` with sessions in
- * `worktreeIds`, now lies in another folder. A workspace can also be opened at
- * a linked worktree, or at a path that leads there through a link.
+ * The main worktree of a listing if the `ids` of the listing before, or of the
+ * sessions, do not have it: the root opens another folder than it did then.
  */
-function hasRepositoryMoved(
-	path: string,
-	worktreeIds: string[],
+export function movedMainId(
+	ids: string[],
+	worktrees: ListedWorktree[],
+): string | undefined {
+	if (ids.length === 0) return undefined;
+	return worktrees.find(({ id, isMain }) => isMain && !ids.includes(id))?.id;
+}
+
+/**
+ * Whether the root of a listed workspace now leads to another repository, as a
+ * link can. One that was cloned again at the path of the former has another id
+ * too, and takes over its sessions.
+ */
+export function leadsElsewhere(
+	{ repository, worktrees: known, persistedSnapshot }: AppWorkspace,
+	{ repoId }: Pick<Repository, "repoId">,
 	worktrees: ListedWorktree[],
 ): boolean {
-	return !worktrees.some(
-		({ id, isMain }) => id === path || (isMain && worktreeIds.includes(id)),
+	const ids =
+		known.length > 0
+			? known.map(({ id }) => id)
+			: persistedSnapshot
+				? sessionIdsOf(persistedSnapshot.snapshot)
+				: [];
+	return (
+		!!repository.repoId &&
+		!!repoId &&
+		repository.repoId !== repoId &&
+		!!movedMainId(ids, worktrees)
 	);
 }
 
@@ -74,10 +100,10 @@ export function keepsRoot(
 /**
  * Where the worktrees of a workspace are now that it is opened at `rootPath`:
  * the new id of each that has moved. `ids` are those it has sessions for, in
- * git's order, the main worktree first. If its repository has moved, the ids,
- * which are paths, move along. An id that git still lists stays: after a move
- * git can go on naming a linked worktree by its old path. So does one whose new
- * id another session has.
+ * git's order, the main worktree first. If that is elsewhere now, the ids, which
+ * are paths, move along; the root tells nothing, it can be a link. An id that
+ * git still lists stays: after a move git can go on naming a linked worktree by
+ * its old path. So does one whose new id another session has.
  *
  * A linked worktree also moves without the main one, and takes along those
  * inside its folder. Nothing but the folder that is opened tells where to, so
@@ -103,10 +129,8 @@ export function movedWorktreeIds(
 		}
 	};
 
-	if (hasRepositoryMoved(was.rootPath, was.ids, worktrees)) {
-		const from = was.ids.includes(was.rootPath) ? was.ids[0] : was.rootPath;
-		moveFolder(from, worktrees.find(({ isMain }) => isMain)?.id ?? rootPath);
-	}
+	const mainId = movedMainId(was.ids, worktrees);
+	if (mainId) moveFolder(was.ids[0], mainId);
 	const openedAt = currentId(was.rootPath);
 	const wasLinked = was.ids.indexOf(was.rootPath) > 0;
 	const isLinked = worktrees.some(
@@ -118,21 +142,33 @@ export function movedWorktreeIds(
 	return movedIds;
 }
 
-/** A saved workspace as it is opened at `rootPath` now. */
+/**
+ * A saved workspace as it is now that `repository` is opened. Behind a link that
+ * can be another one, whose folders are not those of the sessions. Without the
+ * ids of both, `isSameWorkspace` tells, or a root that was a worktree itself.
+ */
 export function relocateSnapshot(
 	saved: WorkspaceSnapshot,
-	rootPath: string,
+	{ rootPath, repoId }: Pick<Repository, "rootPath" | "repoId">,
 	worktrees: ListedWorktree[],
+	isSameWorkspace: boolean,
 ): { snapshot: WorkspaceSnapshot; movedIds: Record<string, string> } {
-	const movedIds = movedWorktreeIds(
-		{
-			rootPath: saved.repositoryPath,
-			ids: saved.worktreeSessions.map(({ worktreeId }) => worktreeId),
-			selectedId: saved.selectedWorktreeId,
-		},
-		rootPath,
-		worktrees,
-	);
+	const ids = sessionIdsOf(saved);
+	const isSameRepository =
+		saved.repoId && repoId
+			? saved.repoId === repoId
+			: isSameWorkspace || ids.includes(saved.repositoryPath);
+	const movedIds = isSameRepository
+		? movedWorktreeIds(
+				{
+					rootPath: saved.repositoryPath,
+					ids,
+					selectedId: saved.selectedWorktreeId,
+				},
+				rootPath,
+				worktrees,
+			)
+		: {};
 	const currentId = (id: string) => movedIds[id] ?? id;
 
 	return {

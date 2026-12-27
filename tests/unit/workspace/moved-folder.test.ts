@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import type { PersistedSavedWorkspace } from "../../../shared/models/persisted-workspace-state";
 import { renderApp } from "../helpers/app-hooks";
 import { backend } from "../helpers/fake-desktop";
 import {
@@ -173,6 +174,40 @@ describe.each(moves)("when %s has moved", (_what, move) => {
 		expect(app.hidden()).toEqual([]);
 	});
 });
+
+it.each<[string, (app: App, saved: PersistedSavedWorkspace) => Promise<void>]>([
+	["restores", (app, saved) => app.restore(saved)],
+	[
+		"loads",
+		async (app, saved) => {
+			await app.restore(savedWithTerminals(A, MAIN_A, [MAIN_A], MAIN_A), [
+				saved,
+			]);
+			await app.header(B);
+		},
+	],
+])(
+	"a folder renamed only in letter case keeps its sessions when the next start %s it",
+	async (_, open) => {
+		const [was, is] = ["/repos/b", "/repos/B"];
+		// As on a disk that ignores the case: the path of before still opens.
+		backend.folders = { [MAIN_A]: A, [was]: B };
+		backend.worktrees = {
+			[A]: [worktree(MAIN_A, true)],
+			[B]: listed([is, `${is}/f`, ""]),
+		};
+		const app = renderApp([]);
+
+		await open(app, savedWithTerminals(B, was, [was, `${was}/f`], `${was}/f`));
+
+		expect(app.active()).toBe(B);
+		expect(app.banner()).toBeNull();
+		expect(app.state(B)?.selectedWorktreeId).toBe(`${is}/f`);
+		expect(app.saved(B, is)?.note).toBe(`saved ${was}`);
+		expect(app.saved(B, `${is}/f`)?.note).toBe(`saved ${was}/f`);
+		expect(app.state(B)?.pendingRestoreSessions).toHaveLength(1);
+	},
+);
 
 it("a worktree that is gone without having moved ends at the next refresh", async () => {
 	const [, move] = moves[3];

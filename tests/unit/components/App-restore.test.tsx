@@ -957,6 +957,8 @@ describe("App — Phase 5 restore flow", () => {
 						selectedWorktreeId: "/old-repo/.worktrees/feature-a",
 						commandPresets: [],
 						worktreeSessions: [
+							...savedWithTerminals("", "/old-repo", ["/old-repo"], null)
+								.snapshot.worktreeSessions,
 							{
 								worktreeId: "/old-repo/.worktrees/feature-a",
 								note: "resume here",
@@ -986,6 +988,7 @@ describe("App — Phase 5 restore flow", () => {
 			},
 		});
 		listWorktreesMock.mockResolvedValue([
+			worktree("/new-repo", true),
 			{
 				id: "/new-repo/.worktrees/feature-a",
 				repositoryId: "repo-1",
@@ -1336,6 +1339,8 @@ describe("App — Phase 5 restore flow", () => {
 						selectedWorktreeId: "missing-worktree",
 						commandPresets: [],
 						worktreeSessions: [
+							...savedWithTerminals("", "/old-repo", ["/old-repo"], null)
+								.snapshot.worktreeSessions,
 							{
 								worktreeId: "missing-worktree",
 								note: "saved note for missing worktree",
@@ -1364,16 +1369,7 @@ describe("App — Phase 5 restore flow", () => {
 				repoId: "repo-id-123",
 			},
 		});
-		listWorktreesMock.mockResolvedValue([
-			{
-				id: "main",
-				repositoryId: "repo-1",
-				branchName: "main",
-				path: "/new-repo",
-				label: "main",
-				isMain: true,
-			},
-		]);
+		listWorktreesMock.mockResolvedValue([worktree("/new-repo", true)]);
 
 		render(<App />, { wrapper: CommandRegistryProvider });
 		// Navigate past RestorePrompt (restorePreference: "prompt")

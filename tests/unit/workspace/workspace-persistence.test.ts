@@ -570,6 +570,14 @@ describe("relocateSnapshot", () => {
 	/** As git lists them: the main worktree first. */
 	const listed = (...ids: string[]) =>
 		ids.map((id, index) => ({ id, isMain: index === 0 }));
+	const open = (
+		saved: WorkspaceSnapshot,
+		rootPath: string,
+		worktrees: ReturnType<typeof listed>,
+		repoId: string | null = null,
+		isSameWorkspace = true,
+	) =>
+		relocateSnapshot(saved, { rootPath, repoId }, worktrees, isSameWorkspace);
 	type Move = [
 		name: string,
 		saved: WorkspaceSnapshot,
@@ -578,7 +586,7 @@ describe("relocateSnapshot", () => {
 		ids: string[],
 	];
 	const expectIds = (...[, saved, rootPath, worktrees, ids]: Move) => {
-		const { snapshot, movedIds } = relocateSnapshot(saved, rootPath, worktrees);
+		const { snapshot, movedIds } = open(saved, rootPath, worktrees);
 
 		expect(snapshot.repositoryPath).toBe(rootPath);
 		expect(snapshot.selectedWorktreeId).toBe(ids.at(-1));
@@ -814,15 +822,37 @@ describe("relocateSnapshot", () => {
 			listed("/repo", "/repo/f"),
 		],
 	])("keeps every id when it is opened at %s", (_name, saved, path, trees) => {
-		expect(relocateSnapshot(saved, path, trees)).toEqual({
+		expect(open(saved, path, trees)).toEqual({
 			snapshot: { ...saved, repositoryPath: path },
 			movedIds: {},
 		});
 	});
 
+	it.each<
+		[string, string, string | null, string | null, boolean, isMoved: boolean]
+	>([
+		["the same repository", "/link", "x", "x", false, true],
+		["another repository", "/link", "x", "y", true, false],
+		["another repository, at a root of its own", "/old", "x", "y", true, false],
+		["the same workspace, without its id", "/link", "x", null, true, true],
+		["the same workspace, saved without an id", "/link", null, "x", true, true],
+		["another workspace, without its id", "/link", "x", null, false, false],
+		["the root that was its folder", "/old", null, "x", false, true],
+	])(
+		"has the right ids when the main worktree is elsewhere, opened at %s",
+		(_name, root, wasRepoId, repoId, isSameWorkspace, isMoved) => {
+			const saved = { ...wasIn(root, "/old", "/old/f"), repoId: wasRepoId };
+			const trees = listed("/new", "/new/f");
+			const { movedIds } = open(saved, root, trees, repoId, isSameWorkspace);
+			expect(movedIds).toEqual(
+				isMoved ? { "/old": "/new", "/old/f": "/new/f" } : {},
+			);
+		},
+	);
+
 	it("leaves a snapshot without a selected worktree without one", () => {
 		const saved = makeMinimalSnapshot({ repositoryPath: "/old" });
-		const { snapshot } = relocateSnapshot(saved, "/new", listed("/new"));
+		const { snapshot } = open(saved, "/new", listed("/new"));
 		expect(snapshot.selectedWorktreeId).toBeNull();
 	});
 });

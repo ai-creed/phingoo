@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import type { Repository } from "../../../shared/models/repository";
@@ -21,6 +21,8 @@ import {
 } from "../../lib/desktop-client";
 import {
 	keepsRoot,
+	leadsElsewhere,
+	movedMainId,
 	movedWorktreeIds,
 	relocateSnapshot,
 	shouldReattachSnapshot,
@@ -180,14 +182,16 @@ async function rebaseReviewComments(movedIds: Record<string, string>) {
 async function restoreInto(
 	{ workspaceId, repository, worktrees }: OpenedRepository,
 	original: WorkspaceSnapshot | null | undefined,
+	isSameWorkspace: boolean,
 ): Promise<{ snapshot: WorkspaceSnapshot | null; state: WorkspaceState }> {
 	const fresh = createWorkspaceState(worktrees);
 	if (!original) return { snapshot: null, state: fresh };
 
 	const { snapshot: relocated, movedIds } = relocateSnapshot(
 		original,
-		repository.rootPath,
+		repository,
 		worktrees,
+		isSameWorkspace,
 	);
 	const snapshot = { ...relocated, repoId: repository.repoId };
 	await rebaseReviewComments(movedIds);
@@ -501,7 +505,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			entry: AppWorkspace | undefined,
 		): Promise<Restored> => {
 			const { workspaceId, repository, worktrees } = opened;
-			const { state, snapshot } = await restoreInto(opened, original);
+			const { state, snapshot } = await restoreInto(
+				opened,
+				original,
+				!entry || entry.workspaceId === workspaceId,
+			);
 
 			// Loaded by other means during the awaits up to here: it may have been
 			// used since, and the saved snapshot would undo that.
@@ -551,6 +559,46 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		return opened;
 	}, []);
 
+	// Why a workspace cannot follow its folder at present. This lasts, so it is
+	// said once and not with every refresh.
+	const blockedRef = useRef(new Map<string, string>());
+
+	const block = useCallback(
+		(workspaceId: string, message: string) => {
+			if (blockedRef.current.get(workspaceId) !== message) {
+				blockedRef.current.set(workspaceId, message);
+				setRestoreWarning(message);
+			}
+			return new Error(message);
+		},
+		[setRestoreWarning],
+	);
+
+	const unblock = useCallback(
+		(workspaceId: string) => {
+			const message = blockedRef.current.get(workspaceId);
+			if (!message) return;
+			blockedRef.current.delete(workspaceId);
+			setRestoreWarning((shown) => (shown === message ? null : shown));
+		},
+		[setRestoreWarning],
+	);
+
+	useEffect(() => {
+		for (const workspaceId of [...blockedRef.current.keys()]) {
+			if (!appWorkspaces.workspacesById[workspaceId]) unblock(workspaceId);
+		}
+	}, [appWorkspaces, unblock]);
+
+	const blockElsewhere = useCallback(
+		({ workspaceId, repository }: AppWorkspace) =>
+			block(
+				workspaceId,
+				`"${repository.rootPath}" now leads to another repository, so the sessions of the former one wait. Lead it back there, or add the folder of the former one itself.`,
+			),
+		[block],
+	);
+
 	// The loads that are running, by the workspace they were asked for. Each
 	// restores the saved sessions, so whoever comes second waits for the first.
 	const loadsRef = useRef(new Map<string, Promise<Loaded>>());
@@ -565,11 +613,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				const worktrees = await repositoryClient.listWorktrees(
 					opened.workspaceId,
 				);
+				if (leadsElsewhere(target, opened.repository, worktrees)) {
+					throw blockElsewhere(target);
+				}
 				const restored = await registerOpened(
 					{ ...opened, worktrees },
 					target.persistedSnapshot?.snapshot,
 					target,
 				);
+				unblock(workspaceId);
 				return { workspaceId: opened.workspaceId, restored };
 			};
 			const loading = load().finally(() =>
@@ -578,7 +630,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			loadsRef.current.set(workspaceId, loading);
 			return loading;
 		},
-		[openAt, registerOpened],
+		[openAt, registerOpened, blockElsewhere, unblock],
 	);
 
 	/** After something that the operator has loaded, not the background. */
@@ -688,7 +740,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
 			if (!entry?.workspaceState) return;
 			const { rootPath } = entry.repository;
-			if (rootPath === repository.rootPath) return;
 			const was = entry.workspaceState;
 			const { selectedWorktreeId, sessionsByWorktreeId } = was;
 			const ids = new Set(Object.keys(sessionsByWorktreeId));
@@ -700,6 +751,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				repository.rootPath,
 				worktrees,
 			);
+			const hasMoved = Object.keys(movedIds).length > 0;
+			if (rootPath === repository.rootPath && !hasMoved) return;
 			announceMovedWorktrees(movedIds);
 			dispatchAppWorkspaces({
 				type: "workspace/relocate",
@@ -750,8 +803,16 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	const takeIn = useCallback(
 		async (added: RegisteredRepository) => {
 			const opened = await settleRoot(added);
-			const { workspaceId, repository } = opened;
-			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+			const { workspaceId, repository, worktrees } = opened;
+			const { workspacesById } = appWorkspacesRef.current;
+			const entry = workspacesById[workspaceId];
+			const former = Object.values(workspacesById).find(
+				(each) =>
+					each !== entry &&
+					each.repository.rootPath === repository.rootPath &&
+					leadsElsewhere(each, repository, worktrees),
+			);
+			if (former) throw blockElsewhere(former);
 			const found =
 				!entry && shouldReattachSnapshot(repository, savedSnapshot)
 					? savedSnapshot
@@ -763,6 +824,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				noteLoaded(restored);
 			}
 			await followTo(opened);
+			unblock(workspaceId);
 			const warning =
 				found && restored ? recoveryWarning(opened, restored) : null;
 			return { workspaceId, warning };
@@ -774,6 +836,8 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			registerOpened,
 			noteLoaded,
 			followTo,
+			blockElsewhere,
+			unblock,
 		],
 	);
 
@@ -800,12 +864,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	const readWorktrees = useCallback(
 		async (workspaceId: string) => {
 			const currentRoot = () => rootsRef.current.get(workspaceId);
-			const hasSessionsElsewhere = (root: Repository) => {
+			const loadedEntry = () => {
 				const entry = appWorkspacesRef.current.workspacesById[workspaceId];
-				return (
-					!!entry?.workspaceState && entry.repository.rootPath !== root.rootPath
-				);
+				return entry?.workspaceState ? entry : undefined;
 			};
+			const hasSessionsElsewhere = (root: Repository) => {
+				const entry = loadedEntry();
+				return !!entry && entry.repository.rootPath !== root.rootPath;
+			};
+			let followedTo: string | undefined;
 			for (;;) {
 				const root = currentRoot();
 				if (root && hasSessionsElsewhere(root.repository)) {
@@ -823,18 +890,48 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				// that a newer listing has brought.
 				if (root !== currentRoot()) continue;
 				if (listing < (answered.get(workspaceId) ?? 0)) continue;
+				const entry = loadedEntry();
+				const mainId =
+					entry &&
+					movedMainId(
+						entry.worktrees.map(({ id }) => id),
+						worktrees,
+					);
+				if (mainId && mainId !== followedTo) {
+					// The root is a link that leads elsewhere by now.
+					followedTo = mainId;
+					const opened = await openAt(entry.repository.rootPath);
+					const isSame = opened.workspaceId === workspaceId;
+					// The other one, if it is loaded, is to have its own root back.
+					if (isSame || getWorkspaceStateById(opened.workspaceId)) {
+						await finishAdd(opened);
+					}
+					if (!isSame) throw blockElsewhere(entry);
+					continue;
+				}
 				answered.set(workspaceId, listing);
+				unblock(workspaceId);
 				return worktrees;
 			}
 		},
-		[appWorkspacesRef, finishAdd],
+		[
+			appWorkspacesRef,
+			getWorkspaceStateById,
+			openAt,
+			finishAdd,
+			blockElsewhere,
+			unblock,
+		],
 	);
 
 	const handleLoadPath = useCallback(
 		async (path: string) => {
 			const added = await workspace.openRepository(path);
 			const { workspaceId, warning } = await finishAdd(added);
-			setRestoreWarning(warning);
+			const lasting: (string | null)[] = [...blockedRef.current.values()];
+			setRestoreWarning(
+				warning ?? ((shown) => (lasting.includes(shown) ? shown : null)),
+			);
 			// What was added is shown, whatever else was asked for meanwhile.
 			beginRequest();
 			await showWorkspace(workspaceId);
@@ -864,13 +961,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					await openAt(snapshot.repositoryPath);
 				const wts = await repositoryClient.listWorktrees(restoredWorkspaceId);
 
-				const initialState = createWorkspaceState(wts);
-				const stateWithSnapshot = workspaceReducer(initialState, {
-					type: "workspace/restoreSnapshot",
-					worktrees: wts,
+				const { state, snapshot: restored } = await restoreInto(
+					{
+						workspaceId: restoredWorkspaceId,
+						repository: restoredRepo,
+						worktrees: wts,
+					},
 					snapshot,
-					workspaceId: restoredWorkspaceId,
-				});
+					false,
+				);
 
 				dispatchAppWorkspaces({
 					type: "workspace/register",
@@ -878,7 +977,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 						workspaceId: restoredWorkspaceId,
 						repository: restoredRepo,
 						worktrees: wts,
-						workspaceState: stateWithSnapshot,
+						workspaceState: state,
 						persistedSnapshot: null,
 						hydrationState: "active",
 						loadError: null,
@@ -919,7 +1018,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				setError(null);
 				setStartupError(null);
 
-				const { selectedWorktreeId } = snapshot;
+				const selectedWorktreeId = restored?.selectedWorktreeId;
 				if (
 					selectedWorktreeId &&
 					!wts.some(({ id }) => id === selectedWorktreeId)
