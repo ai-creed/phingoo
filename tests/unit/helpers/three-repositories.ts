@@ -5,7 +5,7 @@ import {
 	rmSync,
 	symlinkSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { cleanup, screen } from "@testing-library/react";
 import { expect } from "vitest";
 import type { PersistedSavedWorkspace } from "../../../shared/models/persisted-workspace-state";
@@ -144,17 +144,27 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 		);
 	};
 
+	/** Git goes on naming a worktree whose folder is gone. */
+	const isListed = (name: Name, path: string) =>
+		existsSync(path) &&
+		git(folders[name], "worktree", "list", "--porcelain")
+			.split("\n")
+			.includes(`worktree ${path}`);
 	/**
-	 * Whether an open session is in the main folder where it was, and git does not
-	 * list its worktree there: it was told of another place in between.
+	 * Whether the worktree of an open session is where it was, and git does not
+	 * list it there: it was told of another place in between.
 	 */
-	const hasUnlisted = (name: Name) => {
-		if (sessionsOf(name)[0].worktreeId !== folders[name]) return false;
-		const listed = git(folders[name], "worktree", "list", "--porcelain");
-		const opened = entry(name).workspaceState?.sessionsByWorktreeId ?? {};
-		return Object.keys(opened).some(
-			(id) => !listed.split("\n").includes(`worktree ${id}`),
+	const hasUnlisted = (name: Name) =>
+		Object.keys(entry(name).workspaceState?.sessionsByWorktreeId ?? {}).some(
+			(id) => existsSync(id) && !isListed(name, id),
 		);
+	/** Where the worktree of a place is by now. */
+	const pathOf = (place: Place) => {
+		const name = place[0] as Name;
+		if (place.endsWith("outside")) return outside[name];
+		return place.endsWith("inside")
+			? join(folders[name], "trees", "i")
+			: folders[name];
 	};
 
 	const nextName = (was: string, name: string) =>
@@ -314,9 +324,14 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 		at: (path: string) => NAMES.find((name) => leadsTo(name, path)),
 		hasUnsaved: () => unsaved !== null,
 
-		/** Whether unsaved text keeps the sessions of a workspace where they are. */
+		/**
+		 * Whether unsaved text keeps the sessions of a workspace where they are: it
+		 * does until git lists the worktree of the text.
+		 */
 		isHeld: (name: Name) =>
-			!!entry(name).sessionsRoot && !!unsaved?.place.startsWith(name),
+			!!entry(name).sessionsRoot &&
+			!!unsaved?.place.startsWith(name) &&
+			!isListed(name, pathOf(unsaved.place)),
 		noteOf: (place: Place) =>
 			sessionsOf(place[0] as Name).find(
 				({ worktreeId, note }) => note !== "" && placeOf(worktreeId) === place,
@@ -337,13 +352,38 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 				folders[name],
 				"worktree",
 				"repair",
-				join(folders[name], "trees", "i"),
+				pathOf(`${name} inside`),
 				outside[name],
 			),
+		/**
+		 * Has the main process make a worktree for a workspace that it has opened.
+		 * Tells which repository should get it, and which ones did. It is removed
+		 * again.
+		 */
+		makeWorktree: async (name: Name) => {
+			const opened = real.registry
+				.listEntries()
+				.find(({ workspaceId }) => workspaceId === ids[name]);
+			if (!opened) return { wanted: [], made: [] };
+			const { repository } = opened;
+			const wanted = leadsTo(name, repository.rootPath) ? [name] : [];
+			const created = await real.service
+				.createWorktree(repository, "new")
+				.catch(() => null);
+			const made = NAMES.filter((each) =>
+				git(folders[each], "branch", "--list", "new"),
+			);
+			if (created) {
+				git(created.path, "worktree", "remove", "--force", created.path);
+				git(repository.rootPath, "branch", "-D", "new");
+				rmSync(dirname(created.path), { recursive: true });
+			}
+			return { wanted, made };
+		},
 		/** The next call of this kind fails, whoever makes it. */
 		failOnce: real.failOnce,
 		deleteInside: (name: Name) =>
-			rmSync(join(folders[name], "trees", "i"), { recursive: true }),
+			rmSync(pathOf(`${name} inside`), { recursive: true }),
 		/** Repairs and adds as the banner of a held move says. */
 		doAsTold: async () => {
 			const [, worktree, folder] = app

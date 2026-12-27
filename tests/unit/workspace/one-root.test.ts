@@ -293,6 +293,10 @@ const steps: Record<
 			three.failOnce(null);
 		}
 	},
+	"make a worktree": async (name) => {
+		const { wanted, made } = await three.makeWorktree(name);
+		expect(made, `repositories with a new worktree of ${name}`).toEqual(wanted);
+	},
 	"select a worktree": (_, number) => three.select(number),
 	"type a note": (_, number) => three.type(`typed ${number}`),
 	"type unsaved text": async (_, number) => {
@@ -332,7 +336,7 @@ const often = [
 const { ONE_ROOT_ORDERS: length, ONE_ROOT_FIRST: first = 1 } = process.env;
 const orders = length
 	? Array.from({ length: Number(length) }, (_, index) => Number(first) + index)
-	: [2, 19, 24, 56, 65, 79, 2269, 2474];
+	: [2, 19, 24, 53, 65, 79, 93, 465];
 
 it.each(orders)(
 	"the roots agree and nothing changes its repository in the random order %i",
