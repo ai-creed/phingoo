@@ -254,6 +254,47 @@ describe("the link leads to another repository", () => {
 		},
 	);
 
+	it.each(states)(
+		"adding the link does not wait for the folder of the former one (%s)",
+		async (_, arrive) => {
+			const app = start(link);
+			await arrive(app);
+			const before = contentOf(app);
+			linkTo(other);
+			const { openRepository } = desktopClient.workspace;
+			const open = vi.mocked(openRepository).getMockImplementation()!;
+			let answer = () => {};
+			const answers = new Promise<void>((resolve) => (answer = resolve));
+			vi.mocked(openRepository).mockImplementation(async (path) => {
+				if (path === main) await answers;
+				return open(path);
+			});
+
+			await app.add(link);
+			await app.type(C, other, "typed meanwhile");
+			await app.refresh();
+
+			expect(app.failures).toEqual([]);
+			expect(app.active()).toBe(C);
+			expect(rootsOf(app, C)).toEqual([link, link]);
+			expect(contentOf(app, C).notes).toEqual({ [other]: "typed meanwhile" });
+			expect(contentOf(app)).toEqual({ ...before, running: expect.anything() });
+			expect(contentOf(app).running).toEqual(
+				expect.arrayContaining(before.running),
+			);
+
+			await app.does(() => answer());
+
+			expect(app.failures).toEqual([]);
+			expect(app.banner()).toBeNull();
+			expect(rootsOf(app)).toEqual([main, main]);
+			expect(rootsOf(app, C)).toEqual([link, link]);
+			expect(contentOf(app).notes).toEqual(before.notes);
+			expect(contentOf(app, C).notes).toEqual({ [other]: "typed meanwhile" });
+			expect(backend.rebased).toEqual([]);
+		},
+	);
+
 	describe("and the folder of the former one is gone", () => {
 		let away: string;
 		const leadElsewhere = () => {
@@ -267,9 +308,7 @@ describe("the link leads to another repository", () => {
 		it.each<[string, (app: App) => Promise<void>, (app: App) => Promise<void>]>(
 			[
 				["a refresh", shown[1], (app) => app.refresh()],
-				["adding the link", shown[1], (app) => app.add(link)],
 				["its header", unloaded[1], (app) => app.header(B)],
-				["adding the link, unloaded", unloaded[1], (app) => app.add(link)],
 			],
 		)(
 			"%s fails with a message and changes nothing until it is back",
@@ -297,6 +336,35 @@ describe("the link leads to another repository", () => {
 				expect(contentOf(app).notes).toEqual(before.notes);
 				expect(contentOf(app).running).toEqual(
 					expect.arrayContaining(before.running),
+				);
+			},
+		);
+
+		it.each(states)(
+			"adding the link adds the other one, and the former one (%s) says why it waits",
+			async (_, arrive) => {
+				const app = start(link);
+				await arrive(app);
+				const before = contentOf(app);
+				leadElsewhere();
+
+				await app.add(link);
+
+				expect(app.failures).toEqual([]);
+				expect(app.banner()).toEqual(message());
+				expect(app.active()).toBe(C);
+				expect(contentOf(app, C).notes).toEqual({ [other]: "" });
+				expect(contentOf(app)).toEqual({
+					...before,
+					running: expect.arrayContaining(before.running),
+				});
+
+				await app.add(away);
+
+				expect(app.banner()).toBeNull();
+				expect(rootsOf(app)).toEqual([away, away]);
+				expect(contentOf(app).notes).toEqual(
+					notesAt(away, join(away, ".worktrees", "f")),
 				);
 			},
 		);

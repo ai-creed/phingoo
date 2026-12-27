@@ -840,9 +840,13 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[appWorkspacesRef, roots, followTo, blockElsewhere, unblock],
 	);
 
-	/** For those whose root leads to another repository, which was added now. */
+	/**
+	 * Sends those to their own folder whose root leads to another repository, which
+	 * is added now. That does not wait for them: a folder may never answer. Those
+	 * that cannot go stay as they are, and the banner says why.
+	 */
 	const makeWay = useCallback(
-		async ({ workspaceId, repository }: RegisteredRepository) => {
+		({ workspaceId, repository }: RegisteredRepository) => {
 			const { workspacesById } = appWorkspacesRef.current;
 			for (const entry of Object.values(workspacesById)) {
 				if (
@@ -850,7 +854,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					entry.repository.rootPath === repository.rootPath &&
 					leadsElsewhere(knownRepository(entry), repository)
 				) {
-					await goAlong(entry);
+					void goAlong(entry).catch(() => {});
 				}
 			}
 		},
@@ -860,6 +864,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	/** Loads, or takes along, the workspace of a folder. It is not shown yet. */
 	const takeIn = useCallback(
 		async ({ workspaceId, repository: added }: RegisteredRepository) => {
+			makeWay({ workspaceId, repository: added });
 			const worktrees = await repositoryClient.listWorktrees(workspaceId);
 			const entryNow = () =>
 				appWorkspacesRef.current.workspacesById[workspaceId];
@@ -892,6 +897,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[
 			appWorkspacesRef,
 			roots,
+			makeWay,
 			savedSnapshot,
 			registerOpened,
 			noteLoaded,
@@ -957,11 +963,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 	const handleLoadPath = useCallback(
 		async (path: string) => {
-			const { workspaceId, warning } = await roots.openAdded(
-				path,
-				makeWay,
-				takeIn,
-			);
+			const { workspaceId, warning } = await roots.openAdded(path, takeIn);
 			const lasting: (string | null)[] = [...blockedRef.current.values()];
 			setRestoreWarning(
 				warning ?? ((shown) => (lasting.includes(shown) ? shown : null)),
@@ -975,7 +977,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		},
 		[
 			roots,
-			makeWay,
 			takeIn,
 			beginRequest,
 			showWorkspace,

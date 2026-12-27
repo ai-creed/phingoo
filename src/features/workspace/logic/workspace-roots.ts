@@ -144,21 +144,10 @@ export function createWorkspaceRoots({
 
 		/**
 		 * Opens a folder for `use`, which can have its workspace take it as its
-		 * root. `makeWay` comes before, when nobody waits for that workspace yet.
+		 * root.
 		 */
-		openAdded: <T>(path: string, makeWay: Use<void>, use: Use<T>) =>
-			openFor(
-				async () => {
-					const opened = await open(path);
-					await makeWay(opened).catch((error) => {
-						letGo(opened);
-						throw error;
-					});
-					return opened;
-				},
-				use,
-				true,
-			),
+		openAdded: <T>(path: string, use: Use<T>) =>
+			openFor(() => open(path), use, true),
 
 		/** Opens a loaded workspace where its repository is by now. */
 		openAgain: <T>(entry: AppWorkspace, use: Use<T>) =>
