@@ -4,8 +4,9 @@ import type { AutoRun } from "../../../shared/models/auto-run";
 import type { PersistedSavedWorkspace } from "../../../shared/models/persisted-workspace-state";
 import { buildSavedWorkspace } from "../../../src/features/workspace/logic/workspace-persistence";
 import { renderApp } from "../helpers/app-hooks";
-import { fromTerminal } from "../helpers/auto-runs-main";
-import { backend, desktopClient } from "../helpers/fake-desktop";
+import { fromTerminal, pushJump } from "../helpers/auto-runs-main";
+import { changesNothing } from "../helpers/changes-nothing";
+import { backend, exitTerminal } from "../helpers/fake-desktop";
 import { editor, useFakeEditor } from "../helpers/fake-editor";
 import {
 	dormantWorkspace,
@@ -122,11 +123,20 @@ const expectSupervisor = (app: App, linked: string, terminal: string) => {
 	expect(app.jumped).toEqual([`focus ${terminal}`, "close the board"]);
 	expect(app.failures).toEqual([]);
 };
-const expectNothingElse = (app: App) => {
-	expect(app.active()).toBe(A);
-	expect(app.state(A)?.selectedWorktreeId).toBe(MAIN_A);
-	expect(app.jumped).toEqual([]);
-	expect(editor.asked).toBe(0);
+
+const GONE = "Its terminal is not there any more.";
+const WITHOUT_PANE = "Its terminal runs without a pane.";
+
+/** The jump ends with a message and nothing else. */
+const expectRefusal = async (
+	app: App,
+	reason: string,
+	jump: () => Promise<void>,
+	{ questions = 0 } = {},
+) => {
+	await changesNothing(app, jump);
+	expect(app.failures).toEqual([`Could not go to the session. ${reason}`]);
+	expect(editor.asked).toBe(questions);
 };
 
 describe.each(places)("a supervisor %s", (_, run) => {
@@ -182,14 +192,11 @@ describe("the window is reloaded after the workspace has followed its folder", (
 		await follow(app);
 		const reloaded = reload(app);
 
-		await reloaded.jumpToTerminal(terminal);
-
-		expectNothingElse(reloaded);
-		expect(reloaded.failures).toHaveLength(1);
+		await expectRefusal(reloaded, WITHOUT_PANE, () =>
+			reloaded.jumpToTerminal(terminal),
+		);
 	});
 });
-
-const said = (reason: string) => [`Could not go to the session. ${reason}`];
 
 describe("a floating shell that runs on after a reload of the window has no pane", () => {
 	/** It is minimized, its viewer is in Full, and main is selected as B is saved. */
@@ -259,15 +266,11 @@ describe("a floating shell that runs on after a reload of the window has no pane
 			const before = { shown: app.state(shown), of: app.state(B) };
 			const board = await app.openBoard(run(terminal, inPane));
 
-			await board.press();
+			await expectRefusal(app, WITHOUT_PANE, board.press);
 
 			expect(backend.running.has(terminal)).toBe(true);
-			expect(app.failures).toEqual(said("Its terminal runs without a pane."));
-			expect(app.jumped).toEqual([]);
-			expect(app.active()).toBe(shown);
 			expect(app.state(shown)).toBe(before.shown);
 			if (before.of) expect(app.state(B)).toBe(before.of);
-			expect(editor.asked).toBe(0);
 		});
 	});
 
@@ -279,32 +282,45 @@ describe("a floating shell that runs on after a reload of the window has no pane
 			{ detached: true },
 		);
 
-		await board.press();
+		await expectRefusal(app, WITHOUT_PANE, board.press);
 
 		expect(board.main.done).toContain("raise main");
-		expect(app.failures).toEqual(said("Its terminal runs without a pane."));
 		expect(board.said()).toBeUndefined();
-		expectNothingElse(app);
 	});
 });
 
-describe("a supervisor whose session is being opened", () => {
-	/** B is loaded, and its linked worktree waits to be opened, with a terminal. */
-	const unopened = async () => {
-		const terminal = runsIn(LINKED);
-		const app = start(nameIn(savedAt(MAIN, LINKED), terminal));
-		const board = await app.openBoard({ supervisor: fromTerminal(terminal) });
-		return { app, terminal, board };
-	};
+/**
+ * The supervisor runs in the linked worktree of B, which is not opened yet. In
+ * front of its pane there can be one whose terminal has ended.
+ */
+const startUnopened = async ({ isLoaded = false, hasEnded = false } = {}) => {
+	const terminal = runsIn(LINKED);
+	const saved = nameIn(savedAt(MAIN, LINKED), terminal);
+	const session = saved.snapshot.worktreeSessions[1];
+	const [pane] = session.processSessions;
+	pane.command = "echo saved";
+	if (hasEnded) {
+		const ended = { id: "ended", terminalSessionId: "t-ended" };
+		session.processSessions.unshift({ ...pane, ...ended });
+		session.terminalLayoutId = "2-v";
+		session.slotProcessIds = ["ended", pane.id];
+	}
+	const app = start(saved);
+	if (isLoaded) await app.hydrate(B);
+	const board = await app.openBoard({ supervisor: fromTerminal(terminal) });
+	return { app, terminal, board };
+};
+type Unopened = Awaited<ReturnType<typeof startUnopened>>;
+const loadedOrNot = [
+	["loaded", true],
+	["not loaded", false],
+] as const;
 
-	it.each([
-		["loaded", true],
-		["not loaded", false],
-	])(
+describe("a supervisor whose session is being opened", () => {
+	it.each(loadedOrNot)(
 		"is reached by two presses at once, its workspace is %s",
 		async (_, isLoaded) => {
-			const { app, terminal, board } = await unopened();
-			if (isLoaded) await app.hydrate(B);
+			const { app, terminal, board } = await startUnopened({ isLoaded });
 
 			await board.press(2);
 
@@ -319,7 +335,7 @@ describe("a supervisor whose session is being opened", () => {
 	);
 
 	it("is reached by a press while its terminals are looked for", async () => {
-		const { app, terminal, board } = await unopened();
+		const { app, terminal, board } = await startUnopened();
 		await app.header(B);
 		backend.holds = ["list terminals"];
 		await app.row(B, LINKED);
@@ -334,7 +350,7 @@ describe("a supervisor whose session is being opened", () => {
 	});
 
 	it("gives way to a row that is clicked while its terminals are looked for", async () => {
-		const { app, board } = await unopened();
+		const { app, board } = await startUnopened();
 		await app.header(B);
 		backend.holds = ["list terminals"];
 		await app.row(B, LINKED);
@@ -349,6 +365,116 @@ describe("a supervisor whose session is being opened", () => {
 	});
 });
 
+describe("before a session is opened by a jump, it is looked up what runs there", () => {
+	const lookUp = async (options?: Parameters<typeof startUnopened>[0]) => {
+		const started = await startUnopened(options);
+		backend.holds = ["list terminals"];
+		await started.board.press();
+		expect(backend.held).toHaveLength(1);
+		return started;
+	};
+
+	it.each(loadedOrNot)(
+		"if that fails the jump is refused, its workspace is %s",
+		async (_, isLoaded) => {
+			const { app, board } = await startUnopened({ isLoaded });
+			editor.hasEdits = true;
+			backend.fails = ["list terminals"];
+
+			await expectRefusal(
+				app,
+				"The running terminals could not be listed.",
+				board.press,
+			);
+		},
+	);
+
+	it("a session that is open already does not wait for that", async () => {
+		const [[, open], [, floating]] = places;
+		for (const run of [open, floating]) {
+			const { app, terminal } = await run();
+			backend.holds = ["list terminals"];
+			await app.jumpToTerminal(terminal);
+			expectSupervisor(app, LINKED, terminal);
+			app.unmount();
+			backend.holds = [];
+		}
+	});
+
+	it("nor for that of another session", async () => {
+		const { app } = await startUnopened();
+		await app.header(B);
+		const [inMain] = app.panes(B, MAIN);
+		backend.holds = ["list terminals"];
+		await app.row(B, LINKED);
+		await app.header(A);
+
+		await app.jumpToTerminal(inMain!);
+
+		expectSupervisor(app, MAIN, inMain!);
+	});
+
+	it("text that is typed meanwhile is asked about", async () => {
+		const { app, terminal } = await lookUp();
+		editor.hasEdits = true;
+
+		await changesNothing(app, () => app.release());
+		expect(editor.asked).toBe(1);
+		await app.does(() => editor.answer("proceed"));
+
+		expectSupervisor(app, LINKED, terminal);
+		expect(editor.lost).toBe(0);
+	});
+
+	it.each([
+		["succeeds", []],
+		["fails", ["list terminals" as const]],
+	])(
+		"a row that is clicked meanwhile wins, also if it %s",
+		async (_, fails) => {
+			const { app } = await lookUp({ isLoaded: true });
+			backend.holds = [];
+			await app.row(B, MAIN);
+			backend.fails = fails;
+
+			await changesNothing(app, () => app.release());
+
+			expect(app.active()).toBe(B);
+			expect(app.state(B)?.selectedWorktreeId).toBe(MAIN);
+			expect(app.jumped).toEqual([]);
+			expect(app.failures).toEqual([]);
+		},
+	);
+
+	it("a jump to another terminal meanwhile wins", async () => {
+		const { app, board } = await startUnopened();
+		await app.header(B);
+		const [other] = app.panes(B, MAIN);
+		await app.header(A);
+		backend.holds = ["list terminals"];
+		await board.press();
+
+		await app.jumpToTerminal(other!);
+		await changesNothing(app, () => app.release());
+
+		expectSupervisor(app, MAIN, other!);
+	});
+
+	it("a session that comes on the screen by itself meanwhile is waited for", async () => {
+		const { app, terminal, board } = await startUnopened();
+		await app.header(B);
+		backend.holds = ["list terminals"];
+		await board.press();
+		await app.select(B, LINKED);
+
+		await app.release();
+		expect(app.failures).toEqual([]);
+		await app.release();
+
+		expectSupervisor(app, LINKED, terminal);
+	});
+});
+
 describe("a supervisor that exits once the main process has answered", () => {
 	const exitsThen = (
 		{ main }: Awaited<ReturnType<App["openBoard"]>>,
@@ -357,9 +483,7 @@ describe("a supervisor that exits once the main process has answered", () => {
 		const window = main.window!;
 		const { send } = window;
 		window.send = (channel, payload) => {
-			if (channel === AUTO_RUNS_ON_JUMP) {
-				void desktopClient.terminals.stop(terminal);
-			}
+			if (channel === AUTO_RUNS_ON_JUMP) exitTerminal(terminal);
 			send(channel, payload);
 		};
 	};
@@ -379,17 +503,107 @@ describe("a supervisor that exits once the main process has answered", () => {
 		expect(app.processes(B).map(({ status }) => status)).toContain("exited");
 	});
 
-	it("is said to be gone if its session opens with another terminal", async () => {
-		const terminal = runsIn(LINKED);
-		const app = start(nameIn(savedAt(MAIN, LINKED), terminal));
-		const board = await app.openBoard({ supervisor: fromTerminal(terminal) });
-		exitsThen(board, terminal);
+	describe.each(loadedOrNot)(
+		"in a session that is not opened, its workspace is %s",
+		(_, isLoaded) => {
+			it.each([
+				["no edits", false],
+				["edits, which it does not ask about", true],
+			])("is said to be gone, with %s", async (_, hasEdits) => {
+				const { app, terminal, board } = await startUnopened({ isLoaded });
+				editor.hasEdits = hasEdits;
+				exitsThen(board, terminal);
 
-		await board.press();
+				await expectRefusal(app, GONE, board.press);
+			});
 
-		expect(app.jumped).toEqual([]);
-		expect(app.failures).toEqual(said("Its terminal is not there any more."));
+			it("is said to be gone if it exits while the terminals are looked up", async () => {
+				const { app, terminal, board } = await startUnopened({ isLoaded });
+				editor.hasEdits = true;
+				backend.holds = ["list terminals"];
+
+				await expectRefusal(app, GONE, async () => {
+					await board.press();
+					await app.does(() => exitTerminal(terminal));
+					await app.release();
+				});
+			});
+
+			it("is said to be gone if it exits while the operator is asked about edits", async () => {
+				const { app, terminal, board } = await startUnopened({ isLoaded });
+				editor.hasEdits = true;
+
+				await expectRefusal(
+					app,
+					GONE,
+					async () => {
+						await board.press();
+						await app.does(() => exitTerminal(terminal));
+						await app.does(() => editor.answer("proceed"));
+					},
+					{ questions: 1 },
+				);
+			});
+		},
+	);
+
+	it("is said to be gone if it exits while its workspace loads", async () => {
+		const { app, terminal, board } = await startUnopened();
+		editor.hasEdits = true;
+		backend.holds = ["list worktrees"];
+
+		await expectRefusal(app, GONE, async () => {
+			await board.press();
+			await app.does(() => exitTerminal(terminal));
+			await app.release();
+		});
 	});
+
+	it("is said to be gone if its row has opened the session with another terminal", async () => {
+		const { app, terminal } = await startUnopened();
+		exitTerminal(terminal);
+		await app.header(B);
+		await app.row(B, LINKED);
+		const target = { workspaceId: B, terminalSessionId: terminal };
+
+		await expectRefusal(app, GONE, () =>
+			app.does(() => pushJump({ kind: "terminal", ...target })),
+		);
+	});
+
+	it.each<[string, (started: Unopened) => Promise<void>]>([
+		["a jump", ({ board }) => board.press()],
+		[
+			"its row",
+			async ({ app }) => {
+				backend.holds = [];
+				await app.header(B);
+				backend.holds = ["create terminal"];
+				await app.row(B, LINKED);
+			},
+		],
+	])(
+		"is shown as exited while %s still opens the other terminals of its session",
+		async (_, open) => {
+			const started = await startUnopened({ hasEnded: true });
+			const { app, terminal } = started;
+			backend.holds = ["create terminal"];
+			await open(started);
+			expect(backend.held).toHaveLength(1);
+
+			await app.does(() => exitTerminal(terminal));
+			const inOther = `t${backend.created.length}`;
+			await app.release();
+
+			expect(app.failures).toEqual([]);
+			expect(app.state(B)?.selectedWorktreeId).toBe(LINKED);
+			expect(app.panes(B, LINKED)).toEqual([inOther, terminal]);
+			expect(app.state(B)?.processSessionsById[`p:${LINKED}`].status).toBe(
+				"exited",
+			);
+			expect(backend.sent).toEqual([`${inOther}: echo saved`]);
+		},
+	);
 });
 
 it("a supervisor whose pane is closed while the operator is asked about edits is said to be gone", async () => {
@@ -407,11 +621,12 @@ it("a supervisor whose pane is closed while the operator is asked about edits is
 		processId: `p:${LINKED}`,
 	});
 
-	await app.does(() => editor.answer("proceed"));
-
-	expect(app.active()).toBe(A);
-	expect(app.jumped).toEqual([]);
-	expect(app.failures).toEqual(said("Its terminal is not there any more."));
+	await expectRefusal(
+		app,
+		GONE,
+		() => app.does(() => editor.answer("proceed")),
+		{ questions: 1 },
+	);
 });
 
 describe("a jump that cannot be carried out says so and changes nothing else", () => {
@@ -430,21 +645,17 @@ describe("a jump that cannot be carried out says so and changes nothing else", (
 			const app = start(nameIn(savedAt(MAIN, LINKED), terminal));
 			if (isLoaded) await app.hydrate(B);
 
-			await app.jumpToTerminal(terminal);
-
-			expectNothingElse(app);
-			expect(app.failures).toEqual(said("Its worktree is not there any more."));
+			await expectRefusal(app, "Its worktree is not there any more.", () =>
+				app.jumpToTerminal(terminal),
+			);
 		},
 	);
 
 	it("the window does not know the workspace, as after a clean start", async () => {
 		const app = start();
 
-		await app.jump("fallback");
-
-		expectNothingElse(app);
-		expect(app.failures).toEqual(
-			said("Its workspace is not open in this window."),
+		await expectRefusal(app, "Its workspace is not open in this window.", () =>
+			app.jump("fallback"),
 		);
 	});
 
@@ -455,21 +666,21 @@ describe("a jump that cannot be carried out says so and changes nothing else", (
 		const app = start();
 		delete backend.folders[MAIN];
 
-		await jump(app);
-
-		expectNothingElse(app);
-		expect(app.failures).toEqual(said(`no repository at ${MAIN}`));
+		await expectRefusal(app, `no repository at ${MAIN}`, () => jump(app));
 	});
 
-	it("and says nothing when the operator cancels", async () => {
-		const app = start();
-		await app.jump(B);
+	it.each<[string, (app: App) => Promise<void>]>([
+		["to its main session", (app) => app.jump(B)],
+		["to a terminal", (app) => app.jumpToTerminal("t-before")],
+	])("and says nothing when the operator cancels one %s", async (_, jump) => {
+		const app = start(nameIn(savedAt(MAIN, LINKED), runsIn(LINKED)));
+
+		await changesNothing(app, async () => {
+			await jump(app);
+			await app.does(() => editor.answer("cancel"));
+		});
+
 		expect(editor.asked).toBe(1);
-
-		await app.does(() => editor.answer("cancel"));
-
-		expect(app.active()).toBe(A);
-		expect(app.jumped).toEqual([]);
 		expect(app.failures).toEqual([]);
 	});
 });

@@ -69,8 +69,14 @@ function pathOf({ workspaceId, worktreeId, relativePath }: OpenFile): string {
 
 const silent = () => () => {};
 
-type Exit = (event: { sessionId: string; exitCode: null }) => void;
+type Exit = (event: { sessionId: string; exitCode: number }) => void;
 const exitListeners = new Set<Exit>();
+
+/** The shell of a terminal ends. The window is told as it leaves the list. */
+export function exitTerminal(sessionId: string): void {
+	if (!backend.running.delete(sessionId)) return;
+	for (const tell of exitListeners) tell({ sessionId, exitCode: 0 });
+}
 
 export const desktopClient = {
 	workspace: {
@@ -188,11 +194,17 @@ export const desktopClient = {
 		},
 		stop: async (id: string) => {
 			await answered("stop terminal");
-			if (!backend.running.delete(id)) return;
-			for (const tell of exitListeners) tell({ sessionId: id, exitCode: null });
+			// It is only told to end: the answer comes before the exit.
+			backend.working++;
+			setImmediate(() => {
+				exitTerminal(id);
+				backend.working--;
+			});
 		},
-		sendInput: async (id: string, data: string) =>
-			void backend.sent.push(`${id}: ${data.trim()}`),
+		sendInput: async (id: string, data: string) => {
+			if (!backend.running.has(id)) throw new Error(`no terminal ${id}`);
+			backend.sent.push(`${id}: ${data.trim()}`);
+		},
 		onOutput: silent,
 		onState: silent,
 		onExit: (listener: Exit) => {

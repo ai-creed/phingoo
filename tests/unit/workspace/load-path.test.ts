@@ -121,7 +121,11 @@ function setup({
 				createSession,
 			}),
 		);
-		const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
+		const selection = useWorktreeSelection({
+			...workspaces,
+			...lifecycle,
+			listRunning: vi.fn(),
+		});
 		return { workspaces, lifecycle, selection };
 	});
 	const now = () => result.current;

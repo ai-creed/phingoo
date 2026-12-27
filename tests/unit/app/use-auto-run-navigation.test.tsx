@@ -29,6 +29,7 @@ import type {
 import type { WhisperWorktreeState } from "../../../shared/models/ecosystem-plugin";
 import type { ProcessSession } from "../../../shared/models/process-session";
 import type { Worktree } from "../../../shared/models/worktree";
+import { changesNothing, pictureOf } from "../helpers/changes-nothing";
 import { lifecycleOptions } from "../helpers/workspace-lifecycle-options";
 import { makeRow } from "../plugins/helpers/make-auto-run-json";
 
@@ -189,7 +190,7 @@ function setup(options: Setup = {}) {
 			const lifecycle = useWorkspaceLifecycle(lifecycleOptions(workspaces));
 			const activateWorkspace: typeof lifecycle.activateWorkspace = async (
 				workspaceId,
-				select,
+				...steps
 			) => {
 				if (options.activate) return options.activate();
 				const target =
@@ -199,12 +200,22 @@ function setup(options: Setup = {}) {
 						registration(workspaceId, loadedState(workspaceId)),
 					);
 				}
-				return lifecycle.activateWorkspace(workspaceId, select);
+				return lifecycle.activateWorkspace(workspaceId, ...steps);
 			};
 			const selection = useWorktreeSelection({
 				...workspaces,
 				...lifecycle,
 				activateWorkspace,
+				listRunning: async (workspaceId) => () => [
+					{
+						id: "t-without-a-pane",
+						workspaceId,
+						worktreeId: "wt-2",
+						cwd: "/repos/wt-2",
+						status: "running",
+						exitCode: null,
+					},
+				],
 			});
 			const navigation = useAutoRunNavigation({
 				rows,
@@ -242,6 +253,11 @@ function setup(options: Setup = {}) {
 		...hook,
 		...spies,
 		active: () => workspaces().activeWorkspaceId,
+		picture: () => ({
+			...pictureOf(workspaces()),
+			focused: spies.requestTerminalFocus.mock.calls.length,
+			closed: spies.closeInsights.mock.calls.length,
+		}),
 		state: (workspaceId: string) =>
 			workspaces().workspacesById[workspaceId].workspaceState!,
 		session: (workspaceId: string, worktreeId: string) =>
@@ -464,9 +480,11 @@ describe("jumping", () => {
 			{ requestSwitch, isDirty: () => true },
 		);
 
-		await app.jump({ kind: "workspace", workspaceId: "fallback" });
-		await app.jump(terminalJump("fallback", "t-slot1"));
-		await app.jump(terminalJump("ws-2", "t-without-a-pane"));
+		await changesNothing(app, async () => {
+			await app.jump({ kind: "workspace", workspaceId: "fallback" });
+			await app.jump(terminalJump("fallback", "t-slot1"));
+			await app.jump(terminalJump("ws-2", "t-without-a-pane"));
+		});
 
 		expect(app.showError.mock.calls).toEqual([
 			[
@@ -477,11 +495,6 @@ describe("jumping", () => {
 			],
 			["Could not go to the session. Its terminal runs without a pane."],
 		]);
-		expect(app.active()).toBe("ws-1");
-		expect(app.state("ws-1").selectedWorktreeId).toBe("main-1");
-		expect(app.state("ws-2").selectedWorktreeId).toBe("main-2");
-		expect(app.closeInsights).not.toHaveBeenCalled();
-		expect(app.requestTerminalFocus).not.toHaveBeenCalled();
 		// The dialog would offer to discard edits for a jump that goes nowhere.
 		expect(requestSwitch).not.toHaveBeenCalled();
 	});
@@ -494,16 +507,15 @@ describe("jumping", () => {
 			{ requestSwitch, isDirty: () => true },
 		);
 
-		await app.jump(terminalJump("ws-1", "t-slot1"));
-		await app.jump(terminalJump("ws-2", "t-slot2"));
-		await app.jump({ kind: "workspace", workspaceId: "ws-2" });
-		await app.jump({ kind: "workspace", workspaceId: "ws-1" });
+		await changesNothing(app, async () => {
+			await app.jump(terminalJump("ws-1", "t-slot1"));
+			await app.jump(terminalJump("ws-2", "t-slot2"));
+			await app.jump({ kind: "workspace", workspaceId: "ws-2" });
+			await app.jump({ kind: "workspace", workspaceId: "ws-1" });
+		});
 
 		expect(requestSwitch).toHaveBeenCalledTimes(4);
-		expect(app.active()).toBe("ws-1");
-		expect(app.state("ws-1").selectedWorktreeId).toBe("main-1");
-		expect(app.closeInsights).not.toHaveBeenCalled();
-		expect(app.requestTerminalFocus).not.toHaveBeenCalled();
+		expect(app.showError).not.toHaveBeenCalled();
 	});
 
 	it("a workspace that fails to open is reported, not thrown", async () => {
@@ -513,13 +525,14 @@ describe("jumping", () => {
 			activate: () => Promise.reject(new Error("gone")),
 		});
 
-		await app.jump({ kind: "workspace", workspaceId: "ws-2" });
+		await changesNothing(app, () =>
+			app.jump({ kind: "workspace", workspaceId: "ws-2" }),
+		);
 
 		expect(warn).toHaveBeenCalled();
 		expect(app.showError.mock.calls).toEqual([
 			["Could not go to the session. gone"],
 		]);
-		expect(app.closeInsights).not.toHaveBeenCalled();
 		warn.mockRestore();
 	});
 

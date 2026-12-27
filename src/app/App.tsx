@@ -864,6 +864,7 @@ function AppContent() {
 		stopSession,
 		removeSession,
 		adoptSession,
+		listRunning,
 		findProcessByTerminalSessionId,
 	} = useTerminalRuntime({
 		appWorkspacesRef,
@@ -1372,6 +1373,7 @@ function AppContent() {
 		activateWorkspace,
 		openSavedSession,
 		sessionsOpened,
+		listRunning,
 	});
 
 	const terminalFocus = useTerminalFocusRequest();

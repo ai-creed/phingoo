@@ -248,7 +248,11 @@ describe("while a dormant workspace reopens its terminals", () => {
 					createSession: createSessionMock,
 				}),
 			);
-			const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
+			const selection = useWorktreeSelection({
+				...workspaces,
+				...lifecycle,
+				listRunning: vi.fn(),
+			});
 			const navigation = useAutoRunNavigation({
 				rows: [],
 				whisperStates: new Map(),

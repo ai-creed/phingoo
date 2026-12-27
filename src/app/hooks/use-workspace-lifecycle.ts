@@ -134,11 +134,13 @@ export type UseWorkspaceLifecycle = {
 	 * The way to a workspace: loads it if need be, asks about unsaved edits and
 	 * shows it. Resolves to the id it is registered under by then, or to null when
 	 * it is not shown: the operator canceled or asked for something else
-	 * meanwhile, or it is gone.
+	 * meanwhile, or it is gone. What `select` has to know by then is looked up in
+	 * `prepare`, once the workspace is loaded and before the operator is asked.
 	 */
 	activateWorkspace: (
 		workspaceId: string,
 		select?: SelectStep,
+		prepare?: (workspaceId: string) => Promise<void>,
 	) => Promise<string | null>;
 	/**
 	 * Hydrate a dormant workspace in the background WITHOUT selecting it: opens
@@ -174,9 +176,14 @@ export type UseWorkspaceLifecycle = {
 	 * Opens a saved session if that is still to be done: its content at once, its
 	 * terminals by the time this resolves. A session on the screen is opened by
 	 * itself; this is for those who cannot wait for the render, or who wait for
-	 * the terminals.
+	 * the terminals. A caller that knows what runs there passes it: `running` is
+	 * taken over at once, without another look-up.
 	 */
-	openSavedSession: (workspaceId: string, worktreeId: string) => Promise<void>;
+	openSavedSession: (
+		workspaceId: string,
+		worktreeId: string,
+		running?: TerminalSession[],
+	) => Promise<void>;
 	/** Waits for the terminals of the sessions that are being opened, if any. */
 	sessionsOpened: (workspaceId: string) => Promise<void>;
 };
@@ -281,6 +288,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			worktree: Worktree,
 			sessionSnapshot: PersistedWorktreeSession,
 			targetWorkspaceId: string,
+			running?: TerminalSession[],
 		) => {
 			// Not the selected workspace's: the operator can leave meanwhile.
 			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
@@ -291,151 +299,161 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			// The operator can close or restart a pane at any time.
 			const panes = sessionSnapshot.processSessions
 				.filter(hasPane)
-				.map((process) => ({ process, isClaimed: claimPane(process.id) }));
-			let liveSessions: Map<string, TerminalSession> = new Map();
-			try {
-				void logRendererShellEvent({
-					event: "renderer-reconnect-list-start",
-					windowId: null,
-					data: { targetWorkspaceId },
+				.map((process) => {
+					const isClaimed = claimPane(process.id);
+					return { process, isMine: () => isClaimed() && hasPane(process) };
 				});
-				const list = await terminals.list(targetWorkspaceId);
-				liveSessions = new Map(list.map((session) => [session.id, session]));
+			let listed = running ?? [];
+			if (!running) {
+				try {
+					void logRendererShellEvent({
+						event: "renderer-reconnect-list-start",
+						windowId: null,
+						data: { targetWorkspaceId },
+					});
+					listed = await terminals.list(targetWorkspaceId);
+					void logRendererShellEvent({
+						event: "renderer-reconnect-list-success",
+						windowId: null,
+						data: {
+							targetWorkspaceId,
+							liveBackendSessionIds: listed.map((s) => s.id),
+						},
+					});
+				} catch {
+					// Fall back to fresh creation when the backend cannot enumerate sessions.
+				}
+			}
+			const liveSessions = new Map(
+				listed.map((session) => [session.id, session]),
+			);
+			const liveSessionOf = ({ terminalSessionId }: PersistedProcessSession) =>
+				terminalSessionId ? liveSessions.get(terminalSessionId) : undefined;
+
+			// All of them before anything else is waited for: an exit that is reported
+			// meanwhile only reaches a terminal that a pane names.
+			const discards: Promise<void>[] = [];
+			for (const { process, isMine } of panes) {
+				const liveSession = liveSessionOf(process);
+				if (!liveSession) continue;
+				if (!isMine()) {
+					discards.push(discard(liveSession.id));
+					continue;
+				}
 				void logRendererShellEvent({
-					event: "renderer-reconnect-list-success",
+					event: "renderer-reconnect-adopt",
 					windowId: null,
+					reasonKind: "system_reconnect",
+					reason: "renderer_reload",
 					data: {
-						targetWorkspaceId,
-						liveBackendSessionIds: list.map((s) => s.id),
+						terminalSessionId: liveSession.id,
+						processId: process.id,
 					},
 				});
-			} catch {
-				// Fall back to fresh creation when the backend cannot enumerate sessions.
+				void logBindingChange({
+					reasonKind: "system_reconnect",
+					reason: "renderer_reload",
+					isExpected: true,
+					expectedBecause: "renderer_reload_reconnect",
+					previousBinding: null,
+					nextBinding: {
+						terminalSessionId: liveSession.id,
+						processId: process.id,
+						targetWorkspaceId,
+					},
+				});
+				adoptSession(liveSession);
+				dispatch({
+					type: "session/replaceProcessTerminal",
+					processId: process.id,
+					terminalSessionId: liveSession.id,
+				});
+				const processStatus =
+					liveSession.status === "error"
+						? "error"
+						: liveSession.status === "exited"
+							? "exited"
+							: "running";
+				// `at` intentionally omitted: reducer falls back to lastActivityAt.
+				// Passing Date.now() here would over-retire reasons from the disconnect gap.
+				dispatch({
+					type: "session/updateProcessStatus",
+					processId: process.id,
+					status: processStatus,
+					exitCode: liveSession.exitCode,
+				});
 			}
 
-			for (const { process, isClaimed } of panes) {
-				const isMine = () => isClaimed() && hasPane(process);
+			for (const { process, isMine } of panes) {
+				if (liveSessionOf(process) || !isMine()) continue;
 				try {
-					const liveSession = process.terminalSessionId
-						? liveSessions.get(process.terminalSessionId)
-						: undefined;
+					void logRendererShellEvent({
+						event: "renderer-reconnect-fallback-create",
+						windowId: null,
+						reasonKind: "system_reconnect",
+						reason: "renderer_reload",
+						data: { processId: process.id, worktreeId: worktree.id },
+					});
+					const terminal = await createSession(
+						targetWorkspaceId,
+						worktree.id,
+						worktree.path,
+					);
 					if (!isMine()) {
-						if (liveSession) await discard(liveSession.id);
+						await discard(terminal.id);
 						continue;
 					}
+					dispatch({
+						type: "session/replaceProcessTerminal",
+						processId: process.id,
+						terminalSessionId: terminal.id,
+					});
+					dispatch({
+						type: "session/updateProcessStatus",
+						processId: process.id,
+						status: "running",
+						exitCode: null,
+					});
 
-					if (liveSession) {
-						void logRendererShellEvent({
-							event: "renderer-reconnect-adopt",
-							windowId: null,
-							reasonKind: "system_reconnect",
-							reason: "renderer_reload",
-							data: {
-								terminalSessionId: liveSession.id,
-								processId: process.id,
-							},
-						});
-						void logBindingChange({
-							reasonKind: "system_reconnect",
-							reason: "renderer_reload",
-							isExpected: true,
-							expectedBecause: "renderer_reload_reconnect",
-							previousBinding: null,
-							nextBinding: {
-								terminalSessionId: liveSession.id,
-								processId: process.id,
-								targetWorkspaceId,
-							},
-						});
-						adoptSession(liveSession);
-						dispatch({
-							type: "session/replaceProcessTerminal",
-							processId: process.id,
-							terminalSessionId: liveSession.id,
-						});
-						const processStatus =
-							liveSession.status === "error"
-								? "error"
-								: liveSession.status === "exited"
-									? "exited"
-									: "running";
-						// `at` intentionally omitted: reducer falls back to lastActivityAt.
-						// Passing Date.now() here would over-retire reasons from the disconnect gap.
-						dispatch({
-							type: "session/updateProcessStatus",
-							processId: process.id,
-							status: processStatus,
-							exitCode: liveSession.exitCode,
-						});
-					} else {
-						void logRendererShellEvent({
-							event: "renderer-reconnect-fallback-create",
-							windowId: null,
-							reasonKind: "system_reconnect",
-							reason: "renderer_reload",
-							data: { processId: process.id, worktreeId: worktree.id },
-						});
-						const terminal = await createSession(
-							targetWorkspaceId,
-							worktree.id,
-							worktree.path,
+					// Spec §5.5: re-validate at EVERY replay point, never trust a
+					// stored handle — it may predate a validation-rule change or have
+					// been hand-edited on disk. This is one of two mandatory
+					// re-validation points; the other is the manual affordance's
+					// onClick in SessionSidebar.
+					const validatedResume =
+						process.resumeCommand &&
+						validateResumeCommand(process.resumeCommand, AGENT_BINARIES).ok
+							? process.resumeCommand
+							: null;
+
+					if (validatedResume && agentResume === "auto") {
+						// `\r` on Windows, `\n` elsewhere — see commandSubmitKey.
+						await sendInput(
+							terminal.id,
+							`${validatedResume}${commandSubmitKey()}`,
 						);
-						if (!isMine()) {
-							await discard(terminal.id);
-							continue;
-						}
+					} else if (validatedResume && agentResume === "manual") {
+						// Manual mode must NOT auto-launch process.command either — that
+						// would start a NEW agent conversation, and the affordance's
+						// later --resume would no longer target the pane's visible
+						// state. The shell stays bare; the affordance types the resume
+						// command on click.
 						dispatch({
-							type: "session/replaceProcessTerminal",
+							type: "session/setResumePending",
 							processId: process.id,
-							terminalSessionId: terminal.id,
+							resumePending: true,
 						});
-						dispatch({
-							type: "session/updateProcessStatus",
-							processId: process.id,
-							status: "running",
-							exitCode: null,
-						});
-
-						// Spec §5.5: re-validate at EVERY replay point, never trust a
-						// stored handle — it may predate a validation-rule change or have
-						// been hand-edited on disk. This is one of two mandatory
-						// re-validation points; the other is the manual affordance's
-						// onClick in SessionSidebar.
-						const validatedResume =
-							process.resumeCommand &&
-							validateResumeCommand(process.resumeCommand, AGENT_BINARIES).ok
-								? process.resumeCommand
-								: null;
-
-						if (validatedResume && agentResume === "auto") {
-							// `\r` on Windows, `\n` elsewhere — see commandSubmitKey.
-							await sendInput(
-								terminal.id,
-								`${validatedResume}${commandSubmitKey()}`,
-							);
-						} else if (validatedResume && agentResume === "manual") {
-							// Manual mode must NOT auto-launch process.command either — that
-							// would start a NEW agent conversation, and the affordance's
-							// later --resume would no longer target the pane's visible
-							// state. The shell stays bare; the affordance types the resume
-							// command on click.
-							dispatch({
-								type: "session/setResumePending",
-								processId: process.id,
-								resumePending: true,
-							});
-						} else if (
-							process.command &&
-							!isRetiredLaunchCommand(process.command)
-						) {
-							// `off`, or `auto`/`manual` with no validated resume handle —
-							// today's behavior: replay the original launch command, except
-							// one saved for the removed agent, which reopens as a bare shell.
-							await sendInput(
-								terminal.id,
-								`${process.command}${commandSubmitKey()}`,
-							);
-						}
+					} else if (
+						process.command &&
+						!isRetiredLaunchCommand(process.command)
+					) {
+						// `off`, or `auto`/`manual` with no validated resume handle —
+						// today's behavior: replay the original launch command, except
+						// one saved for the removed agent, which reopens as a bare shell.
+						await sendInput(
+							terminal.id,
+							`${process.command}${commandSubmitKey()}`,
+						);
 					}
 				} catch {
 					if (!isMine()) continue;
@@ -449,6 +467,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					});
 				}
 			}
+			await Promise.all(discards);
 		},
 		[
 			createScopedWorkspaceDispatch,
@@ -467,7 +486,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 	/** Whoever comes first opens the session, the others wait for its terminals. */
 	const openSavedSession = useCallback(
-		async (workspaceId: string, worktreeId: string) => {
+		async (
+			workspaceId: string,
+			worktreeId: string,
+			running?: TerminalSession[],
+		) => {
 			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
 			const worktree = entry?.worktrees.find(({ id }) => id === worktreeId);
 			const snapshot =
@@ -486,6 +509,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				worktree,
 				snapshot,
 				workspaceId,
+				running,
 			);
 			openings.set(key, opening);
 			await opening;
@@ -705,6 +729,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		async (
 			workspaceId: string,
 			select?: SelectStep,
+			prepare?: (workspaceId: string) => Promise<void>,
 		): Promise<string | null> => {
 			const isWanted = beginRequest();
 			const target = appWorkspacesRef.current.workspacesById[workspaceId];
@@ -715,6 +740,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				noteLoaded(loaded.restored);
 				if (!isWanted()) return null;
 				shownId = loaded.workspaceId;
+			}
+			if (prepare) {
+				await prepare(shownId);
+				if (!isWanted()) return null;
 			}
 			return (await showWorkspace(shownId, select)) ? shownId : null;
 		},

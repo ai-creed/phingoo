@@ -117,7 +117,11 @@ function setup({ saved = savedB(), strict = false, isStarted = true } = {}) {
 						void backend.sent.push(`${id}: ${data.trim()}`),
 				}),
 			);
-			const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
+			const selection = useWorktreeSelection({
+				...workspaces,
+				...lifecycle,
+				listRunning: vi.fn(),
+			});
 			const refresh = useWorktreeInventory({
 				...workspaces,
 				...lifecycle,

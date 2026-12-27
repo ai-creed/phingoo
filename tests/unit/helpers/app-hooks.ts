@@ -44,6 +44,7 @@ import {
 	pushJump,
 	startAutoRunsMain,
 } from "./auto-runs-main";
+import { pictureOf } from "./changes-nothing";
 import { backend } from "./fake-desktop";
 import { nextSaved } from "./saved-workspace";
 import { lifecycleOptions } from "./workspace-lifecycle-options";
@@ -126,7 +127,11 @@ export function renderApp(
 				setStartupError,
 			}),
 		);
-		const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
+		const selection = useWorktreeSelection({
+			...workspaces,
+			...lifecycle,
+			...terminals,
+		});
 		const refresh = useWorktreeInventory({
 			...workspaces,
 			...lifecycle,
@@ -401,6 +406,13 @@ export function renderApp(
 		release: (index = 0) => does(backend.held.splice(index, 1)[0].go),
 
 		active: () => now().workspaces.appWorkspaces.activeWorkspaceId,
+		/** With what was started and typed, and what the jumps did. */
+		picture: () => ({
+			...pictureOf(now().workspaces.appWorkspaces),
+			created: [...backend.created],
+			sent: [...backend.sent],
+			jumped: [...jumped],
+		}),
 		entry,
 		state,
 		session,

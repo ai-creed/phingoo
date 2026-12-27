@@ -28,6 +28,11 @@ export type UseTerminalSessionResult = {
 	removeSession: (sessionId: string) => void;
 	sendInput: (sessionId: string, data: string) => Promise<void>;
 	adoptSession: (session: TerminalSession) => void;
+	/**
+	 * Looks up what runs in a workspace, also without a pane. The result tells at
+	 * any later time which of those still run.
+	 */
+	listRunning: (workspaceId: string) => Promise<() => TerminalSession[]>;
 };
 
 /**
@@ -41,6 +46,7 @@ export function useTerminalSession(
 	const [sessions, setSessions] = useState<TerminalSession[]>([]);
 	const listenersRef = useRef(listeners);
 	listenersRef.current = listeners;
+	const exitedIdsRef = useRef(new Set<string>());
 
 	useEffect(() => {
 		// The registry must be watching before any output can flow into it.
@@ -59,6 +65,7 @@ export function useTerminalSession(
 		});
 
 		const unsubExit = terminals.onExit((event) => {
+			exitedIdsRef.current.add(event.sessionId);
 			setSessions((prev) =>
 				prev.map((s) =>
 					s.id === event.sessionId
@@ -154,6 +161,11 @@ export function useTerminalSession(
 		await terminals.sendInput(sessionId, data);
 	}, []);
 
+	const listRunning = useCallback(async (workspaceId: string) => {
+		const listed = await terminals.list(workspaceId);
+		return () => listed.filter(({ id }) => !exitedIdsRef.current.has(id));
+	}, []);
+
 	return {
 		sessions,
 		createSession,
@@ -161,5 +173,6 @@ export function useTerminalSession(
 		removeSession,
 		sendInput,
 		adoptSession,
+		listRunning,
 	};
 }
