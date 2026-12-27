@@ -6,6 +6,7 @@ import {
 	test,
 	expect,
 	type ElectronApplication,
+	type Locator,
 	type Page,
 } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -782,7 +783,8 @@ test.describe("auto-runs board", () => {
 		await expect(dashboard(h.page)).toHaveCount(0);
 	});
 
-	test("a jump from the detached window waits until New session is closed", async () => {
+	test("a jump from the detached window waits until a dialog or a menu is closed", async () => {
+		test.setTimeout(120_000);
 		h = setUp();
 		await launch(h);
 		await openRepo(h);
@@ -814,17 +816,26 @@ test.describe("auto-runs board", () => {
 		const dialog = h.page.getByRole("dialog", { name: "New session" });
 		const name = dialog.getByLabel("Name");
 		await name.fill("half typed");
-		await goTo.click();
-
 		const message = h.page.locator(".shell-toast").filter({
 			hasText:
-				"Could not go to the session. A dialog is open in the main window.",
+				"Could not go to the session. A dialog or a menu is open in the main window.",
 		});
-		await expect(message).toBeVisible();
-		await expect(name).toBeFocused();
-		// The click fails if the dialog or its backdrop is drawn over the message.
-		await message.getByRole("button", { name: "dismiss" }).click();
-		await expect(message).toHaveCount(0);
+		// A message leaves after 4 seconds: a slow machine that misses it presses
+		// again.
+		const expectRefusalUnder = (held: Locator) =>
+			expect(async () => {
+				await held.focus();
+				await goTo.click();
+				await expect(message.last()).toBeVisible({ timeout: 3_000 });
+				await expect(held).toBeFocused({ timeout: 1_000 });
+				// Fails if the dialog, the menu or a backdrop is drawn over it.
+				await message
+					.last()
+					.getByRole("button", { name: "dismiss" })
+					.click({ timeout: 3_000 });
+			}).toPass({ timeout: 45_000 });
+
+		await expectRefusalUnder(name);
 		await expect(name).toHaveValue("half typed");
 		const behind = { includeHidden: true };
 		await expect(mainSessionButton(h.page, behind)).toHaveAttribute(
@@ -840,10 +851,18 @@ test.describe("auto-runs board", () => {
 		await expect(dialog).toHaveCount(0);
 		await expect(main).toHaveAttribute("data-selected", "true");
 		await expect(feature).toHaveAttribute("data-selected", "false");
+
+		await h.page.getByRole("button", { name: "Presets" }).click();
+		const menu = h.page.getByRole("menu");
+		await expectRefusalUnder(menu.getByRole("menuitem").last());
+		await h.page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+		await expect(main).toHaveAttribute("data-selected", "true");
+		await expect(feature).toHaveAttribute("data-selected", "false");
 		await goTo.click();
 
 		await expect(feature).toHaveAttribute("data-selected", "true");
-		await expectTerminalFocused(h.page, supervising, "after-the-dialog");
+		await expectTerminalFocused(h.page, supervising, "after-the-menu");
 	});
 
 	test("the detached window's count of completed runs follows capture", async () => {
