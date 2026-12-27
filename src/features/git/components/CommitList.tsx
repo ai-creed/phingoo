@@ -216,7 +216,7 @@ export function CommitList({
 														// the preview override.
 														const hasJumped = watchJumps();
 														const show = (content: string) => {
-															// It would cover the terminal of the jump.
+															// It would cover what the jump has gone to.
 															if (hasJumped()) return;
 															setPreviewState({ path: file.path, content });
 														};
