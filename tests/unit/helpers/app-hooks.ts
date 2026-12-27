@@ -62,6 +62,8 @@ type Options = {
 	rows?: AutoRunRow[];
 	/** Rendered along with the hooks of the app, with the view that it returns. */
 	useAlso?: (workspaces: UseActiveWorkspace) => ReactNode | void;
+	/** Null until it is measured; a narrow one has no room for a split. */
+	workAreaWidth?: number | null;
 };
 
 /** The runs tab with a run open, in a window with toasts. */
@@ -80,7 +82,7 @@ function Board({ runId }: { runId: string }) {
  */
 export function renderApp(
 	entries: AppWorkspace[],
-	{ rows = [], useAlso }: Options = {},
+	{ rows = [], useAlso, workAreaWidth = null }: Options = {},
 ) {
 	const openedRuns: string[] = [];
 	const jumped: string[] = [];
@@ -181,7 +183,7 @@ export function renderApp(
 			selectMainWorktree: selection.handleSelectMainWorktree,
 			selectTerminal: selection.handleSelectTerminal,
 			dispatchTo: workspaces.createScopedWorkspaceDispatch,
-			workAreaWidth: null,
+			workAreaWidth,
 			requestTerminalFocus: (id) => void jumped.push(`focus ${id}`),
 			openRunInOverlay: () => {},
 			closeInsights: () => void jumped.push("close the board"),

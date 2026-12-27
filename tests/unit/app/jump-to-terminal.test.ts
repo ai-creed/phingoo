@@ -3,11 +3,20 @@ import { AUTO_RUNS_ON_JUMP } from "../../../shared/contracts/auto-runs";
 import type { AutoRun } from "../../../shared/models/auto-run";
 import type { PersistedSavedWorkspace } from "../../../shared/models/persisted-workspace-state";
 import { buildSavedWorkspace } from "../../../src/features/workspace/logic/workspace-persistence";
+import { COMPANION_MIN_SPLIT_WIDTH } from "../../../src/features/review/logic/companion-layout";
 import { renderApp } from "../helpers/app-hooks";
 import { fromTerminal, pushJump } from "../helpers/auto-runs-main";
 import { changesNothing } from "../helpers/changes-nothing";
 import { backend, exitTerminal } from "../helpers/fake-desktop";
 import { editor, useFakeEditor } from "../helpers/fake-editor";
+import {
+	isAsked,
+	press,
+	readme,
+	text,
+	typeText,
+	useFileView,
+} from "../helpers/open-editor";
 import {
 	dormantWorkspace,
 	loadedWorkspace,
@@ -36,10 +45,19 @@ const savedAt = (main: string, linked: string) =>
 	savedWithTerminals(B, main, [main, linked], main);
 
 /** A is on the screen, B in the sidebar. */
-const start = (saved: PersistedSavedWorkspace = savedAt(MAIN, LINKED)) =>
+const start = (
+	saved: PersistedSavedWorkspace = savedAt(MAIN, LINKED),
+	workAreaWidth?: number,
+) =>
 	renderApp(
 		[loadedWorkspace(A, backend.worktrees[A]), dormantWorkspace(saved)],
-		{ useAlso: (workspaces) => void useFakeEditor(workspaces) },
+		{
+			useAlso: (workspaces) => {
+				useFakeEditor(workspaces);
+				return useFileView(workspaces);
+			},
+			workAreaWidth,
+		},
 	);
 type App = ReturnType<typeof start>;
 
@@ -187,7 +205,7 @@ describe("the window is reloaded after the workspace has followed its folder", (
 		expectSupervisor(reloaded, NEW_LINKED, terminal);
 	});
 
-	it("one in a floating shell, which is not saved, is said to be gone", async () => {
+	it("one in a floating shell, which is not saved, is said to run without a pane", async () => {
 		const { app, terminal } = await floating[1]();
 		await follow(app);
 		const reloaded = reload(app);
@@ -293,7 +311,11 @@ describe("a floating shell that runs on after a reload of the window has no pane
  * The supervisor runs in the linked worktree of B, which is not opened yet. In
  * front of its pane there can be one whose terminal has ended.
  */
-const startUnopened = async ({ isLoaded = false, hasEnded = false } = {}) => {
+const startUnopened = async ({
+	isLoaded = false,
+	hasEnded = false,
+	workAreaWidth = undefined as number | undefined,
+} = {}) => {
 	const terminal = runsIn(LINKED);
 	const saved = nameIn(savedAt(MAIN, LINKED), terminal);
 	const session = saved.snapshot.worktreeSessions[1];
@@ -305,7 +327,7 @@ const startUnopened = async ({ isLoaded = false, hasEnded = false } = {}) => {
 		session.terminalLayoutId = "2-v";
 		session.slotProcessIds = ["ended", pane.id];
 	}
-	const app = start(saved);
+	const app = start(saved, workAreaWidth);
 	if (isLoaded) await app.hydrate(B);
 	const board = await app.openBoard({ supervisor: fromTerminal(terminal) });
 	return { app, terminal, board };
@@ -315,6 +337,24 @@ const loadedOrNot = [
 	["loaded", true],
 	["not loaded", false],
 ] as const;
+/** What opens the supervisor's session; its other shells are held then. */
+const openedBy: [string, (started: Unopened) => Promise<void>][] = [
+	[
+		"a jump",
+		async ({ board }) => {
+			backend.holds = ["create terminal"];
+			await board.press();
+		},
+	],
+	[
+		"its row",
+		async ({ app }) => {
+			await app.header(B);
+			backend.holds = ["create terminal"];
+			await app.row(B, LINKED);
+		},
+	],
+];
 
 describe("a supervisor whose session is being opened", () => {
 	it.each(loadedOrNot)(
@@ -345,6 +385,31 @@ describe("a supervisor whose session is being opened", () => {
 		expect(app.jumped).toEqual([]);
 		expect(app.failures).toEqual([]);
 		await app.release();
+
+		expectSupervisor(app, LINKED, terminal);
+	});
+
+	it("is reached once its terminals are found, not when the other shells have started", async () => {
+		const { app, terminal, board } = await startUnopened({ hasEnded: true });
+		await app.header(B);
+		backend.holds = ["list terminals", "create terminal"];
+		await app.row(B, LINKED);
+		await board.press();
+		expect(app.jumped).toEqual([]);
+
+		await app.release();
+
+		expect(backend.held.map(({ call }) => call)).toEqual(["create terminal"]);
+		expectSupervisor(app, LINKED, terminal);
+	});
+
+	it("does not wait for the shells of another session", async () => {
+		const { app, terminal, board } = await startUnopened();
+		backend.holds = ["create terminal"];
+		await app.header(B);
+		expect(backend.held).toHaveLength(1);
+
+		await board.press();
 
 		expectSupervisor(app, LINKED, terminal);
 	});
@@ -571,23 +636,11 @@ describe("a supervisor that exits once the main process has answered", () => {
 		);
 	});
 
-	it.each<[string, (started: Unopened) => Promise<void>]>([
-		["a jump", ({ board }) => board.press()],
-		[
-			"its row",
-			async ({ app }) => {
-				backend.holds = [];
-				await app.header(B);
-				backend.holds = ["create terminal"];
-				await app.row(B, LINKED);
-			},
-		],
-	])(
+	it.each(openedBy)(
 		"is shown as exited while %s still opens the other terminals of its session",
 		async (_, open) => {
 			const started = await startUnopened({ hasEnded: true });
 			const { app, terminal } = started;
-			backend.holds = ["create terminal"];
 			await open(started);
 			expect(backend.held).toHaveLength(1);
 
@@ -604,6 +657,124 @@ describe("a supervisor that exits once the main process has answered", () => {
 			expect(backend.sent).toEqual([`${inOther}: echo saved`]);
 		},
 	);
+});
+
+describe("text in the file view of the supervisor's session, too narrow for both", () => {
+	const NARROW = COMPANION_MIN_SPLIT_WIDTH - 1;
+	const file = readme(LINKED);
+
+	beforeEach(() => {
+		backend.files = { [file]: { content: "saved", mtimeMs: 1 } };
+	});
+
+	const [[, byJump], [, byRow]] = openedBy;
+	const inSlot = () => startUnopened({ hasEnded: true, workAreaWidth: NARROW });
+	/** Each jumps while another shell of the session is held. */
+	const jumps: [string, () => Promise<{ app: App; terminal: string }>][] = [
+		[
+			"a jump that opens the session",
+			async () => {
+				const started = await inSlot();
+				await byJump(started);
+				return started;
+			},
+		],
+		[
+			"a jump to a session that its row still opens",
+			async () => {
+				const started = await inSlot();
+				await byRow(started);
+				await started.board.press();
+				return started;
+			},
+		],
+		[
+			"a jump to a floating shell",
+			async () => {
+				const app = start(savedAt(MAIN, LINKED), NARROW);
+				await app.header(B);
+				backend.holds = ["create terminal"];
+				await app.row(B, LINKED);
+				const terminal = await addFloatingShell(app);
+				await app.jumpToTerminal(terminal);
+				return { app, terminal };
+			},
+		],
+	];
+
+	describe.each(jumps)("%s", (_, jump) => {
+		const typeAfterJump = async () => {
+			const { app, terminal } = await jump();
+			expect(backend.held.map(({ call }) => call)).toEqual(["create terminal"]);
+			expectSupervisor(app, LINKED, terminal);
+			await app.dispatch(B, { type: "session/openViewer", worktreeId: LINKED });
+			await typeText(app, "typed");
+			return { app, terminal };
+		};
+		const expectUnsaved = (app: App) => {
+			expect(app.state(B)?.selectedWorktreeId).toBe(LINKED);
+			expect(text()).toBe("typed");
+			expect([...backend.unsaved]).toEqual([file]);
+			expect(isAsked()).toBe(false);
+		};
+
+		it("is over before the other shell has started, and typed text stays", async () => {
+			const { app, terminal } = await typeAfterJump();
+
+			await app.release();
+
+			expectUnsaved(app);
+			expectSupervisor(app, LINKED, terminal);
+		});
+
+		it("asks about the text when it is pressed again, and a cancel keeps it", async () => {
+			const { app, terminal } = await typeAfterJump();
+
+			await changesNothing(app, async () => {
+				await app.jumpToTerminal(terminal);
+				expect(isAsked()).toBe(true);
+				await press(app, "Cancel");
+			});
+
+			expectUnsaved(app);
+			await app.release();
+			expectUnsaved(app);
+			expectSupervisor(app, LINKED, terminal);
+		});
+
+		it.each([
+			["Discard", "saved"],
+			["Save", "typed"],
+		])("goes on after %s", async (answer, content) => {
+			const { app, terminal } = await typeAfterJump();
+			app.jumped.length = 0;
+			await app.jumpToTerminal(terminal);
+
+			await press(app, answer);
+
+			expect(app.session(B, LINKED)?.viewerOpen).toBe(false);
+			expect(backend.files[file].content).toBe(content);
+			expectSupervisor(app, LINKED, terminal);
+			await app.release();
+			expectSupervisor(app, LINKED, terminal);
+		});
+	});
+
+	it("stays when it is typed after a jump to the main session", async () => {
+		backend.files = { [readme(MAIN)]: { content: "saved", mtimeMs: 1 } };
+		const app = start(savedAt(MAIN, LINKED), NARROW);
+		backend.holds = ["create terminal"];
+		await app.jump(B);
+		expect(backend.held).toHaveLength(1);
+		expect(app.jumped).toEqual(["close the board"]);
+		await app.dispatch(B, { type: "session/openViewer", worktreeId: MAIN });
+		await typeText(app, "typed");
+
+		await app.release();
+
+		expect(text()).toBe("typed");
+		expect(app.jumped).toEqual(["close the board"]);
+	});
 });
 
 it("a supervisor whose pane is closed while the operator is asked about edits is said to be gone", async () => {

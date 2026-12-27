@@ -175,17 +175,26 @@ export type UseWorkspaceLifecycle = {
 	/**
 	 * Opens a saved session if that is still to be done: its content at once, its
 	 * terminals by the time this resolves. A session on the screen is opened by
-	 * itself; this is for those who cannot wait for the render, or who wait for
-	 * the terminals. A caller that knows what runs there passes it: `running` is
-	 * taken over at once, without another look-up.
+	 * itself; this is for those who cannot wait for the render. A caller that
+	 * knows what runs there passes it: `running` is taken over at once, without
+	 * another look-up.
 	 */
 	openSavedSession: (
 		workspaceId: string,
 		worktreeId: string,
 		running?: TerminalSession[],
 	) => Promise<void>;
-	/** Waits for the terminals of the sessions that are being opened, if any. */
+	/**
+	 * Waits until the sessions that are being opened, if any, have taken over what
+	 * runs in them. The shells that they start anew can take much longer.
+	 */
 	sessionsOpened: (workspaceId: string) => Promise<void>;
+};
+
+type ClaimedPane = {
+	process: PersistedProcessSession;
+	/** Not any more once the operator has closed or restarted it. */
+	isMine: () => boolean;
 };
 
 type OpenedRepository = RegisteredRepository & { worktrees: Worktree[] };
@@ -283,19 +292,17 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		agentResume,
 	} = options;
 
-	const recreatePersistedProcesses = useCallback(
+	/** Resolves to the panes whose terminal does not run any more. */
+	const takeOverTerminals = useCallback(
 		async (
-			worktree: Worktree,
 			sessionSnapshot: PersistedWorktreeSession,
 			targetWorkspaceId: string,
 			running?: TerminalSession[],
-		) => {
+		): Promise<ClaimedPane[]> => {
 			// Not the selected workspace's: the operator can leave meanwhile.
 			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
 			const hasPane = ({ id }: PersistedProcessSession) =>
 				!!getWorkspaceStateById(targetWorkspaceId)?.processSessionsById[id];
-			const discard = (terminalSessionId: string) =>
-				discardTerminal({ stopSession, removeSession }, terminalSessionId);
 			// The operator can close or restart a pane at any time.
 			const panes = sessionSnapshot.processSessions
 				.filter(hasPane)
@@ -332,12 +339,11 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 
 			// All of them before anything else is waited for: an exit that is reported
 			// meanwhile only reaches a terminal that a pane names.
-			const discards: Promise<void>[] = [];
 			for (const { process, isMine } of panes) {
 				const liveSession = liveSessionOf(process);
 				if (!liveSession) continue;
 				if (!isMine()) {
-					discards.push(discard(liveSession.id));
+					void discardTerminal({ stopSession, removeSession }, liveSession.id);
 					continue;
 				}
 				void logRendererShellEvent({
@@ -384,8 +390,26 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				});
 			}
 
+			return panes.filter(({ process }) => !liveSessionOf(process));
+		},
+		[
+			createScopedWorkspaceDispatch,
+			getWorkspaceStateById,
+			adoptSession,
+			stopSession,
+			removeSession,
+		],
+	);
+
+	const startTerminals = useCallback(
+		async (
+			worktree: Worktree,
+			panes: ClaimedPane[],
+			targetWorkspaceId: string,
+		) => {
+			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
 			for (const { process, isMine } of panes) {
-				if (liveSessionOf(process) || !isMine()) continue;
+				if (!isMine()) continue;
 				try {
 					void logRendererShellEvent({
 						event: "renderer-reconnect-fallback-create",
@@ -400,7 +424,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 						worktree.path,
 					);
 					if (!isMine()) {
-						await discard(terminal.id);
+						await discardTerminal({ stopSession, removeSession }, terminal.id);
 						continue;
 					}
 					dispatch({
@@ -467,12 +491,9 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					});
 				}
 			}
-			await Promise.all(discards);
 		},
 		[
 			createScopedWorkspaceDispatch,
-			getWorkspaceStateById,
-			adoptSession,
 			createSession,
 			sendInput,
 			stopSession,
@@ -481,10 +502,9 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		],
 	);
 
-	// The sessions whose terminals are opening, by workspace and worktree.
-	const openingsRef = useRef(new Map<string, Promise<void>>());
+	// The sessions that still take over their terminals, by workspace and worktree.
+	const openingsRef = useRef(new Map<string, Promise<unknown>>());
 
-	/** Whoever comes first opens the session, the others wait for its terminals. */
 	const openSavedSession = useCallback(
 		async (
 			workspaceId: string,
@@ -498,27 +518,24 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				pendingSessionOf(entry.workspaceState, worktreeId);
 			const openings = openingsRef.current;
 			const key = JSON.stringify([workspaceId, worktreeId]);
-			if (!worktree || !snapshot) return openings.get(key);
+			if (!worktree || !snapshot) return;
 
 			createScopedWorkspaceDispatch(workspaceId)({
 				type: "session/restoreSnapshot",
 				workspaceId,
 				snapshot,
 			});
-			const opening = recreatePersistedProcesses(
-				worktree,
-				snapshot,
-				workspaceId,
-				running,
-			);
+			const opening = takeOverTerminals(snapshot, workspaceId, running);
 			openings.set(key, opening);
-			await opening;
+			const ended = await opening;
 			if (openings.get(key) === opening) openings.delete(key);
+			await startTerminals(worktree, ended, workspaceId);
 		},
 		[
 			appWorkspacesRef,
 			createScopedWorkspaceDispatch,
-			recreatePersistedProcesses,
+			takeOverTerminals,
+			startTerminals,
 		],
 	);
 

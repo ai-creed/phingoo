@@ -21,9 +21,9 @@ import {
 	type WorkspaceAction,
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
-import {
-	TERMINAL_GONE,
-	type UseWorktreeSelection,
+import type {
+	SelectedPane,
+	UseWorktreeSelection,
 } from "./use-worktree-selection";
 
 type Dispatch = (action: WorkspaceAction) => void;
@@ -75,45 +75,19 @@ type Options = {
 	showError: (message: string) => void;
 };
 
-async function jumpTo(
-	target: AutoRunJump,
-	latest: MutableRefObject<Options>,
-): Promise<void> {
-	if (target.kind === "workspace") {
-		if (await latest.current.selectMainWorktree(target.workspaceId)) {
-			latest.current.closeInsights();
-		}
-		return;
-	}
-	const { terminalSessionId } = target;
-	const shown = await latest.current.selectTerminal(
-		target.workspaceId,
-		terminalSessionId,
-	);
-	if (!shown) return;
-
-	const { workspaceId, worktreeId } = shown;
-	const {
-		getWorkspaceStateById,
-		dispatchTo,
-		workAreaWidth,
-		requestTerminalFocus,
-		closeInsights,
-	} = latest.current;
-	const state = getWorkspaceStateById(workspaceId);
-	const session = state?.sessionsByWorktreeId[worktreeId];
-	const process = Object.values(state?.processSessionsById ?? {}).find(
-		(candidate) => candidate.terminalSessionId === terminalSessionId,
-	);
-	if (!session || !process) throw new Error(TERMINAL_GONE);
-
+/** For a caller that has settled what happens to unsaved edits. */
+function uncoverPane(
+	{ workspaceId, worktreeId, processId }: SelectedPane,
+	{ getWorkspaceStateById, dispatchTo, workAreaWidth }: Options,
+): void {
+	const session =
+		getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[worktreeId];
 	const dispatch = dispatchTo(workspaceId);
 	dispatch({ type: "session/setViewerFull", worktreeId, full: false });
 	if (workAreaWidth !== null && workAreaWidth < COMPANION_MIN_SPLIT_WIDTH) {
 		dispatch({ type: "session/closeViewer", worktreeId });
 	}
-	const processId = process.id;
-	if (session.floatingShellIds.includes(processId)) {
+	if (session?.floatingShellIds.includes(processId)) {
 		dispatch({ type: "session/expandFloatingShell", worktreeId, processId });
 	} else {
 		dispatch({ type: "session/selectProcess", worktreeId, processId });
@@ -125,7 +99,7 @@ async function jumpTo(
 			sticky: false,
 			clearedAt: Date.now(),
 		});
-		if (session.expandedFloatingShellId) {
+		if (session?.expandedFloatingShellId) {
 			dispatch({
 				type: "session/minimizeFloatingShell",
 				worktreeId,
@@ -133,8 +107,24 @@ async function jumpTo(
 			});
 		}
 	}
-	requestTerminalFocus(terminalSessionId);
-	closeInsights();
+}
+
+function jumpTo(
+	target: AutoRunJump,
+	latest: MutableRefObject<Options>,
+): Promise<void> {
+	const { selectMainWorktree, selectTerminal } = latest.current;
+	if (target.kind === "workspace") {
+		return selectMainWorktree(target.workspaceId, () =>
+			latest.current.closeInsights(),
+		);
+	}
+	const { workspaceId, terminalSessionId } = target;
+	return selectTerminal(workspaceId, terminalSessionId, (pane) => {
+		uncoverPane(pane, latest.current);
+		latest.current.requestTerminalFocus(terminalSessionId);
+		latest.current.closeInsights();
+	});
 }
 
 export function useAutoRunNavigation(options: Options) {

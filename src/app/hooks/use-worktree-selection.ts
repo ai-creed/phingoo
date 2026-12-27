@@ -28,31 +28,38 @@ type Choice = {
 	worktreeId: string | undefined;
 	/** Taken over if the session is still to be opened, instead of a look-up. */
 	running?: TerminalSession[];
+	onSelected?: () => void;
 };
 
-export const TERMINAL_GONE = "Its terminal is not there any more.";
+const TERMINAL_GONE = "Its terminal is not there any more.";
 
-/**
- * The session that is on the screen, or null when the selection did not happen
- * or is over. Rejects when it cannot happen.
- */
-export type Selection = Promise<{
+export type SelectedPane = {
 	workspaceId: string;
 	worktreeId: string;
-} | null>;
+	processId: string;
+};
 
+/**
+ * The selections reject when they cannot happen. What a caller does along with
+ * one goes into `onSelected`, which runs in the same step and only if it happens:
+ * by the time the promise resolves, the operator may have gone on.
+ */
 export type UseWorktreeSelection = {
 	handleFocusWorktree: (worktreeId: string) => void;
-	handleSelectWorktree: (worktreeId: string) => Selection;
+	handleSelectWorktree: (worktreeId: string) => Promise<void>;
 	handleSelectSidebarWorktree: (
 		workspaceId: string,
 		worktreeId: string,
-	) => Selection;
-	handleSelectMainWorktree: (workspaceId: string) => Selection;
+	) => Promise<void>;
+	handleSelectMainWorktree: (
+		workspaceId: string,
+		onSelected?: () => void,
+	) => Promise<void>;
 	handleSelectTerminal: (
 		workspaceId: string,
 		terminalSessionId: string,
-	) => Selection;
+		onSelected: (pane: SelectedPane) => void,
+	) => Promise<void>;
 };
 
 /**
@@ -87,7 +94,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 
 	/** For a caller that has settled what happens to unsaved edits. */
 	const selectWorktree = useCallback(
-		async (
+		(
 			worktreeId: string,
 			targetWorkspaceId: string,
 			running: TerminalSession[] | undefined,
@@ -119,7 +126,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			});
 
 			// The session is in the state from here on, its terminals follow.
-			const reopened = openSavedSession(targetWorkspaceId, worktreeId, running);
+			void openSavedSession(targetWorkspaceId, worktreeId, running);
 
 			dispatch({ type: "session/selectWorktree", worktreeId });
 			const session =
@@ -146,8 +153,6 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 					worktreeId,
 				});
 			}
-
-			await reopened;
 		},
 		[getWorkspaceStateById, createScopedWorkspaceDispatch, openSavedSession],
 	);
@@ -158,16 +163,17 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			/** Is asked anew at each step, and throws if there is nothing to select. */
 			pick: (workspace: AppWorkspace) => Choice,
 			prepare?: (workspaceId: string) => Promise<void>,
-		): Selection => {
+		): Promise<void> => {
 			const { workspacesById: known } = appWorkspacesRef.current;
 			if (!known[workspaceId]) {
 				throw new Error("Its workspace is not open in this window.");
 			}
-			let selection: Promise<void> | undefined;
 			const select = (loadedId: string) => {
 				const { activeWorkspaceId: previousId, workspacesById } =
 					appWorkspacesRef.current;
-				const { worktreeId, running } = pick(workspacesById[loadedId]);
+				const { worktreeId, running, onSelected } = pick(
+					workspacesById[loadedId],
+				);
 				return () => {
 					if (loadedId !== previousId) {
 						void logRendererShellEvent({
@@ -195,28 +201,16 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 							},
 						});
 					}
-					if (worktreeId) {
-						selection = selectWorktree(worktreeId, loadedId, running);
-					}
+					if (!worktreeId) return;
+					selectWorktree(worktreeId, loadedId, running);
+					onSelected?.();
 				};
 			};
-			const shownId = await activateWorkspace(workspaceId, select, prepare);
-			await selection;
-			// That can take long. The operator may have moved on by now, or the
-			// folder has moved.
-			const { activeWorkspaceId: activeId, workspacesById } =
-				appWorkspacesRef.current;
-			if (!shownId || shownId !== activeId) return null;
-			const { worktreeId } = pick(workspacesById[shownId]);
-			const { selectedWorktreeId } = getWorkspaceStateById(shownId) ?? {};
-			return worktreeId && worktreeId === selectedWorktreeId
-				? { workspaceId: shownId, worktreeId }
-				: null;
+			await activateWorkspace(workspaceId, select, prepare);
 		},
 		[
 			appWorkspacesRef,
 			activeWorkspaceStateRef,
-			getWorkspaceStateById,
 			activateWorkspace,
 			selectWorktree,
 		],
@@ -229,23 +223,28 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 	);
 
 	const handleSelectWorktree = useCallback(
-		async (worktreeId: string) =>
-			activeWorkspaceId
-				? selectIn(activeWorkspaceId, () => ({ worktreeId }))
-				: null,
+		async (worktreeId: string) => {
+			if (!activeWorkspaceId) return;
+			await selectIn(activeWorkspaceId, () => ({ worktreeId }));
+		},
 		[activeWorkspaceId, selectIn],
 	);
 
 	const handleSelectMainWorktree = useCallback(
-		(workspaceId: string) =>
+		(workspaceId: string, onSelected?: () => void) =>
 			selectIn(workspaceId, ({ worktrees }) => ({
 				worktreeId: worktrees.find((entry) => entry.isMain)?.id,
+				onSelected,
 			})),
 		[selectIn],
 	);
 
 	const handleSelectTerminal = useCallback(
-		(workspaceId: string, terminalSessionId: string) => {
+		(
+			workspaceId: string,
+			terminalSessionId: string,
+			onSelected: (pane: SelectedPane) => void,
+		) => {
 			/** Not looked up if an open session shows the terminal. */
 			let lookedUp: "failed" | (() => TerminalSession[]) | undefined;
 
@@ -266,7 +265,12 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				if (!workspace.worktrees.some(({ id }) => id === worktreeId)) {
 					throw new Error("Its worktree is not there any more.");
 				}
-				return { worktreeId, running };
+				const selected = {
+					workspaceId: workspace.workspaceId,
+					worktreeId,
+					processId: pane.id,
+				};
+				return { worktreeId, running, onSelected: () => onSelected(selected) };
 			};
 
 			const lookUp = async (loadedId: string) => {
@@ -276,7 +280,8 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 						workspace && paneOfTerminal(workspace, terminalSessionId)?.status
 					);
 				};
-				// The panes of a session name no terminals while it is being opened.
+				// While a session is being opened, its panes name the terminals that
+				// run only once those have been listed.
 				if (!isShown()) await sessionsOpened(loadedId);
 				if (isShown()) return;
 				lookedUp = await listRunning(loadedId).catch(() => "failed" as const);

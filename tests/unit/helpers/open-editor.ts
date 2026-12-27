@@ -38,6 +38,17 @@ export function useOpenFile({
 	});
 }
 
+/** For `useAlso`: the same, but only while the file view of the session is open. */
+export function useFileView(workspaces: UseActiveWorkspace) {
+	const file = useOpenFile(workspaces);
+	const { selectedWorktreeId, sessionsByWorktreeId } =
+		workspaces.workspaceState;
+	return selectedWorktreeId &&
+		sessionsByWorktreeId[selectedWorktreeId]?.viewerOpen
+		? file
+		: null;
+}
+
 export const monaco = () => screen.getByTestId<HTMLTextAreaElement>("monaco");
 export const text = () => monaco().value;
 export const typeText = (app: App, value: string) =>
