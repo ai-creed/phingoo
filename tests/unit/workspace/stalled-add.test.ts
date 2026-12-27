@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "../helpers/app-hooks";
 import { everyOrder } from "../helpers/every-order";
-import { backend } from "../helpers/fake-desktop";
+import { backend, desktopClient } from "../helpers/fake-desktop";
 import {
 	dormantWorkspace,
+	repo,
 	savedWithTerminals,
 	worktree,
 } from "../helpers/saved-workspace";
@@ -140,7 +141,8 @@ describe("an add of a moved folder that is opened, and whose listing", () => {
 	it("fails, leaves it to the next refresh to take the sessions along", async () => {
 		const app = await startAdd("fails");
 		const terminals = app.panes(B, MAIN);
-		expect(appRoot(app)).toBe(MAIN);
+		expect([appRoot(app), backend.roots[B]]).toEqual([NEW_MAIN, NEW_MAIN]);
+		expect(sessions(app, B)).toEqual([MAIN, LINKED]);
 
 		await app.refresh();
 
@@ -158,10 +160,8 @@ describe("an add of a linked folder that is opened, and whose listing fails", ()
 		return app;
 	};
 
-	it("keeps the root of the workspace at the next refresh", async () => {
+	it("gives the workspace its own root back at once", async () => {
 		const app = await startAdd();
-
-		await app.refresh();
 		expect(roots(app)).toEqual([MAIN, MAIN]);
 
 		await app.removeWorktree(LINKED);
@@ -170,47 +170,54 @@ describe("an add of a linked folder that is opened, and whose listing fails", ()
 	});
 
 	it("makes it the root if the one before is gone", async () => {
-		const app = await startAdd();
+		const app = await start();
 		delete backend.folders[MAIN];
 		backend.worktrees[B] = [worktree("/bare", true), worktree(LINKED, false)];
+		backend.fails = ["list worktrees"];
+		await app.add(LINKED);
+		backend.fails = [];
+		expect(roots(app)).toEqual([LINKED, LINKED]);
 
 		await app.refresh();
 
 		expect(roots(app)).toEqual([LINKED, LINKED]);
 		expect(app.session(B, LINKED)?.note).toBe(`saved ${LINKED}`);
 	});
+});
 
-	it("is finished once by two refreshes", async () => {
-		const app = await startAdd();
-		backend.holds = ["open", "list worktrees"];
-
-		await app.refresh();
-		await app.refresh();
-		const calls: string[][] = [];
-		while (backend.held.length > 0) {
-			calls.push(backend.held.map(({ call }) => call));
-			await app.release();
-		}
-
-		expect(roots(app)).toEqual([MAIN, MAIN]);
-		expect(calls).toEqual([
-			["list worktrees"],
-			["open"],
-			["list worktrees", "list worktrees"],
-			["list worktrees"],
-		]);
+it("a refresh ends although another session has the path that the main folder moved to", async () => {
+	backend.folders = { [LINK]: B, [MAIN]: B };
+	backend.worktrees = { [B]: list(MAIN) };
+	const app = renderApp([
+		dormantWorkspace(savedWithTerminals(B, LINK, [MAIN, NEW_MAIN], MAIN)),
+	]);
+	await app.header(B);
+	moveMain();
+	const opened = vi.spyOn(desktopClient.workspace, "openRepository");
+	// Otherwise it would go on for ever.
+	opened.mockImplementation(async (path) => {
+		if (opened.mock.calls.length > 5) throw new Error("opened too often");
+		return { workspaceId: B, repository: repo(path) };
 	});
 
-	it("is still to be finished after a refresh that fails too", async () => {
-		const app = await startAdd();
-		backend.fails = ["list worktrees"];
-		await app.refresh();
-		backend.fails = [];
+	await app.refresh();
 
-		await app.refresh();
+	expect(app.failures).toEqual([]);
+	expect(opened).toHaveBeenCalledTimes(1);
+	expect(app.session(B, NEW_MAIN)?.note).toBe(`saved ${NEW_MAIN}`);
+	vi.restoreAllMocks();
+});
 
-		expect(roots(app)).toEqual([MAIN, MAIN]);
-	});
+it("a refresh opens nothing as long as its workspace is where it was", async () => {
+	const app = await start();
+	backend.worktrees[B] = [...backend.worktrees[B], worktree(OTHER, false)];
+	backend.holds = ["open"];
+
+	await app.refresh();
+	await app.refresh();
+
+	expect(backend.held).toEqual([]);
+	expect(sessions(app, B)).toEqual([MAIN, LINKED, OTHER]);
 });
 
 it.each([["open"], ["list worktrees"]] as const)(

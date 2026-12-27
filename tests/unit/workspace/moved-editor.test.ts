@@ -1,12 +1,21 @@
 import { renameSync } from "node:fs";
 import { join } from "node:path";
-import { fireEvent, screen } from "@testing-library/react";
-import { createElement, useEffect, useState } from "react";
+import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCloseGate } from "../../../electron/main/close-gate";
 import { renderApp } from "../helpers/app-hooks";
 import { everyOrder } from "../helpers/every-order";
 import { backend, desktopClient } from "../helpers/fake-desktop";
+import {
+	isAsked,
+	monaco,
+	press,
+	readme,
+	save,
+	text,
+	typeText,
+	useOpenFile,
+} from "../helpers/open-editor";
 import { git, makeRepository, useRealGit } from "../helpers/real-git";
 import {
 	dormantWorkspace,
@@ -14,14 +23,7 @@ import {
 	savedWithTerminals,
 	worktree,
 } from "../helpers/saved-workspace";
-import type { UseActiveWorkspace } from "../../../src/app/hooks/use-active-workspace";
-import { InlineEditor } from "../../../src/features/viewer/components/InlineEditor";
 import { hasInlineEditorsRegistered } from "../../../src/features/viewer/inline-editor-registry";
-
-vi.mock("@monaco-editor/react", async () => {
-	const { fakeMonaco } = await import("../helpers/fake-monaco");
-	return { __esModule: true, default: fakeMonaco };
-});
 
 const A = "workspace:A";
 const B = "workspace:B";
@@ -35,29 +37,6 @@ const listed = (main: string, linked: string) => [
 	worktree(main, true),
 	worktree(linked, false),
 ];
-const readme = (folder: string) => `${folder}/README.md`;
-
-/** The file that each session of B has open, as App shows it. */
-function useOpenFile(
-	{ activeWorkspaceId, workspaceState, dispatch }: UseActiveWorkspace,
-	workspaceId = B,
-) {
-	const worktreeId = workspaceState.selectedWorktreeId;
-	const [reloadKey, setReloadKey] = useState(0);
-	useEffect(() => setReloadKey((key) => key + 1), [worktreeId]);
-	if (activeWorkspaceId !== workspaceId || !worktreeId) return null;
-	return createElement(InlineEditor, {
-		workspaceId,
-		worktreeId,
-		relativePath: "README.md",
-		resolvedTheme: "dark",
-		reloadKey,
-		pendingReveal:
-			workspaceState.sessionsByWorktreeId[worktreeId].pendingReveal,
-		onConsumePendingReveal: () =>
-			dispatch({ type: "session/consumePendingReveal", worktreeId }),
-	});
-}
 
 /** B is on the screen, with the README.md of `shown` open. */
 async function start(shown: string, root = MAIN) {
@@ -96,16 +75,6 @@ function moveFolder() {
 		]),
 	);
 }
-
-const monaco = () => screen.getByTestId<HTMLTextAreaElement>("monaco");
-const text = () => monaco().value;
-const typeText = (app: App, value: string) =>
-	app.does(() => fireEvent.change(monaco(), { target: { value } }));
-const save = (app: App) =>
-	app.does(() => fireEvent.keyDown(monaco(), { key: "s", metaKey: true }));
-const press = (app: App, name: string) =>
-	app.does(() => fireEvent.click(screen.getByRole("button", { name })));
-const isAsked = () => screen.queryByRole("button", { name: "Cancel" }) !== null;
 
 beforeEach(() => backend.reset());
 
@@ -313,10 +282,12 @@ describe("unsaved text in a workspace whose folder has moved", () => {
 describe("unsaved text in a worktree that git does not list after the move", () => {
 	const message = (main = NEW_MAIN) =>
 		`"${LINKED}" has unsaved text, and git does not find that worktree in the new folder. Discard the edit, or run git worktree repair "${main}/.worktrees/f" in "${main}", then add the folder again.`;
-	const expectHeld = (app: App) => {
+	/** Only the root has gone along. */
+	const expectHeld = (app: App, root = NEW_MAIN) => {
 		expect(app.active()).toBe(B);
 		expect(app.state(B)?.selectedWorktreeId).toBe(LINKED);
-		expect(app.entry(B).repository.rootPath).toBe(MAIN);
+		expect(app.entry(B).repository.rootPath).toBe(root);
+		expect(backend.roots[B]).toBe(root);
 		expect(app.panes(B, LINKED)).toEqual(["t1"]);
 		expect([...backend.running.keys()]).toEqual(["t1"]);
 		expect(text()).toBe("typed");
@@ -339,7 +310,7 @@ describe("unsaved text in a worktree that git does not list after the move", () 
 		return { app, listAgain: () => (backend.worktrees[B] = whole) };
 	};
 
-	it("keeps the workspace where it is and says what to do", async () => {
+	it("keeps the sessions where they are and says what to do", async () => {
 		const { app } = await hold();
 
 		expect(app.failures).toEqual([message()]);
@@ -453,7 +424,7 @@ describe("unsaved text in a worktree that git does not list after the move", () 
 		await app.add(third);
 
 		expect(app.banner()).toBe(message(third));
-		expectHeld(app);
+		expectHeld(app, third);
 		backend.worktrees[B] = listed(third, `${third}/.worktrees/f`);
 		await app.refresh();
 		expect(app.banner()).toBeNull();
@@ -490,7 +461,7 @@ describe("unsaved text in a worktree that git does not list after the move", () 
 						),
 					),
 				],
-				{ useAlso: (workspaces) => useOpenFile(workspaces, id) },
+				{ useAlso: useOpenFile },
 			);
 			for (const folder of [main, moved]) {
 				backend.files[readme(join(folder, "trees", "f"))] = {

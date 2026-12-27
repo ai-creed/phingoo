@@ -1,10 +1,10 @@
-import { renameSync, rmSync, symlinkSync } from "node:fs";
+import { realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PersistedSavedWorkspace } from "../../../shared/models/persisted-workspace-state";
 import { buildSavedWorkspace } from "../../../src/features/workspace/logic/workspace-persistence";
 import { renderApp } from "../helpers/app-hooks";
-import { backend } from "../helpers/fake-desktop";
+import { backend, desktopClient } from "../helpers/fake-desktop";
 import { makeRepository, useRealGit } from "../helpers/real-git";
 import {
 	dormantWorkspace,
@@ -195,97 +195,199 @@ describe("the folder is renamed and the link leads to it again", () => {
 
 describe("the link leads to another repository", () => {
 	let other: string;
+	/** The workspace of the repository at `other`. */
+	let C: string;
 	const message = () => expect.stringContaining(`"${link}"`);
-	beforeEach(() => {
+	const rootsOf = (app: App, id = B) => [
+		app.entry(id).repository.rootPath,
+		real.registry.get(id).rootPath,
+	];
+	beforeEach(async () => {
 		other = join(real.dir, "real", "Other");
 		makeRepository(other);
+		C = await real.workspaceAt(other);
 	});
 
 	it.each<[string, (app: App) => Promise<void>, (app: App) => Promise<void>]>([
 		["a refresh", shown[1], (app) => app.refresh()],
-		["adding the link", shown[1], (app) => app.add(link)],
 		["its header", unloaded[1], (app) => app.header(B)],
-		["adding the link, unloaded", unloaded[1], (app) => app.add(link)],
+		["the background", unloaded[1], (app) => app.hydrate(B)],
 	])(
-		"%s fails with a message and changes nothing until it leads back",
+		"%s opens the former one in its own folder and says nothing",
 		async (_, arrive, act) => {
 			const app = start(link);
 			await arrive(app);
-			const [before, active] = [contentOf(app), app.active()];
+			const before = contentOf(app);
 			linkTo(other);
 
 			await act(app);
 
-			expect(app.failures).toEqual([message()]);
-			expect(app.banner()).toEqual(message());
-			expect(contentOf(app)).toEqual(before);
-			expect(app.active()).toBe(active);
-
-			linkTo(main);
-			await act(app);
-
-			expect(app.failures).toHaveLength(1);
+			expect(app.failures).toEqual([]);
 			expect(app.banner()).toBeNull();
-			expect(app.active()).toBe(B);
+			expect(rootsOf(app)).toEqual([main, main]);
 			expect(contentOf(app).notes).toEqual(before.notes);
 			expect(contentOf(app).running).toEqual(
 				expect.arrayContaining(before.running),
 			);
+			expect(app.entry(C)).toBeUndefined();
 		},
 	);
 
-	it("the message does not come back with each refresh", async () => {
-		const app = start(link);
-		await app.header(B);
-		linkTo(other);
-		await app.refresh();
-		expect(app.banner()).toEqual(message());
+	it.each(states)(
+		"adding the link adds the other one, and the former one (%s) goes on in its own folder",
+		async (_, arrive) => {
+			const app = start(link);
+			await arrive(app);
+			const before = contentOf(app);
+			linkTo(other);
 
-		await app.dismissBanner();
-		await app.refresh();
-		await app.refresh();
+			await app.add(link);
 
-		expect(app.banner()).toBeNull();
+			expect(app.failures).toEqual([]);
+			expect(app.banner()).toBeNull();
+			expect(app.active()).toBe(C);
+			expect(rootsOf(app, C)).toEqual([link, link]);
+			expect(Object.keys(app.state(C)!.sessionsByWorktreeId)).toEqual([other]);
+			expect(rootsOf(app)).toEqual([main, main]);
+			expect(contentOf(app)).toEqual({ ...before, root: main });
+			expect(backend.rebased).toEqual([]);
+		},
+	);
+
+	describe("and the folder of the former one is gone", () => {
+		let away: string;
+		const leadElsewhere = () => {
+			renameSync(main, away);
+			linkTo(other);
+		};
+		beforeEach(() => {
+			away = join(real.dir, "real", "Away");
+		});
+
+		it.each<[string, (app: App) => Promise<void>, (app: App) => Promise<void>]>(
+			[
+				["a refresh", shown[1], (app) => app.refresh()],
+				["adding the link", shown[1], (app) => app.add(link)],
+				["its header", unloaded[1], (app) => app.header(B)],
+				["adding the link, unloaded", unloaded[1], (app) => app.add(link)],
+			],
+		)(
+			"%s fails with a message and changes nothing until it is back",
+			async (_, arrive, act) => {
+				const app = start(link);
+				await arrive(app);
+				const [before, active] = [contentOf(app), app.active()];
+				leadElsewhere();
+
+				await act(app);
+
+				expect(app.failures).toEqual([message()]);
+				expect(app.banner()).toEqual(message());
+				expect(contentOf(app)).toEqual(before);
+				expect(app.active()).toBe(active);
+				expect(app.entry(C)).toBeUndefined();
+
+				renameSync(away, main);
+				linkTo(main);
+				await act(app);
+
+				expect(app.failures).toHaveLength(1);
+				expect(app.banner()).toBeNull();
+				expect(app.active()).toBe(B);
+				expect(contentOf(app).notes).toEqual(before.notes);
+				expect(contentOf(app).running).toEqual(
+					expect.arrayContaining(before.running),
+				);
+			},
+		);
+
+		it("the message does not come back with each refresh", async () => {
+			const app = start(link);
+			await app.header(B);
+			leadElsewhere();
+			await app.refresh();
+			expect(app.banner()).toEqual(message());
+
+			await app.dismissBanner();
+			await app.refresh();
+			await app.refresh();
+
+			expect(app.banner()).toBeNull();
+		});
+
+		it("both repositories can be added at their own folders", async () => {
+			const app = start(link);
+			await app.header(B);
+			leadElsewhere();
+			await app.refresh();
+			const before = contentOf(app);
+
+			await app.add(other);
+
+			expect(app.active()).toBe(C);
+			expect(Object.keys(app.state(C)!.sessionsByWorktreeId)).toEqual([other]);
+			expect(contentOf(app)).toEqual(before);
+
+			await app.add(away);
+
+			expect(app.active()).toBe(B);
+			expect(contentOf(app).root).toBe(away);
+			expect(contentOf(app).notes).toEqual(
+				notesAt(away, join(away, ".worktrees", "f")),
+			);
+			expect(app.banner()).toBeNull();
+		});
+
+		it("the next start opens the other one, and the old sessions wait for their worktrees", async () => {
+			const saved = saveAt(link);
+			leadElsewhere();
+			const app = renderApp([]);
+
+			await app.restore(saved);
+
+			expect(app.startupError()).toBeNull();
+			expect(app.active()).toBe(C);
+			expect(Object.keys(app.state(C)!.sessionsByWorktreeId)).toEqual([other]);
+			expect(contentOf(app, C).notes).toEqual({
+				[other]: "",
+				...notesAt(main, linked),
+			});
+			expect(backend.rebased).toEqual([]);
+		});
 	});
 
-	it("both repositories can be added at their own folders", async () => {
-		const app = start(link);
-		await app.header(B);
-		linkTo(other);
-		await app.refresh();
-		const before = contentOf(app);
+	it.each<[string, (app: App) => Promise<void>, (app: App) => Promise<void>]>([
+		["a refresh", shown[1], (app) => app.refresh()],
+		["its header", unloaded[1], (app) => app.header(B)],
+		["adding the link", unloaded[1], (app) => app.add(link)],
+	])(
+		"%s keeps two workspaces apart whose links have changed places",
+		async (_, arrive, act) => {
+			const second = join(real.dir, "second");
+			symlinkSync(other, second);
+			const app = start(link);
+			await app.add(second);
+			await app.type(C, other, "of the other one");
+			await arrive(app);
+			const [ofB, ofC] = [contentOf(app), contentOf(app, C)];
+			linkTo(other);
+			rmSync(second);
+			symlinkSync(main, second);
 
-		await app.add(other);
+			await act(app);
 
-		const added = app.active()!;
-		expect(added).not.toBe(B);
-		expect(Object.keys(app.state(added)!.sessionsByWorktreeId)).toEqual([
-			other,
-		]);
-		expect(contentOf(app)).toEqual(before);
+			expect(app.failures).toEqual([]);
+			expect(rootsOf(app)).toEqual([main, main]);
+			const [root, inMain] = rootsOf(app, C);
+			expect(inMain).toBe(root);
+			expect(realpathSync(root)).toBe(other);
+			expect(contentOf(app).notes).toEqual(ofB.notes);
+			expect(contentOf(app, C).notes).toEqual(ofC.notes);
+			expect(backend.rebased).toEqual([]);
+		},
+	);
 
-		await app.add(main);
-
-		expect(app.active()).toBe(B);
-		expect(contentOf(app)).toEqual({ ...before, root: main });
-		expect(app.banner()).toBeNull();
-	});
-
-	it("the other one goes on in its own folder if it is loaded", async () => {
-		const app = start(link);
-		await app.add(other);
-		const id = app.active()!;
-		await app.header(B);
-		linkTo(other);
-
-		await app.refresh();
-
-		expect(real.registry.get(id).rootPath).toBe(other);
-		expect(app.entry(id).repository.rootPath).toBe(other);
-		expect(app.failures).toEqual([message()]);
-	});
-
-	it("the next start opens it, and the old sessions wait for their worktrees", async () => {
+	it("the next start opens the former one in its own folder", async () => {
 		const saved = saveAt(link);
 		linkTo(other);
 		const app = renderApp([]);
@@ -293,14 +395,51 @@ describe("the link leads to another repository", () => {
 		await app.restore(saved);
 
 		expect(app.startupError()).toBeNull();
-		const id = app.active()!;
-		expect(Object.keys(app.state(id)!.sessionsByWorktreeId)).toEqual([other]);
-		expect(contentOf(app, id).notes).toEqual({
-			[other]: "",
-			...notesAt(main, linked),
-		});
-		expect(backend.rebased).toEqual([]);
+		expect(app.active()).toBe(B);
+		expect(rootsOf(app)).toEqual([main, main]);
+		expect(contentOf(app).notes).toEqual(notesAt(main, linked));
 	});
+
+	it.each<[string, (app: App) => Promise<void>, (app: App) => Promise<void>]>([
+		["a refresh", shown[1], (app) => app.refresh()],
+		["its header", unloaded[1], (app) => app.header(B)],
+		["the background", unloaded[1], (app) => app.hydrate(B)],
+		[
+			"adding the link, whose listing fails",
+			unloaded[1],
+			async (app) => {
+				vi.spyOn(
+					desktopClient.repository,
+					"listWorktrees",
+				).mockRejectedValueOnce(new Error("busy"));
+				await app.add(link);
+			},
+		],
+	])(
+		"the other one keeps its root and its sessions if it is loaded, through %s and after the link leads back",
+		async (_, arrive, act) => {
+			const app = start(link);
+			await app.add(other);
+			await app.type(C, other, "of the other one");
+			await app.header(A);
+			await arrive(app);
+			const [ofB, ofC] = [contentOf(app), contentOf(app, C)];
+			linkTo(other);
+
+			await act(app);
+			expect(rootsOf(app, C)).toEqual([other, other]);
+
+			linkTo(main);
+			await app.header(B);
+			await app.header(C);
+			await app.refresh();
+
+			expect(rootsOf(app, C)).toEqual([other, other]);
+			expect(contentOf(app, C)).toEqual({ ...ofC, running: expect.anything() });
+			expect(contentOf(app).notes).toEqual(ofB.notes);
+			expect(backend.rebased).toEqual([]);
+		},
+	);
 });
 
 it("a link that is broken for a moment costs nothing", async () => {
@@ -310,12 +449,12 @@ it("a link that is broken for a moment costs nothing", async () => {
 
 	rmSync(link);
 	await app.refresh();
-	expect(contentOf(app)).toEqual(before);
+	expect(contentOf(app)).toEqual({ ...before, root: main });
 
 	symlinkSync(main, link);
 	await app.refresh();
-	expect(contentOf(app)).toEqual(before);
-	expect(app.failures).toHaveLength(1);
+	expect(contentOf(app)).toEqual({ ...before, root: main });
+	expect(app.failures).toEqual([]);
 });
 
 describe("a repository that is deleted and cloned again at the same path", () => {

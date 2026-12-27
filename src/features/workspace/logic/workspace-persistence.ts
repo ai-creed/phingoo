@@ -48,48 +48,76 @@ export function movedMainId(
 	return worktrees.find(({ id, isMain }) => isMain && !ids.includes(id))?.id;
 }
 
+/** What a workspace knows of its repository. */
+export type KnownRepository = {
+	repoId: string | null;
+	/**
+	 * Where it can be opened, in this order: at the root, at the one that its
+	 * sessions have not followed from yet, and in its main folder.
+	 */
+	folders: string[];
+	/** Its worktrees, the main one first. */
+	ids: string[];
+};
+
+const known = (
+	repoId: string | null | undefined,
+	ids: string[],
+	...roots: (string | undefined)[]
+): KnownRepository => ({
+	repoId: repoId ?? null,
+	folders: [...new Set([...roots, ids[0]])].filter(
+		(path) => !!path,
+	) as string[],
+	ids,
+});
+
+export function knownRepository({
+	repository: { repoId, rootPath },
+	sessionsRoot,
+	worktrees,
+	persistedSnapshot,
+}: AppWorkspace): KnownRepository {
+	const ids =
+		worktrees.length > 0 || !persistedSnapshot
+			? worktrees.map(({ id }) => id)
+			: sessionIdsOf(persistedSnapshot.snapshot);
+	return known(repoId, ids, rootPath, sessionsRoot);
+}
+
+export const savedRepository = (saved: WorkspaceSnapshot): KnownRepository =>
+	known(saved.repoId, sessionIdsOf(saved), saved.repositoryPath);
+
 /**
- * Whether the root of a listed workspace now leads to another repository, as a
- * link can. One that was cloned again at the path of the former has another id
- * too, and takes over its sessions.
+ * Whether a folder of a known repository opens another one now. One that was
+ * cloned again at the path of the former has another id too, and takes over its
+ * sessions.
  */
 export function leadsElsewhere(
-	{ repository, worktrees: known, persistedSnapshot }: AppWorkspace,
-	{ repoId }: Pick<Repository, "repoId">,
-	worktrees: ListedWorktree[],
+	{ repoId, ids }: KnownRepository,
+	opened: Repository,
 ): boolean {
-	const ids =
-		known.length > 0
-			? known.map(({ id }) => id)
-			: persistedSnapshot
-				? sessionIdsOf(persistedSnapshot.snapshot)
-				: [];
 	return (
-		!!repository.repoId &&
 		!!repoId &&
-		repository.repoId !== repoId &&
-		!!movedMainId(ids, worktrees)
+		!!opened.repoId &&
+		repoId !== opened.repoId &&
+		ids.length > 0 &&
+		!ids.includes(opened.realPath ?? opened.rootPath)
 	);
 }
 
 /**
- * Whether a listed workspace keeps its root when `addedPath`, another folder of
- * it, is added: while that is one of its worktrees, unless the main one is
- * added. A linked one can go at any time, and the workspace would no longer
- * open. A root that was not among the worktrees before is a link to one, and
- * only opening it tells whether that still works.
+ * Whether a workspace keeps a root that still opens when `addedPath`, another
+ * folder of it, is added. The main one replaces it, and any one does if git no
+ * longer lists the root as a worktree.
  */
 export function keepsRoot(
-	{ repository, worktrees: known, persistedSnapshot }: AppWorkspace,
+	entry: AppWorkspace,
 	addedPath: string,
 	worktrees: ListedWorktree[],
 ): boolean {
-	const { rootPath } = repository;
-	const wasListed =
-		known.some(({ id }) => id === rootPath) ||
-		persistedSnapshot?.snapshot.worktreeSessions.some(
-			({ worktreeId }) => worktreeId === rootPath,
-		);
+	const { rootPath } = entry.repository;
+	const wasListed = knownRepository(entry).ids.includes(rootPath);
 	return (
 		addedPath !== rootPath &&
 		!worktrees.some(({ id, isMain }) => isMain && id === addedPath) &&

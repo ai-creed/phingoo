@@ -29,7 +29,7 @@ export function makeRepository(main: string, ...linked: string[]) {
 export function useRealGit() {
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "git-")));
 	const service = new WorktreeService();
-	const registry = new WorkspaceRegistryService();
+	let registry = new WorkspaceRegistryService();
 	const working = async <T>(work: () => Promise<T>) => {
 		backend.working++;
 		try {
@@ -72,7 +72,14 @@ export function useRealGit() {
 	return {
 		dir,
 		service,
-		registry,
+		get registry() {
+			return registry;
+		},
+		/** The app is quit: no folder is open in the main process any more. */
+		quit: () => {
+			registry = new WorkspaceRegistryService();
+			backend.running.clear();
+		},
 		/** The workspace that a folder opens after a start of the app. */
 		workspaceAt: async (path: string) =>
 			`workspace:${(await service.setRepositoryRoot(path)).repoId}`,

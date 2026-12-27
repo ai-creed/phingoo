@@ -26,9 +26,15 @@ export type AppWorkspacesAction =
 			namedIds?: string[];
 	  }
 	| {
+			/** Opened at another path, and the sessions have yet to follow. */
+			type: "workspace/setRoot";
+			workspaceId: string;
+			repository: Repository;
+	  }
+	| {
 			/**
-			 * Opened at another path. `movedIds` has the new id of each worktree that
-			 * lies elsewhere now.
+			 * The sessions follow to where the workspace is opened. `movedIds` has the
+			 * new id of each worktree that lies elsewhere now.
 			 */
 			type: "workspace/relocate";
 			workspaceId: string;
@@ -121,6 +127,31 @@ export function appWorkspacesReducer(
 		};
 	}
 
+	if (action.type === "workspace/setRoot") {
+		const existing = state.workspacesById[action.workspaceId];
+		if (!existing) return state;
+		const { repository } = action;
+		const { rootPath: repositoryPath } = repository;
+		const saved = existing.persistedSnapshot;
+		return {
+			...state,
+			workspacesById: {
+				...state.workspacesById,
+				[action.workspaceId]: {
+					...existing,
+					repository,
+					sessionsRoot: existing.sessionsRoot ?? existing.repository.rootPath,
+					// What is saved of a workspace that is not loaded.
+					persistedSnapshot: saved && {
+						...saved,
+						repositoryPath,
+						snapshot: { ...saved.snapshot, repositoryPath },
+					},
+				},
+			},
+		};
+	}
+
 	if (action.type === "workspace/relocate") {
 		const existing = state.workspacesById[action.workspaceId];
 		if (!existing) return state;
@@ -139,6 +170,7 @@ export function appWorkspacesReducer(
 				[action.workspaceId]: {
 					...existing,
 					repository,
+					sessionsRoot: undefined,
 					worktrees,
 					workspaceState:
 						existing.workspaceState &&
