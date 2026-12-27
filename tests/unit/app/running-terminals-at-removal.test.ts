@@ -187,6 +187,29 @@ describe("a workspace is removed", () => {
 		expect(ofB()).toEqual([]);
 	});
 
+	it.each([
+		["goes with all that runs in it by then", true],
+		["stays as it is by then", false],
+	])(
+		"when it was added again, moved, while the terminals were listed, it %s",
+		async (_, answer) => {
+			const app = start();
+			await app.header(B);
+			backend.holds = ["list terminals"];
+			await app.remove(B, answer);
+			await moveFolder(app);
+			await app.addShell();
+
+			await app.release();
+
+			expect(app.questions).toEqual([expect.stringContaining("has 2 active")]);
+			expect(app.entry(B)?.repository.rootPath).toBe(
+				answer ? undefined : NEW_MAIN,
+			);
+			expect(ofB()).toHaveLength(answer ? 0 : 2);
+		},
+	);
+
 	it("does so only once, however often it is asked for", async () => {
 		const app = start();
 		await app.header(B);
@@ -261,6 +284,56 @@ describe("a worktree is removed", () => {
 		expect(app.session(B, LINKED)).toBeUndefined();
 		expect(ofB()).toEqual(app.panes(B, MAIN));
 	});
+
+	it("cannot be confirmed before the dialog can name them", async () => {
+		const app = start();
+		await app.header(B);
+		await app.row(B, LINKED);
+		backend.holds = ["list terminals"];
+		await app.askToRemoveWorktree(LINKED);
+		await expect(app.confirmRemoval()).rejects.toThrow("the button is off");
+		backend.holds = [];
+
+		await app.release();
+		expect(app.namedInDialog()).toEqual(["claude"]);
+		await app.confirmRemoval();
+		expect(app.session(B, LINKED)).toBeUndefined();
+	});
+
+	it("closes the panes at once, and also stops what has started since the dialog opened", async () => {
+		const app = start();
+		await app.header(B);
+		await app.row(B, LINKED);
+		await app.askToRemoveWorktree(LINKED);
+		runsIn(B, LINKED, "t-floating");
+		backend.holds = ["list terminals"];
+
+		await app.confirmRemoval();
+		expect(app.panes(B, LINKED)).toEqual([]);
+
+		await app.release();
+		expect(app.session(B, LINKED)).toBeUndefined();
+		expect(ofB()).toEqual(app.panes(B, MAIN));
+	});
+
+	it.each(["remove worktree", "list terminals"] as const)(
+		"also ends a pane that is opened while it waits for: %s",
+		async (call) => {
+			const app = start();
+			await app.header(B);
+			await app.row(B, LINKED);
+			await app.askToRemoveWorktree(LINKED);
+			backend.holds = [call];
+			await app.confirmRemoval();
+			await app.addShell();
+			expect(app.panes(B, LINKED)).toHaveLength(1);
+
+			await app.release();
+
+			expect(app.session(B, LINKED)).toBeUndefined();
+			expect(ofB()).toEqual(app.panes(B, MAIN));
+		},
+	);
 
 	it("keeps those that no open pane shows when git refuses", async () => {
 		runsIn(B, LINKED, "t-before");

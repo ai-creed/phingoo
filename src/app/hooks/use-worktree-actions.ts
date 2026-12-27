@@ -179,13 +179,12 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 		const { worktreeId } = removePreview;
 		setRemoveBusy(true);
 		try {
-			const listed = await terminals.list(workspaceId).catch(() => null);
-			const workspaceState = getWorkspaceStateById(workspaceId);
-			const hidden = terminalsWithoutPane({ workspaceState }, listed);
 			await closeProcessesForWorktree(worktreeId);
 			await repositoryClient.removeWorktree(workspaceId, worktreeId);
+			const listed = await terminals.list(workspaceId).catch(() => null);
+			const workspaceState = getWorkspaceStateById(workspaceId);
 			await Promise.all(
-				hidden
+				terminalsWithoutPane({ workspaceState }, listed)
 					.filter((terminal) => terminal.worktreeId === worktreeId)
 					.map(({ id }) => discardTerminal({ stopSession, removeSession }, id)),
 			);

@@ -232,6 +232,12 @@ export function renderApp(
 			now().workspaces.createScopedWorkspaceDispatch(workspaceId)(action),
 		);
 
+	/** The dialog's button is off until the dialog says what will be removed. */
+	const confirmRemoval = async () => {
+		if (!now().removePreview.preview) throw new Error("the button is off");
+		await does(() => now().worktreeActions.handleConfirmRemoveWorktree());
+	};
+
 	return {
 		does,
 		dispatch,
@@ -302,9 +308,10 @@ export function renderApp(
 		askToRemoveWorktree: (worktreeId: string | null) =>
 			does(() => now().setRemoveTargetId(worktreeId)),
 		namedInDialog: () => now().removePreview.runningLabels,
+		confirmRemoval,
 		removeWorktree: async (worktreeId: string) => {
 			await does(() => now().setRemoveTargetId(worktreeId));
-			await does(() => now().worktreeActions.handleConfirmRemoveWorktree());
+			await confirmRemoval();
 		},
 		/** In a workspace on the screen, by other means than its row. */
 		select: (workspaceId: string, worktreeId: string) =>
