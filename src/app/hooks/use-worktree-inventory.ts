@@ -1,8 +1,6 @@
 import { useCallback } from "react";
-import { repository as repositoryClient } from "../../lib/desktop-client";
-import { claimPane } from "../../features/terminals/logic/pane-claims";
-import { worktreeTerminalProcessIds } from "../../features/workspace/logic/workspace-state";
-import type { Worktree } from "../../../shared/models/worktree";
+import { discardPanes } from "../../features/terminals/logic/discard-terminal";
+import { panesOf } from "../../features/workspace/logic/workspace-state";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
 
@@ -14,7 +12,7 @@ type Options = Pick<
 	| "appWorkspacesRef"
 	| "getWorkspaceStateById"
 > &
-	Pick<UseWorkspaceLifecycle, "addsRef"> & {
+	Pick<UseWorkspaceLifecycle, "readWorktrees"> & {
 		stopSession: (sessionId: string) => Promise<void>;
 		removeSession: (sessionId: string) => void;
 	};
@@ -40,7 +38,7 @@ export function useWorktreeInventory(
 		dispatch,
 		appWorkspacesRef,
 		getWorkspaceStateById,
-		addsRef,
+		readWorktrees,
 		stopSession,
 		removeSession,
 	} = options;
@@ -52,49 +50,10 @@ export function useWorktreeInventory(
 				refreshOptions?.skipRuntimeCleanupWorktreeIds ?? [],
 			);
 
-			const stopRemoved = async (latest: Worktree[]) => {
-				const registered = appWorkspacesRef.current.workspacesById[workspaceId];
-				const removedWorktreeIds = (registered?.worktrees ?? [])
-					.map((worktree) => worktree.id)
-					.filter(
-						(id) =>
-							!latest.some((worktree) => worktree.id === id) &&
-							!skipCleanupIds.has(id),
-					);
-				for (const removedWorktreeId of removedWorktreeIds) {
-					const removedSession =
-						getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[
-							removedWorktreeId
-						];
-					if (!removedSession) continue;
-					for (const processId of worktreeTerminalProcessIds(removedSession)) {
-						claimPane(processId);
-						const process =
-							getWorkspaceStateById(workspaceId)?.processSessionsById[
-								processId
-							];
-						if (!process?.terminalSessionId) continue;
-						try {
-							await stopSession(process.terminalSessionId);
-						} catch {
-							// External worktree removal already invalidated the cwd; still
-							// clear the renderer's runtime copy so stale terminals disappear.
-						}
-						removeSession(process.terminalSessionId);
-					}
-				}
-			};
-
-			let latest: Worktree[];
-			let adds: Promise<unknown>;
-			do {
-				adds = addsRef.current;
-				await adds;
-				latest = await repositoryClient.listWorktrees(workspaceId);
-				if (adds === addsRef.current) await stopRemoved(latest);
-				// An add since then may have taken the workspace to another path.
-			} while (adds !== addsRef.current);
-
+			const latest = await readWorktrees(workspaceId);
+			const was = getWorkspaceStateById(workspaceId);
+			// Nothing is waited for before this: an add may take the workspace to
+			// another path meanwhile, and `latest` would not be its worktrees.
 			dispatchAppWorkspaces({
 				type: "workspace/reconcileWorktrees",
 				workspaceId,
@@ -109,6 +68,17 @@ export function useWorktreeInventory(
 			) {
 				dispatch({ type: "session/selectWorktree", worktreeId: preferredId });
 			}
+
+			if (!was) return;
+			const goneIds = Object.keys(was.sessionsByWorktreeId).filter(
+				(id) =>
+					!latest.some((worktree) => worktree.id === id) &&
+					!skipCleanupIds.has(id),
+			);
+			await discardPanes(
+				{ stopSession, removeSession },
+				goneIds.flatMap((id) => panesOf(was, id)),
+			);
 		},
 		[
 			workspaceId,
@@ -116,7 +86,7 @@ export function useWorktreeInventory(
 			dispatch,
 			appWorkspacesRef,
 			getWorkspaceStateById,
-			addsRef,
+			readWorktrees,
 			stopSession,
 			removeSession,
 		],

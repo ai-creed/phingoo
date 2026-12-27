@@ -841,18 +841,19 @@ describe("a workspace that is not listed is added by its path", () => {
 		expect(app.terminals(MOVED_B)).toEqual(["t1"]);
 	});
 
-	it("a second add that passes the first while the review comments move changes nothing", async () => {
+	it("a second add waits for the first, and restores nothing again", async () => {
 		const app = setup({ entries: [], atStartup });
 		let commentsMoved!: () => void;
 		backend.rebaseWorktreeIds.mockImplementationOnce(
 			() => new Promise((resolve) => (commentsMoved = () => resolve({}))),
 		);
 		await app.add(MOVED_B, moved);
-		expect(app.listed()).toEqual([A]);
 		await app.add(MOVED_B, { ...moved, by: "second add" });
-		await app.type(MOVED_FEATURE_B, "typed");
+		expect(app.listed()).toEqual([A]);
 
 		await app.does(commentsMoved);
+		await app.type(MOVED_FEATURE_B, "typed");
+		await app.does(() => app.fire("second add lists", moved.worktrees));
 		await app.run("terminals open");
 
 		expect(app.note(MOVED_FEATURE_B)).toBe("typed");

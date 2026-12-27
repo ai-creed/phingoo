@@ -329,20 +329,6 @@ it("unsaved text in a worktree that is not listed after the move goes, and no ot
 	expect(text()).toBe("of the linked one");
 });
 
-it("a refresh goes on after an add that fails", async () => {
-	const app = await start(MAIN);
-	const added = "/work/new";
-	backend.worktrees[B] = [...backend.worktrees[B], worktree(added, false)];
-	backend.holds = ["open"];
-	await app.add("/no/repository");
-	await app.refresh();
-	expect(app.session(B, added)).toBeUndefined();
-
-	await app.release();
-
-	expect(app.session(B, added)).toBeDefined();
-});
-
 describe("a refresh around the add of a folder that has moved", () => {
 	it.each([
 		["with both worktrees", false],

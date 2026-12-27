@@ -8,10 +8,7 @@ import {
 } from "../../../src/features/workspace/logic/workspace-state";
 import type { Worktree } from "../../../shared/models/worktree";
 
-const listWorktrees = vi.hoisted(() => vi.fn());
-vi.mock("../../../src/lib/desktop-client", () => ({
-	repository: { listWorktrees },
-}));
+const listWorktrees = vi.fn();
 
 const A = "workspace:a";
 const B = "workspace:b";
@@ -66,7 +63,7 @@ function setup() {
 		const workspaces = useActiveWorkspace();
 		const refresh = useWorktreeInventory({
 			...workspaces,
-			addsRef: { current: Promise.resolve() },
+			readWorktrees: listWorktrees,
 			stopSession,
 			removeSession,
 		});

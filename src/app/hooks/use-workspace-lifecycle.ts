@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import type { Repository } from "../../../shared/models/repository";
 import type {
@@ -34,7 +34,10 @@ import {
 } from "../../features/workspace/logic/workspace-state";
 import { commandSubmitKey } from "../../lib/command-submit-key";
 import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
-import { discardTerminal } from "../../features/terminals/logic/discard-terminal";
+import {
+	discardPanes,
+	discardTerminal,
+} from "../../features/terminals/logic/discard-terminal";
 import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import {
@@ -126,11 +129,11 @@ export type UseWorkspaceLifecycle = {
 	hydrateWorkspace: (workspaceId: string) => Promise<boolean>;
 	handleLoadPath: (path: string) => Promise<void>;
 	/**
-	 * Settles when no folder is being added; another add replaces it. Until then
-	 * the main process may already be at a new path of a workspace whose sessions
-	 * are not there yet, and what it lists must not be applied.
+	 * What git lists for a workspace, to bring a loaded one in line with. While
+	 * the main process already works at a new path of it and its sessions are not
+	 * there yet, this waits for them: applied to the old ones, it would end them.
 	 */
-	addsRef: RefObject<Promise<unknown>>;
+	readWorktrees: (workspaceId: string) => Promise<Worktree[]>;
 	restoreWorkspace: (
 		snapshot: WorkspaceSnapshot,
 		nextPreference: RestorePreference,
@@ -149,17 +152,8 @@ export type UseWorkspaceLifecycle = {
 	openSavedSession: (workspaceId: string, worktreeId: string) => Promise<void>;
 };
 
-type OpenedRepository = {
-	workspaceId: string;
-	repository: Repository;
-	worktrees: Worktree[];
-};
-
-async function openRepositoryAt(path: string): Promise<OpenedRepository> {
-	const { workspaceId, repository } = await workspace.openRepository(path);
-	const worktrees = await repositoryClient.listWorktrees(workspaceId);
-	return { workspaceId, repository, worktrees };
-}
+type RegisteredRepository = { workspaceId: string; repository: Repository };
+type OpenedRepository = RegisteredRepository & { worktrees: Worktree[] };
 
 /** What was restored, if anything was saved. Undefined: nothing was registered. */
 type Restored = WorkspaceSnapshot | null | undefined;
@@ -534,6 +528,21 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[appWorkspacesRef, dispatchAppWorkspaces, getWorkspaceStateById],
 	);
 
+	// Where the main process works for each workspace: in the folder that was
+	// opened last. `settled` is when the adds until then have taken the sessions
+	// there, or have failed.
+	const rootsRef = useRef(
+		new Map<string, { repository: Repository; settled?: Promise<unknown> }>(),
+	);
+
+	const openAt = useCallback(async (path: string) => {
+		const opened = await workspace.openRepository(path);
+		const { workspaceId, repository } = opened;
+		const root = rootsRef.current.get(workspaceId);
+		rootsRef.current.set(workspaceId, { ...root, repository });
+		return opened;
+	}, []);
+
 	// The loads that are running, by the workspace they were asked for. Each
 	// restores the saved sessions, so whoever comes second waits for the first.
 	const loadsRef = useRef(new Map<string, Promise<Loaded>>());
@@ -544,9 +553,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			const running = loadsRef.current.get(workspaceId);
 			if (running) return running;
 			const load = async () => {
-				const opened = await openRepositoryAt(target.repository.rootPath);
-				const saved = target.persistedSnapshot?.snapshot;
-				const restored = await registerOpened(opened, saved, target);
+				const opened = await openAt(target.repository.rootPath);
+				const worktrees = await repositoryClient.listWorktrees(
+					opened.workspaceId,
+				);
+				const restored = await registerOpened(
+					{ ...opened, worktrees },
+					target.persistedSnapshot?.snapshot,
+					target,
+				);
 				return { workspaceId: opened.workspaceId, restored };
 			};
 			const loading = load().finally(() =>
@@ -555,7 +570,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			loadsRef.current.set(workspaceId, loading);
 			return loading;
 		},
-		[registerOpened],
+		[openAt, registerOpened],
 	);
 
 	/** After something that the operator has loaded, not the background. */
@@ -688,44 +703,46 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			});
 			const isWaiting = (id: string) =>
 				movedIds[id] && !worktrees.some((each) => each.id === movedIds[id]);
-			const stopping = Object.keys(sessionsByWorktreeId)
-				.filter(isWaiting)
-				.flatMap((id) => panesOf(was, id))
-				.map(async ({ id, terminalSessionId }) => {
-					claimPane(id);
-					if (!terminalSessionId) return;
-					await discardTerminal(
-						{ stopSession, removeSession },
-						terminalSessionId,
-					);
-				});
-			await Promise.all([rebaseReviewComments(movedIds), ...stopping]);
+			await Promise.all([
+				rebaseReviewComments(movedIds),
+				discardPanes(
+					{ stopSession, removeSession },
+					Object.keys(sessionsByWorktreeId)
+						.filter(isWaiting)
+						.flatMap((id) => panesOf(was, id)),
+				),
+			]);
 		},
 		[appWorkspacesRef, dispatchAppWorkspaces, stopSession, removeSession],
 	);
 
-	/** Opens a folder that is added, or the root that its workspace keeps. */
-	const openAdded = useCallback(
-		async (path: string): Promise<OpenedRepository> => {
-			const opened = await openRepositoryAt(path);
-			const { workspaceId, repository, worktrees } = opened;
-			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
-			if (!entry || !keepsRoot(entry, repository.rootPath, worktrees)) {
-				return opened;
+	/**
+	 * Has the main process work in the folder that was added, or again in the
+	 * root that its workspace keeps.
+	 */
+	const settleRoot = useCallback(
+		async (added: RegisteredRepository): Promise<OpenedRepository> => {
+			const { workspaceId } = added;
+			let { repository } = added;
+			// Another add may have had it opened elsewhere since.
+			if (rootsRef.current.get(workspaceId)?.repository !== repository) {
+				({ repository } = await openAt(repository.rootPath));
 			}
-			// The main process works in the folder that was opened last.
-			const kept = await openRepositoryAt(entry.repository.rootPath).catch(
-				() => null,
-			);
-			return kept?.workspaceId === workspaceId ? kept : opened;
+			const worktrees = await repositoryClient.listWorktrees(workspaceId);
+			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+			if (entry && keepsRoot(entry, repository.rootPath, worktrees)) {
+				const kept = await openAt(entry.repository.rootPath).catch(() => null);
+				if (kept?.workspaceId === workspaceId) ({ repository } = kept);
+			}
+			return { workspaceId, repository, worktrees };
 		},
-		[appWorkspacesRef],
+		[appWorkspacesRef, openAt],
 	);
 
 	/** Loads, or takes along, the workspace of a folder. It is not shown yet. */
-	const addFolder = useCallback(
-		async (path: string) => {
-			const opened = await openAdded(path);
+	const takeIn = useCallback(
+		async (added: RegisteredRepository) => {
+			const opened = await settleRoot(added);
 			const { workspaceId, repository } = opened;
 			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
 			const found =
@@ -746,20 +763,58 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[
 			appWorkspacesRef,
 			savedSnapshot,
-			openAdded,
+			settleRoot,
 			registerOpened,
 			noteLoaded,
 			followTo,
 		],
 	);
 
-	const addsRef = useRef<Promise<unknown>>(Promise.resolve());
+	/**
+	 * Adds of one workspace take turns from the moment they are opened. Only the
+	 * answer names the workspace, so an opening without one holds up nothing.
+	 */
+	const addFolder = useCallback(
+		async (path: string) => {
+			const added = await workspace.openRepository(path);
+			const { workspaceId, repository } = added;
+			const earlier = rootsRef.current.get(workspaceId)?.settled;
+			const adding = Promise.resolve(earlier).then(() => takeIn(added));
+			const settled = adding.catch(() => {});
+			rootsRef.current.set(workspaceId, { repository, settled });
+			return adding;
+		},
+		[takeIn],
+	);
+
+	const readWorktrees = useCallback(
+		async (workspaceId: string) => {
+			for (;;) {
+				const root = rootsRef.current.get(workspaceId);
+				const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+				if (root?.repository.rootPath !== entry?.repository.rootPath) {
+					await root?.settled;
+				}
+				const worktrees = await repositoryClient.listWorktrees(workspaceId);
+				// It may be a listing of the folder before.
+				if (root !== rootsRef.current.get(workspaceId)) continue;
+				if (root) {
+					// Still to be done if the add could not list them.
+					void followTo({
+						workspaceId,
+						repository: root.repository,
+						worktrees,
+					});
+				}
+				return worktrees;
+			}
+		},
+		[appWorkspacesRef, followTo],
+	);
 
 	const handleLoadPath = useCallback(
 		async (path: string) => {
-			const adding = addFolder(path);
-			addsRef.current = Promise.allSettled([addsRef.current, adding]);
-			const { workspaceId, warning } = await adding;
+			const { workspaceId, warning } = await addFolder(path);
 			setRestoreWarning(warning);
 			// What was added is shown, whatever else was asked for meanwhile.
 			beginRequest();
@@ -787,7 +842,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		) => {
 			try {
 				const { workspaceId: restoredWorkspaceId, repository: restoredRepo } =
-					await workspace.openRepository(snapshot.repositoryPath);
+					await openAt(snapshot.repositoryPath);
 				const wts = await repositoryClient.listWorktrees(restoredWorkspaceId);
 
 				const initialState = createWorkspaceState(wts);
@@ -883,6 +938,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			}
 		},
 		[
+			openAt,
 			dispatchAppWorkspaces,
 			setRestorePreference,
 			setSavedSnapshot,
@@ -953,7 +1009,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		activateWorkspace,
 		hydrateWorkspace,
 		handleLoadPath,
-		addsRef,
+		readWorktrees,
 		restoreWorkspace,
 		handleRestoreDecision,
 		openSavedSession,

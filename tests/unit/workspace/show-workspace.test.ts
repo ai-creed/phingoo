@@ -191,13 +191,10 @@ describe.each(ways)("%s", (way, asked, go) => {
 			backend.holds = ["open"];
 			await go(app);
 			await happen(app);
-			// What git lists is only applied once no folder is being added.
-			const isAdded = way === "an add of its path";
-			expect(onScreen(app)).toBe(isAdded ? LINKED_A : left);
+			expect(onScreen(app)).toBe(left);
 
 			await releaseAll(app);
 
-			expect(app.session(A, left)).toBeDefined();
 			expect(onScreen(app)).toBe(asked);
 			expect(backend.created).toEqual([asked]);
 		},

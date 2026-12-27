@@ -115,7 +115,10 @@ describe("a session ends with its worktree", () => {
 		backend.folders = { [MAIN_B]: B };
 		backend.worktrees = { [B]: trees(MAIN_B, ...listed) };
 		const ofB = savedWithTerminals(B, MAIN_B, [MAIN_B, REUSED], MAIN_B);
-		ofB.snapshot.worktreeSessions[1].title = "saved title";
+		const [, reused] = ofB.snapshot.worktreeSessions;
+		reused.title = "saved title";
+		// Running from before a reload of the window, if at all.
+		reused.processSessions[0].terminalSessionId = "t-before";
 		return renderApp([dormantWorkspace(ofB)], { rows: [row] });
 	};
 	type App = ReturnType<typeof start>;
@@ -169,6 +172,23 @@ describe("a session ends with its worktree", () => {
 			});
 			expect(backend.created).toHaveLength(started);
 			expect(app.hidden()).toEqual([]);
+		},
+	);
+
+	it.each(["found gone by a refresh"] as const)(
+		"not opened since the window was reloaded, %s: its terminals end",
+		async (go) => {
+			const app = start(REUSED);
+			await app.header(B);
+			backend.running.set("t-before", {
+				id: "t-before",
+				workspaceId: B,
+				worktreeId: REUSED,
+			});
+
+			await goes[go](app);
+
+			expect([...backend.running.keys()]).toEqual(app.panes(B, MAIN_B));
 		},
 	);
 
