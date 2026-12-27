@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { renderApp } from "../helpers/app-hooks";
 import { backend } from "../helpers/fake-desktop";
+import { git, makeRepository, useRealGit } from "../helpers/real-git";
 import {
 	dormantWorkspace,
 	loadedWorkspace,
@@ -345,5 +348,42 @@ describe("a worktree is removed", () => {
 		await app.removeWorktree(LINKED);
 
 		expect(ofB()).toEqual(expect.arrayContaining(["t-before", "t-floating"]));
+	});
+
+	it.each<[string, string[], string[]]>([
+		[
+			"stops all of them when only its branch cannot be deleted",
+			["checkout", "-q", "--detach"],
+			[],
+		],
+		[
+			"keeps those that no open pane shows when it is locked",
+			["worktree", "lock", "."],
+			["t-floating"],
+		],
+	])("%s, with real git", async (_, change, left) => {
+		const real = useRealGit();
+		try {
+			const main = join(real.dir, "B");
+			const linked = join(real.dir, "f");
+			makeRepository(main, linked);
+			const id = await real.workspaceAt(main);
+			const app = renderApp([
+				dormantWorkspace(savedWithTerminals(id, main, [main, linked], linked)),
+			]);
+			await app.header(id);
+			runsIn(id, linked, "t-floating");
+			git(linked, ...change);
+
+			await app.removeWorktree(linked);
+
+			expect(existsSync(linked)).toBe(left.length > 0);
+			expect(app.hidden()).toEqual(expect.arrayContaining(left));
+			expect(backend.running.has("t-floating")).toBe(left.length > 0);
+			expect(app.panes(id, linked)).toEqual([]);
+			app.unmount();
+		} finally {
+			real.clean();
+		}
 	});
 });

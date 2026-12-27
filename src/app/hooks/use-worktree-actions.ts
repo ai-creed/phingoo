@@ -177,10 +177,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 	const handleConfirmRemoveWorktree = useCallback(async () => {
 		if (!removePreview || !workspaceId) return;
 		const { worktreeId } = removePreview;
-		setRemoveBusy(true);
-		try {
-			await closeProcessesForWorktree(worktreeId);
-			await repositoryClient.removeWorktree(workspaceId, worktreeId);
+		const endTerminalsWithoutPane = async () => {
 			const listed = await terminals.list(workspaceId).catch(() => null);
 			const workspaceState = getWorkspaceStateById(workspaceId);
 			await Promise.all(
@@ -188,6 +185,12 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 					.filter((terminal) => terminal.worktreeId === worktreeId)
 					.map(({ id }) => discardTerminal({ stopSession, removeSession }, id)),
 			);
+		};
+		setRemoveBusy(true);
+		try {
+			await closeProcessesForWorktree(worktreeId);
+			await repositoryClient.removeWorktree(workspaceId, worktreeId);
+			await endTerminalsWithoutPane();
 			await refreshWorktreeInventory();
 			setRemoveDialogOpen(false);
 			setRemoveTargetId(null);
@@ -195,6 +198,11 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 		} catch (err) {
 			setRemoveError(err instanceof Error ? err.message : String(err));
 			await refreshWorktreeInventory();
+			// The branch is deleted last, so this can fail with the folder gone.
+			const state = getWorkspaceStateById(workspaceId);
+			if (state && !state.sessionsByWorktreeId[worktreeId]) {
+				await endTerminalsWithoutPane();
+			}
 		} finally {
 			setRemoveBusy(false);
 		}
