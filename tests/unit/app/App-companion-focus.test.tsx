@@ -253,6 +253,7 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 import { App } from "../../../src/app/App";
 import { CommandRegistryProvider } from "../../../src/features/command-palette/components/CommandRegistryProvider";
 import { detectPlatform } from "../../../src/app/shortcut-registry";
+import { watchJumps } from "../../../src/lib/last-jump";
 import { writeTourVersionSeen } from "../../../src/features/onboarding/logic/onboarding-storage";
 import { CURRENT_TOUR_VERSION } from "../../../src/features/onboarding/logic/tour-steps";
 import { RunsView } from "../../../src/features/auto-runs/components/RunsView";
@@ -895,6 +896,17 @@ describe("App companion viewer focus", () => {
 				return () => start();
 			};
 
+			/** Without agents to choose from, a session begins with a shell. */
+			const loadWithFirstShell = async () => {
+				vi.mocked(plugins.agentClis).mockResolvedValue({
+					claude: { kind: "not-found" },
+					codex: { kind: "not-found" },
+				} as AgentCliProbes);
+				const before = terms.size;
+				await loadRepository();
+				await waitFor(() => expect(terms.size).toBeGreaterThan(before));
+			};
+
 			/** The second agent that is launched waits until the first is ready. */
 			const loadWithCollab = async () => {
 				vi.mocked(plugins.list).mockResolvedValue([
@@ -982,9 +994,7 @@ describe("App companion viewer focus", () => {
 				["its row takes the focus from its floating shell", "row"],
 				["its row leaves the focus to a jump made since", "row, then jump"],
 			])("the first shell of a session opened by %s", async (_, opened) => {
-				const before = terms.size;
-				await loadRepository();
-				await waitFor(() => expect(terms.size).toBeGreaterThan(before));
+				await loadWithFirstShell();
 				const floating = await started(() => shortcut("t", true));
 				const area = focusable(floating);
 				await closeShell();
@@ -1043,6 +1053,76 @@ describe("App companion viewer focus", () => {
 				).toContainElement(focused());
 			});
 
+			/** The docked pane that is selected; a view shows no other one. */
+			const selected = () =>
+				document
+					.querySelector(
+						'.shell-terminal-host[data-active="true"] .shell-terminal-slot:not([hidden]):not([data-focus="none"]) [data-terminal-session-id]',
+					)
+					?.getAttribute("data-terminal-session-id");
+
+			describe("between its arrival and its focus", () => {
+				/** `run` comes before the page is drawn, which is a task of its own. */
+				const jumpAnd = async (terminalSessionId: string, run: () => void) => {
+					jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
+					const hasArrived = watchJumps();
+					for (let i = 0; i < 1000 && !hasArrived(); i++) {
+						await Promise.resolve();
+					}
+					expect(hasArrived()).toBe(true);
+					expect(paneOf(terminalSessionId)).not.toContainElement(focused());
+					run();
+				};
+
+				it("an agent that waited for the collab does not take its place", async () => {
+					const { launch, collabIsReady } = await loadWithCollab();
+					const supervisor = await started(() => void addShell());
+					focusable(supervisor);
+					await started(() => void launch("claude"));
+					keyJ();
+					await waitFor(() => expect(presentationOf()).toBe("split"));
+					await launch("codex");
+					await screen.findByTestId("agent-queued-codex");
+					const start = holdNextShell();
+					const { length } = vi.mocked(terminals.create).mock.calls;
+					collabIsReady();
+					await waitFor(() =>
+						expect(terminals.create).toHaveBeenCalledTimes(length + 1),
+					);
+					expect(selected()).not.toBe(supervisor);
+
+					nextFocusable();
+					const late = await started(() => void jumpAnd(supervisor, start));
+					await settled();
+
+					expect(paneOf(late)).toBeInTheDocument();
+					expect(selected()).toBe(supervisor);
+					expect(paneOf(supervisor)).toContainElement(focused());
+				});
+
+				it("a terminal link does not cover it on a narrow window", async () => {
+					setWidth(700);
+					await loadRepository();
+					const terminalSessionId = await started(() => void addShell());
+					const area = focusable(terminalSessionId);
+					let answer = (_summary: GitSummary) => {};
+					vi.mocked(git.readSummary).mockReturnValueOnce(
+						new Promise((resolve) => (answer = resolve)),
+					);
+					links.get(terminalSessionId)!({
+						relativePath: "b.ts",
+						line: 20,
+						column: null,
+					});
+
+					await jumpAnd(terminalSessionId, () => answer(NO_CHANGES));
+					await settled();
+
+					expect(presentationOf()).toBe("closed");
+					expect(focused()).toBe(area);
+				});
+			});
+
 			describe("under a floating supervisor, with text in a view opened since", () => {
 				function Board({ runId }: { runId: string }) {
 					return (
@@ -1099,13 +1179,7 @@ describe("App companion viewer focus", () => {
 						return { floating, docked, arrive: collabIsReady };
 					},
 					"a first shell": async () => {
-						vi.mocked(plugins.agentClis).mockResolvedValue({
-							claude: { kind: "not-found" },
-							codex: { kind: "not-found" },
-						} as AgentCliProbes);
-						const before = terms.size;
-						await loadRepository();
-						await waitFor(() => expect(terms.size).toBeGreaterThan(before));
+						await loadWithFirstShell();
 						const floating = await floatingShell();
 						await closeShell();
 						await started(() => void loadOther());
@@ -1232,13 +1306,6 @@ describe("App companion viewer focus", () => {
 						expect(paneOf(floating)).toContainElement(focused()),
 					);
 				};
-				/** The docked pane that is selected; a view shows no other one. */
-				const selected = () =>
-					document
-						.querySelector(
-							'.shell-terminal-host[data-active="true"] .shell-terminal-slot:not([hidden])[data-focus="active"] [data-terminal-session-id]',
-						)
-						?.getAttribute("data-terminal-session-id");
 				const expectStillIn = (floating: string) => {
 					expect(screen.queryByRole("dialog", { name: QUESTION })).toBeNull();
 					expect(paneOf(floating)).toContainElement(focused());

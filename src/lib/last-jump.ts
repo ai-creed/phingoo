@@ -1,5 +1,6 @@
 /** The terminal that the last jump went to; none if that was a session. */
 let lastTerminalId: string | undefined;
+let isFocusToCome = false;
 
 let pressed = 0;
 let arrivals = 0;
@@ -24,8 +25,20 @@ export async function runJump(
 	}
 }
 
-/** Whether the operator is in the terminal that the last jump went to. */
+/**
+ * A jump shows its terminal at once, but that can take the focus only when it is
+ * drawn. Whoever says that it will come also says when it has, or never will.
+ */
+export const setFocusToCome = (isToCome: boolean): void => {
+	isFocusToCome = isToCome;
+};
+
+/**
+ * Whether the operator is in the terminal that the last jump went to, or will be
+ * in a moment.
+ */
 export const isFocusAtJump = (): boolean => {
+	if (isFocusToCome) return true;
 	const pane = document.activeElement?.closest("[data-terminal-session-id]");
 	return (
 		!!pane && pane.getAttribute("data-terminal-session-id") === lastTerminalId

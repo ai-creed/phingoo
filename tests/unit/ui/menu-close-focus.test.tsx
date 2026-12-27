@@ -12,7 +12,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "../../../src/components/ui/dropdown-menu";
-import { runJump } from "../../../src/lib/last-jump";
+import { runJump, setFocusToCome } from "../../../src/lib/last-jump";
 
 type Props = { onCloseAutoFocus?: (event: Event) => void };
 
@@ -97,6 +97,17 @@ describe.each(menus)("%s that has closed", (_, view, press) => {
 		await closed();
 
 		expect(document.activeElement).toBe(inTerminal("t1"));
+	});
+
+	it("does not take it while the terminal of a jump is still to get it", async () => {
+		await open();
+
+		escape();
+		await jump("t1", () => setFocusToCome(true));
+		await closed();
+		setFocusToCome(false);
+
+		expect(document.activeElement).toBe(document.body);
 	});
 
 	it.each<[string, (item: HTMLElement) => void]>([

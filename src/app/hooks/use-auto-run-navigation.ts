@@ -22,7 +22,7 @@ import {
 	type WorkspaceAction,
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
-import { runJump } from "../../lib/last-jump";
+import { runJump, setFocusToCome } from "../../lib/last-jump";
 import type {
 	SelectedPane,
 	UseWorktreeSelection,
@@ -34,15 +34,18 @@ export type TerminalFocusRequest = { terminalSessionId: string };
 
 export function useTerminalFocusRequest() {
 	const [request, setRequest] = useState<TerminalFocusRequest | null>(null);
-	const requestTerminalFocus = useCallback(
-		(terminalSessionId: string) => setRequest({ terminalSessionId }),
-		[],
-	);
+	const requestTerminalFocus = useCallback((terminalSessionId: string) => {
+		setFocusToCome(true);
+		setRequest({ terminalSessionId });
+	}, []);
 	const done = useCallback(() => setRequest(null), []);
 	// The panes of the requesting render have run their effects by now. A
 	// request none of them took must not fire at some unrelated later mount.
 	useEffect(() => {
-		if (request) setRequest(null);
+		if (!request) return;
+		setRequest(null);
+		// The pane that took it has the focus only after the effects.
+		queueMicrotask(() => setFocusToCome(false));
 	}, [request]);
 	return { request, requestTerminalFocus, done };
 }

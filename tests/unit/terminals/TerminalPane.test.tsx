@@ -211,6 +211,7 @@ vi.mock("../../../src/features/terminals/logic/terminal-registry", () => ({
 
 import { TerminalPane } from "../../../src/features/terminals/components/TerminalPane";
 import { useTerminalFocusRequest } from "../../../src/app/hooks/use-auto-run-navigation";
+import { isFocusAtJump } from "../../../src/lib/last-jump";
 
 function makeSession(
 	overrides: Partial<TerminalSession> = {},
@@ -1196,14 +1197,22 @@ describe("TerminalPane", () => {
 					: null;
 			}
 			const { rerender } = render(<Host mounted={false} />);
-			act(() => ask("term-1"));
+			act(() => {
+				ask("term-1");
+				expect(isFocusAtJump()).toBe(true);
+			});
 			rerender(<Host mounted={true} />);
 			await flush();
 			expect(xtermFocusMock).not.toHaveBeenCalled();
+			expect(isFocusAtJump()).toBe(false);
 
+			xtermFocusMock.mockImplementationOnce(() =>
+				expect(isFocusAtJump()).toBe(true),
+			);
 			act(() => ask("term-1"));
 			await flush();
 			expect(xtermFocusMock).toHaveBeenCalledTimes(1);
+			expect(xtermFocusMock).toHaveReturned();
 		});
 	});
 
