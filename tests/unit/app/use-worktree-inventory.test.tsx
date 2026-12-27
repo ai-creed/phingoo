@@ -145,16 +145,6 @@ describe("useWorktreeInventory", () => {
 		expect(app.now().workspaces.activeWorkspaceStateRef.current).toEqual(state);
 	});
 
-	it("leaves the terminals of a removed worktree to the caller that names it", async () => {
-		const app = setup();
-		listWorktrees.mockResolvedValue([A_TREES[0]]);
-		await act(() =>
-			app.now().refresh({ skipRuntimeCleanupWorktreeIds: ["/a/gone"] }),
-		);
-		expect(app.stopSession).not.toHaveBeenCalled();
-		expect(app.stored(A).worktrees).toHaveLength(1);
-	});
-
 	it("selects the preferred worktree", async () => {
 		const app = setup();
 		listWorktrees.mockResolvedValue([...A_TREES, worktree("/a/new")]);

@@ -19,7 +19,6 @@ type Options = Pick<
 
 export type RefreshWorktreeInventory = (options?: {
 	preferredSelectedWorktreeId?: string | null;
-	skipRuntimeCleanupWorktreeIds?: string[];
 }) => Promise<void>;
 
 /**
@@ -46,10 +45,6 @@ export function useWorktreeInventory(
 	return useCallback(
 		async (refreshOptions) => {
 			if (!workspaceId) return;
-			const skipCleanupIds = new Set(
-				refreshOptions?.skipRuntimeCleanupWorktreeIds ?? [],
-			);
-
 			const latest = await readWorktrees(workspaceId);
 			const was = getWorkspaceStateById(workspaceId);
 			// Nothing is waited for before this: an add may take the workspace to
@@ -71,9 +66,7 @@ export function useWorktreeInventory(
 
 			if (!was) return;
 			const goneIds = Object.keys(was.sessionsByWorktreeId).filter(
-				(id) =>
-					!latest.some((worktree) => worktree.id === id) &&
-					!skipCleanupIds.has(id),
+				(id) => !latest.some((worktree) => worktree.id === id),
 			);
 			await discardPanes(
 				{ stopSession, removeSession },

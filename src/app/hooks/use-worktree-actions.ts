@@ -40,7 +40,6 @@ type Options = Pick<
 	forgetDefaultShellEnsuredForWorktree: (worktreeId: string) => void;
 	refreshWorktreeInventory: (options?: {
 		preferredSelectedWorktreeId?: string | null;
-		skipRuntimeCleanupWorktreeIds?: string[];
 	}) => Promise<void>;
 };
 
@@ -181,9 +180,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 				workspaceId,
 				removePreview.worktreeId,
 			);
-			await refreshWorktreeInventory({
-				skipRuntimeCleanupWorktreeIds: [removePreview.worktreeId],
-			});
+			await refreshWorktreeInventory();
 			setRemoveDialogOpen(false);
 			setRemoveTargetId(null);
 			setRemovePreview(null);

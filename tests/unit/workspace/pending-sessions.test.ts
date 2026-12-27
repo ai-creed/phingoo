@@ -175,7 +175,30 @@ describe("a session ends with its worktree", () => {
 		},
 	);
 
-	it.each(["found gone by a refresh"] as const)(
+	it.each([
+		["opened", "has started", false, false],
+		["opened", "is still starting", false, true],
+		["given another shell", "has started", true, false],
+		["given another shell", "is still starting", true, true],
+	])(
+		"%s while its worktree is being removed, with a terminal that %s: it ends",
+		async (_what, _state, isOpen, isStarting) => {
+			const app = start(REUSED);
+			await app.header(B);
+			if (isOpen) await app.row(B, REUSED);
+			backend.holds = ["remove worktree"];
+			await app.removeWorktree(REUSED);
+
+			backend.holds = isStarting ? ["create terminal"] : [];
+			await (isOpen ? app.addShell() : app.row(B, REUSED));
+			while (backend.held.length > 0) await app.release();
+
+			expect(app.session(B, REUSED)).toBeUndefined();
+			expect([...backend.running.keys()]).toEqual(app.panes(B, MAIN_B));
+		},
+	);
+
+	it.each(keys(goes))(
 		"not opened since the window was reloaded, %s: its terminals end",
 		async (go) => {
 			const app = start(REUSED);
