@@ -17,19 +17,34 @@ describe("cancelLookups", () => {
 		expect(editors.map(({ lookups }) => lookups)).toEqual([0, 0]);
 	});
 
-	it.each([1, 2, 6])(
-		"leaves the cursors where they are, at column %i",
-		(at) => {
-			const editor = lookingEditor(2, at);
-			const { selections } = editor;
-			withEditors([editor]);
+	it.each<[string, { text?: string; at: number[] }]>([
+		["in the middle", { at: [3, 2] }],
+		["at the beginning", { at: [1, 1] }],
+		["at the end", { at: [3, 6] }],
+		["before a character of two units", { at: [2, 1] }],
+		["the same at the beginning", { text: "𝒳", at: [1, 1] }],
+		["on an empty line", { text: "one\n\ntwo", at: [2, 1] }],
+		["on an empty first line", { text: "\none", at: [1, 1] }],
+	])("ends them with the cursor %s, and leaves it there", (_, where) => {
+		const editor = lookingEditor(2, where);
+		const { selections } = editor;
+		withEditors([editor]);
 
-			cancelLookups();
+		cancelLookups();
 
-			expect(editor.lookups).toBe(0);
-			expect(editor.selections).toEqual(selections);
-		},
-	);
+		expect(editor.lookups).toBe(0);
+		expect(editor.selections).toEqual(selections);
+	});
+
+	it("does no harm in an empty file", () => {
+		const editor = lookingEditor(1, { text: "", at: [1, 1] });
+		const { selections } = editor;
+		withEditors([editor]);
+
+		cancelLookups();
+
+		expect(editor.selections).toEqual(selections);
+	});
 
 	it("does not touch an editor that has none", () => {
 		const editor = lookingEditor(0);

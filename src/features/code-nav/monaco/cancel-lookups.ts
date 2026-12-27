@@ -10,6 +10,10 @@ function mayBeLooking(editor: Monaco.editor.ICodeEditor): boolean {
 	return !keys || !!keys.getContextKeyValue("cancellableOperation");
 }
 
+const START = { lineNumber: 1, column: 1 };
+/** Monaco takes the nearest place that exists. */
+const END = { lineNumber: Number.MAX_SAFE_INTEGER, column: 1 };
+
 /**
  * Ends every "Go to Definition" and "Go to References" that is still looking:
  * Monaco takes the focus to a result whenever it comes.
@@ -23,8 +27,9 @@ export function cancelLookups(): void {
 	for (const editor of monaco?.editor.getEditors() ?? []) {
 		const selections = mayBeLooking(editor) && editor.getSelections();
 		if (!selections) continue;
-		const { positionLineNumber: lineNumber, positionColumn } = selections[0];
-		editor.setPosition({ lineNumber, column: positionColumn === 1 ? 2 : 1 });
+		const { positionLineNumber, positionColumn } = selections[0];
+		const isAtStart = positionLineNumber === 1 && positionColumn === 1;
+		editor.setPosition(isAtStart ? END : START);
 		editor.setSelections(selections);
 	}
 }
