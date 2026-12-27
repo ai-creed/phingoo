@@ -19,7 +19,7 @@ type Options = Pick<
 
 export type RefreshWorktreeInventory = (options?: {
 	preferredSelectedWorktreeId?: string | null;
-	/** Asked as it would be selected: a jump that came later has the last word. */
+	/** Asked as it would be selected: a jump has the last word. */
 	hasJumped?: () => boolean;
 }) => Promise<void>;
 

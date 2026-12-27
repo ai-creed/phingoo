@@ -186,3 +186,23 @@ describe.each(orders)("%s", (_, { order, hold, added, expectAdded }) => {
 		expect(shown(app)).toBe(added);
 	});
 });
+
+it.each(["open", "list worktrees"] as const)(
+	"a workspace that is being added (%s) does not replace what a jump that was loading by then has gone to",
+	async (hold) => {
+		const { app } = await start();
+		backend.holds = ["open"];
+		await app.jump(B);
+		backend.holds = [hold];
+		await addition.order(app);
+		backend.holds = [];
+
+		await app.release();
+		expect(app.active()).toBe(B);
+		await app.release();
+
+		addition.expectAdded(app);
+		expect(app.active()).toBe(B);
+		expect(app.failures).toEqual([]);
+	},
+);

@@ -4,7 +4,7 @@ type Jump = { terminalSessionId?: string; end: () => void };
 let last: Jump | null = null;
 
 let pressed = 0;
-let arrived = 0;
+let arrivals = 0;
 const underWay = new Set<number>();
 
 /**
@@ -18,7 +18,7 @@ export async function runJump(
 	underWay.add(id);
 	try {
 		await go((jump) => {
-			arrived = id;
+			arrivals++;
 			last = jump;
 			jump.end();
 		});
@@ -36,12 +36,14 @@ const isFocusAtJump = (): boolean => {
 };
 
 /**
- * Tells later whether the operator has pressed for a jump since this call. One
- * that has failed or was canceled does not count.
+ * Tells later whether what is ordered now has to leave the screen to a jump: one
+ * that has arrived since this call, or one that was pressed since and may still
+ * arrive.
  */
 export const watchJumps = () => {
-	const before = pressed;
-	return (): boolean => [arrived, ...underWay].some((id) => id > before);
+	const [pressedBefore, arrivalsBefore] = [pressed, arrivals];
+	return (): boolean =>
+		arrivals > arrivalsBefore || [...underWay].some((id) => id > pressedBefore);
 };
 
 /**
