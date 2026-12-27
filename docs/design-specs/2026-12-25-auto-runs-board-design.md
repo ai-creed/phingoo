@@ -191,6 +191,7 @@ The point is evidence that the session moved in the last minute. It is not a ter
   2. Else, if `startedBy` names a terminal that exists, do the same for it, and the button reads "go to <name> (started it)".
   3. Else, if the run belongs to a workspace (section 1), select that workspace's main session, and the button reads "go to <workspace>".
   4. Else the button is disabled and reads "no session to go to".
+- **Amended 2026-12-27.** The worktree session of a terminal is the one whose pane shows it, because panes move along with a folder. The path the terminal was started in counts only when no pane shows it. A jump that cannot be carried out changes nothing, and a message above the overlay says why.
 - A live run with no supervisor shows "nobody is watching" wherever the supervisor would be named, except the run view's third fact, which has its own words (section 4). An ended run shows who started it instead (section 3).
 
 ### 7. Sidebar
