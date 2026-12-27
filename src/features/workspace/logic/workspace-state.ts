@@ -298,7 +298,12 @@ export type WorkspaceAction =
 			showIgnored: boolean;
 	  }
 	| { type: "session/setTitle"; worktreeId: string; title: string }
-	| { type: "workspace/reconcileWorktrees"; worktrees: Worktree[] }
+	| {
+			/** `namedIds` has all that git names, if a session depends on it. */
+			type: "workspace/reconcileWorktrees";
+			worktrees: Worktree[];
+			namedIds?: string[];
+	  }
 	| {
 			/** `movedIds` has the new id of each worktree that lies elsewhere now. */
 			type: "workspace/moveWorktrees";
@@ -433,6 +438,7 @@ export function createWorkspaceState(
 			worktrees.map((worktree) => [worktree.id, 1]),
 		),
 		pendingRestoreSessions: saved,
+		awayWorktreeIds: [],
 	};
 }
 
@@ -451,6 +457,25 @@ export function pendingSessionOf(
 	return saved && session
 		? { ...saved, title: session.title, note: session.note }
 		: saved;
+}
+
+/**
+ * The worktrees that are not listed any more and whose session is not opened. It
+ * ends, unless git still names the worktree: then only the folder is away. One
+ * that has been missing since the load is not among them, it may still come back
+ * (restore spec §4.4).
+ */
+export function unopenedWithoutWorktree(
+	state: WorkspaceState,
+	worktrees: Worktree[],
+): string[] {
+	return state.pendingRestoreSessions
+		.map(({ worktreeId }) => worktreeId)
+		.filter(
+			(id) =>
+				!worktrees.some((worktree) => worktree.id === id) &&
+				(state.sessionsByWorktreeId[id] || state.awayWorktreeIds.includes(id)),
+		);
 }
 
 /**
@@ -723,6 +748,11 @@ export function workspaceReducer(
 				),
 			),
 			pendingRestoreSessions: state.pendingRestoreSessions.map(move),
+			// Git can go on naming one that has moved by its old path, so that says
+			// nothing about it any more.
+			awayWorktreeIds: state.awayWorktreeIds.filter(
+				(id) => !action.movedIds[id],
+			),
 		};
 	}
 
@@ -755,6 +785,10 @@ export function workspaceReducer(
 				: (action.worktrees.find((worktree) => worktree.isMain)?.id ??
 					action.worktrees[0]?.id ??
 					null);
+		const missingIds = unopenedWithoutWorktree(state, action.worktrees);
+		const awayWorktreeIds = missingIds.filter((id) =>
+			action.namedIds?.includes(id),
+		);
 
 		return {
 			...state,
@@ -762,13 +796,14 @@ export function workspaceReducer(
 			processSessionsById: nextProcessSessionsById,
 			sessionsByWorktreeId: nextSessionsByWorktreeId,
 			nextAdHocNumberByWorktreeId: nextNumbers,
-			// A session ends with its worktree. One without a session here has been
-			// missing since the load and may still come back (restore spec §4.4).
-			pendingRestoreSessions: state.pendingRestoreSessions.filter(
-				({ worktreeId }) =>
-					nextWorktreeIds.has(worktreeId) ||
-					!state.sessionsByWorktreeId[worktreeId],
-			),
+			pendingRestoreSessions: state.pendingRestoreSessions
+				.filter(
+					({ worktreeId }) =>
+						!missingIds.includes(worktreeId) ||
+						awayWorktreeIds.includes(worktreeId),
+				)
+				.map((saved) => pendingSessionOf(state, saved.worktreeId) ?? saved),
+			awayWorktreeIds,
 		};
 	}
 

@@ -31,6 +31,7 @@ import {
 	createWorkspaceState,
 	panesOf,
 	pendingSessionOf,
+	unopenedWithoutWorktree,
 	workspaceReducer,
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
@@ -144,7 +145,11 @@ export type UseWorkspaceLifecycle = {
 	 * there yet, this waits for them: applied to the old ones, it would end them.
 	 * An add that has failed since its opening is finished first.
 	 */
-	readWorktrees: (workspaceId: string) => Promise<Worktree[]>;
+	readWorktrees: (workspaceId: string) => Promise<{
+		worktrees: Worktree[];
+		/** All that git names, if a session depends on it, else none. */
+		namedIds: string[];
+	}>;
 	restoreWorkspace: (
 		snapshot: WorkspaceSnapshot,
 		nextPreference: RestorePreference,
@@ -913,8 +918,9 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				const worktrees = await repositoryClient.listWorktrees(workspaceId);
 				// It may be a listing of the folder before, or one without a worktree
 				// that a newer listing has brought.
-				if (root !== currentRoot()) continue;
-				if (listing < (answered.get(workspaceId) ?? 0)) continue;
+				const isOutdated = () =>
+					root !== currentRoot() || listing < (answered.get(workspaceId) ?? 0);
+				if (isOutdated()) continue;
 				const entry = loadedEntry();
 				const mainId =
 					entry &&
@@ -934,9 +940,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					if (!isSame) throw blockElsewhere(entry);
 					continue;
 				}
+				const state = entry?.workspaceState;
+				const namedIds =
+					state && unopenedWithoutWorktree(state, worktrees).length > 0
+						? await repositoryClient.listWorktreeIds(workspaceId)
+						: [];
+				if (isOutdated()) continue;
 				answered.set(workspaceId, listing);
 				unblock(workspaceId);
-				return worktrees;
+				return { worktrees, namedIds };
 			}
 		},
 		[

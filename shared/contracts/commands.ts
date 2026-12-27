@@ -624,6 +624,8 @@ export type PhingooDesktopApi = {
 	repository: {
 		pickRoot(): Promise<string | null>;
 		listWorktrees(workspaceId: string): Promise<Worktree[]>;
+		/** Of all that git names, also of those whose folder is missing. */
+		listWorktreeIds(workspaceId: string): Promise<string[]>;
 		previewCreateWorktree(
 			workspaceId: string,
 			name: string,

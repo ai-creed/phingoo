@@ -56,6 +56,19 @@ export function useRealGit() {
 				return listed;
 			}),
 	);
+	vi.spyOn(desktopClient.repository, "removeWorktree").mockImplementation(
+		(workspaceId, worktreeId) =>
+			working(() =>
+				service.removeWorktree(registry.get(workspaceId), worktreeId),
+			),
+	);
+	const listFakeIds = desktopClient.repository.listWorktreeIds;
+	vi.spyOn(desktopClient.repository, "listWorktreeIds").mockImplementation(
+		async (workspaceId) => {
+			await listFakeIds(workspaceId);
+			return working(() => service.listWorktreeIds(registry.get(workspaceId)));
+		},
+	);
 	return {
 		dir,
 		service,

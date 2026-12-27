@@ -55,6 +55,7 @@ const { worktreeServiceInstance, fileServiceInstance } = vi.hoisted(() => {
 	const worktreeServiceInstance = {
 		setRepositoryRoot: vi.fn(),
 		listWorktrees: vi.fn(),
+		listWorktreeIds: vi.fn(),
 		findWorktree: vi.fn(),
 		previewCreateWorktree: vi.fn(),
 		createWorktree: vi.fn(),
@@ -688,54 +689,55 @@ describe("registerIpcHandlers repository remote branches", () => {
 		worktreeServiceInstance.refreshRemote.mockReset();
 	});
 
-	it("listRemoteBranches parses the payload and delegates to the service", async () => {
-		const repo = { id: "r1" };
-		const registry = { register: vi.fn(), get: vi.fn(() => repo) };
-		worktreeServiceInstance.listRemoteBranches.mockResolvedValue({
-			branches: ["origin/main"],
-			defaultBranch: "origin/main",
-		});
-		registerIpcHandlers(
-			{
-				isDestroyed: () => false,
-				webContents: { isDestroyed: () => false, send: vi.fn() },
-			} as never,
-			{
-				workspacePersistence: {
-					readState: vi.fn(),
-					writeState: vi.fn(),
+	it.each([
+		[
+			"listRemoteBranches" as const,
+			{ branches: ["origin/main"], defaultBranch: "origin/main" },
+		],
+		["listWorktreeIds" as const, ["/repo", "/repo/.worktrees/f"]],
+	])(
+		"%s parses the payload and delegates to the service",
+		async (name, answer) => {
+			const repo = { id: "r1" };
+			const registry = { register: vi.fn(), get: vi.fn(() => repo) };
+			worktreeServiceInstance[name].mockResolvedValue(answer);
+			registerIpcHandlers(
+				{
+					isDestroyed: () => false,
+					webContents: { isDestroyed: () => false, send: vi.fn() },
 				} as never,
-				settingsService: {
-					readState: vi.fn(),
-					readStateSync: vi.fn(),
-					writeState: vi.fn(),
-				} as never,
-				workspaceRegistry: registry as never,
-				worktreeService: worktreeServiceInstance as never,
-				shellEventLog: undefined as never,
-				agentAttentionLogger: undefined as never,
-				review: {
-					service: { onChange: vi.fn(() => () => {}) },
-					mcpStatus: { port: null, bindError: null, getUrl: () => null },
-					worktreePathResolver: { resolve: vi.fn(), refresh: vi.fn() },
-				} as never,
-				getCortexEnabled: () => false,
-				resolveCortexBinary: async () => null,
-			},
-		);
+				{
+					workspacePersistence: {
+						readState: vi.fn(),
+						writeState: vi.fn(),
+					} as never,
+					settingsService: {
+						readState: vi.fn(),
+						readStateSync: vi.fn(),
+						writeState: vi.fn(),
+					} as never,
+					workspaceRegistry: registry as never,
+					worktreeService: worktreeServiceInstance as never,
+					shellEventLog: undefined as never,
+					agentAttentionLogger: undefined as never,
+					review: {
+						service: { onChange: vi.fn(() => () => {}) },
+						mcpStatus: { port: null, bindError: null, getUrl: () => null },
+						worktreePathResolver: { resolve: vi.fn(), refresh: vi.fn() },
+					} as never,
+					getCortexEnabled: () => false,
+					resolveCortexBinary: async () => null,
+				},
+			);
 
-		const handler = handlers.get("repository:listRemoteBranches")!;
-		const result = await handler({}, { workspaceId: "ws1" });
+			const handler = handlers.get(`repository:${name}`)!;
+			const result = await handler({}, { workspaceId: "ws1" });
 
-		expect(registry.get).toHaveBeenCalledWith("ws1");
-		expect(worktreeServiceInstance.listRemoteBranches).toHaveBeenCalledWith(
-			repo,
-		);
-		expect(result).toEqual({
-			branches: ["origin/main"],
-			defaultBranch: "origin/main",
-		});
-	});
+			expect(registry.get).toHaveBeenCalledWith("ws1");
+			expect(worktreeServiceInstance[name]).toHaveBeenCalledWith(repo);
+			expect(result).toEqual(answer);
+		},
+	);
 
 	it("createWorktree forwards an optional baseBranch to the service", async () => {
 		const repo = { id: "r1" };

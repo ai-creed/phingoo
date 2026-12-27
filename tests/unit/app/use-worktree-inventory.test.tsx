@@ -63,7 +63,10 @@ function setup() {
 		const workspaces = useActiveWorkspace();
 		const refresh = useWorktreeInventory({
 			...workspaces,
-			readWorktrees: listWorktrees,
+			readWorktrees: async (workspaceId) => ({
+				worktrees: await listWorktrees(workspaceId),
+				namedIds: [],
+			}),
 			stopSession,
 			removeSession,
 		});

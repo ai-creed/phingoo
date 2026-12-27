@@ -17,6 +17,8 @@ export const repository: PhingooDesktopApi["repository"] = {
 	pickRoot: () => getDesktopClient().repository.pickRoot(),
 	listWorktrees: (workspaceId) =>
 		getDesktopClient().repository.listWorktrees(workspaceId),
+	listWorktreeIds: (workspaceId) =>
+		getDesktopClient().repository.listWorktreeIds(workspaceId),
 	previewCreateWorktree: (workspaceId, name, baseBranch) =>
 		getDesktopClient().repository.previewCreateWorktree(
 			workspaceId,

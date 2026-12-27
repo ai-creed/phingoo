@@ -14,4 +14,9 @@ export type WorkspaceState = {
 	 * missing when the workspace was loaded. They are saved again as they are.
 	 */
 	pendingRestoreSessions: PersistedWorktreeSession[];
+	/**
+	 * Those of them whose folder has gone away since, while git still names the
+	 * worktree. They end when it no longer does.
+	 */
+	awayWorktreeIds: string[];
 };

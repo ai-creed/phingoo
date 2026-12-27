@@ -174,6 +174,9 @@ const api: PhingooDesktopApi = {
 		listWorktrees(workspaceId) {
 			return ipcRenderer.invoke("repository:listWorktrees", { workspaceId });
 		},
+		listWorktreeIds(workspaceId) {
+			return ipcRenderer.invoke("repository:listWorktreeIds", { workspaceId });
+		},
 		previewCreateWorktree(workspaceId, name, baseBranch) {
 			return ipcRenderer.invoke("repository:previewCreateWorktree", {
 				workspaceId,

@@ -23,6 +23,7 @@ export type AppWorkspacesAction =
 			type: "workspace/reconcileWorktrees";
 			workspaceId: string;
 			worktrees: Worktree[];
+			namedIds?: string[];
 	  }
 	| {
 			/**
@@ -100,7 +101,7 @@ export function appWorkspacesReducer(
 	if (action.type === "workspace/reconcileWorktrees") {
 		const existing = state.workspacesById[action.workspaceId];
 		if (!existing) return state;
-		const { worktrees } = action;
+		const { worktrees, namedIds } = action;
 		return {
 			...state,
 			workspacesById: {
@@ -113,6 +114,7 @@ export function appWorkspacesReducer(
 						workspaceReducer(existing.workspaceState, {
 							type: "workspace/reconcileWorktrees",
 							worktrees,
+							namedIds,
 						}),
 				},
 			},

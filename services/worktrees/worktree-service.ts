@@ -128,18 +128,26 @@ export class WorktreeService {
 	 * Runs `git worktree list --porcelain` and parses the output.
 	 */
 	async listWorktrees(repository: Repository): Promise<Worktree[]> {
-		const output = await git(
-			["worktree", "list", "--porcelain"],
-			repository.rootPath,
-		);
-		const all = parseWorktreePorcelain(output, repository.id);
 		const live: Worktree[] = [];
-		for (const wt of all) {
+		for (const wt of await this.readWorktreeList(repository)) {
 			if (await pathExists(wt.path)) {
 				live.push(wt);
 			}
 		}
 		return live;
+	}
+
+	/** The ids of all worktrees that git names, also where the folder is missing. */
+	async listWorktreeIds(repository: Repository): Promise<string[]> {
+		return (await this.readWorktreeList(repository)).map(({ id }) => id);
+	}
+
+	private async readWorktreeList(repository: Repository): Promise<Worktree[]> {
+		const output = await git(
+			["worktree", "list", "--porcelain"],
+			repository.rootPath,
+		);
+		return parseWorktreePorcelain(output, repository.id);
 	}
 
 	/**

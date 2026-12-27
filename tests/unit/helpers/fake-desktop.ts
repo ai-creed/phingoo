@@ -4,6 +4,7 @@ import { repo, worktree } from "./saved-workspace";
 type Call =
 	| "open"
 	| "list worktrees"
+	| "list worktree ids"
 	| "create worktree"
 	| "remove worktree"
 	| "list terminals"
@@ -90,6 +91,10 @@ export const desktopClient = {
 			await answered("list worktrees");
 			if (!isThere) throw new Error(`no ${root}`);
 			return listed;
+		},
+		listWorktreeIds: async (workspaceId: string) => {
+			await answered("list worktree ids");
+			return backend.worktrees[workspaceId].map(({ id }) => id);
 		},
 		createWorktree: async (workspaceId: string, name: string) => {
 			await answered("create worktree");

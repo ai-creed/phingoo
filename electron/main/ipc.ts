@@ -353,6 +353,11 @@ export function registerIpcHandlers(
 		return worktreeService.listWorktrees(workspaceRegistry.get(workspaceId));
 	});
 
+	ipcMain.handle("repository:listWorktreeIds", async (_event, raw: unknown) => {
+		const { workspaceId } = ListWorktreesSchema.parse(raw);
+		return worktreeService.listWorktreeIds(workspaceRegistry.get(workspaceId));
+	});
+
 	ipcMain.handle(
 		"repository:previewCreateWorktree",
 		async (_event, raw: unknown) => {

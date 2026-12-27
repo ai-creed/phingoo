@@ -279,6 +279,7 @@ export function relocateState(
 	const left = workspaceReducer(moved, {
 		type: "workspace/reconcileWorktrees",
 		worktrees,
+		namedIds: moved.awayWorktreeIds,
 	});
 	const waiting = Object.values(moved.sessionsByWorktreeId)
 		.filter(({ worktreeId }) => !left.sessionsByWorktreeId[worktreeId])

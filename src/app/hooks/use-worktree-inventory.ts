@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { discardPanes } from "../../features/terminals/logic/discard-terminal";
-import { panesOf } from "../../features/workspace/logic/workspace-state";
+import { panesIn } from "../../features/workspace/logic/terminal-places";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
 
@@ -45,7 +45,7 @@ export function useWorktreeInventory(
 	return useCallback(
 		async (refreshOptions) => {
 			if (!workspaceId) return;
-			const latest = await readWorktrees(workspaceId);
+			const { worktrees: latest, namedIds } = await readWorktrees(workspaceId);
 			const was = getWorkspaceStateById(workspaceId);
 			// Nothing is waited for before this: an add may take the workspace to
 			// another path meanwhile, and `latest` would not be its worktrees.
@@ -53,6 +53,10 @@ export function useWorktreeInventory(
 				type: "workspace/reconcileWorktrees",
 				workspaceId,
 				worktrees: latest,
+				namedIds,
+			});
+			const kept = panesIn({
+				workspaceState: getWorkspaceStateById(workspaceId),
 			});
 
 			const preferredId = refreshOptions?.preferredSelectedWorktreeId;
@@ -64,13 +68,11 @@ export function useWorktreeInventory(
 				dispatch({ type: "session/selectWorktree", worktreeId: preferredId });
 			}
 
-			if (!was) return;
-			const goneIds = Object.keys(was.sessionsByWorktreeId).filter(
-				(id) => !latest.some((worktree) => worktree.id === id),
-			);
 			await discardPanes(
 				{ stopSession, removeSession },
-				goneIds.flatMap((id) => panesOf(was, id)),
+				panesIn({ workspaceState: was }).filter(
+					({ id }) => !kept.some((pane) => pane.id === id),
+				),
 			);
 		},
 		[

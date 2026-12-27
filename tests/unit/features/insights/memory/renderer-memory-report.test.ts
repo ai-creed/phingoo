@@ -52,6 +52,7 @@ function stateOf(...sessions: ProcessSession[]): WorkspaceState {
 		sessionsByWorktreeId: {},
 		nextAdHocNumberByWorktreeId: {},
 		pendingRestoreSessions: [],
+		awayWorktreeIds: [],
 	};
 }
 
