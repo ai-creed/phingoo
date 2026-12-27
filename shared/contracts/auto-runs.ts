@@ -99,12 +99,7 @@ export type AutoRunTurnResult =
 	| { ok: true; entries: AutoRunEntry[]; nextCursor: string | null }
 	| { ok: false; message: string };
 export type AutoRunJump =
-	| {
-			kind: "terminal";
-			workspaceId: string;
-			worktreeId: string;
-			terminalSessionId: string;
-	  }
+	| { kind: "terminal"; workspaceId: string; terminalSessionId: string }
 	| { kind: "workspace"; workspaceId: string };
 export type InsightsShowView =
 	| "memory"

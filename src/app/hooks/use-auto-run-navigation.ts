@@ -20,7 +20,10 @@ import {
 	type WorkspaceAction,
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
-import type { UseWorktreeSelection } from "./use-worktree-selection";
+import {
+	TERMINAL_GONE,
+	type UseWorktreeSelection,
+} from "./use-worktree-selection";
 
 type Dispatch = (action: WorkspaceAction) => void;
 
@@ -82,10 +85,10 @@ async function jumpTo(
 		return;
 	}
 	const { terminalSessionId } = target;
-	const shown = await latest.current.selectTerminal({
-		...target,
-		id: terminalSessionId,
-	});
+	const shown = await latest.current.selectTerminal(
+		target.workspaceId,
+		terminalSessionId,
+	);
 	if (!shown) return;
 
 	const { workspaceId, worktreeId } = shown;
@@ -96,45 +99,40 @@ async function jumpTo(
 		requestTerminalFocus,
 		closeInsights,
 	} = latest.current;
-	const dispatch = dispatchTo(workspaceId);
-	dispatch({ type: "session/setViewerFull", worktreeId, full: false });
-	if (workAreaWidth !== null && workAreaWidth < COMPANION_MIN_SPLIT_WIDTH) {
-		dispatch({ type: "session/closeViewer", worktreeId });
-	}
-
 	const state = getWorkspaceStateById(workspaceId);
 	const session = state?.sessionsByWorktreeId[worktreeId];
 	const process = Object.values(state?.processSessionsById ?? {}).find(
 		(candidate) => candidate.terminalSessionId === terminalSessionId,
 	);
-	if (session && process) {
-		const processId = process.id;
-		if (session.floatingShellIds.includes(processId)) {
-			dispatch({
-				type: "session/expandFloatingShell",
-				worktreeId,
-				processId,
-			});
-		} else {
-			dispatch({ type: "session/selectProcess", worktreeId, processId });
-			dispatch({ type: "session/markProcessViewed", worktreeId, processId });
-			dispatch({
-				type: "session/clearProcessAgentAttention",
-				worktreeId,
-				processId,
-				sticky: false,
-				clearedAt: Date.now(),
-			});
-			if (session.expandedFloatingShellId) {
-				dispatch({
-					type: "session/minimizeFloatingShell",
-					worktreeId,
-					processId: session.expandedFloatingShellId,
-				});
-			}
-		}
-		requestTerminalFocus(terminalSessionId);
+	if (!session || !process) throw new Error(TERMINAL_GONE);
+
+	const dispatch = dispatchTo(workspaceId);
+	dispatch({ type: "session/setViewerFull", worktreeId, full: false });
+	if (workAreaWidth !== null && workAreaWidth < COMPANION_MIN_SPLIT_WIDTH) {
+		dispatch({ type: "session/closeViewer", worktreeId });
 	}
+	const processId = process.id;
+	if (session.floatingShellIds.includes(processId)) {
+		dispatch({ type: "session/expandFloatingShell", worktreeId, processId });
+	} else {
+		dispatch({ type: "session/selectProcess", worktreeId, processId });
+		dispatch({ type: "session/markProcessViewed", worktreeId, processId });
+		dispatch({
+			type: "session/clearProcessAgentAttention",
+			worktreeId,
+			processId,
+			sticky: false,
+			clearedAt: Date.now(),
+		});
+		if (session.expandedFloatingShellId) {
+			dispatch({
+				type: "session/minimizeFloatingShell",
+				worktreeId,
+				processId: session.expandedFloatingShellId,
+			});
+		}
+	}
+	requestTerminalFocus(terminalSessionId);
 	closeInsights();
 }
 

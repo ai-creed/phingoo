@@ -1,4 +1,10 @@
-import { act, render } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	render,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import { createElement, useEffect, useState, type ReactNode } from "react";
 import { vi } from "vitest";
 import {
@@ -14,14 +20,13 @@ import { useWorkspaceRemoval } from "../../../src/app/hooks/use-workspace-remova
 import { useWorktreeActions } from "../../../src/app/hooks/use-worktree-actions";
 import { useWorktreeInventory } from "../../../src/app/hooks/use-worktree-inventory";
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
+import { RunsView } from "../../../src/features/auto-runs/components/RunsView";
+import { useAutoRunsState } from "../../../src/features/auto-runs/hooks/use-auto-runs-state";
+import { ToastProvider } from "../../../src/features/ui/toast/ToastProvider";
 import { installNoteBridgeReceiver } from "../../../src/features/workspace/logic/note-bridge-receiver";
 import type { WorkspaceAction } from "../../../src/features/workspace/logic/workspace-state";
-import { createOrigins } from "../../../services/plugins/whisper/auto-runs/origins";
-import type {
-	AutoRunJump,
-	AutoRunRow,
-} from "../../../shared/contracts/auto-runs";
-import { phingooOrigin } from "../../../shared/contracts/terminal-env";
+import type { AutoRunRow } from "../../../shared/contracts/auto-runs";
+import type { AutoRun } from "../../../shared/models/auto-run";
 import type {
 	NoteBridgeReply,
 	NoteBridgeRequest,
@@ -32,6 +37,13 @@ import type {
 	WorkspaceSnapshot,
 } from "../../../shared/models/persisted-workspace-state";
 import type { CreateWorktreePreview } from "../../../shared/models/worktree-lifecycle";
+import { makeRun } from "../plugins/helpers/make-auto-run-json";
+import {
+	autoRunsApi,
+	fromTerminal,
+	pushJump,
+	startAutoRunsMain,
+} from "./auto-runs-main";
 import { backend } from "./fake-desktop";
 import { nextSaved } from "./saved-workspace";
 import { lifecycleOptions } from "./workspace-lifecycle-options";
@@ -40,9 +52,7 @@ vi.mock("../../../src/lib/desktop-client", async () => {
 	const { desktopClient } = await import("./fake-desktop");
 	return desktopClient;
 });
-vi.mock("../../../src/features/ui/toast/ToastProvider", () => ({
-	notifyToast: () => {},
-}));
+vi.mock("xterm", () => import("../features/auto-runs/fake-xterm"));
 vi.mock("../../../src/features/terminals/logic/terminal-registry", () => ({
 	terminalRegistry: { start() {}, release() {}, write() {} },
 }));
@@ -52,6 +62,16 @@ type Options = {
 	/** Rendered along with the hooks of the app, with the view that it returns. */
 	useAlso?: (workspaces: UseActiveWorkspace) => ReactNode | void;
 };
+
+/** The runs tab with a run open, in a window with toasts. */
+function Board({ runId }: { runId: string }) {
+	const state = useAutoRunsState();
+	return createElement(
+		ToastProvider,
+		null,
+		createElement(RunsView, { host: "overlay", state, initialRunId: runId }),
+	);
+}
 
 /**
  * The hooks that own workspaces, sessions and terminals, wired as App does it,
@@ -65,16 +85,12 @@ export function renderApp(
 	const jumped: string[] = [];
 	const failures: string[] = [];
 	const questions: string[] = [];
-	let pushJump: (target: AutoRunJump) => void = () => {};
 	(window as unknown as { phingoo: unknown }).phingoo = {
 		autoRuns: {
+			...autoRunsApi,
 			openRun: async (runId: string) => {
 				openedRuns.push(runId);
 				return { target: "window" };
-			},
-			onJump: (cb: typeof pushJump) => {
-				pushJump = cb;
-				return () => {};
 			},
 		},
 	};
@@ -238,10 +254,32 @@ export function renderApp(
 		await does(() => now().worktreeActions.handleConfirmRemoveWorktree());
 	};
 
+	/** The board with a run open that belongs to no workspace. */
+	const openBoard = async (
+		over: Partial<AutoRun>,
+		options?: Parameters<typeof startAutoRunsMain>[1],
+	) => {
+		const run = makeRun({ supervisor: null, startedBy: null, ...over });
+		const main = startAutoRunsMain([run], options);
+		const { container } = render(createElement(Board, { runId: run.id }));
+		const button = () =>
+			within(container).getByRole("button", { name: /^go to / });
+		// The service resolves the paths of the run, on the real file system.
+		await waitFor(button);
+		return {
+			main,
+			press: (times = 1) =>
+				does(...Array(times).fill(() => fireEvent.click(button()))),
+			/** What the board itself says of a press. */
+			said: () => within(container).queryByText(/^Could not go/)?.textContent,
+		};
+	};
+
 	return {
 		does,
 		dispatch,
 		unmount,
+		openBoard,
 		openedRuns,
 		/** What the jumps did at their end, in that order. */
 		jumped,
@@ -268,18 +306,13 @@ export function renderApp(
 			does(() => now().navigation.selectRow(workspaceId, worktreeId)),
 		jump: (workspaceId: string) =>
 			does(() => pushJump({ kind: "workspace", workspaceId })),
-		/** To the supervisor of a run, where the main process says that it runs. */
-		jumpToTerminal: (terminalSessionId: string) =>
-			does(() => {
-				const target = createOrigins({
-					liveTerminals: [...backend.running.values()],
-					agentOf: () => null,
-					closedTerminalWorkspace: () => null,
-					workspaceName: () => null,
-				}).terminal(phingooOrigin(terminalSessionId));
-				if (!target) throw new Error(`${terminalSessionId} does not run`);
-				pushJump(target);
-			}),
+		/** By the button of a run that the terminal supervises. */
+		jumpToTerminal: async (terminalSessionId: string) => {
+			const board = await openBoard({
+				supervisor: fromTerminal(terminalSessionId),
+			});
+			await board.press();
+		},
 		/** To another session of the workspace on the screen. */
 		shortcut: (worktreeId: string) =>
 			does(() => now().selection.handleSelectWorktree(worktreeId)),

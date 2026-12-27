@@ -64,13 +64,14 @@ export function runningTerminals(
 }
 
 /**
- * The worktree that a terminal belongs to. The main process knows only the path
- * it was started in, and its pane moves along with a folder.
+ * The pane that shows a terminal. Only it tells the session: the main process
+ * knows the path a terminal was started in, and panes move along with a folder.
  */
-export function worktreeOfTerminal(
+export function paneOfTerminal(
 	workspace: Panes,
-	{ id, worktreeId }: Pick<TerminalSession, "id" | "worktreeId">,
-): string {
-	const pane = panesIn(workspace).find((each) => each.terminalSessionId === id);
-	return pane?.worktreeId ?? worktreeId;
+	terminalSessionId: string,
+): Pane | undefined {
+	return panesIn(workspace).find(
+		(pane) => pane.terminalSessionId === terminalSessionId,
+	);
 }

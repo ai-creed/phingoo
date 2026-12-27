@@ -1,9 +1,8 @@
 import { useCallback } from "react";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
-import type { TerminalSession } from "../../../shared/models/terminal-session";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import { findWorkspaceForWorktree } from "../../features/workspace/logic/focus-target";
-import { worktreeOfTerminal } from "../../features/workspace/logic/terminal-places";
+import { paneOfTerminal } from "../../features/workspace/logic/terminal-places";
 import { logBindingChange } from "../logging/log-binding-change";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
@@ -19,10 +18,10 @@ type Options = Pick<
 > &
 	Pick<
 		UseWorkspaceLifecycle,
-		"beginRequest" | "activateWorkspace" | "openSavedSession"
+		"beginRequest" | "activateWorkspace" | "openSavedSession" | "sessionsOpened"
 	>;
 
-type Terminal = Pick<TerminalSession, "id" | "workspaceId" | "worktreeId">;
+export const TERMINAL_GONE = "Its terminal is not there any more.";
 
 /**
  * The session that is on the screen, or null when the selection did not happen
@@ -41,7 +40,10 @@ export type UseWorktreeSelection = {
 		worktreeId: string,
 	) => Selection;
 	handleSelectMainWorktree: (workspaceId: string) => Selection;
-	handleSelectTerminal: (terminal: Terminal) => Selection;
+	handleSelectTerminal: (
+		workspaceId: string,
+		terminalSessionId: string,
+	) => Selection;
 };
 
 /**
@@ -53,8 +55,8 @@ export type UseWorktreeSelection = {
  * - `handleSelectWorktree` does the same within the workspace on the screen.
  * - `handleSelectMainWorktree` does the same for a workspace's main worktree,
  *   which is only known once the workspace is loaded.
- * - `handleSelectTerminal` does the same for the worktree of a terminal, by its
- *   pane or else by the path it was started in.
+ * - `handleSelectTerminal` does the same for the worktree whose pane shows a
+ *   terminal. Without a pane it rejects before anything is shown.
  * - `handleFocusWorktree` is the voice assistant's: at once, without a question,
  *   and only in a workspace that is loaded.
  */
@@ -69,6 +71,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		beginRequest,
 		activateWorkspace,
 		openSavedSession,
+		sessionsOpened,
 	} = options;
 
 	/** For a caller that has settled what happens to unsaved edits. */
@@ -222,15 +225,27 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 	);
 
 	const handleSelectTerminal = useCallback(
-		(terminal: Terminal) =>
-			selectIn(terminal.workspaceId, (workspace) => {
-				const worktreeId = worktreeOfTerminal(workspace, terminal);
-				if (workspace.worktrees.some(({ id }) => id === worktreeId)) {
-					return worktreeId;
+		async (workspaceId: string, terminalSessionId: string) => {
+			const isWanted = beginRequest();
+			// The panes of a session name no terminals while it is being opened.
+			await sessionsOpened(workspaceId);
+			if (!isWanted()) return null;
+			let hadPane = false;
+			return selectIn(workspaceId, (workspace) => {
+				const pane = paneOfTerminal(workspace, terminalSessionId);
+				if (!pane) {
+					throw new Error(
+						hadPane ? TERMINAL_GONE : "Its terminal runs without a pane.",
+					);
+				}
+				hadPane = true;
+				if (workspace.worktrees.some(({ id }) => id === pane.worktreeId)) {
+					return pane.worktreeId;
 				}
 				throw new Error("Its worktree is not there any more.");
-			}),
-		[selectIn],
+			});
+		},
+		[beginRequest, sessionsOpened, selectIn],
 	);
 
 	const handleFocusWorktree = useCallback(

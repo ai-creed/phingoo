@@ -12,9 +12,9 @@ const WORKSPACE_NAMES: Record<string, string> = { "ws-1": "desmondos" };
 const CLOSED: Record<string, string> = { t3: "ws-1", t4: "ws-removed" };
 const origins = createOrigins({
 	liveTerminals: [
-		{ id: "t1", workspaceId: "ws-1", worktreeId: "wt-1" },
-		{ id: "t2", workspaceId: "ws-1", worktreeId: "wt-2" },
-		{ id: "t5", workspaceId: "ws-1", worktreeId: "wt-1" },
+		{ id: "t1", workspaceId: "ws-1" },
+		{ id: "t2", workspaceId: "ws-1" },
+		{ id: "t5", workspaceId: "ws-1" },
 	],
 	agentOf: (id) => (id === "t1" ? "claude" : id === "t5" ? "other" : null),
 	closedTerminalWorkspace: (id) => CLOSED[id] ?? null,
@@ -68,7 +68,6 @@ describe("origins", () => {
 			target: {
 				kind: "terminal",
 				workspaceId: "ws-1",
-				worktreeId: "wt-1",
 				terminalSessionId: "t1",
 			},
 		});
@@ -78,7 +77,6 @@ describe("origins", () => {
 			target: {
 				kind: "terminal",
 				workspaceId: "ws-1",
-				worktreeId: "wt-2",
 				terminalSessionId: "t2",
 			},
 		});

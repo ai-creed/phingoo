@@ -527,15 +527,10 @@ describe("createAutoRunsService: jumpTarget", () => {
 		supervisor: { origin: "phingoo:t1", since: "2026-12-09T19:12:00.000Z" },
 		startedBy: { origin: "phingoo:t2" },
 	});
-	const terminal = (id: string) => ({
-		id,
-		workspaceId: "ws-1",
-		worktreeId: "wt-1",
-	});
+	const terminal = (id: string) => ({ id, workspaceId: "ws-1" });
 	const target = (terminalSessionId: string): AutoRunJump => ({
 		kind: "terminal",
 		workspaceId: "ws-1",
-		worktreeId: "wt-1",
 		terminalSessionId,
 	});
 

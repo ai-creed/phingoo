@@ -266,12 +266,7 @@ function setup(options: Setup = {}) {
 const terminalJump = (
 	workspaceId: string,
 	terminalSessionId: string,
-): AutoRunJump => ({
-	kind: "terminal",
-	workspaceId,
-	worktreeId: `wt-${workspaceId.slice(-1)}`,
-	terminalSessionId,
-});
+): AutoRunJump => ({ kind: "terminal", workspaceId, terminalSessionId });
 
 describe("selecting a sidebar row", () => {
 	it("a marked row without terminals opens the run and selects nothing", async () => {
@@ -437,16 +432,6 @@ describe("jumping", () => {
 		},
 	);
 
-	it("a jump to a terminal that has closed selects the session and asks for no focus", async () => {
-		const app = setup();
-
-		await app.jump(terminalJump("ws-2", "t-gone"));
-
-		expect(app.state("ws-2").selectedWorktreeId).toBe("wt-2");
-		expect(app.closeInsights).toHaveBeenCalledTimes(1);
-		expect(app.requestTerminalFocus).not.toHaveBeenCalled();
-	});
-
 	it.each([
 		["loaded", false],
 		["not loaded", true],
@@ -470,7 +455,7 @@ describe("jumping", () => {
 		},
 	);
 
-	it("a jump to a workspace or worktree this window does not have says so and changes nothing", async () => {
+	it("a jump to a workspace this window does not have, or a terminal without a pane, says so and changes nothing", async () => {
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const app = setup();
 		const requestSwitch = vi.fn(async () => "proceed" as const);
@@ -481,12 +466,7 @@ describe("jumping", () => {
 
 		await app.jump({ kind: "workspace", workspaceId: "fallback" });
 		await app.jump(terminalJump("fallback", "t-slot1"));
-		await app.jump({
-			kind: "terminal",
-			workspaceId: "ws-1",
-			worktreeId: "removed",
-			terminalSessionId: "t-without-a-pane",
-		});
+		await app.jump(terminalJump("ws-2", "t-without-a-pane"));
 
 		expect(app.showError.mock.calls).toEqual([
 			[
@@ -495,10 +475,11 @@ describe("jumping", () => {
 			[
 				"Could not go to the session. Its workspace is not open in this window.",
 			],
-			["Could not go to the session. Its worktree is not there any more."],
+			["Could not go to the session. Its terminal runs without a pane."],
 		]);
 		expect(app.active()).toBe("ws-1");
 		expect(app.state("ws-1").selectedWorktreeId).toBe("main-1");
+		expect(app.state("ws-2").selectedWorktreeId).toBe("main-2");
 		expect(app.closeInsights).not.toHaveBeenCalled();
 		expect(app.requestTerminalFocus).not.toHaveBeenCalled();
 		// The dialog would offer to discard edits for a jump that goes nowhere.

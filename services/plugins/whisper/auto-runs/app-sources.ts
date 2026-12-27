@@ -15,11 +15,7 @@ export function createAutoRunsSources(deps: {
 	openWorkspaces: () => OpenWorkspace[];
 	listWorktrees: (repository: Repository) => Promise<Worktree[]>;
 	terminals: {
-		listSessions(): {
-			id: string;
-			workspaceId: string;
-			worktreeId: string;
-		}[];
+		listSessions(): { id: string; workspaceId: string }[];
 		workspaceOf(sessionId: string): string | null;
 	};
 	agentOf: (terminalSessionId: string) => AgentProvider | null;

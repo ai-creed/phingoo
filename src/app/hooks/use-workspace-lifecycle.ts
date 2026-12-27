@@ -177,6 +177,8 @@ export type UseWorkspaceLifecycle = {
 	 * the terminals.
 	 */
 	openSavedSession: (workspaceId: string, worktreeId: string) => Promise<void>;
+	/** Waits for the terminals of the sessions that are being opened, if any. */
+	sessionsOpened: (workspaceId: string) => Promise<void>;
 };
 
 type OpenedRepository = RegisteredRepository & { worktrees: Worktree[] };
@@ -495,6 +497,14 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			recreatePersistedProcesses,
 		],
 	);
+
+	const sessionsOpened = useCallback(async (workspaceId: string) => {
+		await Promise.allSettled(
+			[...openingsRef.current].map(
+				([key, opening]) => JSON.parse(key)[0] === workspaceId && opening,
+			),
+		);
+	}, []);
 
 	// Whichever way a session comes on the screen. Before the paint: opening it
 	// replaces its content, so nothing may be typed into it until then.
@@ -1167,5 +1177,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		restoreWorkspace,
 		handleRestoreDecision,
 		openSavedSession,
+		sessionsOpened,
 	};
 }

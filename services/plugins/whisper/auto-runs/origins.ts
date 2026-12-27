@@ -20,7 +20,7 @@ export type Origins = {
 };
 
 export function createOrigins(facts: {
-	liveTerminals: { id: string; workspaceId: string; worktreeId: string }[];
+	liveTerminals: { id: string; workspaceId: string }[];
 	agentOf: (terminalSessionId: string) => AgentProvider | null;
 	closedTerminalWorkspace: (terminalSessionId: string) => string | null; // this run's exits, then persisted processSessions
 	workspaceName: (workspaceId: string) => string | null;
@@ -55,7 +55,6 @@ export function createOrigins(facts: {
 			return {
 				kind: "terminal",
 				workspaceId: terminal.workspaceId,
-				worktreeId: terminal.worktreeId,
 				terminalSessionId: terminal.id,
 			};
 		},

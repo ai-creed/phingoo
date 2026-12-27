@@ -1233,6 +1233,7 @@ function AppContent() {
 		restoreWorkspace,
 		handleRestoreDecision,
 		openSavedSession,
+		sessionsOpened,
 	} = useWorkspaceLifecycle({
 		appWorkspaces,
 		appWorkspacesRef,
@@ -1370,6 +1371,7 @@ function AppContent() {
 		beginRequest,
 		activateWorkspace,
 		openSavedSession,
+		sessionsOpened,
 	});
 
 	const terminalFocus = useTerminalFocusRequest();
