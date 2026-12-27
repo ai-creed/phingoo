@@ -63,6 +63,10 @@ export function useRealGit() {
 				return listed;
 			}, "listWorktrees"),
 	);
+	vi.spyOn(desktopClient.repository, "createWorktree").mockImplementation(
+		(workspaceId, name) =>
+			working(() => service.createWorktree(registry.get(workspaceId), name)),
+	);
 	vi.spyOn(desktopClient.repository, "removeWorktree").mockImplementation(
 		(workspaceId, worktreeId) =>
 			working(() =>

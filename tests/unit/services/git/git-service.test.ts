@@ -345,6 +345,19 @@ describe("GitService", () => {
 			expect(gitConfig("--get ai14all.repoId")).toBe("abc");
 			expect(gitConfigExit("--get phingoo.repoId")).toBe(1);
 		});
+
+		it.each<[string, string[], string | null]>([
+			["the id", ["phingoo.repoId new", "ai14all.repoId old"], "new"],
+			["the legacy id", ["ai14all.repoId old"], "old"],
+			["that there is none", [], null],
+		])("readRepoId tells %s and writes nothing", async (_, settings, id) => {
+			settings.forEach(gitConfig);
+			const before = gitConfig("--list");
+
+			expect(await service.readRepoId(repoPath)).toBe(id);
+
+			expect(gitConfig("--list")).toBe(before);
+		});
 	});
 
 	it("returns per-file summaries for a selected commit (no eager content)", async () => {

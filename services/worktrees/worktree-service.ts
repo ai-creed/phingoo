@@ -53,6 +53,24 @@ async function localBranchExists(
 		.catch(() => false);
 }
 
+/**
+ * Throws if the root, which can be a link, leads to another repository than the
+ * one that was opened there. One in the same folder was cloned again, and goes on
+ * as the same one whatever its id is.
+ */
+async function assertSameRepository({
+	rootPath,
+	realPath,
+	repoId,
+}: Repository): Promise<void> {
+	const folder = await git(["rev-parse", "--show-toplevel"], rootPath);
+	if (folder === realPath) return;
+	if (repoId && repoId === (await gitService.readRepoId(folder))) return;
+	throw new Error(
+		`The folder of this workspace, "${rootPath}", leads to another repository now. Nothing was made or changed there.`,
+	);
+}
+
 export class WorktreeService {
 	/**
 	 * Validates `rootPath` as an existing directory that is the root of a git
@@ -228,6 +246,7 @@ export class WorktreeService {
 				"Worktree name must contain at least one letter or number.",
 			);
 		}
+		await assertSameRepository(repository);
 
 		try {
 			await execFileAsync(
@@ -346,11 +365,12 @@ export class WorktreeService {
 			name,
 			baseBranch,
 		);
-		await mkdir(join(repository.rootPath, ".worktrees"), { recursive: true });
 		const branchExists = await localBranchExists(
 			repository,
 			preview.branchName,
 		);
+		await assertSameRepository(repository);
+		await mkdir(join(repository.rootPath, ".worktrees"), { recursive: true });
 		const createdBranch = !branchExists;
 		if (createdBranch) {
 			try {

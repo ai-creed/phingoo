@@ -142,7 +142,7 @@ export function renderApp(
 			setCreateName: () => {},
 			setCreateSessionTitle: () => {},
 			setCreatePreview: () => {},
-			setCreateError: () => {},
+			setCreateError: (message) => void (message && failures.push(message)),
 			removePreview: removePreview.preview,
 			setRemoveBusy: () => {},
 			setRemoveDialogOpen: () => {},
