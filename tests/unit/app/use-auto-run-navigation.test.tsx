@@ -181,6 +181,7 @@ function setup(options: Setup = {}) {
 		requestTerminalFocus: vi.fn(),
 		openRunInOverlay: vi.fn(),
 		closeInsights: vi.fn(),
+		showError: vi.fn(),
 	};
 	const hook = renderHook(
 		({ rows, whisper = [] }: Props) => {
@@ -213,6 +214,7 @@ function setup(options: Setup = {}) {
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
 				selectWorktree: selection.handleSelectSidebarWorktree,
 				selectMainWorktree: selection.handleSelectMainWorktree,
+				selectTerminal: selection.handleSelectTerminal,
 				dispatchTo: workspaces.createScopedWorkspaceDispatch,
 				workAreaWidth:
 					options.workAreaWidth === undefined ? 1200 : options.workAreaWidth,
@@ -468,7 +470,8 @@ describe("jumping", () => {
 		},
 	);
 
-	it("a jump to a workspace or worktree this window does not have changes nothing", async () => {
+	it("a jump to a workspace or worktree this window does not have says so and changes nothing", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const app = setup();
 		const requestSwitch = vi.fn(async () => "proceed" as const);
 		registerInlineEditor(
@@ -482,9 +485,18 @@ describe("jumping", () => {
 			kind: "terminal",
 			workspaceId: "ws-1",
 			worktreeId: "removed",
-			terminalSessionId: "t-slot1",
+			terminalSessionId: "t-without-a-pane",
 		});
 
+		expect(app.showError.mock.calls).toEqual([
+			[
+				"Could not go to the session. Its workspace is not open in this window.",
+			],
+			[
+				"Could not go to the session. Its workspace is not open in this window.",
+			],
+			["Could not go to the session. Its worktree is not there any more."],
+		]);
 		expect(app.active()).toBe("ws-1");
 		expect(app.state("ws-1").selectedWorktreeId).toBe("main-1");
 		expect(app.closeInsights).not.toHaveBeenCalled();
@@ -523,6 +535,9 @@ describe("jumping", () => {
 		await app.jump({ kind: "workspace", workspaceId: "ws-2" });
 
 		expect(warn).toHaveBeenCalled();
+		expect(app.showError.mock.calls).toEqual([
+			["Could not go to the session. gone"],
+		]);
 		expect(app.closeInsights).not.toHaveBeenCalled();
 		warn.mockRestore();
 	});

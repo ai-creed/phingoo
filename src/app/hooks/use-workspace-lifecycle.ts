@@ -99,6 +99,13 @@ type Options = Pick<
 	agentResume: AgentResumeMode;
 };
 
+/**
+ * Finds what to select in a loaded workspace, and returns the step that selects
+ * it as the workspace is shown. Throws if it is not there. It is also asked
+ * before the operator is: a question about edits needs somewhere to go.
+ */
+type SelectStep = (workspaceId: string) => () => void;
+
 export type UseWorkspaceLifecycle = {
 	/**
 	 * Begins a request of the operator to see something, which ends any earlier
@@ -109,13 +116,13 @@ export type UseWorkspaceLifecycle = {
 	beginRequest: () => () => boolean;
 	/**
 	 * The way to a workspace: loads it if need be, asks about unsaved edits and
-	 * shows it. `select` can select a worktree of it in the same step. Resolves to
-	 * the id it is registered under by then, or to null when it is not shown: the
-	 * operator canceled or asked for something else meanwhile, or it is gone.
+	 * shows it. Resolves to the id it is registered under by then, or to null when
+	 * it is not shown: the operator canceled or asked for something else
+	 * meanwhile, or it is gone.
 	 */
 	activateWorkspace: (
 		workspaceId: string,
-		select?: (workspaceId: string) => void,
+		select?: SelectStep,
 	) => Promise<string | null>;
 	/**
 	 * Hydrate a dormant workspace in the background WITHOUT selecting it: opens
@@ -596,10 +603,9 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	 * runs in the same step, so no other session of it comes on the screen.
 	 */
 	const showWorkspace = useCallback(
-		async (
-			workspaceId: string,
-			select?: (workspaceId: string) => void,
-		): Promise<boolean> => {
+		async (workspaceId: string, select?: SelectStep): Promise<boolean> => {
+			if (!appWorkspacesRef.current.workspacesById[workspaceId]) return false;
+			select?.(workspaceId);
 			const isShown =
 				workspaceId === appWorkspacesRef.current.activeWorkspaceId;
 			// Only awaited with an editor mounted: otherwise the click's updates
@@ -609,7 +615,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				if (gate === "cancel") return false;
 			}
 			if (!appWorkspacesRef.current.workspacesById[workspaceId]) return false;
-			select?.(workspaceId);
+			select?.(workspaceId)();
 			dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
 			return true;
 		},
@@ -619,7 +625,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	const activateWorkspace = useCallback(
 		async (
 			workspaceId: string,
-			select?: (workspaceId: string) => void,
+			select?: SelectStep,
 		): Promise<string | null> => {
 			const isWanted = beginRequest();
 			const target = appWorkspacesRef.current.workspacesById[workspaceId];
@@ -910,6 +916,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				setRestorePreference(nextPreference);
 				setSavedSnapshot(snapshot);
 				setStartupMode("ready");
+				setError(null);
 				setStartupError(null);
 
 				const { selectedWorktreeId } = snapshot;
@@ -956,6 +963,7 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			setRestorePreference,
 			setSavedSnapshot,
 			setStartupMode,
+			setError,
 			setStartupError,
 			setRestoreWarning,
 		],

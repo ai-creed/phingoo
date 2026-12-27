@@ -8,6 +8,7 @@ import {
 	runOfWorktree,
 	worktreeHasTerminals,
 } from "../../features/auto-runs/logic/sidebar-runs";
+import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
 import { COMPANION_MIN_SPLIT_WIDTH } from "../../features/review/logic/companion-layout";
 import type {
 	WhisperAttentionDispatch,
@@ -19,6 +20,7 @@ import {
 	type WorkspaceAction,
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
+import type { UseWorktreeSelection } from "./use-worktree-selection";
 
 type Dispatch = (action: WorkspaceAction) => void;
 
@@ -58,13 +60,15 @@ type Options = {
 	rows: AutoRunRow[];
 	whisperStates: WhisperStates;
 	getWorkspaceStateById: (workspaceId: string) => WorkspaceState | null;
-	selectWorktree: (workspaceId: string, worktreeId: string) => Promise<boolean>;
-	selectMainWorktree: (workspaceId: string) => Promise<boolean>;
+	selectWorktree: UseWorktreeSelection["handleSelectSidebarWorktree"];
+	selectMainWorktree: UseWorktreeSelection["handleSelectMainWorktree"];
+	selectTerminal: UseWorktreeSelection["handleSelectTerminal"];
 	dispatchTo: (workspaceId: string) => Dispatch;
 	workAreaWidth: number | null;
 	requestTerminalFocus: (terminalSessionId: string) => void;
 	openRunInOverlay: (runId: string) => void;
 	closeInsights: () => void;
+	showError: (message: string) => void;
 };
 
 async function jumpTo(
@@ -77,12 +81,14 @@ async function jumpTo(
 		}
 		return;
 	}
-	const { workspaceId, worktreeId, terminalSessionId } = target;
-	const known = latest.current.getWorkspaceStateById(workspaceId);
-	// Selecting a worktree that is gone would leave nothing selected.
-	if (known && !known.sessionsByWorktreeId[worktreeId]) return;
-	if (!(await latest.current.selectWorktree(workspaceId, worktreeId))) return;
+	const { terminalSessionId } = target;
+	const shown = await latest.current.selectTerminal({
+		...target,
+		id: terminalSessionId,
+	});
+	if (!shown) return;
 
+	const { workspaceId, worktreeId } = shown;
 	const {
 		getWorkspaceStateById,
 		dispatchTo,
@@ -99,9 +105,7 @@ async function jumpTo(
 	const state = getWorkspaceStateById(workspaceId);
 	const session = state?.sessionsByWorktreeId[worktreeId];
 	const process = Object.values(state?.processSessionsById ?? {}).find(
-		(candidate) =>
-			candidate.worktreeId === worktreeId &&
-			candidate.terminalSessionId === terminalSessionId,
+		(candidate) => candidate.terminalSessionId === terminalSessionId,
 	);
 	if (session && process) {
 		const processId = process.id;
@@ -186,9 +190,12 @@ export function useAutoRunNavigation(options: Options) {
 	useEffect(
 		() =>
 			window.phingoo?.autoRuns?.onJump?.((target) => {
-				void jumpTo(target, latest).catch((error) =>
-					console.warn("[auto-runs] jump failed", error),
-				);
+				void jumpTo(target, latest).catch((error) => {
+					console.warn("[auto-runs] jump failed", error);
+					latest.current.showError(
+						`Could not go to the session. ${describeRepositoryLoadError(error)}`,
+					);
+				});
 			}),
 		[],
 	);

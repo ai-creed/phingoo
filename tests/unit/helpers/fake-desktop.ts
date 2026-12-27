@@ -41,6 +41,8 @@ const untouched = () => ({
 	/** The calls that wait, in the order they were made. */
 	held: [] as { call: Call; go: () => void }[],
 	fails: [] as Call[],
+	/** How many calls to the real services are on their way. */
+	working: 0,
 });
 
 /** What the main process has and does, for the real hooks to work with. */

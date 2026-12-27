@@ -15,16 +15,21 @@ import { useWorktreeInventory } from "../../../src/app/hooks/use-worktree-invent
 import { useWorktreeSelection } from "../../../src/app/hooks/use-worktree-selection";
 import { installNoteBridgeReceiver } from "../../../src/features/workspace/logic/note-bridge-receiver";
 import type { WorkspaceAction } from "../../../src/features/workspace/logic/workspace-state";
+import { createOrigins } from "../../../services/plugins/whisper/auto-runs/origins";
 import type {
 	AutoRunJump,
 	AutoRunRow,
 } from "../../../shared/contracts/auto-runs";
+import { phingooOrigin } from "../../../shared/contracts/terminal-env";
 import type {
 	NoteBridgeReply,
 	NoteBridgeRequest,
 } from "../../../shared/contracts/note-bridge";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
-import type { WorkspaceSnapshot } from "../../../shared/models/persisted-workspace-state";
+import type {
+	PersistedSavedWorkspace,
+	WorkspaceSnapshot,
+} from "../../../shared/models/persisted-workspace-state";
 import type {
 	CreateWorktreePreview,
 	RemoveWorktreePreview,
@@ -59,6 +64,8 @@ export function renderApp(
 	{ rows = [], useAlso }: Options = {},
 ) {
 	const openedRuns: string[] = [];
+	const jumped: string[] = [];
+	const failures: string[] = [];
 	let pushJump: (target: AutoRunJump) => void = () => {};
 	(window as unknown as { phingoo: unknown }).phingoo = {
 		autoRuns: {
@@ -92,12 +99,16 @@ export function renderApp(
 		});
 		const [savedSnapshot, setSavedSnapshot] =
 			useState<WorkspaceSnapshot | null>(null);
+		const [banner, setRestoreWarning] = useState<string | null>(null);
+		const [startupError, setStartupError] = useState<string | null>(null);
 		const lifecycle = useWorkspaceLifecycle(
 			lifecycleOptions({
 				...workspaces,
 				...terminals,
 				savedSnapshot,
 				setSavedSnapshot,
+				setRestoreWarning,
+				setStartupError,
 			}),
 		);
 		const selection = useWorktreeSelection({ ...workspaces, ...lifecycle });
@@ -142,14 +153,19 @@ export function renderApp(
 			getWorkspaceStateById: workspaces.getWorkspaceStateById,
 			selectWorktree: selection.handleSelectSidebarWorktree,
 			selectMainWorktree: selection.handleSelectMainWorktree,
+			selectTerminal: selection.handleSelectTerminal,
 			dispatchTo: workspaces.createScopedWorkspaceDispatch,
 			workAreaWidth: null,
-			requestTerminalFocus: () => {},
+			requestTerminalFocus: (id) => void jumped.push(`focus ${id}`),
 			openRunInOverlay: () => {},
-			closeInsights: () => {},
+			closeInsights: () => void jumped.push("close the board"),
+			showError: (message) => void failures.push(message),
 		});
 		return {
 			view: useAlso?.(workspaces),
+			banner,
+			setRestoreWarning,
+			startupError,
 			workspaces,
 			processes,
 			lifecycle,
@@ -178,10 +194,14 @@ export function renderApp(
 		act(() => {
 			for (const event of events) {
 				// The app shows what fails; a test looks at what is left.
-				void Promise.resolve(event()).catch(() => {});
+				void Promise.resolve(event()).catch((error: Error) =>
+					failures.push(error.message),
+				);
 			}
 		});
-		await act(() => new Promise<void>((resolve) => setImmediate(resolve)));
+		do {
+			await act(() => new Promise<void>((resolve) => setImmediate(resolve)));
+		} while (backend.working > 0);
 	};
 	act(() => {
 		for (const workspace of entries) {
@@ -210,7 +230,23 @@ export function renderApp(
 		dispatch,
 		unmount,
 		openedRuns,
+		/** What the jumps did at their end, in that order. */
+		jumped,
+		/** The messages of all that has failed. */
+		failures,
+		/** The message at the top of the window. */
+		banner: () => now().banner,
+		dismissBanner: () => does(() => now().setRestoreWarning(null)),
+		startupError: () => now().startupError,
 
+		/** The app starts and restores what was saved. */
+		restore: (
+			{ snapshot }: PersistedSavedWorkspace,
+			others: PersistedSavedWorkspace[] = [],
+		) =>
+			does(() =>
+				now().lifecycle.restoreWorkspace(snapshot, "alwaysRestore", others),
+			),
 		hydrate: (workspaceId: string) =>
 			does(() => now().lifecycle.hydrateWorkspace(workspaceId)),
 		header: (workspaceId: string) =>
@@ -219,6 +255,18 @@ export function renderApp(
 			does(() => now().navigation.selectRow(workspaceId, worktreeId)),
 		jump: (workspaceId: string) =>
 			does(() => pushJump({ kind: "workspace", workspaceId })),
+		/** To the supervisor of a run, where the main process says that it runs. */
+		jumpToTerminal: (terminalSessionId: string) =>
+			does(() => {
+				const target = createOrigins({
+					liveTerminals: [...backend.running.values()],
+					agentOf: () => null,
+					closedTerminalWorkspace: () => null,
+					workspaceName: () => null,
+				}).terminal(phingooOrigin(terminalSessionId));
+				if (!target) throw new Error(`${terminalSessionId} does not run`);
+				pushJump(target);
+			}),
 		/** To another session of the workspace on the screen. */
 		shortcut: (worktreeId: string) =>
 			does(() => now().selection.handleSelectWorktree(worktreeId)),

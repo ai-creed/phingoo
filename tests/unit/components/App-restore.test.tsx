@@ -165,6 +165,7 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 import { App } from "../../../src/app/App";
 import { CommandRegistryProvider } from "../../../src/features/command-palette/components/CommandRegistryProvider";
 import { DEFAULT_PERSISTED_SETTINGS } from "../../../shared/models/persisted-settings";
+import type { AutoRunJump } from "../../../shared/contracts/auto-runs";
 import type { RestorePreference } from "../../../shared/models/persisted-workspace-state";
 import { plugins } from "../../../src/lib/desktop-client";
 import { repo, savedWithTerminals, worktree } from "../helpers/saved-workspace";
@@ -1679,6 +1680,70 @@ describe("App — Phase 5 restore flow", () => {
 		await userEvent.click(screen.getByRole("button", { name: "repo-b" }));
 		expect(openRepositoryMock).toHaveBeenCalledWith("/repo-b");
 	});
+
+	it.each<[string, RestorePreference, () => Promise<unknown>]>([
+		[
+			"while it asks what to restore",
+			"prompt",
+			() => screen.findByRole("button", { name: "Start clean" }),
+		],
+		[
+			"after a clean start",
+			"prompt",
+			async () => {
+				await userEvent.click(
+					await screen.findByRole("button", { name: "Start clean" }),
+				);
+				await screen.findByLabelText("Repository path");
+			},
+		],
+		[
+			"with a workspace open",
+			"alwaysRestore",
+			() => screen.findByTestId("terminal-pane-terminal-/repo-a-/repo-a"),
+		],
+	])(
+		"says that a jump from the board cannot be carried out %s",
+		async (_, restorePreference, untilReady) => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			readRestoreStateMock.mockResolvedValue({
+				version: 2,
+				restorePreference,
+				activeWorkspaceId: "ws-a",
+				workspaceOrder: ["ws-a"],
+				workspaces: [
+					savedWithTerminals("ws-a", "/repo-a", ["/repo-a"], "/repo-a"),
+				],
+			});
+			openRepositoryMock.mockResolvedValue({
+				workspaceId: "ws-a",
+				repository: repo("/repo-a"),
+			});
+			listWorktreesMock.mockResolvedValue([worktree("/repo-a", true)]);
+			installSettingsBridge(restorePreference);
+			let jump = (_target: AutoRunJump) => {};
+			Object.assign(window.phingoo, {
+				autoRuns: {
+					onState: () => () => {},
+					getState: async () => ({ kind: "loading" }),
+					onJump: (listener: typeof jump) => {
+						jump = listener;
+						return () => {};
+					},
+				},
+			});
+			render(<App />, { wrapper: CommandRegistryProvider });
+			await untilReady();
+
+			await act(async () =>
+				jump({ kind: "workspace", workspaceId: "fallback-elsewhere" }),
+			);
+
+			expect(
+				screen.getByText(/Could not go to the session\. Its workspace is not/),
+			).toBeInTheDocument();
+		},
+	);
 
 	it("starts only the saved terminal of a session that a voice request brings on the screen", async () => {
 		const workspaces = [

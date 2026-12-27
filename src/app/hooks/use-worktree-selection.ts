@@ -1,7 +1,9 @@
 import { useCallback } from "react";
-import type { Worktree } from "../../../shared/models/worktree";
+import type { AppWorkspace } from "../../../shared/models/app-workspace";
+import type { TerminalSession } from "../../../shared/models/terminal-session";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import { findWorkspaceForWorktree } from "../../features/workspace/logic/focus-target";
+import { worktreeOfTerminal } from "../../features/workspace/logic/terminal-places";
 import { logBindingChange } from "../logging/log-binding-change";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
@@ -20,19 +22,30 @@ type Options = Pick<
 		"beginRequest" | "activateWorkspace" | "openSavedSession"
 	>;
 
-/** A handler that resolves does so to false when the selection did not happen. */
+type Terminal = Pick<TerminalSession, "id" | "workspaceId" | "worktreeId">;
+
+/**
+ * The session that is on the screen, or null when the selection did not happen
+ * or is over. Rejects when it cannot happen.
+ */
+export type Selection = Promise<{
+	workspaceId: string;
+	worktreeId: string;
+} | null>;
+
 export type UseWorktreeSelection = {
 	handleFocusWorktree: (worktreeId: string) => void;
-	handleSelectWorktree: (worktreeId: string) => Promise<boolean>;
+	handleSelectWorktree: (worktreeId: string) => Selection;
 	handleSelectSidebarWorktree: (
 		workspaceId: string,
 		worktreeId: string,
-	) => Promise<boolean>;
-	handleSelectMainWorktree: (workspaceId: string) => Promise<boolean>;
+	) => Selection;
+	handleSelectMainWorktree: (workspaceId: string) => Selection;
+	handleSelectTerminal: (terminal: Terminal) => Selection;
 };
 
 /**
- * Worktree-selection handlers. Four entry points:
+ * Worktree-selection handlers. Five entry points:
  *
  * - `handleSelectSidebarWorktree` selects a worktree and shows its workspace,
  *   loading it first if need be, asks about unsaved edits, applies any pending
@@ -40,6 +53,8 @@ export type UseWorktreeSelection = {
  * - `handleSelectWorktree` does the same within the workspace on the screen.
  * - `handleSelectMainWorktree` does the same for a workspace's main worktree,
  *   which is only known once the workspace is loaded.
+ * - `handleSelectTerminal` does the same for the worktree of a terminal, by its
+ *   pane or else by the path it was started in.
  * - `handleFocusWorktree` is the voice assistant's: at once, without a question,
  *   and only in a workspace that is loaded.
  */
@@ -115,64 +130,71 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			}
 
 			await reopened;
-			// That can take long, and the operator may have moved on.
-			return (
-				appWorkspacesRef.current.activeWorkspaceId === targetWorkspaceId &&
-				getWorkspaceStateById(targetWorkspaceId)?.selectedWorktreeId ===
-					worktreeId
-			);
 		},
-		[
-			appWorkspacesRef,
-			getWorkspaceStateById,
-			createScopedWorkspaceDispatch,
-			openSavedSession,
-		],
+		[getWorkspaceStateById, createScopedWorkspaceDispatch, openSavedSession],
 	);
 
 	const selectIn = useCallback(
 		async (
 			workspaceId: string,
-			pick: (worktrees: Worktree[]) => string | undefined,
-		): Promise<boolean> => {
-			let selection: Promise<boolean> | null = null;
-			await activateWorkspace(workspaceId, (loadedId) => {
+			/** Is asked anew at each step, and throws if there is nothing to select. */
+			pick: (workspace: AppWorkspace) => string | undefined,
+		): Selection => {
+			const { workspacesById: known } = appWorkspacesRef.current;
+			if (!known[workspaceId]) {
+				throw new Error("Its workspace is not open in this window.");
+			}
+			let selection: Promise<void> | undefined;
+			const shownId = await activateWorkspace(workspaceId, (loadedId) => {
 				const { activeWorkspaceId: previousId, workspacesById } =
 					appWorkspacesRef.current;
-				const worktreeId = pick(workspacesById[loadedId].worktrees);
-				if (loadedId !== previousId) {
-					void logRendererShellEvent({
-						event: "workspace-select",
-						windowId: null,
-						reasonKind: "user_action",
-						reason: "workspace_switch",
-						data: {
-							activeWorkspaceId: previousId,
-							nextWorkspaceId: loadedId,
-						},
-					});
-					void logBindingChange({
-						reasonKind: "user_action",
-						reason: "workspace_switch",
-						isExpected: true,
-						expectedBecause: "user_explicit_workspace_select",
-						previousBinding: {
-							workspaceId: previousId,
-							worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
-						},
-						nextBinding: {
-							workspaceId: loadedId,
-							worktreeId: worktreeId ?? null,
-						},
-					});
-				}
-				if (worktreeId) selection = selectWorktree(worktreeId, loadedId);
+				const worktreeId = pick(workspacesById[loadedId]);
+				return () => {
+					if (loadedId !== previousId) {
+						void logRendererShellEvent({
+							event: "workspace-select",
+							windowId: null,
+							reasonKind: "user_action",
+							reason: "workspace_switch",
+							data: {
+								activeWorkspaceId: previousId,
+								nextWorkspaceId: loadedId,
+							},
+						});
+						void logBindingChange({
+							reasonKind: "user_action",
+							reason: "workspace_switch",
+							isExpected: true,
+							expectedBecause: "user_explicit_workspace_select",
+							previousBinding: {
+								workspaceId: previousId,
+								worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
+							},
+							nextBinding: {
+								workspaceId: loadedId,
+								worktreeId: worktreeId ?? null,
+							},
+						});
+					}
+					if (worktreeId) selection = selectWorktree(worktreeId, loadedId);
+				};
 			});
-			return selection ?? false;
+			await selection;
+			// That can take long. The operator may have moved on by now, or the
+			// folder has moved.
+			const { activeWorkspaceId: activeId, workspacesById } =
+				appWorkspacesRef.current;
+			if (!shownId || shownId !== activeId) return null;
+			const worktreeId = pick(workspacesById[shownId]);
+			const { selectedWorktreeId } = getWorkspaceStateById(shownId) ?? {};
+			return worktreeId && worktreeId === selectedWorktreeId
+				? { workspaceId: shownId, worktreeId }
+				: null;
 		},
 		[
 			appWorkspacesRef,
 			activeWorkspaceStateRef,
+			getWorkspaceStateById,
 			activateWorkspace,
 			selectWorktree,
 		],
@@ -186,7 +208,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 
 	const handleSelectWorktree = useCallback(
 		async (worktreeId: string) =>
-			!!activeWorkspaceId && selectIn(activeWorkspaceId, () => worktreeId),
+			activeWorkspaceId ? selectIn(activeWorkspaceId, () => worktreeId) : null,
 		[activeWorkspaceId, selectIn],
 	);
 
@@ -194,8 +216,20 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		(workspaceId: string) =>
 			selectIn(
 				workspaceId,
-				(worktrees) => worktrees.find((entry) => entry.isMain)?.id,
+				({ worktrees }) => worktrees.find((entry) => entry.isMain)?.id,
 			),
+		[selectIn],
+	);
+
+	const handleSelectTerminal = useCallback(
+		(terminal: Terminal) =>
+			selectIn(terminal.workspaceId, (workspace) => {
+				const worktreeId = worktreeOfTerminal(workspace, terminal);
+				if (workspace.worktrees.some(({ id }) => id === worktreeId)) {
+					return worktreeId;
+				}
+				throw new Error("Its worktree is not there any more.");
+			}),
 		[selectIn],
 	);
 
@@ -228,5 +262,6 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		handleSelectWorktree,
 		handleSelectSidebarWorktree,
 		handleSelectMainWorktree,
+		handleSelectTerminal,
 	};
 }

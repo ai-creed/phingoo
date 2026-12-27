@@ -1357,6 +1357,7 @@ function AppContent() {
 		handleSelectSidebarWorktree,
 		handleSelectWorktree,
 		handleSelectMainWorktree,
+		handleSelectTerminal,
 	} = useWorktreeSelection({
 		activeWorkspaceId,
 		appWorkspacesRef,
@@ -1377,11 +1378,16 @@ function AppContent() {
 		getWorkspaceStateById,
 		selectWorktree: handleSelectSidebarWorktree,
 		selectMainWorktree: handleSelectMainWorktree,
+		selectTerminal: handleSelectTerminal,
 		dispatchTo: createScopedWorkspaceDispatch,
 		workAreaWidth,
 		requestTerminalFocus: terminalFocus.requestTerminalFocus,
 		openRunInOverlay: openRunInInsights,
 		closeInsights,
+		showError: (message) => {
+			// The screens before a workspace is open have no toasts.
+			if (!notifyToast(message)) setError(message);
+		},
 	});
 	isAutoRunWorktreeRef.current = autoRunNavigation.isAutoRunWorktree;
 
@@ -2385,6 +2391,7 @@ function AppContent() {
 				<section className="shell-panel shell-setup-panel">
 					<h1 className="shell-setup-title">{PRODUCT_NAME}</h1>
 					<p className="shell-empty-state">Loading workspace…</p>
+					{error && <p className="shell-error">Error: {error}</p>}
 				</section>
 			</main>
 		);
@@ -2397,6 +2404,7 @@ function AppContent() {
 					repositoryPath={savedSnapshot.repositoryPath}
 					onDecide={handleRestoreDecision}
 				/>
+				{error && <p className="shell-error">Error: {error}</p>}
 			</main>
 		);
 	}

@@ -255,11 +255,13 @@ describe("while a dormant workspace reopens its terminals", () => {
 				getWorkspaceStateById: workspaces.getWorkspaceStateById,
 				selectWorktree: selection.handleSelectSidebarWorktree,
 				selectMainWorktree: selection.handleSelectMainWorktree,
+				selectTerminal: selection.handleSelectTerminal,
 				dispatchTo: workspaces.createScopedWorkspaceDispatch,
 				workAreaWidth: 1200,
 				requestTerminalFocus,
 				openRunInOverlay: vi.fn(),
 				closeInsights,
+				showError: vi.fn(),
 			});
 			return { workspaces, lifecycle, removal, selection, navigation };
 		});

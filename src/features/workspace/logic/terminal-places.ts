@@ -1,0 +1,41 @@
+import type { AppWorkspace } from "../../../../shared/models/app-workspace";
+import type { ProcessSession } from "../../../../shared/models/process-session";
+import type { TerminalSession } from "../../../../shared/models/terminal-session";
+
+type Pane = Pick<
+	ProcessSession,
+	"id" | "worktreeId" | "terminalSessionId" | "label"
+> &
+	Partial<Pick<ProcessSession, "status">>;
+
+/**
+ * Every pane of a workspace, floating shells included. Those of a session that
+ * is not opened yet are only named by the saved one, without a status.
+ */
+export function panesIn({
+	workspaceState,
+	persistedSnapshot,
+}: AppWorkspace): Pane[] {
+	const unopened =
+		workspaceState?.pendingRestoreSessions ??
+		persistedSnapshot?.snapshot.worktreeSessions ??
+		[];
+	return [
+		...Object.values(workspaceState?.processSessionsById ?? {}),
+		...unopened.flatMap(({ worktreeId, processSessions }) =>
+			processSessions.map((process) => ({ ...process, worktreeId })),
+		),
+	];
+}
+
+/**
+ * The worktree that a terminal belongs to. The main process knows only the path
+ * it was started in, and its pane moves along with a folder.
+ */
+export function worktreeOfTerminal(
+	workspace: AppWorkspace,
+	{ id, worktreeId }: Pick<TerminalSession, "id" | "worktreeId">,
+): string {
+	const pane = panesIn(workspace).find((each) => each.terminalSessionId === id);
+	return pane?.worktreeId ?? worktreeId;
+}
