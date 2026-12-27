@@ -242,6 +242,7 @@ import { CommandRegistryProvider } from "../../../src/features/command-palette/c
 import { detectPlatform } from "../../../src/app/shortcut-registry";
 import { writeTourVersionSeen } from "../../../src/features/onboarding/logic/onboarding-storage";
 import { CURRENT_TOUR_VERSION } from "../../../src/features/onboarding/logic/tour-steps";
+import { registerInlineEditor } from "../../../src/features/viewer/inline-editor-registry";
 import {
 	git,
 	plugins,
@@ -613,8 +614,8 @@ describe("App companion viewer focus", () => {
 			document
 				.querySelector('.shell-terminal-host[data-active="true"]')
 				?.getAttribute("data-workspace-id");
-		const row = () =>
-			within(screen.getByRole("group", { name: "test-repo" })).getByRole(
+		const row = (repository = "test-repo") =>
+			within(screen.getByRole("group", { name: repository })).getByRole(
 				"button",
 				{ name: /^main/ },
 			);
@@ -701,6 +702,21 @@ describe("App companion viewer focus", () => {
 
 			fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 			await expectArrival(target);
+		});
+
+		it("does not begin a rename that did not get to its workspace", async () => {
+			await twoWorkspaces();
+			const requestSwitch = vi.fn(async () => "cancel" as const);
+			const unregister = registerInlineEditor(
+				{ workspaceId: "r1", worktreeId: "/repo", relativePath: "a.ts" },
+				{ requestSwitch, isDirty: () => true },
+			);
+			fireEvent.keyDown(row("other"), { key: "F2" });
+			await waitFor(() => expect(requestSwitch).toHaveBeenCalled());
+			unregister();
+			expect(shown()).toBe("r1");
+
+			await expectArrival({ kind: "workspace", workspaceId: "r2" });
 		});
 
 		it.each([

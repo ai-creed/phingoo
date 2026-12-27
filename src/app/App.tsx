@@ -1410,6 +1410,8 @@ function AppContent() {
 			// The sheet would show the note of the session gone to, and its focus
 			// trap would keep the focus.
 			setNoteSheetOpen(false);
+			// One that did not get to its workspace would begin now.
+			setPendingRename(null);
 			closeInsights();
 		},
 		showError: (message) => {
