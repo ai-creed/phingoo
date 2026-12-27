@@ -1,6 +1,10 @@
 import type { ReviewComment } from "../../../../shared/models/review-comment";
 
-type Edit = { worktreeId: string; body: string };
+type Edit = {
+	worktreeId: string;
+	body: string;
+	lastSave?: { body: string };
+};
 
 const edits = new Map<string, Edit>();
 const listeners = new Set<() => void>();
@@ -32,16 +36,16 @@ export const commentEdits = {
 	},
 	/**
 	 * For a save of the text as it is now: what to call once it is saved. Ends the
-	 * edit, unless it has another text by then or is one begun since.
+	 * edit, unless it has another text by then, was saved again or is one begun
+	 * since.
 	 */
 	whenSaved: (commentId: string) => {
-		const edit = edits.get(commentId);
-		const body = edit?.body;
+		const saved = edits.get(commentId);
+		const save = { body: saved?.body ?? "" };
+		if (saved) saved.lastSave = save;
 		return () => {
-			const isSaved =
-				edit !== undefined &&
-				edits.get(commentId) === edit &&
-				edit.body === body;
+			const edit = edits.get(commentId);
+			const isSaved = edit?.lastSave === save && edit.body === save.body;
 			if (isSaved) commentEdits.end(commentId);
 			return isSaved;
 		};

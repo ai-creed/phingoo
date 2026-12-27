@@ -394,6 +394,40 @@ describe("the answer of a save", () => {
 		},
 	);
 
+	describe.each([
+		["in the order of the saves", [0, 1]],
+		["the other way round", [1, 0]],
+	])("of an older save, %s", (_, order) => {
+		it.each([
+			["", false, ["second"]],
+			[", which is refused", true, ["typed"]],
+		])(
+			"leaves its text if that is typed again after a newer save%s",
+			async (_, isRefused, body) => {
+				const { app, comment, answer } = await saving();
+				await reopen(app);
+				if (isRefused) await app.does(() => service.markAddressed(comment.id));
+				await type(app, "second");
+				await press(app, "Enter");
+				await type(app, "typed");
+				field().focus();
+
+				for (const index of order) {
+					await answer(index);
+					expect(texts()).toEqual(["typed"]);
+					expect(document.activeElement).toBe(field());
+				}
+				expect(saved()).toEqual(body);
+
+				if (isRefused) await app.does(() => service.reopen(comment.id));
+				await press(app, "Enter");
+				await answer(2);
+				expect(texts()).toEqual([]);
+				expect(saved()).toEqual(["typed"]);
+			},
+		);
+	});
+
 	it.each<[string, string[], (started: Saving) => Promise<unknown>]>([
 		["Cancel", ["typed"], ({ app }) => click(app, "Cancel")],
 		["Escape", ["typed"], ({ app }) => press(app, "Escape")],
