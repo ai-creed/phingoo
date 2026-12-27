@@ -787,6 +787,10 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		[takeIn],
 	);
 
+	// The listings of `readWorktrees` are numbered as they begin. `answered` has
+	// the newest one of each workspace that was answered.
+	const listingsRef = useRef({ begun: 0, answered: new Map<string, number>() });
+
 	const readWorktrees = useCallback(
 		async (workspaceId: string) => {
 			const currentRoot = () => rootsRef.current.get(workspaceId);
@@ -806,9 +810,15 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 					}
 					continue;
 				}
+				const { answered } = listingsRef.current;
+				const listing = ++listingsRef.current.begun;
 				const worktrees = await repositoryClient.listWorktrees(workspaceId);
-				// Otherwise it may be a listing of the folder before.
-				if (root === currentRoot()) return worktrees;
+				// It may be a listing of the folder before, or one without a worktree
+				// that a newer listing has brought.
+				if (root !== currentRoot()) continue;
+				if (listing < (answered.get(workspaceId) ?? 0)) continue;
+				answered.set(workspaceId, listing);
+				return worktrees;
 			}
 		},
 		[appWorkspacesRef, finishAdd],
