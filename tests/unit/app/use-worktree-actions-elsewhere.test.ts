@@ -30,9 +30,9 @@ async function start() {
 }
 type App = Awaited<ReturnType<typeof start>>;
 
-/** The operator goes to A at the first `held` call, and then all go on. */
+/** The operator goes to A at the first `held` calls, and then all go on. */
 async function leaveAt(app: App, held: string) {
-	expect(backend.held.map(({ call }) => call)).toEqual([held]);
+	expect([...new Set(backend.held.map(({ call }) => call))]).toEqual([held]);
 	await app.header(A);
 	backend.holds = [];
 	while (backend.held.length > 0) await app.release();

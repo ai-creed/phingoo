@@ -88,12 +88,15 @@ afterEach(() => {
 });
 
 describe("useWorkspaceRemoval", () => {
-	it("publishes an agentPtys.remove for every process (live and exited) when removing the ACTIVE workspace, before dispatching workspace/remove", async () => {
+	it("publishes an agentPtys.remove for every process (live and exited) when removing the ACTIVE workspace, once its terminals are stopped", async () => {
 		const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
-		const stopSession = vi.fn().mockResolvedValue(undefined);
+		const callOrder: string[] = [];
+		const stopSession = vi.fn(async (id: string) => {
+			await Promise.resolve();
+			callOrder.push(`stopped:${id}`);
+		});
 		const dispatchAppWorkspaces =
 			vi.fn<(action: AppWorkspacesAction) => void>();
-		const callOrder: string[] = [];
 		removeMock.mockImplementation((...args: unknown[]) => {
 			callOrder.push(`remove:${String(args[1])}`);
 			return Promise.resolve(undefined);
@@ -132,7 +135,7 @@ describe("useWorkspaceRemoval", () => {
 
 		const { result } = renderHook(() =>
 			useWorkspaceRemoval({
-				appWorkspaces,
+				appWorkspacesRef: { current: appWorkspaces },
 				dispatchAppWorkspaces,
 				stopSession,
 				removeSession: vi.fn(),
@@ -150,9 +153,46 @@ describe("useWorkspaceRemoval", () => {
 			type: "workspace/remove",
 			workspaceId: "ws-a",
 		});
-		// Removes must land before the workspace/remove dispatch, matching the
-		// order the diff would have used had this workspace still been active.
-		expect(callOrder.indexOf("dispatch")).toBe(callOrder.length - 1);
+		expect(callOrder).toEqual([
+			"dispatch",
+			"stopped:term-1",
+			"remove:proc-live",
+			"remove:proc-exited",
+		]);
+	});
+
+	it("stops what has started while the operator was asked", async () => {
+		const withTerminals = (...ids: string[]) => ({
+			activeWorkspaceId: "ws-a",
+			workspaceOrder: ["ws-a"],
+			workspacesById: {
+				"ws-a": makeAppWorkspace({
+					workspaceState: makeWorkspaceState(
+						Object.fromEntries(
+							ids.map((id) => [id, makeProcess({ id, terminalSessionId: id })]),
+						),
+					),
+				}),
+			},
+		});
+		const appWorkspacesRef = { current: withTerminals("first") };
+		vi.spyOn(window, "confirm").mockImplementation(() => {
+			appWorkspacesRef.current = withTerminals("first", "second");
+			return true;
+		});
+		const stopSession = vi.fn().mockResolvedValue(undefined);
+		const { result } = renderHook(() =>
+			useWorkspaceRemoval({
+				appWorkspacesRef,
+				dispatchAppWorkspaces: vi.fn(),
+				stopSession,
+				removeSession: vi.fn(),
+			}),
+		);
+
+		await result.current.handleRemoveWorkspace("ws-a");
+
+		expect(stopSession.mock.calls).toEqual([["first"], ["second"]]);
 	});
 
 	it("publishes an agentPtys.remove for every process when removing an INACTIVE (background, state-bearing) workspace — the case the active-only publisher diff can never clean", async () => {
@@ -189,7 +229,7 @@ describe("useWorkspaceRemoval", () => {
 
 		const { result } = renderHook(() =>
 			useWorkspaceRemoval({
-				appWorkspaces,
+				appWorkspacesRef: { current: appWorkspaces },
 				dispatchAppWorkspaces,
 				stopSession,
 				removeSession: vi.fn(),
@@ -254,7 +294,7 @@ describe("useWorkspaceRemoval", () => {
 
 		const { result } = renderHook(() =>
 			useWorkspaceRemoval({
-				appWorkspaces,
+				appWorkspacesRef: { current: appWorkspaces },
 				dispatchAppWorkspaces,
 				stopSession,
 				removeSession,
@@ -269,6 +309,6 @@ describe("useWorkspaceRemoval", () => {
 		expect(callOrder.indexOf("stop:term-live")).toBeLessThan(
 			callOrder.indexOf("release:term-live"),
 		);
-		expect(callOrder.indexOf("dispatch")).toBe(callOrder.length - 1);
+		expect(callOrder[0]).toBe("dispatch");
 	});
 });

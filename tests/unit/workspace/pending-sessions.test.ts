@@ -215,6 +215,26 @@ describe("a session ends with its worktree", () => {
 		},
 	);
 
+	it.each([
+		["is loaded", true],
+		["is not loaded yet", false],
+	])(
+		"a workspace that %s is removed after the window was reloaded: its terminals end",
+		async (_, isLoaded) => {
+			const app = start(REUSED);
+			if (isLoaded) await app.header(B);
+			backend.running.set("t-before", {
+				id: "t-before",
+				workspaceId: B,
+				worktreeId: REUSED,
+			});
+
+			await app.remove(B);
+
+			expect([...backend.running.keys()]).toEqual([]);
+		},
+	);
+
 	it("a removal that fails leaves a session that is not opened as it is", async () => {
 		const app = start(REUSED);
 		await app.header(B);
@@ -227,6 +247,23 @@ describe("a session ends with its worktree", () => {
 		await app.row(B, REUSED);
 		expect(app.session(B, REUSED)?.note).toBe(`saved ${REUSED}`);
 		expect(app.panes(B, REUSED)).toEqual(["t2"]);
+	});
+
+	it("a removal that fails closes the panes of an open session, and only those", async () => {
+		const app = start(REUSED);
+		await app.header(B);
+		await app.row(B, REUSED);
+		await app.type(B, REUSED, "typed");
+		backend.fails = ["remove worktree"];
+
+		await app.removeWorktree(REUSED);
+
+		expect(app.session(B, REUSED)).toMatchObject({
+			title: "saved title",
+			note: "typed",
+			processSessionIds: [],
+		});
+		expect([...backend.running.keys()]).toEqual(app.panes(B, MAIN_B));
 	});
 
 	it("one whose worktree was missing at the load waits for it, once", async () => {

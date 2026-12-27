@@ -234,7 +234,7 @@ describe("while a dormant workspace reopens its terminals", () => {
 			const [savedSnapshot, setSavedSnapshot] =
 				useState<WorkspaceSnapshot | null>(null);
 			const removal = useWorkspaceRemoval({
-				appWorkspaces: workspaces.appWorkspaces,
+				appWorkspacesRef: workspaces.appWorkspacesRef,
 				dispatchAppWorkspaces: workspaces.dispatchAppWorkspaces,
 				stopSession: vi.fn(async () => {}),
 				removeSession: vi.fn(),

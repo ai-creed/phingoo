@@ -2154,7 +2154,7 @@ function AppContent() {
 	);
 
 	const { handleRemoveWorkspace } = useWorkspaceRemoval({
-		appWorkspaces,
+		appWorkspacesRef,
 		dispatchAppWorkspaces,
 		stopSession,
 		removeSession,

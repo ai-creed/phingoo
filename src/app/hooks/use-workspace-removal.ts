@@ -1,69 +1,73 @@
 import { useCallback } from "react";
-import { claimPane } from "../../features/terminals/logic/pane-claims";
+import type { AppWorkspace } from "../../../shared/models/app-workspace";
+import { discardPanes } from "../../features/terminals/logic/discard-terminal";
 import { agentPtys } from "../../lib/desktop-client";
-import type {
-	AppWorkspacesAction,
-	AppWorkspacesState,
-} from "../../features/workspace/logic/app-workspaces-state";
+import type { UseActiveWorkspace } from "./use-active-workspace";
 
-type Options = {
-	appWorkspaces: AppWorkspacesState;
-	dispatchAppWorkspaces: (action: AppWorkspacesAction) => void;
+type Options = Pick<
+	UseActiveWorkspace,
+	"appWorkspacesRef" | "dispatchAppWorkspaces"
+> & {
 	stopSession: (terminalSessionId: string) => Promise<void>;
 	removeSession: (terminalSessionId: string) => void;
 };
 
+const processesOf = (workspace: AppWorkspace | undefined) =>
+	Object.values(workspace?.workspaceState?.processSessionsById ?? {});
+
 /**
- * Removes a workspace from the registry. If the workspace has live terminal
- * sessions, asks the user to confirm and stops them before unregistering.
- * Dormant workspaces (no `workspaceState`) are removed without confirmation
- * because they own no live processes.
+ * Removes a workspace from the registry and stops its terminals. If a pane shows
+ * a live one, asks the user to confirm. A session that is not opened yet does
+ * not count: the terminals it names may be from an earlier run of the app.
  */
 export function useWorkspaceRemoval(options: Options): {
 	handleRemoveWorkspace: (workspaceId: string) => Promise<void>;
 } {
-	const { appWorkspaces, dispatchAppWorkspaces, stopSession, removeSession } =
-		options;
+	const {
+		appWorkspacesRef,
+		dispatchAppWorkspaces,
+		stopSession,
+		removeSession,
+	} = options;
 
 	const handleRemoveWorkspace = useCallback(
 		async (workspaceId: string) => {
-			const ws = appWorkspaces.workspacesById[workspaceId];
-			if (!ws?.workspaceState) {
-				dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
-				return;
-			}
-			const processes = Object.values(ws.workspaceState.processSessionsById);
-			const liveSessions = processes.filter(
+			const shown = appWorkspacesRef.current.workspacesById[workspaceId];
+			const liveSessions = processesOf(shown).filter(
 				(p) => p.status === "running" && p.terminalSessionId !== null,
 			);
 			if (liveSessions.length > 0) {
 				const confirmed = window.confirm(
-					`"${ws.repository.name}" has ${liveSessions.length} active terminal(s). Remove it and stop all running terminals?`,
+					`"${shown.repository.name}" has ${liveSessions.length} active terminal(s). Remove it and stop all running terminals?`,
 				);
 				if (!confirmed) return;
 			}
-			// The workspace can be added again, with these panes, while a terminal is
-			// still being created for one of them.
-			for (const { id } of processes) claimPane(id);
-			await Promise.all(
-				liveSessions.flatMap((p) =>
-					p.terminalSessionId ? [stopSession(p.terminalSessionId)] : [],
-				),
-			);
+			const ws = appWorkspacesRef.current.workspacesById[workspaceId];
+			const processes = processesOf(ws);
+			// After a reload of the window, the terminals of a session that is not
+			// opened yet can still run, and only the saved one names them.
+			const unopened =
+				ws?.workspaceState?.pendingRestoreSessions ??
+				ws?.persistedSnapshot?.snapshot.worktreeSessions ??
+				[];
+			// Before the terminals stop, so that nobody starts another in a pane
+			// that is going.
+			dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
+			// Exited sessions keep their terminal-registry entry until removal, so
+			// release every session this workspace owns, not only the live ones.
+			await discardPanes({ stopSession, removeSession }, [
+				...processes,
+				...unopened.flatMap(({ processSessions }) => processSessions),
+			]);
 			// The renderer's publisher (use-agent-pty-publisher.ts) only diffs the
 			// currently ACTIVE workspace's processSessionsById, so it can never
 			// notice a removed workspace's catalog entries — publish the removes
-			// here, for every process this workspace ever tracked, before the
-			// workspace itself disappears from state.
-			// Exited sessions keep their terminal-registry entry until removal, so
-			// release every session this workspace owns, not only the live ones.
+			// here, for every process this workspace ever tracked.
 			for (const p of processes) {
-				if (p.terminalSessionId) removeSession(p.terminalSessionId);
 				void agentPtys.remove(p.worktreeId, p.id).catch(() => {});
 			}
-			dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
 		},
-		[appWorkspaces, dispatchAppWorkspaces, stopSession, removeSession],
+		[appWorkspacesRef, dispatchAppWorkspaces, stopSession, removeSession],
 	);
 
 	return { handleRemoveWorkspace };

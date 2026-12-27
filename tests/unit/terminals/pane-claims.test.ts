@@ -58,12 +58,12 @@ const steps = {
 type Step = keyof typeof steps;
 
 /** What is wrong once nothing is under way any more. */
-function faults(app: App, last: Step): string[] {
+function faults(app: App, done: Step[]): string[] {
 	const found = app.hidden().map((id) => `${id} runs without a pane`);
 	const panes = app.processes(B);
-	// Adding a workspace changes nothing while its removal is still under way.
 	const isPaneKept =
-		last === "restart" || (last === "workspace added again" && app.entry(B));
+		done.every((step) => step === "restart") ||
+		done.includes("workspace added again");
 	if (panes.length !== (isPaneKept ? 1 : 0)) {
 		found.push(`${panes.length} panes`);
 	}
@@ -99,6 +99,9 @@ describe("a pane belongs to whoever asked for it last", () => {
 		[["restart", "worktree goes"], {}],
 		[["restart", "worktree removed"], {}],
 		[["restart", "workspace removed"], {}],
+		[["worktree goes", "restart"], {}],
+		[["worktree removed", "restart"], {}],
+		[["workspace removed", "restart"], {}],
 		[["workspace removed", "workspace added again"], {}],
 	])("opening, then %j, with %o, in every order", async (todo, options) => {
 		const wrong: string[] = [];
@@ -126,7 +129,7 @@ describe("a pane belongs to whoever asked for it last", () => {
 					await steps[step](app);
 				}
 			}
-			const found = faults(app, todo[todo.length - 1]);
+			const found = faults(app, todo);
 			if (found.length > 0) wrong.push(`${order.join(", ")}: ${found}`);
 			app.unmount();
 		});

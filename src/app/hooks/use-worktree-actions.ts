@@ -3,7 +3,7 @@ import type {
 	CreateWorktreePreview,
 	RemoveWorktreePreview,
 } from "../../../shared/models/worktree-lifecycle";
-import { claimPane } from "../../features/terminals/logic/pane-claims";
+import { discardPanes } from "../../features/terminals/logic/discard-terminal";
 import { repository as repositoryClient } from "../../lib/desktop-client";
 import { worktreeTerminalProcessIds } from "../../features/workspace/logic/workspace-state";
 import type { UseActiveWorkspace } from "./use-active-workspace";
@@ -86,28 +86,24 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 	const closeProcessesForWorktree = useCallback(
 		async (worktreeId: string) => {
 			if (!workspaceId) return;
-			const session =
-				getWorkspaceStateById(workspaceId)?.sessionsByWorktreeId[worktreeId];
-			if (!session) return;
+			const state = getWorkspaceStateById(workspaceId);
+			const session = state?.sessionsByWorktreeId[worktreeId];
+			if (!state || !session) return;
 			const dispatch = createScopedWorkspaceDispatch(workspaceId);
-			for (const processId of worktreeTerminalProcessIds(session)) {
-				claimPane(processId);
-				const process =
-					getWorkspaceStateById(workspaceId)?.processSessionsById[processId];
-				if (process?.terminalSessionId) {
-					try {
-						await stopSession(process.terminalSessionId);
-					} catch {
-						// Removal is already confirmed; continue clearing renderer state.
-					}
-					removeSession(process.terminalSessionId);
-				}
+			const processIds = worktreeTerminalProcessIds(session);
+			for (const processId of processIds) {
 				dispatch(
 					session.floatingShellIds.includes(processId)
 						? { type: "session/closeFloatingShell", worktreeId, processId }
 						: { type: "session/closeProcess", worktreeId, processId },
 				);
 			}
+			// Git can still refuse the removal, so a session that is not opened yet
+			// keeps the terminals it names; the refresh after a removal stops them.
+			await discardPanes(
+				{ stopSession, removeSession },
+				processIds.flatMap((id) => state.processSessionsById[id] ?? []),
+			);
 			// Clear the guard so a future worktree reusing the same id (same path)
 			// gets a fresh default shell instead of being skipped because the id
 			// is still in the Set from the removed worktree's first visit.
