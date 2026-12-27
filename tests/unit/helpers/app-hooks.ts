@@ -269,8 +269,9 @@ export function renderApp(
 		const run = makeRun({ supervisor: null, startedBy: null, ...over });
 		const main = startAutoRunsMain([run], options);
 		const { container } = render(createElement(Board, { runId: run.id }));
+		// A dialog hides the rest of its window, but in the app not the board's.
 		const button = () =>
-			within(container).getByRole("button", { name: /^go to / });
+			within(container).getByRole("button", { name: /^go to /, hidden: true });
 		// The service resolves the paths of the run, on the real file system.
 		await waitFor(button);
 		return {

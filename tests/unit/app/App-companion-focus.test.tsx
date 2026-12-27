@@ -83,7 +83,11 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 	repository: {
 		listWorktrees: vi.fn(),
 		pickRoot: vi.fn(),
-		previewCreateWorktree: vi.fn(),
+		previewCreateWorktree: vi.fn().mockRejectedValue(new Error("no preview")),
+		refreshRemote: vi.fn().mockResolvedValue({ ok: true }),
+		listRemoteBranches: vi
+			.fn()
+			.mockResolvedValue({ branches: [], defaultBranch: "HEAD" }),
 		createWorktree: vi.fn(),
 		previewRemoveWorktree: vi.fn(),
 		removeWorktree: vi.fn(),
@@ -222,6 +226,8 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 import { App } from "../../../src/app/App";
 import { CommandRegistryProvider } from "../../../src/features/command-palette/components/CommandRegistryProvider";
 import { detectPlatform } from "../../../src/app/shortcut-registry";
+import { writeTourVersionSeen } from "../../../src/features/onboarding/logic/onboarding-storage";
+import { CURRENT_TOUR_VERSION } from "../../../src/features/onboarding/logic/tour-steps";
 import { workspace, repository } from "../../../src/lib/desktop-client";
 
 async function loadRepository() {
@@ -490,47 +496,164 @@ describe("App companion viewer focus", () => {
 		});
 	});
 
-	// Raising the main window focuses the note again before the jump comes, and
-	// from then on the sheet's focus trap holds it.
-	it("a jump to a terminal takes the focus out of an open session note", async () => {
-		pinRail(false);
-		let jump: (target: AutoRunJump) => void = () => {};
-		Object.assign(window.phingoo!, {
-			autoRuns: {
-				onState: () => () => {},
-				getState: () => new Promise(() => {}),
-				onJump: (listener: typeof jump) => {
-					jump = listener;
-					return () => {};
+	describe("a jump from the window of insights", () => {
+		const REFUSED =
+			"Could not go to the session. A dialog is open in the main window.";
+		let jump: (target: AutoRunJump) => void;
+		let xterm: HTMLElement;
+
+		beforeEach(() => {
+			writeTourVersionSeen(CURRENT_TOUR_VERSION);
+			pinRail(false);
+			Object.assign(window.phingoo!, {
+				autoRuns: {
+					onState: () => () => {},
+					getState: () => new Promise(() => {}),
+					onJump: (listener: typeof jump) => {
+						jump = listener;
+						return () => {};
+					},
 				},
-			},
+			});
+			xterm = document.body.appendChild(document.createElement("textarea"));
 		});
-		const xterm = document.body.appendChild(document.createElement("textarea"));
-		try {
+		afterEach(() => {
+			xterm.remove();
+			unpinRail();
+			localStorage.clear();
+		});
+
+		const shortcut = (key: string, shiftKey = false) => {
+			const mac = detectPlatform() === "mac";
+			fireEvent.keyDown(document.body, {
+				key,
+				code: `Key${key.toUpperCase()}`,
+				shiftKey,
+				metaKey: mac,
+				ctrlKey: !mac,
+			});
+		};
+		/** The last terminal that was started, which takes the focus for real. */
+		const lastTerminal = () => {
+			const [terminalSessionId, term] = [...terms].at(-1)!;
+			term.focus.mockImplementation(() => xterm.focus());
+			return terminalSessionId;
+		};
+		/** As the main window does when it is raised, before the jump comes. */
+		const raise = () => {
+			const focused = document.activeElement as HTMLElement;
+			focused.blur();
+			focused.focus();
+		};
+
+		it.each<[string, (terminalSessionId: string) => AutoRunJump]>([
+			[
+				"a terminal",
+				(terminalSessionId) => ({
+					kind: "terminal",
+					workspaceId: "r1",
+					terminalSessionId,
+				}),
+			],
+			["the main session", () => ({ kind: "workspace", workspaceId: "r1" })],
+		])("closes an open session note on its way to %s", async (_, target) => {
 			await loadRepository();
 			await addShell();
-			const [[terminalSessionId, term]] = terms;
-			term.focus.mockImplementation(() => xterm.focus());
-			fireEvent.click(screen.getByRole("button", { name: "Open note" }));
-			const note = await screen.findByRole("textbox", { name: "Session note" });
-			fireEvent.change(note, { target: { value: "typed" } });
-			note.blur();
-			note.focus();
+			const terminal = lastTerminal();
+			const open = () =>
+				fireEvent.click(screen.getByRole("button", { name: "Open note" }));
+			const note = { name: "Session note" };
+			open();
+			fireEvent.change(await screen.findByRole("textbox", note), {
+				target: { value: "typed" },
+			});
+			raise();
+
+			jump(target(terminal));
+
+			await waitFor(() =>
+				expect(screen.queryByRole("textbox", note)).toBeNull(),
+			);
+			if (target(terminal).kind === "terminal") {
+				expect(document.activeElement).toBe(xterm);
+			}
+			open();
+			expect(await screen.findByRole("textbox", note)).toHaveValue("typed");
+		});
+
+		it("leaves New worktree, and the workspace it is for, on the screen", async () => {
+			const main = (repositoryId: string, path: string) => ({
+				id: path,
+				repositoryId,
+				branchName: "main",
+				path,
+				label: "main",
+				isMain: true,
+			});
+			const shown = () =>
+				document
+					.querySelector('.shell-terminal-host[data-active="true"]')
+					?.getAttribute("data-workspace-id");
+			await loadRepository();
+			vi.mocked(repository.listWorktrees).mockImplementation(async (id) => [
+				id === "r1" ? main("r1", "/repo") : main("r2", "/other"),
+			]);
+			vi.mocked(workspace.openRepository).mockResolvedValueOnce({
+				workspaceId: "r2",
+				repository: { id: "r2", name: "other", rootPath: "/other", repoId: "" },
+			});
+			shortcut("o");
+			fireEvent.change(await screen.findByLabelText("Repository path"), {
+				target: { value: "/other" },
+			});
+			fireEvent.click(screen.getByRole("button", { name: "Load" }));
+			await waitFor(() => expect(shown()).toBe("r2"));
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			await addShell();
+			const target = {
+				kind: "terminal",
+				workspaceId: "r2",
+				terminalSessionId: lastTerminal(),
+			} as const;
+			fireEvent.click(
+				within(screen.getByRole("group", { name: "test-repo" })).getByRole(
+					"button",
+					{ name: /^main/ },
+				),
+			);
+			await waitFor(() => expect(shown()).toBe("r1"));
+			shortcut("n");
+			const name = await screen.findByLabelText("Name");
+			fireEvent.change(name, { target: { value: "typed" } });
+			raise();
+
+			jump(target);
+
+			expect(await screen.findByText(REFUSED)).toBeInTheDocument();
+			expect(shown()).toBe("r1");
+			expect(name).toHaveValue("typed");
+			expect(document.activeElement).toBe(name);
+
+			fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+			jump(target);
+
+			await waitFor(() => expect(shown()).toBe("r2"));
+			await waitFor(() => expect(document.activeElement).toBe(xterm));
+		});
+
+		it("arrives with a floating shell open", async () => {
+			await loadRepository();
+			await addShell();
+			const terminalSessionId = lastTerminal();
+			shortcut("t", true);
+			await screen.findByTestId("floating-shell-popover");
 
 			jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
 
 			await waitFor(() => expect(document.activeElement).toBe(xterm));
-			expect(
-				screen.queryByRole("textbox", { name: "Session note" }),
-			).toBeNull();
-			fireEvent.click(screen.getByRole("button", { name: "Open note" }));
-			expect(
-				await screen.findByRole("textbox", { name: "Session note" }),
-			).toHaveValue("typed");
-		} finally {
-			xterm.remove();
-			unpinRail();
-		}
+			expect(screen.queryByTestId("floating-shell-popover")).toBeNull();
+			expect(screen.queryByText(REFUSED)).toBeNull();
+		});
 	});
 
 	it("opening the split does not move focus to the terminal", async () => {

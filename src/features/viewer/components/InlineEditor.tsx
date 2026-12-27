@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { files } from "../../../lib/desktop-client";
 import { app } from "../../../lib/desktop-client";
 import type { ResolvedTheme } from "../../../lib/use-theme";
@@ -620,25 +621,26 @@ export const InlineEditor = forwardRef<InlineEditorHandle, InlineEditorProps>(
 			followWorktree,
 		]);
 
-		const handleSwitchSave = useCallback(async () => {
-			const ok = await handleSave();
-			setConfirmSwitch(false);
-			switchResolverRef.current?.(ok ? "proceed" : "cancel");
+		const answerSwitch = useCallback((answer: "proceed" | "cancel") => {
+			// Whoever asked may go on only if no dialog is open.
+			flushSync(() => setConfirmSwitch(false));
+			switchResolverRef.current?.(answer);
 			switchResolverRef.current = null;
-		}, [handleSave]);
+		}, []);
+
+		const handleSwitchSave = useCallback(async () => {
+			answerSwitch((await handleSave()) ? "proceed" : "cancel");
+		}, [answerSwitch, handleSave]);
 
 		const handleSwitchDiscard = useCallback(() => {
 			handleDiscard();
-			setConfirmSwitch(false);
-			switchResolverRef.current?.("proceed");
-			switchResolverRef.current = null;
-		}, [handleDiscard]);
+			answerSwitch("proceed");
+		}, [answerSwitch, handleDiscard]);
 
-		const handleSwitchCancel = useCallback(() => {
-			setConfirmSwitch(false);
-			switchResolverRef.current?.("cancel");
-			switchResolverRef.current = null;
-		}, []);
+		const handleSwitchCancel = useCallback(
+			() => answerSwitch("cancel"),
+			[answerSwitch],
+		);
 
 		const onKeyDown = useCallback<React.KeyboardEventHandler<HTMLDivElement>>(
 			(e) => {

@@ -1387,13 +1387,14 @@ function AppContent() {
 		selectTerminal: handleSelectTerminal,
 		dispatchTo: createScopedWorkspaceDispatch,
 		workAreaWidth,
-		requestTerminalFocus: (terminalSessionId) => {
-			// The sheet's focus trap would take the focus back.
-			setNoteSheetOpen(false);
-			terminalFocus.requestTerminalFocus(terminalSessionId);
-		},
+		requestTerminalFocus: terminalFocus.requestTerminalFocus,
 		openRunInOverlay: openRunInInsights,
-		closeInsights,
+		closeInsights: () => {
+			// The sheet would show the note of the session gone to, and its focus
+			// trap would keep the focus.
+			setNoteSheetOpen(false);
+			closeInsights();
+		},
 		showError: (message) => {
 			// The screens before a workspace is open have no toasts.
 			if (!notifyToast(message)) setError(message);

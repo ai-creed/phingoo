@@ -5,6 +5,7 @@ import { logRendererShellEvent } from "../../features/terminals/logic/shell-even
 import { findWorkspaceForWorktree } from "../../features/workspace/logic/focus-target";
 import { paneOfTerminal } from "../../features/workspace/logic/terminal-places";
 import { logBindingChange } from "../logging/log-binding-change";
+import { isDialogOpen } from "../logic/open-dialog";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 import type { UseTerminalRuntime } from "./use-terminal-runtime";
 import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
@@ -31,7 +32,13 @@ type Choice = {
 	onSelected?: () => void;
 };
 
+type Picker = (workspace: AppWorkspace) => Choice;
+
 const TERMINAL_GONE = "Its terminal is not there any more.";
+
+function refuseUnderDialog() {
+	if (isDialogOpen()) throw new Error("A dialog is open in the main window.");
+}
 
 export type SelectedPane = {
 	workspaceId: string;
@@ -74,6 +81,7 @@ export type UseWorktreeSelection = {
  * - `handleSelectTerminal` does the same for the worktree whose pane shows a
  *   terminal. Without a pane, or if it has ended and its session would open with
  *   another one in its place, it rejects before anything is shown.
+ *   These two are the jump's, and reject while a dialog is open.
  * - `handleFocusWorktree` is the voice assistant's: at once, without a question,
  *   and only in a workspace that is loaded.
  */
@@ -161,7 +169,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		async (
 			workspaceId: string,
 			/** Is asked anew at each step, and throws if there is nothing to select. */
-			pick: (workspace: AppWorkspace) => Choice,
+			pick: Picker,
 			prepare?: (workspaceId: string) => Promise<void>,
 		): Promise<void> => {
 			const { workspacesById: known } = appWorkspacesRef.current;
@@ -216,6 +224,26 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 		],
 	);
 
+	/**
+	 * For a jump. It comes from another window, so unlike a click on a row also
+	 * under a dialog, which would keep the focus and act on what is selected then.
+	 */
+	const jumpIn = useCallback(
+		async (
+			workspaceId: string,
+			pick: Picker,
+			prepare?: (workspaceId: string) => Promise<void>,
+		): Promise<void> => {
+			refuseUnderDialog();
+			const pickUncovered: Picker = (workspace) => {
+				refuseUnderDialog();
+				return pick(workspace);
+			};
+			await selectIn(workspaceId, pickUncovered, prepare);
+		},
+		[selectIn],
+	);
+
 	const handleSelectSidebarWorktree = useCallback(
 		(workspaceId: string, worktreeId: string) =>
 			selectIn(workspaceId, () => ({ worktreeId })),
@@ -232,11 +260,11 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 
 	const handleSelectMainWorktree = useCallback(
 		(workspaceId: string, onSelected?: () => void) =>
-			selectIn(workspaceId, ({ worktrees }) => ({
+			jumpIn(workspaceId, ({ worktrees }) => ({
 				worktreeId: worktrees.find((entry) => entry.isMain)?.id,
 				onSelected,
 			})),
-		[selectIn],
+		[jumpIn],
 	);
 
 	const handleSelectTerminal = useCallback(
@@ -248,7 +276,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			/** Not looked up if an open session shows the terminal. */
 			let lookedUp: "failed" | (() => TerminalSession[]) | undefined;
 
-			const pick = (workspace: AppWorkspace): Choice => {
+			const pick: Picker = (workspace) => {
 				if (lookedUp === "failed") {
 					throw new Error("The running terminals could not be listed.");
 				}
@@ -289,9 +317,9 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				await sessionsOpened(loadedId);
 			};
 
-			return selectIn(workspaceId, pick, lookUp);
+			return jumpIn(workspaceId, pick, lookUp);
 		},
-		[appWorkspacesRef, sessionsOpened, listRunning, selectIn],
+		[appWorkspacesRef, sessionsOpened, listRunning, jumpIn],
 	);
 
 	const handleFocusWorktree = useCallback(
