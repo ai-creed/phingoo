@@ -173,6 +173,9 @@ function numbersOf(seed: number) {
 	};
 }
 
+/** Within a step in which a call fails: then only `check` holds. */
+let isDisturbed = false;
+
 /**
  * A step fails if no known folder opens its workspace, and only then. A move that
  * is held says so.
@@ -184,11 +187,12 @@ const expectFailure = (isExpected: boolean) => {
 			(message) =>
 				!(three.hasUnsaved() && message.includes("has unsaved text")),
 		);
+	if (isDisturbed) return;
 	expect(failures, "failures").toHaveLength(isExpected ? 1 : 0);
 };
 /** If a known folder opens a workspace, its root does. */
 const expectRootOpens = (name: Name) => {
-	if (three.isKnown(name)) {
+	if (!isDisturbed && three.isKnown(name)) {
 		expect(three.at(three.root(name)), `what the root of ${name} opens`).toBe(
 			name,
 		);
@@ -203,15 +207,22 @@ const listAll = (name: Name) => {
 	if (three.isHeld(name) || !three.isKnown(name)) return;
 	if (three.hasUnlisted(name)) three.repair(name);
 };
+/**
+ * Another one: a worktree that has moved by itself is only followed by an add of
+ * its own folder. If the root is gone with it and another folder is added, the
+ * session ends.
+ */
+const wouldLeaveOutside = (path: string, name: Name) =>
+	path !== three.outside[name] &&
+	three.isLeftOutside(name) &&
+	three.at(three.root(name)) !== name;
 const add = async (path: string, name: Name) => {
+	if (wouldLeaveOutside(path, name)) return;
 	listAll(name);
-	const isInTheWay = NAMES.some(
-		(each) =>
-			each !== name && three.root(each) === path && !three.isKnown(each),
-	);
+	const isThere = three.at(path) === name;
 	await three.app.add(path);
-	expectFailure(isInTheWay);
-	if (!isInTheWay) expectRootOpens(name);
+	expectFailure(!isThere);
+	if (isThere) expectRootOpens(name);
 };
 const load = async (name: Name, by: "header" | "hydrate") => {
 	const isExpected = !three.isLoaded(name) && !three.isKnown(name);
@@ -227,8 +238,14 @@ const load = async (name: Name, by: "header" | "hydrate") => {
  * of another one if the link leads to it.
  */
 const wouldStartWithoutActive = () => !three.isKnown(three.active());
+/**
+ * A limit: the state file has only the root. So a session of a worktree outside
+ * that has not followed to it waits at the former place after a start.
+ */
+const wouldForgetOutside = () =>
+	NAMES.some((name) => three.isLinked(name) && three.isBehind(name));
 const start = async (begin: () => Promise<void>) => {
-	if (wouldStartWithoutActive()) return;
+	if (wouldStartWithoutActive() || wouldForgetOutside()) return;
 	const was = three.active();
 	await begin();
 	expect(three.app.startupError()).toBeNull();
@@ -243,9 +260,14 @@ const steps: Record<
 > = {
 	"rename the folder": (name, number) =>
 		three.rename(name, number < 250 ? `${name}3` : undefined),
-	"repair the worktree": (name) => void three.repair(name),
+	// Only if it is the root: in any other case its session ends, see above.
+	"rename the folder outside": (name) => {
+		if (three.isLinked(name)) three.renameOutside(name);
+	},
+	"repair the worktrees": (name) => void three.repair(name),
 	"lead the link to": (name) => three.leadLinkTo(name),
 	"add the folder": (name) => add(three.folders[name], name),
+	"add the folder outside": (name) => add(three.outside[name], name),
 	"add the link": async () => {
 		const name = three.at(three.link);
 		if (name) await add(three.link, name);
@@ -260,10 +282,21 @@ const steps: Record<
 		expectFailure(isExpected);
 		expectRootOpens(name);
 	},
+	"a call fails": async (name, number) => {
+		const step = asking[Math.floor(number / 2) % asking.length];
+		three.failOnce(number % 2 ? "openRepository" : "listWorktrees");
+		isDisturbed = true;
+		try {
+			await steps[step](name, number);
+		} finally {
+			isDisturbed = false;
+			three.failOnce(null);
+		}
+	},
 	"select a worktree": (_, number) => three.select(number),
 	"type a note": (_, number) => three.type(`typed ${number}`),
 	"type unsaved text": async (_, number) => {
-		if (!three.hasUnsaved()) await three.select(1);
+		if (!three.hasUnsaved()) await three.select(1 + (number % 2));
 		await three.edit(`unsaved ${number}`);
 	},
 	save: () => three.save(),
@@ -271,23 +304,35 @@ const steps: Record<
 	"reload the window": () => start(three.reload),
 };
 
+/** Those that ask the main process to open or to list. */
+const asking = [
+	"add the folder",
+	"add the folder outside",
+	"add the link",
+	"open by the header",
+	"load in the background",
+	"refresh",
+];
+
 /** Together they lead to a move that is held, and to what can follow on it. */
 const often = [
 	"type unsaved text",
 	"rename the folder",
+	"rename the folder outside",
 	"add the folder",
-	"repair the worktree",
+	"add the folder outside",
+	"repair the worktrees",
 	"refresh",
 ];
 
 /**
- * A few that get to a held move, a link that leads elsewhere or nowhere, and a
- * start in between. For many: ONE_ROOT_ORDERS=1000, from ONE_ROOT_FIRST on.
+ * Each of these has failed on some earlier state of the code. For many others:
+ * ONE_ROOT_ORDERS=1000, from ONE_ROOT_FIRST on.
  */
 const { ONE_ROOT_ORDERS: length, ONE_ROOT_FIRST: first = 1 } = process.env;
 const orders = length
 	? Array.from({ length: Number(length) }, (_, index) => Number(first) + index)
-	: [12, 24, 53, 65, 105, 133, 163, 956];
+	: [2, 19, 24, 56, 65, 79, 2269, 2474];
 
 it.each(orders)(
 	"the roots agree and nothing changes its repository in the random order %i",

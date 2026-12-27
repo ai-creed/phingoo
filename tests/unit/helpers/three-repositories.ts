@@ -5,7 +5,7 @@ import {
 	rmSync,
 	symlinkSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { cleanup, screen } from "@testing-library/react";
 import { expect } from "vitest";
 import type { PersistedSavedWorkspace } from "../../../shared/models/persisted-workspace-state";
@@ -33,7 +33,8 @@ const placesOf = (name: Name) =>
 /**
  * The app with three workspaces that were saved, on top of real git: each has a
  * worktree inside the main folder and one outside of it. `a` was opened at
- * `rootOfA`, and is on the screen. A folder is renamed from `a` to `a2` and back.
+ * `rootOfA`, and is on the screen, `c` at its worktree outside. A folder is
+ * renamed from `a` to `a2` and back, the one outside from `out-a` to `out-a2`.
  *
  * `check` holds the app to one rule. The window, the main process and the state
  * file name the same root for a workspace. No session, note, review comment,
@@ -45,6 +46,7 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 	const at = (...path: string[]) => join(real.dir, ...path);
 	const link = at("link");
 	const folders: Record<Name, string> = { a: at("a"), b: at("b"), c: at("c") };
+	const outside = { ...folders };
 	const ids = {} as Record<Name, string>;
 	const first = {} as Record<Name, PersistedSavedWorkspace>;
 	symlinkSync(folders.a, link);
@@ -52,8 +54,8 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 	/** The worktree that a path is, or was before its repository was renamed. */
 	const placeOf = (path: string): Place => {
 		const [folder, inside] = path.slice(real.dir.length + 1).split("/");
-		const outside = folder.match(/^out-(.)$/);
-		if (outside) return `${outside[1] as Name} outside`;
+		const [, name] = folder.match(/^out-(.)/) ?? [];
+		if (name) return `${name as Name} outside`;
 		return `${folder[0] as Name} ${inside ? "inside" : "main"}`;
 	};
 
@@ -69,14 +71,19 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 	let unsaved: { place: Place; text: string } | null = null;
 
 	for (const name of NAMES) {
+		outside[name] = at(`out-${name}`);
 		const paths = [
 			folders[name],
 			join(folders[name], "trees", "i"),
-			at(`out-${name}`),
+			outside[name],
 		];
 		makeRepository(paths[0], ...paths.slice(1));
 		ids[name] = await real.workspaceAt(folders[name]);
-		const root = name === "a" && rootOfA === "link" ? link : folders[name];
+		const root = {
+			a: rootOfA === "link" ? link : folders.a,
+			b: folders.b,
+			c: outside.c,
+		}[name];
 		const saved = savedWithTerminals(ids[name], root, paths, paths[0]);
 		saved.repoId = saved.snapshot.repoId = ids[name].replace("workspace:", "");
 		first[name] = saved;
@@ -109,14 +116,31 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 			: persistedSnapshot!;
 	};
 	const sessionsOf = (name: Name) => saved(name).snapshot.worktreeSessions;
-	const leadsTo = (name: Name, path: string) =>
-		existsSync(path) && realpathSync(path) === folders[name];
+	/** A linked worktree leads nowhere until git is told of a new main folder. */
+	const leadsTo = (name: Name, path: string) => {
+		if (!existsSync(path)) return false;
+		try {
+			const [gitDir] = git(path, "rev-parse", "--git-common-dir").split("\n");
+			return (
+				realpathSync(resolve(path, gitDir)) === join(folders[name], ".git")
+			);
+		} catch {
+			return false;
+		}
+	};
+	const openedAt = (name: Name) => {
+		const { repository, sessionsRoot } = entry(name);
+		return sessionsRoot ?? repository.realPath ?? repository.rootPath;
+	};
+	/** Whether a workspace was opened at its worktree outside the main folder. */
+	const isLinked = (name: Name) => placeOf(openedAt(name)).endsWith("outside");
 	/** Whether one of its known folders still opens a workspace. */
 	const isKnown = (name: Name) => {
-		const { repository, sessionsRoot } = entry(name);
-		const [{ worktreeId }] = sessionsOf(name);
-		return [repository.rootPath, worktreeId, sessionsRoot].some(
-			(path) => !!path && leadsTo(name, path),
+		const second = isLinked(name)
+			? openedAt(name)
+			: sessionsOf(name)[0].worktreeId;
+		return [entry(name).repository.rootPath, second].some((path) =>
+			leadsTo(name, path),
 		);
 	};
 
@@ -131,6 +155,19 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 		return Object.keys(opened).some(
 			(id) => !listed.split("\n").includes(`worktree ${id}`),
 		);
+	};
+
+	const nextName = (was: string, name: string) =>
+		was === at(name) ? `${name}2` : name;
+	const move = (was: string, to: string) => {
+		const is = at(to);
+		renameSync(was, is);
+		for (const [path, file] of Object.entries(backend.files)) {
+			if (!path.startsWith(`${was}/`)) continue;
+			delete backend.files[path];
+			backend.files[is + path.slice(was.length)] = file;
+		}
+		return is;
 	};
 
 	const startAgain = async () => {
@@ -162,7 +199,7 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 			byPlace(({ worktreeId }) => worktreeId),
 		);
 
-		const opened = entry(name).workspaceState?.sessionsByWorktreeId;
+		const { workspaceState, worktrees } = entry(name);
 		for (const { worktreeId, processSessions } of sessions) {
 			const place = placeOf(worktreeId);
 			const running = processSessions
@@ -172,8 +209,13 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 				running.map((id) => terminals[id]),
 				`terminals in ${place}`,
 			).toEqual(running.map(() => place));
-			// The terminals of a session that has to wait end.
-			if (opened?.[worktreeId]) {
+			// Only those of a session end that waits, in a loaded workspace, for git
+			// to list its worktree.
+			const isWaiting =
+				workspaceState &&
+				!workspaceState.sessionsByWorktreeId[worktreeId] &&
+				!worktrees.some(({ id }) => id === worktreeId);
+			if (!isWaiting) {
 				expect(running, `terminals of ${place}`).toEqual(
 					expect.arrayContaining(panes[place] ?? []),
 				);
@@ -199,14 +241,17 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 		).toEqual([...NAMES]);
 		for (const name of NAMES) {
 			const root = entry(name).repository.rootPath;
+			// The main process knows no workspace that was not opened since it
+			// started. A link of another one can have it open one whose linked
+			// worktree is away: then it cannot go back to there.
+			const isAway = isLinked(name) && !isKnown(name);
 			const inMain = real.registry
 				.listEntries()
-				.find(({ workspaceId }) => workspaceId === ids[name]);
+				.find(({ workspaceId }) => workspaceId === ids[name] && !isAway);
 			expect(
 				{
 					stateFile: saved(name).repositoryPath,
 					snapshot: saved(name).snapshot.repositoryPath,
-					// It knows no workspace that was not opened since it started.
 					main: inMain?.repository.rootPath ?? root,
 				},
 				`roots of ${name}`,
@@ -249,11 +294,20 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 		},
 		ids,
 		folders,
+		outside,
 		link,
 		active,
 		check,
+		isLinked,
 		isKnown,
 		hasUnlisted,
+		/** Whether the root of a workspace has gone ahead of its sessions. */
+		isBehind: (name: Name) => !!entry(name).sessionsRoot,
+		/** Whether its session outside is still where the worktree was before. */
+		isLeftOutside: (name: Name) =>
+			!sessionsOf(name).some(
+				({ worktreeId, note }) => note !== "" && worktreeId === outside[name],
+			),
 		root: (name: Name) => entry(name).repository.rootPath,
 		isLoaded: (name: Name) => !!entry(name).workspaceState,
 		/** Which repository a path leads to by now. */
@@ -268,25 +322,26 @@ export async function startWithThree(rootOfA: "link" | "folder") {
 				({ worktreeId, note }) => note !== "" && placeOf(worktreeId) === place,
 			)?.note,
 
-		rename: (name: Name, to?: string) => {
-			const was = folders[name];
-			const is = at(to ?? (was === at(name) ? `${name}2` : name));
-			renameSync(was, is);
-			folders[name] = is;
-			for (const [path, file] of Object.entries(backend.files)) {
-				if (!path.startsWith(`${was}/`)) continue;
-				delete backend.files[path];
-				backend.files[is + path.slice(was.length)] = file;
-			}
+		rename: (name: Name, to = nextName(folders[name], name)) => {
+			folders[name] = move(folders[name], to);
 		},
-		/** Git lists the inner worktree where it is now. */
+		renameOutside: (name: Name) => {
+			outside[name] = move(
+				outside[name],
+				nextName(outside[name], `out-${name}`),
+			);
+		},
+		/** Git lists both linked worktrees where they are now. */
 		repair: (name: Name) =>
 			git(
 				folders[name],
 				"worktree",
 				"repair",
 				join(folders[name], "trees", "i"),
+				outside[name],
 			),
+		/** The next call of this kind fails, whoever makes it. */
+		failOnce: real.failOnce,
 		deleteInside: (name: Name) =>
 			rmSync(join(folders[name], "trees", "i"), { recursive: true }),
 		/** Repairs and adds as the banner of a held move says. */
