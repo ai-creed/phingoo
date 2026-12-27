@@ -51,19 +51,38 @@ const steps = {
 		backend.worktrees = { [B]: treesOfB() };
 		return app.refresh();
 	},
-	"worktree removed": (app: App) => app.removeWorktree(LINKED),
+	// The list that the dialog waits for only delays the press of its button, and
+	// this step comes at every moment anyway. The removal's own list is held.
+	"worktree removed": async (app: App) => {
+		const { holds } = backend;
+		backend.holds = holds.filter((call) => call !== "list terminals");
+		await app.askToRemoveWorktree(LINKED);
+		backend.holds = holds;
+		await app.confirmRemoval();
+	},
 	"workspace removed": (app: App) => app.remove(B),
 	"workspace added again": (app: App) => app.add(MAIN_B),
 };
 type Step = keyof typeof steps;
 
-/** What is wrong once nothing is under way any more. */
-function faults(app: App, done: Step[]): string[] {
+/**
+ * What is wrong once nothing is under way any more. `isBack` tells whether the
+ * workspace was added after its removal had taken place.
+ */
+function faults(app: App, done: Step[], isBack: boolean): string[] {
 	const found = app.hidden().map((id) => `${id} runs without a pane`);
+	if (
+		(done.includes("worktree removed") || done.includes("worktree goes")) &&
+		(app.session(B, LINKED) ||
+			backend.worktrees[B].some(({ id }) => id === LINKED))
+	) {
+		found.push("the worktree is still there");
+	}
+	if (done.includes("workspace removed") && !isBack && app.entry(B)) {
+		found.push("the workspace is still there");
+	}
 	const panes = app.processes(B);
-	const isPaneKept =
-		done.every((step) => step === "restart") ||
-		done.includes("workspace added again");
+	const isPaneKept = done.every((step) => step === "restart") || isBack;
 	if (panes.length !== (isPaneKept ? 1 : 0)) {
 		found.push(`${panes.length} panes`);
 	}
@@ -82,7 +101,9 @@ function faults(app: App, done: Step[]): string[] {
 	return found;
 }
 
-describe("a pane belongs to whoever asked for it last", () => {
+const manyOrders = { timeout: 30_000 };
+
+describe("a pane belongs to whoever asked for it last", manyOrders, () => {
 	it.each<[Step[], Parameters<typeof start>[0]]>([
 		[["restart"], {}],
 		[["restart", "restart"], {}],
@@ -117,6 +138,7 @@ describe("a pane belongs to whoever asked for it last", () => {
 			await app.header(B);
 			const left = [...todo];
 			const order: string[] = [];
+			let isBack = false;
 			while (backend.held.length + left.length > 0) {
 				const { held } = backend;
 				const choice = choose(held.length + Math.min(left.length, 1));
@@ -126,10 +148,13 @@ describe("a pane belongs to whoever asked for it last", () => {
 				} else {
 					const step = left.shift()!;
 					order.push(step);
+					// While the removal still waits for the list, an add only shows the
+					// workspace, and the removal is yet to come.
+					isBack = step === "workspace added again" && !app.entry(B);
 					await steps[step](app);
 				}
 			}
-			const found = faults(app, todo);
+			const found = faults(app, todo, isBack);
 			if (found.length > 0) wrong.push(`${order.join(", ")}: ${found}`);
 			app.unmount();
 		});

@@ -41,9 +41,15 @@ const git = (cwd: string, ...args: string[]) =>
 		{ cwd, stdio: "ignore" },
 	);
 
-// The window takes a listing that comes before the answer to an opening for one
-// of the folder before (`readWorktrees` in use-workspace-lifecycle).
-it("no listing of a new root is answered before the opening that sets it", async () => {
+type Opened = { workspaceId: string; repository: Repository };
+
+/** Asks the main process, like the window does. */
+const ask = async <T>(channel: string, payload: object) =>
+	(await handlers.get(channel)!(null, payload)) as T;
+const open = (path: string) =>
+	ask<Opened>("workspace:openRepository", { path });
+
+function register(): WorkspaceRegistryService {
 	const workspaceRegistry = new WorkspaceRegistryService();
 	registerIpcHandlers({ webContents: {} } as never, {
 		workspacePersistence: {} as never,
@@ -54,19 +60,39 @@ it("no listing of a new root is answered before the opening that sets it", async
 		getCortexEnabled: () => false,
 		resolveCortexBinary: async () => null,
 	});
-	const open = async (path: string) =>
-		(await handlers.get("workspace:openRepository")!(null, { path })) as {
-			workspaceId: string;
-			repository: Repository;
-		};
-	const list = async (workspaceId: string) =>
-		(await handlers.get("repository:listWorktrees")!(null, {
-			workspaceId,
-		})) as Worktree[];
+	return workspaceRegistry;
+}
+
+function makeRepository(): string {
 	const main = join(dir, "repo");
-	mkdirSync(main);
+	mkdirSync(main, { recursive: true });
 	git(main, "init", "-q");
 	git(main, "commit", "-q", "--allow-empty", "-m", "first");
+	return main;
+}
+
+// A removal of a workspace waits for this list. An add that the operator begins
+// after it must not be the first to finish (use-workspace-removal).
+it("a list of terminals is answered before an opening that is asked for later", async () => {
+	register();
+	const main = makeRepository();
+	const answers: string[] = [];
+	await Promise.all([
+		ask("terminals:list", { workspaceId: "w" }).then(() =>
+			answers.push("listed"),
+		),
+		open(main).then(() => answers.push("opened")),
+	]);
+	expect(answers).toEqual(["listed", "opened"]);
+});
+
+// The window takes a listing that comes before the answer to an opening for one
+// of the folder before (`readWorktrees` in use-workspace-lifecycle).
+it("no listing of a new root is answered before the opening that sets it", async () => {
+	const workspaceRegistry = register();
+	const list = (workspaceId: string) =>
+		ask<Worktree[]>("repository:listWorktrees", { workspaceId });
+	const main = makeRepository();
 	const { workspaceId } = await open(main);
 	const moved = join(dir, "moved");
 	renameSync(main, moved);
