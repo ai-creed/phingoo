@@ -21,6 +21,10 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { AutoRun, AutoRunShow } from "../../shared/models/auto-run";
+import {
+	AUTO_RUNS_ON_JUMP,
+	type AutoRunJump,
+} from "../../shared/contracts/auto-runs";
 import type { PhingooDesktopApi } from "../../shared/contracts/commands";
 import { phingooOrigin } from "../../shared/contracts/terminal-env";
 import {
@@ -49,6 +53,7 @@ import {
 } from "./helpers/auto-runs";
 import {
 	activeElementIn,
+	addWorkspaceByPath,
 	ensureViewerClosed,
 	expectLine,
 	expectPresentation,
@@ -64,7 +69,7 @@ import {
 	visibleTerminalSessionId,
 	WIDE_WORK_AREA,
 } from "./helpers/companion";
-import { git } from "./helpers/repo-git";
+import { git, moveRepo } from "./helpers/repo-git";
 import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
 const PEEK = "live session · last screen · read-only";
@@ -783,6 +788,67 @@ test.describe("auto-runs board", () => {
 			h.app = undefined;
 			other.cleanup();
 		}
+	});
+
+	test("a jump finds the supervisor's terminal after its workspace has moved", async () => {
+		h = setUp();
+		await launch(h);
+		await openRepo(h);
+		await selectSession(h.page, featureSessionButton(h.page));
+		const terminal = await visibleTerminalSessionId(h.page);
+		await selectSession(h.page, mainSessionButton(h.page));
+
+		h.repo = moveRepo(h.repo);
+		await addWorkspaceByPath(h.page, h.repo.repoPath);
+		const run = runIn(h.repo, {
+			id: runId("a1"),
+			name: "supervised-before-the-move",
+			worktree: join(h.repo.repoPath, ".worktrees", "gone"),
+			supervisor: terminalOrigin(terminal),
+		});
+		h.stub.writeAutoRuns(answers([run]));
+		await openRunsTab(h.page);
+		await expectBoard(h.page, [run.id]);
+		await boardRow(h.page, run.id).click();
+		await runView(h.page)
+			.getByRole("button", { name: /^go to .* · terminal$/ })
+			.click();
+
+		await expect(dashboard(h.page)).toHaveCount(0);
+		await expect(featureSessionButton(h.page)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+		await expectTerminalFocused(h.page, terminal, "supervises-on");
+	});
+
+	test("a jump that cannot be carried out says so above insights", async () => {
+		h = setUp();
+		h.stub.writeAutoRuns(answers([]));
+		await launch(h);
+		await openRepo(h);
+		await openRunsTab(h.page);
+
+		await h.app!.evaluate(
+			({ BrowserWindow }, [channel, target]) => {
+				BrowserWindow.getAllWindows()[0]!.webContents.send(channel, target);
+			},
+			[
+				AUTO_RUNS_ON_JUMP,
+				{
+					kind: "terminal",
+					workspaceId: "workspace:gone",
+					worktreeId: "/gone",
+					terminalSessionId: "gone",
+				} satisfies AutoRunJump,
+			] as const,
+		);
+
+		// The trial click needs it to lie on top.
+		await h.page
+			.getByText("Could not go to the session.")
+			.click({ trial: true });
+		await expect(dashboard(h.page)).toBeVisible();
 	});
 
 	test("a canceled jump leaves insights and the selection as they were", async () => {

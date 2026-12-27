@@ -364,6 +364,19 @@ export async function selectSession(
 	});
 }
 
+export async function addWorkspaceByPath(
+	page: Page,
+	repoPath: string,
+): Promise<void> {
+	await page
+		.getByRole("button", { name: "Load workspace", exact: true })
+		.click();
+	const path = page.locator("#load-workspace-path");
+	await path.fill(repoPath);
+	await page.getByRole("button", { name: "Load", exact: true }).click();
+	await expect(path).toHaveCount(0);
+}
+
 const activePanel = (page: Page) => page.locator('[data-active="true"]');
 
 /** Chooses a layout with the viewer closed and starts a shell in every empty slot. */

@@ -16,7 +16,6 @@ import {
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
-	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -25,8 +24,12 @@ import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { closeApp } from "./fixtures/close-app";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
-import { selectSession, sessionNav } from "./helpers/companion";
-import { git } from "./helpers/repo-git";
+import {
+	addWorkspaceByPath,
+	selectSession,
+	sessionNav,
+} from "./helpers/companion";
+import { git, moveRepo } from "./helpers/repo-git";
 import { ensureReviewRailOpen } from "./helpers/review-overlay";
 
 let app: ElectronApplication | undefined;
@@ -156,15 +159,7 @@ const terminalsOf = (repo: TestRepo) =>
 		return terminals.map(({ worktreeId }) => worktreeId);
 	}, repo.repoPath);
 
-async function addByPath(repo: TestRepo) {
-	await page
-		.getByRole("button", { name: "Load workspace", exact: true })
-		.click();
-	const path = page.locator("#load-workspace-path");
-	await path.fill(repo.repoPath);
-	await page.getByRole("button", { name: "Load", exact: true }).click();
-	await expect(path).toHaveCount(0);
-}
+const addByPath = (repo: TestRepo) => addWorkspaceByPath(page, repo.repoPath);
 
 /** In the inline editor. Resolves to its text. */
 async function openReadme() {
@@ -244,15 +239,8 @@ test("an unsaved edit goes along when its repository has moved, and is saved the
 	await expect(dirtyBar()).toBeVisible();
 
 	const oldPath = repoA.repoPath;
-	const movedPath = `${oldPath}-moved`;
-	renameSync(oldPath, movedPath);
-	repoA = {
-		repoPath: movedPath,
-		worktreePath: repoA.worktreePath.replace(oldPath, movedPath),
-		cleanup: () => rmSync(movedPath, { recursive: true, force: true }),
-	};
-	// Until then git names the linked worktree by its old path.
-	git(movedPath, "worktree", "repair", repoA.worktreePath);
+	repoA = moveRepo(repoA);
+	const { repoPath: movedPath } = repoA;
 	await addByPath(repoA);
 	await expect(mainOf(repoA)).toHaveAttribute("data-selected", "true");
 	await expect(question()).toHaveCount(0);
@@ -322,5 +310,61 @@ test("a click on the header of a loaded workspace opens the session it shows, an
 	await openNote();
 	await expect(note()).toHaveValue("typed since");
 	expect(await terminalsOf(repoB)).toEqual([repoB.repoPath]);
+	expect(await terminalsOf(repoA)).toEqual([repoA.repoPath]);
+});
+
+test("after a reload of the window a workspace is not removed with its running terminal unless the operator says so", async () => {
+	await launch("stateEagerTerminalsLazy");
+	await headerOf(repoB).click();
+	await expect.poll(() => terminalsOf(repoB)).toEqual([repoB.repoPath]);
+	await selectSession(page, mainOf(repoA));
+	// The reload finds what was saved by then.
+	await expect
+		.poll(
+			() => {
+				const saved = JSON.parse(readFileSync(statePath(), "utf8"));
+				const [a, b] = saved.workspaces;
+				const [main] = b.snapshot.worktreeSessions;
+				return {
+					showsA: saved.activeWorkspaceId === a.workspaceId,
+					namesTerminal: !!main.processSessions[0].terminalSessionId,
+				};
+			},
+			{ timeout: 15_000 },
+		)
+		.toEqual({ showsA: true, namesTerminal: true });
+
+	await page.reload();
+	await expect(mainOf(repoA)).toHaveAttribute("data-selected", "true", {
+		timeout: 30_000,
+	});
+	await expect(mainOf(repoB)).toBeVisible({ timeout: 30_000 });
+	expect(await terminalsOf(repoB)).toEqual([repoB.repoPath]);
+
+	/** Clicks the button that removes B and gives what the operator is asked. */
+	const removeB = async (answer: boolean) => {
+		const asked = await page.evaluateHandle((confirmed) => {
+			const questions: string[] = [];
+			window.confirm = (question) => {
+				questions.push(question ?? "");
+				return confirmed;
+			};
+			return questions;
+		}, answer);
+		await groupOf(repoB)
+			.getByRole("button", { name: /^Remove / })
+			.click();
+		await expect
+			.poll(() => asked.jsonValue())
+			.toEqual([expect.stringContaining("has 1 active terminal(s)")]);
+	};
+
+	await removeB(false);
+	await expect(mainOf(repoB)).toBeVisible();
+	expect(await terminalsOf(repoB)).toEqual([repoB.repoPath]);
+
+	await removeB(true);
+	await expect(groupOf(repoB)).toHaveCount(0);
+	await expect.poll(() => terminalsOf(repoB)).toEqual([]);
 	expect(await terminalsOf(repoA)).toEqual([repoA.repoPath]);
 });
