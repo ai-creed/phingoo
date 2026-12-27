@@ -29,10 +29,10 @@ export function panesIn({ workspaceState, persistedSnapshot }: Panes): Pane[] {
 }
 
 /** Of those that run, the ones without a pane: a floating shell after a reload. */
-export function terminalsWithoutPane<T extends Pick<TerminalSession, "id">>(
+export function terminalsWithoutPane(
 	workspace: Panes,
-	listed: T[] | null,
-): T[] {
+	listed: TerminalSession[] | null,
+): TerminalSession[] {
 	const named = new Set(
 		panesIn(workspace).map(({ terminalSessionId }) => terminalSessionId),
 	);
@@ -50,10 +50,10 @@ export function runningTerminals(
 ): Pick<Pane, "worktreeId" | "label">[] {
 	const isRunning = ({ terminalSessionId, status }: Pane) =>
 		!!terminalSessionId &&
+		status !== "exited" &&
 		(status === "running" ||
-			(listed
-				? listed.some(({ id }) => id === terminalSessionId)
-				: status !== "exited"));
+			!listed ||
+			listed.some(({ id }) => id === terminalSessionId));
 	return [
 		...panesIn(workspace).filter(isRunning),
 		...terminalsWithoutPane(workspace, listed).map(({ worktreeId }) => ({

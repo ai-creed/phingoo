@@ -241,6 +241,13 @@ describe("a worktree is removed", () => {
 		expect(app.namedInDialog()).toEqual(["claude", "shell 1"]);
 		await app.close(app.processes(B).at(-1)!.id);
 		expect(app.namedInDialog()).toEqual(["claude"]);
+		await app.dispatch(B, {
+			type: "session/updateProcessStatus",
+			processId: app.processes(B).at(-1)!.id,
+			status: "exited",
+			exitCode: 0,
+		});
+		expect(app.namedInDialog()).toEqual([]);
 	});
 
 	it("stops all of them, and only them", async () => {
