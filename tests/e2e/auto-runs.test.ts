@@ -29,6 +29,7 @@ import {
 } from "../../shared/contracts/auto-runs";
 import type { PhingooDesktopApi } from "../../shared/contracts/commands";
 import { phingooOrigin } from "../../shared/contracts/terminal-env";
+import { MOUNT_PENDING_TIMEOUT_MS } from "../../src/features/terminals/logic/agent-launch";
 import {
 	makeShow,
 	makeTurnPage,
@@ -56,6 +57,7 @@ import {
 import {
 	activeElementIn,
 	addWorkspaceByPath,
+	closeButton,
 	ensureViewerClosed,
 	expectLine,
 	expectPresentation,
@@ -216,6 +218,146 @@ async function expectTerminalFocused(
 	// The quotes keep the typed line itself from matching the printed one.
 	await page.keyboard.type(`echo ${marker.slice(0, 1)}""${marker.slice(1)}\n`);
 	await expectLine(page, terminalSessionId, marker);
+}
+
+/**
+ * "go to" of a run that sits on no worktree, in the window that insights is
+ * detached into.
+ */
+async function detachedGoTo(h: Harness, supervisor: string): Promise<Locator> {
+	const run = runIn(h.repo, {
+		id: runId("a1"),
+		name: "supervised",
+		worktree: join(h.repo.repoPath, ".worktrees", "gone"),
+		supervisor: terminalOrigin(supervisor),
+	});
+	h.stub.writeAutoRuns(answers([run]));
+	await openRunsTab(h.page);
+	const opened = h.app!.waitForEvent("window");
+	await dashboard(h.page).getByTitle("Detach into its own window").click();
+	const detached = await opened;
+	await showRunsTab(detached);
+	await expectBoard(detached, [run.id]);
+	await boardRow(detached, run.id).click();
+	return runView(detached).getByRole("button", {
+		name: /^go to .* · terminal$/,
+	});
+}
+
+const floatingShell = (page: Page) =>
+	page.getByTestId("floating-shell-popover");
+
+async function minimizeFloatingShell(page: Page): Promise<void> {
+	await page.getByTestId("floating-shell-minimize").click();
+	await expect(floatingShell(page)).toHaveCount(0);
+}
+
+/** Leaves it minimized; gives its terminal. */
+async function startFloatingShell(page: Page): Promise<string> {
+	await page.keyboard.press(`${MOD}+Shift+T`);
+	const popover = floatingShell(page);
+	await expect(popover).toBeVisible();
+	const terminal = (await popover
+		.locator(".shell-terminal-pane")
+		.getAttribute("data-terminal-session-id"))!;
+	await minimizeFloatingShell(page);
+	return terminal;
+}
+
+const editorText = (page: Page) =>
+	page.locator(".monaco-editor .view-lines").first();
+
+/** Needs the review rail; leaves NOTES.md unsaved. */
+async function typeInNotes(page: Page, text: string): Promise<void> {
+	await page.getByRole("tab", { name: "Files" }).click();
+	await page
+		.locator(".shell-list__item--tree")
+		.filter({ hasText: /^NOTES\.md/ })
+		.click();
+	await inViewer(page, "button").getByText("Source").click();
+	await editorText(page).click();
+	await page.keyboard.type(text);
+	await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
+}
+
+/** On a narrow window, where the view covers the terminals. */
+async function expectUnsaved(page: Page, text: string): Promise<void> {
+	await expectPresentation(page, "forced-full");
+	await expect(editorText(page)).toContainText(text);
+	await expect(page.getByTestId("editor-dirty-bar")).toBeVisible();
+}
+
+const unsavedQuestion = (page: Page) =>
+	page.getByRole("heading", { name: /unsaved changes/i });
+
+async function cancelUnsavedQuestion(page: Page): Promise<void> {
+	await expect(unsavedQuestion(page)).toBeVisible();
+	await page.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect(unsavedQuestion(page)).toHaveCount(0);
+}
+
+const TYPED = "typed-since-the-jump";
+
+/** Leaves the floating supervisor for a file, types there and comes back. */
+async function typeInNotesAndReturn(
+	page: Page,
+	supervisor: string,
+): Promise<void> {
+	await minimizeFloatingShell(page);
+	await ensureReviewRailOpen(page);
+	await typeInNotes(page, TYPED);
+	await page.locator(".floating-shell-pill__body").click();
+	await floatingShell(page).locator(".xterm").click();
+	await expectTerminalFocused(page, supervisor, "back-again");
+	await expectUnsaved(page, TYPED);
+}
+
+/** Lets the held shell start; gives its terminal once that has its pane. */
+async function releaseShell(
+	page: Page,
+	creations: Awaited<ReturnType<typeof holdIpc>>,
+): Promise<string> {
+	const before = await runningTerminals(page);
+	const started = async () =>
+		(await runningTerminals(page)).filter((id) => !before.includes(id));
+	await creations.release();
+	await expect.poll(started, { timeout: 15_000 }).toHaveLength(1);
+	const [terminal] = await started();
+	await expect(
+		page.locator(`[data-terminal-session-id="${terminal}"]`),
+	).toHaveCount(1);
+	return terminal!;
+}
+
+/** After `typeInNotesAndReturn`: neither the text nor the keyboard is lost. */
+async function expectNothingLost(
+	page: Page,
+	supervisor: string,
+): Promise<void> {
+	await expectTerminalFocused(page, supervisor, "still-here");
+	await expectUnsaved(page, TYPED);
+	await expect(unsavedQuestion(page)).toHaveCount(0);
+
+	// The floating shell lies over the button that closes the view.
+	await minimizeFloatingShell(page);
+	await closeButton(page).click();
+	await cancelUnsavedQuestion(page);
+	await expectUnsaved(page, TYPED);
+}
+
+/** Agent commands that only say that they ran; gives the env to launch with. */
+function fakeAgents({ home }: Harness): Record<string, string> {
+	const bin = join(home, "bin");
+	mkdirSync(bin);
+	for (const name of ["whisper", "claude", "codex"]) {
+		writeFileSync(join(bin, name), `#!/bin/sh\necho "started ${name}"\n`, {
+			mode: 0o755,
+		});
+	}
+	// A login shell on macOS puts the system's folders, and with them the
+	// operator's own agents, before a PATH that it inherits.
+	writeFileSync(join(home, ".zprofile"), `PATH='${bin}':"$PATH"\n`);
+	return { SHELL: "/bin/zsh", PHINGOO_FAKE_AGENT_CLIS: "claude,codex" };
 }
 
 /** Every process below `pid`, as "<pid> <command>". */
@@ -793,24 +935,7 @@ test.describe("auto-runs board", () => {
 		await selectSession(h.page, feature);
 		const supervising = await visibleTerminalSessionId(h.page);
 		await selectSession(h.page, main);
-		const run = runIn(h.repo, {
-			id: runId("a1"),
-			name: "supervised",
-			worktree: join(h.repo.repoPath, ".worktrees", "gone"),
-			supervisor: terminalOrigin(supervising),
-		});
-		h.stub.writeAutoRuns(answers([run]));
-
-		await openRunsTab(h.page);
-		const opened = h.app!.waitForEvent("window");
-		await dashboard(h.page).getByTitle("Detach into its own window").click();
-		const detached = await opened;
-		await showRunsTab(detached);
-		await expectBoard(detached, [run.id]);
-		await boardRow(detached, run.id).click();
-		const goTo = runView(detached).getByRole("button", {
-			name: /^go to .* · terminal$/,
-		});
+		const goTo = await detachedGoTo(h, supervising);
 
 		await h.page.getByRole("button", { name: "New session" }).click();
 		const dialog = h.page.getByRole("dialog", { name: "New session" });
@@ -1000,14 +1125,7 @@ test.describe("auto-runs board", () => {
 		await selectSession(h.page, featureSessionButton(h.page));
 		await expect.poll(savedSelection).toBe(h.repo.worktreePath);
 
-		await h.page.keyboard.press(`${MOD}+Shift+T`);
-		const popover = h.page.getByTestId("floating-shell-popover");
-		await expect(popover).toBeVisible();
-		const floating = (await popover
-			.locator(".shell-terminal-pane")
-			.getAttribute("data-terminal-session-id"))!;
-		await h.page.getByTestId("floating-shell-minimize").click();
-		await expect(popover).toHaveCount(0);
+		const floating = await startFloatingShell(h.page);
 		await selectSession(h.page, mainSessionButton(h.page));
 		// The reload finds what was saved by then.
 		await expect.poll(savedSelection).toBe(h.repo.repoPath);
@@ -1154,23 +1272,7 @@ test.describe("auto-runs board", () => {
 		const before = await runningTerminals(h.page);
 		expect(before).toContain(supervisor);
 
-		const run = runIn(h.repo, {
-			id: runId("a1"),
-			name: "supervised",
-			worktree: join(h.repo.repoPath, ".worktrees", "gone"),
-			supervisor: terminalOrigin(supervisor),
-		});
-		h.stub.writeAutoRuns(answers([run]));
-		await openRunsTab(h.page);
-		const opened = h.app!.waitForEvent("window");
-		await dashboard(h.page).getByTitle("Detach into its own window").click();
-		const detached = await opened;
-		await showRunsTab(detached);
-		await expectBoard(detached, [run.id]);
-		await boardRow(detached, run.id).click();
-		const goTo = runView(detached).getByRole("button", {
-			name: /^go to .* · terminal$/,
-		});
+		const goTo = await detachedGoTo(h, supervisor);
 
 		const creations = await holdIpc(h.app!, "terminals:create");
 		await goTo.click();
@@ -1180,19 +1282,9 @@ test.describe("auto-runs board", () => {
 
 		await ensureReviewRailOpen(h.page);
 		await expectPresentation(h.page, "forced-full");
-		await h.page.getByRole("tab", { name: "Files" }).click();
-		await h.page
-			.locator(".shell-list__item--tree")
-			.filter({ hasText: /^NOTES\.md/ })
-			.click();
-		await inViewer(h.page, "button").getByText("Source").click();
-		const text = h.page.locator(".monaco-editor .view-lines").first();
-		await text.click();
-		await h.page.keyboard.type("typed-meanwhile");
+		await typeInNotes(h.page, "typed-meanwhile");
 		const expectTextKept = async () => {
-			await expectPresentation(h.page, "forced-full");
-			await expect(text).toContainText("typed-meanwhile");
-			await expect(h.page.getByTestId("editor-dirty-bar")).toBeVisible();
+			await expectUnsaved(h.page, "typed-meanwhile");
 			await expect(feature).toHaveAttribute("data-selected", "true");
 		};
 		await expectTextKept();
@@ -1209,11 +1301,86 @@ test.describe("auto-runs board", () => {
 		await expectTextKept();
 
 		await goTo.click();
-		const question = h.page.getByRole("heading", { name: /unsaved changes/i });
-		await expect(question).toBeVisible();
-		await h.page.getByRole("button", { name: "Cancel", exact: true }).click();
-		await expect(question).toHaveCount(0);
+		await cancelUnsavedQuestion(h.page);
 		await expectTextKept();
+	});
+
+	test("a queued agent that starts after a jump leaves what was typed since", async () => {
+		test.setTimeout(120_000);
+		h = setUp();
+		await launch(h, { ...saveWorkspaces(h, [h.repo]), ...fakeAgents(h) });
+		const feature = featureSessionButton(h.page);
+		await selectSession(h.page, feature);
+		await expect(h.page.getByTestId("collab-status-pill")).toBeVisible({
+			timeout: 30_000,
+		});
+		await setWorkAreaWidth(h.app!, h.page, NARROW_WORK_AREA);
+		await h.page.clock.install();
+		const supervisor = await startFloatingShell(h.page);
+		const goTo = await detachedGoTo(h, supervisor);
+
+		await h.page.getByTestId("agent-launch-claude").click();
+		await expectLine(
+			h.page,
+			await visibleTerminalSessionId(h.page),
+			"started whisper",
+		);
+		// However slow the machine is, the queued one cannot come before the text.
+		const creations = await holdIpc(h.app!, "terminals:create");
+		await h.page.getByTestId("agent-launch-codex").click();
+		await expect(h.page.getByTestId("agent-queued-codex")).toBeVisible();
+		await goTo.click();
+		await expectTerminalFocused(h.page, supervisor, "arrived");
+		await typeInNotesAndReturn(h.page, supervisor);
+
+		await h.page.clock.fastForward(MOUNT_PENDING_TIMEOUT_MS);
+		await expect.poll(creations.waiting).toBe(1);
+		const late = await releaseShell(h.page, creations);
+		await expectLine(h.page, late, "started codex");
+		await expectNothingLost(h.page, supervisor);
+		await expect(feature).toHaveAttribute("data-selected", "true");
+	});
+
+	test("a first shell that starts after a jump leaves what was typed since", async () => {
+		test.setTimeout(120_000);
+		h = setUp();
+		const other = createSecondTestRepo();
+		try {
+			await launch(h);
+			await openRepo(h);
+			const feature = sessionNav(h.page)
+				.getByRole("group", { name: basename(h.repo.repoPath) })
+				.getByRole("button", { name: /feature-a/i });
+			await selectSession(h.page, feature);
+			await visibleTerminalSessionId(h.page);
+			const supervisor = await startFloatingShell(h.page);
+			const closeDocked = h.page.getByTestId("slot-close-0");
+			await closeDocked.click();
+			await h.page.getByRole("button", { name: "Close", exact: true }).click();
+			await expect(closeDocked).toHaveCount(0);
+			// A session that has lost its last docked shell starts one again only
+			// once another workspace has been loaded.
+			await addWorkspaceByPath(h.page, other.repoPath);
+			await expect(feature).toHaveAttribute("data-selected", "false");
+			await visibleTerminalSessionId(h.page);
+			await setWorkAreaWidth(h.app!, h.page, NARROW_WORK_AREA);
+			const goTo = await detachedGoTo(h, supervisor);
+
+			const creations = await holdIpc(h.app!, "terminals:create");
+			await goTo.click();
+			await expect(feature).toHaveAttribute("data-selected", "true");
+			await expectTerminalFocused(h.page, supervisor, "arrived");
+			await expect.poll(creations.waiting).toBe(1);
+			await typeInNotesAndReturn(h.page, supervisor);
+
+			await releaseShell(h.page, creations);
+			await expectNothingLost(h.page, supervisor);
+			await expect(feature).toHaveAttribute("data-selected", "true");
+		} finally {
+			await closeApp(h.app);
+			h.app = undefined;
+			other.cleanup();
+		}
 	});
 
 	test("a jump whose only session has just exited says so above insights", async () => {
@@ -1279,15 +1446,7 @@ test.describe("auto-runs board", () => {
 		const feature = featureSessionButton(h.page);
 		await selectSession(h.page, feature);
 		await ensureReviewRailOpen(h.page);
-		await h.page.getByRole("tab", { name: "Files" }).click();
-		await h.page
-			.locator(".shell-list__item--tree")
-			.filter({ hasText: /^NOTES\.md/ })
-			.click();
-		await inViewer(h.page, "button").getByText("Source").click();
-		await h.page.locator(".monaco-editor .view-lines").first().click();
-		await h.page.keyboard.type("unsaved");
-		await expect(h.page.getByTestId("editor-dirty-bar")).toBeVisible();
+		await typeInNotes(h.page, "unsaved");
 
 		await openRunsTab(h.page);
 		await expectBoard(h.page, [run.id]);
@@ -1295,10 +1454,7 @@ test.describe("auto-runs board", () => {
 		await runView(h.page)
 			.getByRole("button", { name: /^go to .* · terminal$/ })
 			.click();
-		const question = h.page.getByRole("heading", { name: /unsaved changes/i });
-		await expect(question).toBeVisible();
-		await h.page.getByRole("button", { name: "Cancel", exact: true }).click();
-		await expect(question).toHaveCount(0);
+		await cancelUnsavedQuestion(h.page);
 
 		await expect(runView(h.page)).toBeVisible();
 		await expect(feature).toHaveAttribute("data-selected", "true");
