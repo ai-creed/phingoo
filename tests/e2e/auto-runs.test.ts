@@ -11,6 +11,7 @@ import {
 import { execFileSync } from "node:child_process";
 import {
 	appendFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -84,8 +85,31 @@ const terminalOrigin = (terminalSessionId: string) => ({
 	since: "2026-12-09T19:12:00.000Z",
 });
 
-/** Saves workspaces for a start that loads only the first; gives its env. */
-function saveWorkspaces({ stub }: Harness, repos: TestRepo[]) {
+const runningTerminals = (page: Page) =>
+	page.evaluate(async () => {
+		const { terminals } = (window as unknown as BridgeWindow).phingoo;
+		return (await terminals.list()).map(({ id }) => id);
+	});
+
+const savedPane = (command: string) => ({
+	id: "saved-pane",
+	origin: "adHoc",
+	presetId: null,
+	label: "saved shell",
+	command,
+	pinned: false,
+	terminalSessionId: null,
+});
+
+/**
+ * Saves workspaces for a start that loads only the first; gives its env. The
+ * feature sessions have a pane with `featureCommand`, if there is one.
+ */
+function saveWorkspaces(
+	{ stub }: Harness,
+	repos: TestRepo[],
+	featureCommand?: string,
+) {
 	const workspaces = repos.map(({ repoPath, worktreePath }) => ({
 		workspaceId: `workspace:${repoPath}`,
 		repositoryPath: repoPath,
@@ -105,7 +129,10 @@ function saveWorkspaces({ stub }: Harness, repos: TestRepo[]) {
 				selectedChangedFilePath: null,
 				activeProcessSessionId: null,
 				nextAdHocNumber: 1,
-				processSessions: [],
+				processSessions:
+					featureCommand && worktreeId === worktreePath
+						? [savedPane(featureCommand)]
+						: [],
 			})),
 		},
 	}));
@@ -903,11 +930,99 @@ test.describe("auto-runs board", () => {
 			"data-selected",
 			"true",
 		);
-		const running = await h.page.evaluate(async () => {
-			const { terminals } = (window as unknown as BridgeWindow).phingoo;
-			return (await terminals.list()).map(({ id }) => id);
+		expect(await runningTerminals(h.page)).toContain(floating);
+	});
+
+	test("a jump whose terminal exits while the operator is asked about edits says so and starts nothing", async () => {
+		h = setUp();
+		const ran = join(h.home, "saved-command-ran");
+		const timesRun = () =>
+			existsSync(ran) ? readFileSync(ran, "utf8").split("\n").length - 1 : 0;
+		await launch(h, saveWorkspaces(h, [h.repo], `echo ran >> '${ran}'`));
+		const state = join(h.stub.userDataDir, "workspace-state.json");
+		const saved = () => {
+			const { snapshot } = JSON.parse(readFileSync(state, "utf8"))
+				.workspaces[0];
+			return {
+				selected: snapshot.selectedWorktreeId,
+				inFeature: snapshot.worktreeSessions
+					.find(
+						({ worktreeId }: { worktreeId: string }) =>
+							worktreeId === h.repo.worktreePath,
+					)
+					.processSessions.map(
+						({ terminalSessionId }: { terminalSessionId: string | null }) =>
+							terminalSessionId,
+					),
+			};
+		};
+		const main = mainSessionButton(h.page);
+		const feature = featureSessionButton(h.page);
+		await selectSession(h.page, feature);
+		await expect.poll(timesRun).toBe(1);
+		const supervisor = await visibleTerminalSessionId(h.page);
+		await selectSession(h.page, main);
+		// The reload finds what was saved by then.
+		await expect
+			.poll(saved)
+			.toEqual({ selected: h.repo.repoPath, inFeature: [supervisor] });
+
+		// The feature session is not opened again, while its terminal runs on.
+		await h.page.reload();
+		await expect(main).toHaveAttribute("data-selected", "true", {
+			timeout: 30_000,
 		});
-		expect(running).toContain(floating);
+		await visibleTerminalSessionId(h.page);
+		await ensureReviewRailOpen(h.page);
+		await h.page.getByRole("tab", { name: "Files" }).click();
+		await h.page
+			.locator(".shell-list__item--tree")
+			.filter({ hasText: /^README\.md/ })
+			.click();
+		await inViewer(h.page, "button").getByText("Source").click();
+		await h.page.locator(".monaco-editor .view-lines").first().click();
+		await h.page.keyboard.type("unsaved");
+		await expect(h.page.getByTestId("editor-dirty-bar")).toBeVisible();
+
+		const run = runIn(h.repo, {
+			id: runId("a1"),
+			name: "supervisor-that-exits",
+			worktree: join(h.repo.repoPath, ".worktrees", "gone"),
+			supervisor: terminalOrigin(supervisor),
+		});
+		h.stub.writeAutoRuns(answers([run]));
+		await openRunsTab(h.page);
+		await expectBoard(h.page, [run.id]);
+		await boardRow(h.page, run.id).click();
+		await runView(h.page)
+			.getByRole("button", { name: /^go to .* · terminal$/ })
+			.click();
+		const question = h.page.getByRole("heading", { name: /unsaved changes/i });
+		await expect(question).toBeVisible();
+
+		const others = (await runningTerminals(h.page)).filter(
+			(id) => id !== supervisor,
+		);
+		await h.page.evaluate(
+			(id) => (window as unknown as BridgeWindow).phingoo.terminals.stop(id),
+			supervisor,
+		);
+		// The exit is sent to the window before the answer that lacks the terminal.
+		await expect.poll(() => runningTerminals(h.page)).toEqual(others);
+		await h.page.getByRole("button", { name: "Discard", exact: true }).click();
+
+		await expect(
+			h.page.getByText(
+				"Could not go to the session. Its terminal is not there any more.",
+			),
+		).toBeVisible();
+		await expect(question).toHaveCount(0);
+		await expect(runView(h.page)).toBeVisible();
+		await expect(main).toHaveAttribute("data-selected", "true");
+		await expect(feature).toHaveAttribute("data-selected", "false");
+		// A shell that was started for the session would be listed by now.
+		expect(await runningTerminals(h.page)).toEqual(others);
+		expect(timesRun()).toBe(1);
 	});
 
 	test("a jump whose only session has just exited says so above insights", async () => {
