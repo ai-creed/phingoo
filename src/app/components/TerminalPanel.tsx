@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ProcessSession } from "../../../shared/models/process-session";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
 import type { Worktree } from "../../../shared/models/worktree";
@@ -142,6 +142,24 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 		}
 	}, [shownProcessId, activeProcessId, selectActiveProcess]);
 
+	const sessionOf = (process: ProcessSession | null) =>
+		process?.terminalSessionId
+			? (sessions.find((s) => s.id === process.terminalSessionId) ?? null)
+			: null;
+
+	// The panes that had no shell in the last commit. Nobody has just asked for one
+	// that gets its shell now, so it must not pull the focus out of an open floating
+	// shell. A new terminal has its shell from the start, and may.
+	const waitingRef = useRef<(string | null)[]>([]);
+	useEffect(() => {
+		waitingRef.current = slotProcessIds.filter(
+			(id) => id && !sessionOf(workspaceState.processSessionsById[id] ?? null),
+		);
+	});
+	const comesLateBehindFloatingShell = (processId: string) =>
+		!!activeSession?.expandedFloatingShellId &&
+		waitingRef.current.includes(processId);
+
 	// Per-process refit counters; bumping one tells that slot's pane to re-fit
 	// and scroll to the bottom (manual recovery for vanished shell text).
 	const [fitSignals, setFitSignals] = useState<Record<string, number>>({});
@@ -262,9 +280,7 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 						);
 					}
 					const process = workspaceState.processSessionsById[processId] ?? null;
-					const termSession = process?.terminalSessionId
-						? (sessions.find((s) => s.id === process.terminalSessionId) ?? null)
-						: null;
+					const termSession = sessionOf(process);
 					const isChild = slotIndex >= layout.masterSlots;
 					// Top-row slots have nothing stacked above them, so their
 					// header skips the bold separator border (see src/styles/modules/terminals.css).
@@ -381,7 +397,9 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 									focused={
 										process?.id === activeSession?.activeProcessSessionId
 									}
-									suppressAutoFocus={suppressAutoFocus}
+									suppressAutoFocus={
+										suppressAutoFocus || comesLateBehindFloatingShell(processId)
+									}
 									focusSignal={terminalFocusSignal}
 									focusRequest={focusRequest}
 									onFocusRequestDone={onFocusRequestDone}
