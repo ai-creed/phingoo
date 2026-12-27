@@ -44,6 +44,7 @@ import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
 import {
 	announceMovedWorktrees,
+	hasDirtyInlineEditors,
 	hasInlineEditorsRegistered,
 	runInlineEditorDirtyGate,
 } from "../../features/viewer/inline-editor-registry";
@@ -733,7 +734,9 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	 * Takes a loaded workspace to the path that it is opened at now. The sessions
 	 * of worktrees that have moved go there as they are, in one step, with their
 	 * terminals running and with unsaved text in the open editor. One that git
-	 * does not list there waits instead, and its terminals end.
+	 * does not list there waits instead, and its terminals end. With unsaved text
+	 * in it nothing goes anywhere: this throws, and the next refresh or add tries
+	 * again.
 	 */
 	const followTo = useCallback(
 		async ({ workspaceId, repository, worktrees }: OpenedRepository) => {
@@ -753,6 +756,24 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			);
 			const hasMoved = Object.keys(movedIds).length > 0;
 			if (rootPath === repository.rootPath && !hasMoved) return;
+			const isWaiting = (id: string) =>
+				movedIds[id] && !worktrees.some((each) => each.id === movedIds[id]);
+			if (
+				appWorkspacesRef.current.activeWorkspaceId === workspaceId &&
+				selectedWorktreeId &&
+				isWaiting(selectedWorktreeId) &&
+				hasDirtyInlineEditors()
+			) {
+				const shown = entry.worktrees.find(
+					({ id }) => id === selectedWorktreeId,
+				);
+				const folder =
+					worktrees.find(({ isMain }) => isMain)?.path ?? repository.rootPath;
+				throw block(
+					workspaceId,
+					`"${shown?.label}" has unsaved text, and git does not find that worktree in the new folder. Discard the edit, or run git worktree repair "${movedIds[selectedWorktreeId]}" in "${folder}", then add the folder again.`,
+				);
+			}
 			announceMovedWorktrees(movedIds);
 			dispatchAppWorkspaces({
 				type: "workspace/relocate",
@@ -761,8 +782,6 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				worktrees,
 				movedIds,
 			});
-			const isWaiting = (id: string) =>
-				movedIds[id] && !worktrees.some((each) => each.id === movedIds[id]);
 			await Promise.all([
 				rebaseReviewComments(movedIds),
 				discardPanes(
@@ -773,7 +792,13 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				),
 			]);
 		},
-		[appWorkspacesRef, dispatchAppWorkspaces, stopSession, removeSession],
+		[
+			appWorkspacesRef,
+			dispatchAppWorkspaces,
+			stopSession,
+			removeSession,
+			block,
+		],
 	);
 
 	/**

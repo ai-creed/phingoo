@@ -1,9 +1,13 @@
+import { renameSync } from "node:fs";
+import { join } from "node:path";
 import { fireEvent, screen } from "@testing-library/react";
 import { createElement, useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createCloseGate } from "../../../electron/main/close-gate";
 import { renderApp } from "../helpers/app-hooks";
 import { everyOrder } from "../helpers/every-order";
-import { backend } from "../helpers/fake-desktop";
+import { backend, desktopClient } from "../helpers/fake-desktop";
+import { git, makeRepository, useRealGit } from "../helpers/real-git";
 import {
 	dormantWorkspace,
 	loadedWorkspace,
@@ -34,17 +38,16 @@ const listed = (main: string, linked: string) => [
 const readme = (folder: string) => `${folder}/README.md`;
 
 /** The file that each session of B has open, as App shows it. */
-function useOpenFile({
-	activeWorkspaceId,
-	workspaceState,
-	dispatch,
-}: UseActiveWorkspace) {
+function useOpenFile(
+	{ activeWorkspaceId, workspaceState, dispatch }: UseActiveWorkspace,
+	workspaceId = B,
+) {
 	const worktreeId = workspaceState.selectedWorktreeId;
 	const [reloadKey, setReloadKey] = useState(0);
 	useEffect(() => setReloadKey((key) => key + 1), [worktreeId]);
-	if (activeWorkspaceId !== B || !worktreeId) return null;
+	if (activeWorkspaceId !== workspaceId || !worktreeId) return null;
 	return createElement(InlineEditor, {
-		workspaceId: B,
+		workspaceId,
 		worktreeId,
 		relativePath: "README.md",
 		resolvedTheme: "dark",
@@ -307,26 +310,216 @@ describe("unsaved text in a workspace whose folder has moved", () => {
 	});
 });
 
-it("unsaved text in a worktree that is not listed after the move goes, and no other file gets it", async () => {
-	const app = await start(LINKED);
-	await typeText(app, "typed");
-	moveFolder();
-	const listedAgain = backend.worktrees[B];
-	backend.worktrees[B] = [worktree(NEW_MAIN, true)];
+describe("unsaved text in a worktree that git does not list after the move", () => {
+	const message = (main = NEW_MAIN) =>
+		`"${LINKED}" has unsaved text, and git does not find that worktree in the new folder. Discard the edit, or run git worktree repair "${main}/.worktrees/f" in "${main}", then add the folder again.`;
+	const expectHeld = (app: App) => {
+		expect(app.active()).toBe(B);
+		expect(app.state(B)?.selectedWorktreeId).toBe(LINKED);
+		expect(app.entry(B).repository.rootPath).toBe(MAIN);
+		expect(app.panes(B, LINKED)).toEqual(["t1"]);
+		expect([...backend.running.keys()]).toEqual(["t1"]);
+		expect(text()).toBe("typed");
+		expect([...backend.unsaved]).toEqual([readme(LINKED)]);
+		expect(backend.rebased).toEqual([]);
+	};
+	const expectFollowed = (app: App) => {
+		expect(app.banner()).toBeNull();
+		expect(app.entry(B).repository.rootPath).toBe(NEW_MAIN);
+		expect(app.state(B)?.sessionsByWorktreeId[LINKED]).toBeUndefined();
+	};
+	/** The move, with git listing only the main worktree since. */
+	const hold = async () => {
+		const app = await start(LINKED);
+		await typeText(app, "typed");
+		moveFolder();
+		const whole = backend.worktrees[B];
+		backend.worktrees[B] = [worktree(NEW_MAIN, true)];
+		await app.add(NEW_MAIN);
+		return { app, listAgain: () => (backend.worktrees[B] = whole) };
+	};
 
-	await app.add(NEW_MAIN);
+	it("keeps the workspace where it is and says what to do", async () => {
+		const { app } = await hold();
 
-	expect(app.active()).toBe(B);
-	expect(isAsked()).toBe(false);
-	expect(text()).toBe("of the main one");
-	expect([...backend.unsaved]).toEqual([]);
-	await save(app);
-	expect(backend.files[readme(NEW_MAIN)].content).toBe("of the main one");
+		expect(app.failures).toEqual([message()]);
+		expect(app.banner()).toBe(message());
+		expect(isAsked()).toBe(false);
+		expectHeld(app);
+	});
 
-	backend.worktrees[B] = listedAgain;
-	await app.refresh();
-	await app.row(B, NEW_LINKED);
-	expect(text()).toBe("of the linked one");
+	it("stays through refreshes, which say it only once", async () => {
+		const { app } = await hold();
+		await app.refresh();
+		expect(app.banner()).toBe(message());
+		await app.dismissBanner();
+
+		await app.refresh();
+		await app.refresh();
+
+		expect(app.banner()).toBeNull();
+		expectHeld(app);
+	});
+
+	it("stays when it cannot be saved", async () => {
+		const { app } = await hold();
+
+		await save(app);
+
+		expect(screen.getByRole("status").textContent).toContain("Save failed");
+		expectHeld(app);
+	});
+
+	it("stays when the operator is asked about it and cancels", async () => {
+		const { app } = await hold();
+		await app.header(A);
+		expect(isAsked()).toBe(true);
+
+		await press(app, "Cancel");
+
+		expect(app.banner()).toBe(message());
+		expectHeld(app);
+	});
+
+	it("still keeps the window from closing", async () => {
+		const gate = createCloseGate();
+		vi.spyOn(desktopClient.app, "setEditorDirty").mockImplementation(
+			async (edit) => gate.setDirty(edit),
+		);
+		let close = (_event: { preventDefault: () => void }) => {};
+		const webContents = { send: vi.fn() };
+		gate.attach({
+			on: (_, listener) => (close = listener),
+			webContents,
+			destroy: () => {},
+		});
+		const { app } = await hold();
+		await app.refresh();
+
+		const preventDefault = vi.fn();
+		close({ preventDefault });
+		gate.confirmClose({ proceed: false });
+
+		expect(preventDefault).toHaveBeenCalled();
+		expect(webContents.send).toHaveBeenCalledWith("app:requestClose", {
+			keys: [`${B}|${LINKED}|README.md`],
+		});
+		vi.restoreAllMocks();
+	});
+
+	it.each<[string, (app: App) => Promise<void>]>([
+		["a refresh", (app) => app.refresh()],
+		["the next add", (app) => app.add(NEW_MAIN)],
+	])("goes along with %s once git lists it again", async (_, act) => {
+		const { app, listAgain } = await hold();
+		listAgain();
+
+		await act(app);
+
+		expectFollowed(app);
+		expect(app.state(B)?.selectedWorktreeId).toBe(NEW_LINKED);
+		expect(app.panes(B, NEW_LINKED)).toEqual(["t1"]);
+		expect(text()).toBe("typed");
+		await save(app);
+		expect(backend.files[readme(NEW_LINKED)].content).toBe("typed");
+		expect([...backend.unsaved]).toEqual([]);
+	});
+
+	it("holds nothing up once it is discarded, and no other file gets it", async () => {
+		const { app, listAgain } = await hold();
+		await app.header(A);
+		await press(app, "Discard");
+		expect(app.active()).toBe(A);
+
+		await app.add(NEW_MAIN);
+
+		expectFollowed(app);
+		expect(app.active()).toBe(B);
+		expect(text()).toBe("of the main one");
+		expect([...backend.unsaved]).toEqual([]);
+		listAgain();
+		await app.refresh();
+		await app.row(B, NEW_LINKED);
+		expect(text()).toBe("of the linked one");
+		expect(app.session(B, NEW_LINKED)?.note).toBe(`saved ${LINKED}`);
+	});
+
+	it("is held again by a second move, which names the folder of now", async () => {
+		const { app } = await hold();
+		const third = "/third/B";
+		backend.folders = { [MAIN_A]: A, [third]: B };
+		backend.worktrees[B] = [worktree(third, true)];
+
+		await app.add(third);
+
+		expect(app.banner()).toBe(message(third));
+		expectHeld(app);
+		backend.worktrees[B] = listed(third, `${third}/.worktrees/f`);
+		await app.refresh();
+		expect(app.banner()).toBeNull();
+		expect(app.entry(B).repository.rootPath).toBe(third);
+		expect(text()).toBe("typed");
+	});
+
+	it("is not held for text in another workspace", async () => {
+		const app = await start(LINKED);
+		await app.header(A);
+		moveFolder();
+		backend.worktrees[B] = [worktree(NEW_MAIN, true)];
+
+		await app.add(NEW_MAIN);
+
+		expectFollowed(app);
+		expect(app.failures).toEqual([]);
+	});
+
+	it("goes along after the command of the message, with real git", async () => {
+		const real = useRealGit();
+		try {
+			const [main, moved] = [join(real.dir, "B"), join(real.dir, "N")];
+			makeRepository(main, join(main, "trees", "f"));
+			const id = await real.workspaceAt(main);
+			const app = renderApp(
+				[
+					dormantWorkspace(
+						savedWithTerminals(
+							id,
+							main,
+							[main, join(main, "trees", "f")],
+							join(main, "trees", "f"),
+						),
+					),
+				],
+				{ useAlso: (workspaces) => useOpenFile(workspaces, id) },
+			);
+			for (const folder of [main, moved]) {
+				backend.files[readme(join(folder, "trees", "f"))] = {
+					content: "",
+					mtimeMs: 1,
+				};
+			}
+			await app.header(id);
+			await typeText(app, "typed");
+			renameSync(main, moved);
+			await app.add(moved);
+			const [, worktreePath, folder] = app
+				.banner()!
+				.match(/git worktree repair "(.+?)" in "(.+?)"/)!;
+
+			git(folder, "worktree", "repair", worktreePath);
+			await app.add(folder);
+
+			expect(app.banner()).toBeNull();
+			expect(text()).toBe("typed");
+			await save(app);
+			expect(backend.files[readme(join(moved, "trees", "f"))].content).toBe(
+				"typed",
+			);
+			app.unmount();
+		} finally {
+			real.clean();
+		}
+	});
 });
 
 describe("a refresh around the add of a folder that has moved", () => {
