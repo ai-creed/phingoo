@@ -49,10 +49,12 @@ export type UseProcessActions = {
 	}) => Promise<ProcessSession | null>;
 	/** Gives a started process its pane: in the slot it was started for, if that
 	 * is still free, else in the next one. Resolves to false, with its terminal
-	 * stopped, when there is none: its worktree is gone, or the layout is full. */
+	 * stopped, when there is none: its worktree is gone, or the layout is full.
+	 * With `keepsSelection` it is selected only if no other pane is. */
 	placeProcess: (
 		process: ProcessSession,
 		slotIndex?: number,
+		keepsSelection?: boolean,
 	) => Promise<boolean>;
 	handleCloseProcess: (processId: string) => Promise<void>;
 	handleLaunchPreset: (presetId: string) => Promise<void>;
@@ -139,7 +141,11 @@ export function useProcessActions(options: Options): UseProcessActions {
 	);
 
 	const placeProcess = useCallback(
-		async (process: ProcessSession, slotIndex?: number): Promise<boolean> => {
+		async (
+			process: ProcessSession,
+			slotIndex?: number,
+			keepsSelection?: boolean,
+		): Promise<boolean> => {
 			const { workspaceId: ownerId, worktreeId, terminalSessionId } = process;
 			const session =
 				getWorkspaceStateById(ownerId)?.sessionsByWorktreeId[worktreeId];
@@ -151,10 +157,16 @@ export function useProcessActions(options: Options): UseProcessActions {
 							process,
 							layoutId: session.terminalLayoutId,
 							slotIndex,
+							keepsSelection,
 						}
 					: // Auto-places into the first empty slot, else promotes the layout
 						// bucket (see workspace-state reducer).
-						{ type: "session/registerProcess", worktreeId, process },
+						{
+							type: "session/registerProcess",
+							worktreeId,
+							process,
+							keepsSelection,
+						},
 			);
 			if (getWorkspaceStateById(ownerId)?.processSessionsById[process.id]) {
 				return true;

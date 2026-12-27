@@ -115,3 +115,29 @@ it.each<[string, (app: App) => unknown]>([
 		expect(app.hidden()).toEqual([]);
 	},
 );
+
+it.each([
+	["its slot", 1],
+	["the next slot", undefined],
+])(
+	"a process that comes into %s and keeps the selection is not selected",
+	async (_name, slotIndex) => {
+		const app = await start();
+		await app.addShell();
+		await app.dispatch(B, {
+			type: "session/setTerminalLayout",
+			worktreeId: LINKED,
+			layoutId: "2-v",
+		});
+		const session = () => app.state(B)!.sessionsByWorktreeId[LINKED];
+		const [selected] = session().slotProcessIds;
+
+		await app.does(async () => {
+			const process = await app.actions().spawnAdHocProcess();
+			await app.actions().placeProcess(process!, slotIndex, true);
+		});
+
+		expect(app.panes(B, LINKED)).toEqual(["t1", "t2"]);
+		expect(session().activeProcessSessionId).toBe(selected);
+	},
+);

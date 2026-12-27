@@ -11,7 +11,7 @@ import {
 } from "../../features/auto-runs/logic/sidebar-runs";
 import { cancelLookups } from "../../features/code-nav/monaco/cancel-lookups";
 import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
-import { COMPANION_MIN_SPLIT_WIDTH } from "../../features/review/logic/companion-layout";
+import { isTooNarrowToSplit } from "../../features/review/logic/companion-layout";
 import type {
 	WhisperAttentionDispatch,
 	WhisperStates,
@@ -87,7 +87,7 @@ function uncoverPane(
 	const dispatch = dispatchTo(workspaceId);
 	dispatch({ type: "session/setViewerFull", worktreeId, full: false });
 	dispatch({ type: "session/revealWithoutFocus", worktreeId });
-	if (workAreaWidth !== null && workAreaWidth < COMPANION_MIN_SPLIT_WIDTH) {
+	if (isTooNarrowToSplit(workAreaWidth)) {
 		dispatch({ type: "session/closeViewer", worktreeId });
 	}
 	if (session?.floatingShellIds.includes(processId)) {
@@ -119,19 +119,18 @@ function jumpTo(
 	const { selectMainWorktree, selectTerminal } = latest.current;
 	return runJump((arrive) => {
 		if (target.kind === "workspace") {
-			return selectMainWorktree(target.workspaceId, () =>
-				arrive({ end: () => latest.current.closeInsights() }),
-			);
+			return selectMainWorktree(target.workspaceId, () => {
+				arrive();
+				latest.current.closeInsights();
+			});
 		}
 		const { workspaceId, terminalSessionId } = target;
 		return selectTerminal(workspaceId, terminalSessionId, (pane) => {
-			const end = () => {
-				cancelLookups();
-				uncoverPane(pane, latest.current);
-				latest.current.requestTerminalFocus(terminalSessionId);
-				latest.current.closeInsights();
-			};
-			arrive({ terminalSessionId, end });
+			arrive(terminalSessionId);
+			cancelLookups();
+			uncoverPane(pane, latest.current);
+			latest.current.requestTerminalFocus(terminalSessionId);
+			latest.current.closeInsights();
 		});
 	});
 }

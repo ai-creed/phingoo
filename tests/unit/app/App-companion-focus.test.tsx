@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { pinRail, unpinRail } from "../helpers/pin-rail";
 import {
+	act,
 	render,
 	screen,
 	fireEvent,
@@ -15,6 +16,17 @@ import type {
 } from "../../../shared/models/ecosystem-plugin";
 import type { GitSummary } from "../../../shared/models/git-summary";
 import type { TerminalLinkTarget } from "../../../src/features/terminals/logic/terminal-link-provider";
+import {
+	autoRunsApi,
+	fromTerminal,
+	startAutoRunsMain,
+} from "../helpers/auto-runs-main";
+import { backend } from "../helpers/fake-desktop";
+// Before open-diff, which would load the real Monaco.
+import { monaco } from "../helpers/open-editor";
+import { startComment } from "../helpers/open-diff";
+import { worktree } from "../helpers/saved-workspace";
+import { makeRun } from "../plugins/helpers/make-auto-run-json";
 
 let terminalIdCounter = 0;
 
@@ -140,6 +152,7 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 		listScoped: vi.fn().mockResolvedValue([]),
 		listWorktree: vi.fn().mockResolvedValue([]),
 		read: vi.fn(),
+		openForEdit: vi.fn(),
 	},
 	git: {
 		listChanges: vi.fn().mockResolvedValue([]),
@@ -242,11 +255,17 @@ import { CommandRegistryProvider } from "../../../src/features/command-palette/c
 import { detectPlatform } from "../../../src/app/shortcut-registry";
 import { writeTourVersionSeen } from "../../../src/features/onboarding/logic/onboarding-storage";
 import { CURRENT_TOUR_VERSION } from "../../../src/features/onboarding/logic/tour-steps";
+import { RunsView } from "../../../src/features/auto-runs/components/RunsView";
+import { useAutoRunsState } from "../../../src/features/auto-runs/hooks/use-auto-runs-state";
+import { ToastProvider } from "../../../src/features/ui/toast/ToastProvider";
 import { registerInlineEditor } from "../../../src/features/viewer/inline-editor-registry";
 import {
+	files,
 	git,
 	plugins,
 	repository,
+	reviewComments,
+	terminals,
 	workspace,
 } from "../../../src/lib/desktop-client";
 
@@ -539,7 +558,7 @@ describe("App companion viewer focus", () => {
 					getState: () => new Promise(() => {}),
 					onJump: (listener: typeof jump) => {
 						jump = listener;
-						return () => {};
+						return autoRunsApi.onJump(listener);
 					},
 				},
 			});
@@ -836,6 +855,22 @@ describe("App companion viewer focus", () => {
 				return created();
 			};
 			const settled = () => new Promise((done) => setTimeout(done, 20));
+			/** Of the work area. */
+			const setWidth = (width: number) =>
+				vi.stubGlobal(
+					"ResizeObserver",
+					class {
+						constructor(
+							private tell: (
+								entries: { contentRect: { width: number } }[],
+							) => void,
+						) {}
+						observe = () => this.tell([{ contentRect: { width } }]);
+						unobserve = () => {};
+						disconnect = () => {};
+					},
+				);
+			afterEach(() => vi.unstubAllGlobals());
 			/** The next terminal is focusable as soon as it is attached. */
 			const nextFocusable = () => {
 				const set = vi.spyOn(terms, "set").mockImplementation((id, term) => {
@@ -846,95 +881,22 @@ describe("App companion viewer focus", () => {
 				});
 			};
 
-			it.each([
-				["narrow", 700, "leaves the view closed after a jump", true, "closed"],
-				["narrow", 700, "opens the view without one", false, "forced-full"],
-				["wide", 1400, "opens the view beside a jump", true, "split"],
-			])(
-				"a terminal link on a %s window (%d) %s",
-				async (_, width, __, isJumping, presentation) => {
-					vi.stubGlobal(
-						"ResizeObserver",
-						class {
-							constructor(
-								private tell: (
-									entries: { contentRect: { width: number } }[],
-								) => void,
-							) {}
-							observe = () => this.tell([{ contentRect: { width } }]);
-							unobserve = () => {};
-							disconnect = () => {};
-						},
-					);
-					await loadRepository();
-					const terminalSessionId = await started(() => void addShell());
-					const area = focusable(terminalSessionId);
-					area.focus();
-					let answer = (_summary: GitSummary) => {};
-					vi.mocked(git.readSummary).mockReturnValueOnce(
-						new Promise((resolve) => (answer = resolve)),
-					);
-					links.get(terminalSessionId)!({
-						relativePath: "b.ts",
-						line: 20,
-						column: null,
-					});
-					if (isJumping) {
-						jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
-					}
-					await settled();
-
-					answer(NO_CHANGES);
-					await settled();
-
-					expect(presentationOf()).toBe(presentation);
-					if (isJumping) expect(focused()).toBe(area);
-					vi.unstubAllGlobals();
-				},
-			);
-
-			it.each([
-				["a jump to its floating shell leaves it the focus", true],
-				["its row takes the focus from its floating shell", false],
-			])("the first shell of a session opened by %s", async (_, isJumping) => {
-				const before = terms.size;
-				await loadRepository();
-				await waitFor(() => expect(terms.size).toBeGreaterThan(before));
-				const floating = await started(() => shortcut("t", true));
-				const area = focusable(floating);
-				await closeShell();
-				jump({
-					kind: "terminal",
-					workspaceId: "r1",
-					terminalSessionId: floating,
-				});
-				await waitFor(() => expect(focused()).toBe(area));
-				await loadOther();
-
-				nextFocusable();
-				const first = await started(() =>
-					isJumping
-						? jump({
-								kind: "terminal",
-								workspaceId: "r1",
-								terminalSessionId: floating,
-							})
-						: fireEvent.click(row()),
+			/** The next shell starts only when the result is called. */
+			const holdNextShell = () => {
+				const { create } = vi.mocked(terminals);
+				const answer = create.getMockImplementation()!;
+				let start = () => {};
+				create.mockImplementationOnce(
+					(...args) =>
+						new Promise((resolve) => {
+							start = () => resolve(answer(...args));
+						}),
 				);
-				await settled();
+				return () => start();
+			};
 
-				expect(paneOf(first)).toBeInTheDocument();
-				expect(paneOf(isJumping ? floating : first)).toContainElement(
-					focused(),
-				);
-			});
-
-			it.each([
-				["leaves the focus where a jump took it", "since"],
-				["takes the focus without a jump", "never"],
-				["takes the focus if the jump was before its order", "before"],
-				["takes the focus if the operator has left the jump", "left"],
-			])("an agent that waited for the collab %s", async (_, jumped) => {
+			/** The second agent that is launched waits until the first is ready. */
+			const loadWithCollab = async () => {
 				vi.mocked(plugins.list).mockResolvedValue([
 					{
 						id: "whisper",
@@ -957,6 +919,107 @@ describe("App companion viewer focus", () => {
 					fireEvent.click(
 						await screen.findByTestId(`agent-launch-${provider}`),
 					);
+				const collabIsReady = () =>
+					push([
+						{
+							worktreeId: "wt1",
+							collabId: "c",
+							daemonAlive: true,
+							liveFeed: "socket",
+							bindings: [{ agentType: "claude", bindingState: "bound" }],
+							workflow: null,
+							escalation: null,
+							handoffs: [],
+						},
+					]);
+				return { launch, collabIsReady };
+			};
+
+			it.each([
+				["narrow", 700, "leaves the view closed after a jump", "at", "closed"],
+				["narrow", 700, "opens the view without one", "no", "forced-full"],
+				[
+					"narrow",
+					700,
+					"opens the view if the operator has left the jump",
+					"left",
+					"forced-full",
+				],
+				["wide", 1400, "opens the view beside a jump", "at", "split"],
+			])(
+				"a terminal link on a %s window (%d) %s",
+				async (_, width, __, jumped, presentation) => {
+					setWidth(width);
+					await loadRepository();
+					const terminalSessionId = await started(() => void addShell());
+					const area = focusable(terminalSessionId);
+					area.focus();
+					let answer = (_summary: GitSummary) => {};
+					vi.mocked(git.readSummary).mockReturnValueOnce(
+						new Promise((resolve) => (answer = resolve)),
+					);
+					links.get(terminalSessionId)!({
+						relativePath: "b.ts",
+						line: 20,
+						column: null,
+					});
+					if (jumped !== "no") {
+						jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
+					}
+					await settled();
+					if (jumped === "left") area.blur();
+
+					answer(NO_CHANGES);
+					await settled();
+
+					expect(presentationOf()).toBe(presentation);
+					if (jumped === "at") expect(focused()).toBe(area);
+				},
+			);
+
+			it.each([
+				["a jump to its floating shell leaves it the focus", "jump"],
+				["its row takes the focus from its floating shell", "row"],
+				["its row leaves the focus to a jump made since", "row, then jump"],
+			])("the first shell of a session opened by %s", async (_, opened) => {
+				const before = terms.size;
+				await loadRepository();
+				await waitFor(() => expect(terms.size).toBeGreaterThan(before));
+				const floating = await started(() => shortcut("t", true));
+				const area = focusable(floating);
+				await closeShell();
+				const toFloating = {
+					kind: "terminal",
+					workspaceId: "r1",
+					terminalSessionId: floating,
+				} as const;
+				jump(toFloating);
+				await waitFor(() => expect(focused()).toBe(area));
+				await started(() => void loadOther());
+				const arrive = holdNextShell();
+				if (opened === "jump") jump(toFloating);
+				else fireEvent.click(row());
+				await waitFor(() => expect(shown()).toBe("r1"));
+				if (opened === "row, then jump") jump(toFloating);
+				await settled();
+
+				nextFocusable();
+				const first = await started(arrive);
+				await settled();
+
+				expect(paneOf(first)).toBeInTheDocument();
+				expect(paneOf(opened === "row" ? first : floating)).toContainElement(
+					focused(),
+				);
+			});
+
+			it.each([
+				["leaves the focus where a jump took it", "since"],
+				["takes the focus without a jump", "never"],
+				["takes the focus if the jump was before its order", "before"],
+				["takes the focus if the operator has left the jump", "left"],
+			])("an agent that waited for the collab %s", async (_, jumped) => {
+				const { launch, collabIsReady } = await loadWithCollab();
 				const terminalSessionId = await started(() => void addShell());
 				const area = focusable(terminalSessionId);
 				const arrive = async () => {
@@ -971,26 +1034,253 @@ describe("App companion viewer focus", () => {
 				if (jumped === "left") focusable(first).focus();
 
 				nextFocusable();
-				const late = await started(() =>
-					push([
-						{
-							worktreeId: "wt1",
-							collabId: "c",
-							daemonAlive: true,
-							liveFeed: "socket",
-							bindings: [{ agentType: "claude", bindingState: "bound" }],
-							workflow: null,
-							escalation: null,
-							handoffs: [],
-						},
-					]),
-				);
+				const late = await started(collabIsReady);
 				await settled();
 
 				expect(paneOf(late)).toBeInTheDocument();
 				expect(
 					paneOf(jumped === "since" ? terminalSessionId : late),
 				).toContainElement(focused());
+			});
+
+			describe("under a floating supervisor, with text in a view opened since", () => {
+				function Board({ runId }: { runId: string }) {
+					return (
+						<ToastProvider>
+							<RunsView
+								host="window"
+								state={useAutoRunsState()}
+								initialRunId={runId}
+							/>
+						</ToastProvider>
+					);
+				}
+				/** By the button of the board in its own window. */
+				const goTo = async (terminalSessionId: string) => {
+					backend.reset();
+					backend.folders = { "/repo": "r1" };
+					backend.worktrees = { r1: [worktree("/repo", true)] };
+					backend.running.set(terminalSessionId, {
+						id: terminalSessionId,
+						workspaceId: "r1",
+						worktreeId: "/repo",
+					});
+					const run = makeRun({
+						supervisor: fromTerminal(terminalSessionId),
+						startedBy: null,
+					});
+					startAutoRunsMain([run], { detached: true });
+					Object.assign(window.phingoo!, { autoRuns: autoRunsApi });
+					const board = render(<Board runId={run.id} />);
+					fireEvent.click(
+						await within(board.container).findByRole("button", {
+							name: /^go to /,
+						}),
+					);
+					await waitFor(() =>
+						expect(paneOf(terminalSessionId)).toContainElement(focused()),
+					);
+					board.unmount();
+				};
+				const floatingShell = async () => {
+					const floating = await started(() => shortcut("t", true));
+					focusable(floating);
+					return floating;
+				};
+				/** Each has gone to the floating shell when its pane is still to come. */
+				const orders = {
+					"a queued agent": async () => {
+						const { launch, collabIsReady } = await loadWithCollab();
+						const docked = await started(() => void launch("claude"));
+						const floating = await floatingShell();
+						await launch("codex");
+						await screen.findByTestId("agent-queued-codex");
+						await goTo(floating);
+						return { floating, docked, arrive: collabIsReady };
+					},
+					"a first shell": async () => {
+						vi.mocked(plugins.agentClis).mockResolvedValue({
+							claude: { kind: "not-found" },
+							codex: { kind: "not-found" },
+						} as AgentCliProbes);
+						const before = terms.size;
+						await loadRepository();
+						await waitFor(() => expect(terms.size).toBeGreaterThan(before));
+						const floating = await floatingShell();
+						await closeShell();
+						await started(() => void loadOther());
+						const arrive = holdNextShell();
+						await goTo(floating);
+						return { floating, docked: null, arrive };
+					},
+				};
+				const openFile = async () => {
+					shortcut("p", detectPlatform() !== "mac");
+					fireEvent.change(await screen.findByTestId("files-overlay-search"), {
+						target: { value: "a.ts" },
+					});
+					const overlay = screen.getByTestId("files-overlay");
+					await within(overlay).findByText("a.ts");
+					fireEvent.keyDown(focused(), { key: "Enter" });
+					await screen.findByTestId("monaco");
+				};
+				const typeIn = (field: () => HTMLElement) => {
+					field().focus();
+					fireEvent.change(field(), { target: { value: "typed" } });
+					return field;
+				};
+				/** A new one for each test: the text of an edit outlives its view. */
+				const comment = () => ({
+					id: crypto.randomUUID(),
+					worktreeId: "wt1",
+					filePath: "a.ts",
+					startLine: 1,
+					endLine: 1,
+					snippet: "x",
+					body: "old",
+					source: "working-tree" as const,
+					commitSha: null,
+					status: "open" as const,
+					createdAt: "2026-12-09T17:07:05.000Z",
+					addressedAt: null,
+				});
+				const openChanges = async () => {
+					fireEvent.click(screen.getByTestId("review-chipbar-files"));
+					fireEvent.click(await screen.findByTestId("viewer-mode-changes"));
+					await screen.findByTestId("viewer-step-counter");
+					fireEvent.click(screen.getByTestId("viewer-subject"));
+					fireEvent.click(await screen.findByRole("option", { name: /a\.ts/ }));
+					await screen.findByTestId("diff-editor");
+					await screen.findByRole("button", { name: "Edit comment" });
+				};
+				const commentField = () =>
+					document.querySelector<HTMLTextAreaElement>(
+						".shell-inline-thread__textarea",
+					)!;
+				beforeEach(() => {
+					vi.mocked(files.listWorktree).mockResolvedValue([
+						{ path: "a.ts", type: "file" } as never,
+					]);
+					vi.mocked(files.openForEdit).mockResolvedValue({
+						ok: true,
+						content: "saved",
+						mtimeMs: 1,
+					});
+					vi.mocked(git.readSummary).mockResolvedValue({
+						...NO_CHANGES,
+						isDirty: true,
+						changedFileCount: 1,
+						changedFiles: [{ path: "a.ts", status: "M" }],
+					});
+					vi.mocked(git.readDiff).mockResolvedValue({
+						path: "a.ts",
+						content: "",
+						originalContent: "a",
+						modifiedContent: "b",
+					});
+					vi.mocked(reviewComments.list).mockResolvedValue({
+						comments: [comment()],
+					});
+				});
+				afterEach(() => {
+					vi.mocked(git.readSummary).mockResolvedValue(NO_CHANGES);
+					vi.mocked(reviewComments.list).mockResolvedValue({ comments: [] });
+				});
+
+				const QUESTION = "Unsaved changes";
+				/** Each opens the view and types into it. */
+				const typed = {
+					"a file": async () => {
+						await openFile();
+						return typeIn(monaco);
+					},
+					"a file that was kept with Cancel": async () => {
+						await openFile();
+						const field = typeIn(monaco);
+						keyJ();
+						const question = await screen.findByRole("dialog", {
+							name: QUESTION,
+						});
+						fireEvent.click(
+							within(question).getByRole("button", { name: "Cancel" }),
+						);
+						return field;
+					},
+					"the edit of a comment": async () => {
+						await openChanges();
+						fireEvent.click(
+							screen.getByRole("button", { name: "Edit comment" }),
+						);
+						return typeIn(commentField);
+					},
+					"the draft of a comment": async () => {
+						await openChanges();
+						act(() => startComment());
+						return typeIn(commentField);
+					},
+				};
+
+				/** The first click beside a floating shell minimizes it. */
+				const leaveFloatingShell = () => fireEvent.pointerDown(document.body);
+				const backIn = async (floating: string) => {
+					const [pill] = within(
+						screen.getByTestId("floating-shell-pills"),
+					).getAllByRole("button");
+					pill.focus();
+					fireEvent.click(pill);
+					await waitFor(() =>
+						expect(paneOf(floating)).toContainElement(focused()),
+					);
+				};
+				/** The docked pane that is selected; a view shows no other one. */
+				const selected = () =>
+					document
+						.querySelector(
+							'.shell-terminal-host[data-active="true"] .shell-terminal-slot:not([hidden])[data-focus="active"] [data-terminal-session-id]',
+						)
+						?.getAttribute("data-terminal-session-id");
+				const expectStillIn = (floating: string) => {
+					expect(screen.queryByRole("dialog", { name: QUESTION })).toBeNull();
+					expect(paneOf(floating)).toContainElement(focused());
+				};
+
+				it.each(
+					Object.keys(orders).flatMap((order) =>
+						Object.keys(typed).map((text) => [order, text]),
+					) as [keyof typeof orders, keyof typeof typed][],
+				)("%s leaves %s as it is", async (order, text) => {
+					setWidth(700);
+					const { floating, docked, arrive } = await orders[order]();
+					leaveFloatingShell();
+					const field = await typed[text]();
+					await backIn(floating);
+					expect(presentationOf()).toBe("forced-full");
+
+					nextFocusable();
+					const late = await started(arrive);
+					await settled();
+
+					expect(presentationOf()).toBe("forced-full");
+					expect(field()).toHaveValue("typed");
+					expectStillIn(floating);
+					expect(terms.get(late)!.focus).not.toHaveBeenCalled();
+					expect(selected()).toBe(docked ?? late);
+				});
+
+				it("a queued agent leaves a pane selected that was added since", async () => {
+					const { floating, arrive } = await orders["a queued agent"]();
+					leaveFloatingShell();
+					const added = await started(() => void addShell());
+					await backIn(floating);
+					expect(selected()).toBe(added);
+
+					nextFocusable();
+					await started(arrive);
+					await settled();
+
+					expect(selected()).toBe(added);
+					expectStillIn(floating);
+				});
 			});
 		});
 

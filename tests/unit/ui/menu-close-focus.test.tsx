@@ -82,7 +82,10 @@ describe.each(menus)("%s that has closed", (_, view, press) => {
 	};
 
 	const jump = (terminalSessionId?: string, end = () => {}) =>
-		runJump(async (arrive) => arrive({ terminalSessionId, end }));
+		runJump(async (arrive) => {
+			arrive(terminalSessionId);
+			end();
+		});
 
 	beforeEach(() => jump("t1"));
 

@@ -154,6 +154,7 @@ export type WorkspaceAction =
 			type: "session/registerProcess";
 			worktreeId: string;
 			process: ProcessSession;
+			keepsSelection?: boolean;
 	  }
 	| {
 			type: "session/selectProcess";
@@ -281,6 +282,7 @@ export type WorkspaceAction =
 			process: ProcessSession;
 			layoutId: LayoutId;
 			slotIndex: number;
+			keepsSelection?: boolean;
 	  }
 	| {
 			type: "session/swapTerminalSlots";
@@ -874,7 +876,9 @@ export function workspaceReducer(
 			terminalLayoutId: action.layoutId,
 			slotProcessIds: compacted,
 			processSessionIds: compacted.filter((s): s is string => s !== null),
-			activeProcessSessionId: action.process.id,
+			activeProcessSessionId:
+				(action.keepsSelection && session.activeProcessSessionId) ||
+				action.process.id,
 		};
 		const nextAdHocNumber =
 			action.process.origin === "adHoc"
@@ -1167,7 +1171,9 @@ export function workspaceReducer(
 			terminalLayoutId: plan.layoutId,
 			slotProcessIds: compacted,
 			processSessionIds: compacted.filter((s): s is string => s !== null),
-			activeProcessSessionId: action.process.id,
+			activeProcessSessionId:
+				(action.keepsSelection && session.activeProcessSessionId) ||
+				action.process.id,
 		};
 		const nextProcessSessionsById = {
 			...state.processSessionsById,

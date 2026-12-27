@@ -81,6 +81,7 @@ type Shown = {
 	fileView?: boolean;
 	focusSignal?: number;
 	focusRequest?: PanelProps["focusRequest"];
+	latePaneId?: string;
 };
 
 function Session({
@@ -91,6 +92,7 @@ function Session({
 	fileView = false,
 	focusSignal = 0,
 	focusRequest,
+	latePaneId,
 }: Shown) {
 	return (
 		<>
@@ -132,6 +134,7 @@ function Session({
 				slotProcessIds={slots}
 				terminalFocusSignal={focusSignal}
 				focusRequest={focusRequest}
+				latePaneId={latePaneId}
 				dispatch={none}
 				selectActiveProcess={none}
 				onCloseSlot={none}
@@ -322,4 +325,23 @@ it("a new terminal takes the focus from a floating shell", async () => {
 	});
 
 	expect(focused()).toBe("t-new");
+});
+
+it("a first pane that came after a jump leaves the focus with a floating shell until it is chosen", async () => {
+	const before = { slots: [], active: "", started: [], floating: true };
+	const then = await show({ ...before, ...jumpTo("floating") });
+	await then(before);
+	const come = {
+		...before,
+		slots: ["late"],
+		active: "late",
+		started: ["late"],
+		latePaneId: "late",
+	};
+
+	await then(come);
+	expect(focused()).toBe("t-floating");
+
+	await then({ ...come, focusSignal: 1 });
+	expect(focused()).toBe("t-late");
 });

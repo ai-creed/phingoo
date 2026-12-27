@@ -6,7 +6,7 @@ const press = () => {
 	let settle!: (arrives: boolean) => void;
 	const done = runJump(async (arrive) => {
 		if (await new Promise<boolean>((resolve) => (settle = resolve))) {
-			arrive({ end: () => {} });
+			arrive();
 		}
 	});
 	const end = (arrives: boolean) => {

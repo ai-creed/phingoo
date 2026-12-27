@@ -71,6 +71,8 @@ type Props = {
 	workspaceId?: string;
 	/** A verified path in terminal output was modifier-clicked. */
 	onOpenTerminalLink?(target: TerminalLinkTarget): void;
+	/** A pane that came after a jump that was made since its order. */
+	latePaneId?: string | null;
 	/** A one-off order to focus a terminal, handed to every pane. */
 	focusRequest?: { terminalSessionId: string } | null;
 	onFocusRequestDone?: () => void;
@@ -106,6 +108,7 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 		companion = false,
 		workspaceId,
 		onOpenTerminalLink,
+		latePaneId,
 		focusRequest,
 		onFocusRequestDone,
 	} = props;
@@ -181,7 +184,7 @@ export function TerminalPanel(props: Props): React.ReactElement | null {
 	// or a jump, has gone to a floating shell.
 	const leavesFocusToFloatingShell = (processId: string) =>
 		floatingShellId !== null &&
-		last.waitingIds.includes(processId) &&
+		(last.waitingIds.includes(processId) || processId === latePaneId) &&
 		chosenId !== processId &&
 		!!document.activeElement?.closest(".floating-shell-popover");
 

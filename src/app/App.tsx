@@ -20,6 +20,7 @@ import { PresetManager } from "../features/terminals/components/PresetManager";
 import { CompanionViewer } from "../features/review/components/CompanionViewer";
 import { CompanionDivider } from "../features/review/components/CompanionDivider";
 import {
+	isTooNarrowToSplit,
 	resolveViewerPresentation,
 	VIEWER_RATIO_DEFAULT,
 } from "../features/review/logic/companion-layout";
@@ -67,7 +68,7 @@ import type { TerminalLinkTarget } from "../features/terminals/logic/terminal-li
 import { runInlineEditorDirtyGate } from "../features/viewer/inline-editor-registry";
 import { countOpenCommentsInFiles } from "../features/git/logic/commit-list-badge";
 import { commandSubmitKey } from "../lib/command-submit-key";
-import { endJumpAgain, watchJumps } from "../lib/last-jump";
+import { isFocusAtJump, watchJumps } from "../lib/last-jump";
 import { useTheme } from "../lib/use-theme";
 import { terminalThemeFor } from "../features/terminals/logic/terminal-themes";
 import { detectPlatform } from "./shortcut-registry";
@@ -1066,6 +1067,21 @@ function AppContent() {
 	const [phoneBridgeDialogOpen, setPhoneBridgeDialogOpen] = useState(false);
 	const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
 
+	const [latePaneId, setLatePaneId] = useState<string | null>(null);
+	/**
+	 * For a process that was ordered before a jump and has started after it: while
+	 * the operator is in the terminal of the jump, its pane takes neither the
+	 * selection nor the focus.
+	 */
+	const placeLateProcess = useCallback(
+		(process: ProcessSession, slotIndex?: number) => {
+			const isAtJump = isFocusAtJump();
+			if (isAtJump) setLatePaneId(process.id);
+			return placeProcess(process, slotIndex, isAtJump);
+		},
+		[placeProcess],
+	);
+
 	// Launches a single command in a new pinned terminal for the collab flow.
 	// Spawns a session, registers it as a process, and sends the command; uses a
 	// "collab: <agent>" label so the terminals are identifiable.
@@ -1111,11 +1127,18 @@ function AppContent() {
 			};
 			// An empty-slot launcher passes a slotIndex to land in THAT slot; the
 			// chrome bar omits it and auto-places (fill first empty, else promote).
-			if (!(await placeProcess(process, slotIndex))) return;
-			if (hasJumped?.()) endJumpAgain();
+			const place = hasJumped?.() ? placeLateProcess : placeProcess;
+			if (!(await place(process, slotIndex))) return;
 			await sendInput(terminal.id, `${command}${commandSubmitKey()}`);
 		},
-		[activeWorktree, activeWorkspaceId, createSession, sendInput, placeProcess],
+		[
+			activeWorktree,
+			activeWorkspaceId,
+			createSession,
+			sendInput,
+			placeProcess,
+			placeLateProcess,
+		],
 	);
 
 	const activeWhisperState = activeWorktree
@@ -1238,8 +1261,11 @@ function AppContent() {
 		createDefaultShell: async () => {
 			// Then a jump has shown the session, to a floating shell of it.
 			const isJump = terminalFocus.request !== null;
-			await handleAddAdHoc();
-			if (isJump) endJumpAgain();
+			const hasJumped = watchJumps();
+			const process = await spawnAdHocProcess();
+			if (!process) return;
+			const place = isJump || hasJumped() ? placeLateProcess : placeProcess;
+			await place(process);
 		},
 	});
 
@@ -2160,11 +2186,13 @@ function AppContent() {
 						?.changedFiles ?? [];
 			}
 			// A newer click, another selection or a worktree switch made during
-			// the read wins over this one.
+			// the read wins over this one, and so does a jump whose terminal the
+			// view would cover.
 			const superseded =
 				seq !== terminalLinkSeqRef.current ||
 				workspaceStateRef.current.selectedWorktreeId !== worktreeId ||
-				subjectNow() !== subjectAtClick;
+				subjectNow() !== subjectAtClick ||
+				(isTooNarrowToSplit(workAreaWidth) && hasJumped() && isFocusAtJump());
 			if (summary) {
 				dispatch({
 					type: "session/cacheGitSummarySuccess",
@@ -2185,10 +2213,9 @@ function AppContent() {
 					column: target.column,
 					changed: changedFiles.some((c) => c.path === target.relativePath),
 				});
-				if (hasJumped()) endJumpAgain();
 			});
 		},
-		[dispatch, workspaceStateRef],
+		[dispatch, workspaceStateRef, workAreaWidth],
 	);
 
 	const { handleRemoveWorkspace } = useWorkspaceRemoval({
@@ -2744,6 +2771,7 @@ function AppContent() {
 															}
 															slotProcessIds={wsSlotProcessIds}
 															terminalFocusSignal={terminalFocusSignal}
+															latePaneId={latePaneId}
 															focusRequest={terminalFocus.request}
 															onFocusRequestDone={terminalFocus.done}
 															whisperState={

@@ -127,6 +127,34 @@ describe("session/placeProcessInNewSlot", () => {
 	});
 });
 
+describe.each([
+	{ type: "session/registerProcess" as const },
+	{
+		type: "session/placeProcessInNewSlot" as const,
+		layoutId: "3-v" as const,
+		slotIndex: 1,
+	},
+])("$type with keepsSelection", (action) => {
+	const placeIn = (slots: (string | null)[]) =>
+		workspaceReducer(seed(slots, "3-v"), {
+			...action,
+			worktreeId: "wt1",
+			process: proc("d"),
+			keepsSelection: true,
+		}).sessionsByWorktreeId["wt1"];
+
+	it("leaves the selected pane selected", () => {
+		const session = placeIn(["a", null, "c"]);
+
+		expect(session.slotProcessIds).toEqual(["a", "d", "c"]);
+		expect(session.activeProcessSessionId).toBe("c");
+	});
+
+	it("selects the new pane if none is", () => {
+		expect(placeIn([null, null, null]).activeProcessSessionId).toBe("d");
+	});
+});
+
 describe("session/registerProcess (slot model)", () => {
 	it("fills a gap left by a closed middle shell without killing later shells", () => {
 		// A gap can still exist from a manually oversized/restored layout; build it

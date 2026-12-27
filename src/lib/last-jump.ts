@@ -1,7 +1,5 @@
-/** Without a terminal it goes to a session. */
-type Jump = { terminalSessionId?: string; end: () => void };
-
-let last: Jump | null = null;
+/** The terminal that the last jump went to; none if that was a session. */
+let lastTerminalId: string | undefined;
 
 let pressed = 0;
 let arrivals = 0;
@@ -12,26 +10,25 @@ const underWay = new Set<number>();
  * from then on nothing may take the focus from its terminal by itself.
  */
 export async function runJump(
-	go: (arrive: (jump: Jump) => void) => Promise<void>,
+	go: (arrive: (terminalSessionId?: string) => void) => Promise<void>,
 ): Promise<void> {
 	const id = ++pressed;
 	underWay.add(id);
 	try {
-		await go((jump) => {
+		await go((terminalSessionId) => {
 			arrivals++;
-			last = jump;
-			jump.end();
+			lastTerminalId = terminalSessionId;
 		});
 	} finally {
 		underWay.delete(id);
 	}
 }
 
-const isFocusAtJump = (): boolean => {
+/** Whether the operator is in the terminal that the last jump went to. */
+export const isFocusAtJump = (): boolean => {
 	const pane = document.activeElement?.closest("[data-terminal-session-id]");
 	return (
-		!!pane &&
-		pane.getAttribute("data-terminal-session-id") === last?.terminalSessionId
+		!!pane && pane.getAttribute("data-terminal-session-id") === lastTerminalId
 	);
 };
 
@@ -44,14 +41,6 @@ export const watchJumps = () => {
 	const [pressedBefore, arrivalsBefore] = [pressed, arrivals];
 	return (): boolean =>
 		arrivals > arrivalsBefore || [...underWay].some((id) => id > pressedBefore);
-};
-
-/**
- * For a pane or a view that was ordered before a jump and has come after it: the
- * jump has the last word, unless the operator has left its terminal since.
- */
-export const endJumpAgain = (): void => {
-	if (isFocusAtJump()) last?.end();
 };
 
 /**

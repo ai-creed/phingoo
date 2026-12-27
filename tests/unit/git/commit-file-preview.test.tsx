@@ -46,7 +46,7 @@ describe("the preview of a file of a commit", () => {
 		);
 		fireEvent.contextMenu(screen.getByText("R.md"));
 		fireEvent.click(await screen.findByRole("menuitem", { name: "Preview" }));
-		if (isJumping) await runJump(async (arrive) => arrive({ end: () => {} }));
+		if (isJumping) await runJump(async (arrive) => arrive());
 
 		await act(async () => end());
 
