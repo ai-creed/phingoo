@@ -496,7 +496,6 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 							);
 							return false;
 						}
-						focusHostEditor(currentFilePath);
 						return true;
 					} catch (e) {
 						toast.show(`Failed to update: ${(e as Error).message}`);
@@ -537,7 +536,7 @@ export function DiffViewerPane(props: Props): React.ReactElement {
 					pendingUndoRef.current = { toastId, snapshot };
 					focusHostEditor(currentFilePath);
 				}}
-				onCancelEdit={() => focusHostEditor(currentFilePath)}
+				onEditEnd={() => focusHostEditor(currentFilePath)}
 				onSubmitDraft={async () => {
 					if (!addingDraft || addingDraft.body.trim().length === 0) return;
 					try {

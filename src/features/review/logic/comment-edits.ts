@@ -22,11 +22,29 @@ export const commentEdits = {
 	},
 	get: (commentId: string) => edits.get(commentId)?.body ?? null,
 	set: ({ id, worktreeId }: ReviewComment, body: string) => {
-		edits.set(id, { worktreeId, body });
+		const edit = edits.get(id);
+		if (edit) Object.assign(edit, { worktreeId, body });
+		else edits.set(id, { worktreeId, body });
 		tell();
 	},
 	end: (commentId: string) => {
 		if (edits.delete(commentId)) tell();
+	},
+	/**
+	 * For a save of the text as it is now: what to call once it is saved. Ends the
+	 * edit, unless it has another text by then or is one begun since.
+	 */
+	whenSaved: (commentId: string) => {
+		const edit = edits.get(commentId);
+		const body = edit?.body;
+		return () => {
+			const isSaved =
+				edit !== undefined &&
+				edits.get(commentId) === edit &&
+				edit.body === body;
+			if (isSaved) commentEdits.end(commentId);
+			return isSaved;
+		};
 	},
 	/** Ends the edits of comments that the worktree does not have any more. */
 	keepOnly: (worktreeId: string, comments: ReviewComment[]) => {

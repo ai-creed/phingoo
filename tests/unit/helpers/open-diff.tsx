@@ -31,7 +31,7 @@ vi.mock("../../../src/features/viewer/components/DiffViewer", () => ({
 				getContainerDomNode: () => dom,
 				getLayoutInfo: () => ({ contentLeft: 0, contentWidth: 600 }),
 				onDidLayoutChange: () => ({ dispose: () => {} }),
-				focus: () => {},
+				focus: () => dom.focus(),
 			};
 			onMount(path, {
 				getModifiedEditor: () => modified,
@@ -40,7 +40,7 @@ vi.mock("../../../src/features/viewer/components/DiffViewer", () => ({
 			return () => disposed.forEach((run) => run());
 			// eslint-disable-next-line react-hooks/exhaustive-deps -- mounts once
 		}, []);
-		return <div ref={ref} />;
+		return <div ref={ref} tabIndex={-1} data-testid="diff-editor" />;
 	},
 }));
 vi.mock("../../../src/features/review/logic/comment-key-bindings", () => ({

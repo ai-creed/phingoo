@@ -36,7 +36,7 @@ function renderThread(
 	over: Partial<ReviewComment> & { status?: ReviewComment["status"] } = {},
 	extra: {
 		onSave?: (body: string) => Promise<boolean>;
-		onCancelEdit?: () => void;
+		onEditEnd?: () => void;
 		onMeasureChange?: () => void;
 		onRegisterActions?: (actions: ThreadActions | null) => void;
 	} = {},
@@ -53,7 +53,7 @@ function renderThread(
 			onToggleAddressed={noop}
 			onDelete={noop}
 			onSave={extra.onSave ?? noopSave}
-			onCancelEdit={extra.onCancelEdit ?? noop}
+			onEditEnd={extra.onEditEnd ?? noop}
 			onMeasureChange={extra.onMeasureChange ?? noop}
 			onRegisterActions={extra.onRegisterActions}
 		/>,
@@ -133,16 +133,16 @@ describe("InlineCommentThread", () => {
 		);
 	});
 
-	it("Cancel during edit calls onCancelEdit and discards the draft", async () => {
+	it("Cancel during edit calls onEditEnd and discards the draft", async () => {
 		const user = userEvent.setup();
-		const onCancelEdit = vi.fn();
-		renderThread({}, { onCancelEdit });
+		const onEditEnd = vi.fn();
+		renderThread({}, { onEditEnd });
 		await user.click(screen.getByRole("button", { name: /edit/i }));
 		const input = screen.getByRole("textbox");
 		await user.clear(input);
 		await user.type(input, "discarded");
 		await user.click(screen.getByRole("button", { name: /cancel/i }));
-		expect(onCancelEdit).toHaveBeenCalledTimes(1);
+		expect(onEditEnd).toHaveBeenCalledTimes(1);
 		expect(screen.getByText("body text")).toBeInTheDocument();
 	});
 
@@ -224,23 +224,23 @@ describe("InlineCommentThread", () => {
 	it("edit textarea: Escape with unmodified draft exits silently (no confirm)", async () => {
 		const user = userEvent.setup();
 		const confirmSpy = vi.spyOn(window, "confirm");
-		const onCancelEdit = vi.fn();
-		renderThread({}, { onCancelEdit });
+		const onEditEnd = vi.fn();
+		renderThread({}, { onEditEnd });
 		await user.click(screen.getByRole("button", { name: /edit/i }));
 		const input = screen.getByRole("textbox");
 		fireEvent.keyDown(input, { key: "Escape" });
 		expect(confirmSpy).not.toHaveBeenCalled();
 		expect(screen.queryByRole("textbox")).toBeNull();
 		expect(screen.getByText("body text")).toBeInTheDocument();
-		expect(onCancelEdit).toHaveBeenCalledTimes(1);
+		expect(onEditEnd).toHaveBeenCalledTimes(1);
 		confirmSpy.mockRestore();
 	});
 
 	it("edit textarea: Escape with modified draft consults window.confirm before discarding", async () => {
 		const user = userEvent.setup();
 		const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
-		const onCancelEdit = vi.fn();
-		renderThread({}, { onCancelEdit });
+		const onEditEnd = vi.fn();
+		renderThread({}, { onEditEnd });
 		await user.click(screen.getByRole("button", { name: /edit/i }));
 		const input = screen.getByRole("textbox");
 		await user.clear(input);
@@ -249,15 +249,15 @@ describe("InlineCommentThread", () => {
 		expect(confirmSpy).toHaveBeenCalledWith("Discard changes to this comment?");
 		expect(screen.queryByRole("textbox")).toBeNull();
 		expect(screen.getByText("body text")).toBeInTheDocument();
-		expect(onCancelEdit).toHaveBeenCalledTimes(1);
+		expect(onEditEnd).toHaveBeenCalledTimes(1);
 		confirmSpy.mockRestore();
 	});
 
 	it("edit textarea: Escape with modified draft stays in edit mode when confirm is declined", async () => {
 		const user = userEvent.setup();
 		const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
-		const onCancelEdit = vi.fn();
-		renderThread({}, { onCancelEdit });
+		const onEditEnd = vi.fn();
+		renderThread({}, { onEditEnd });
 		await user.click(screen.getByRole("button", { name: /edit/i }));
 		const input = screen.getByRole("textbox");
 		await user.clear(input);
@@ -265,7 +265,7 @@ describe("InlineCommentThread", () => {
 		fireEvent.keyDown(input, { key: "Escape" });
 		expect(confirmSpy).toHaveBeenCalled();
 		expect(screen.getByRole("textbox")).toBeTruthy();
-		expect(onCancelEdit).not.toHaveBeenCalled();
+		expect(onEditEnd).not.toHaveBeenCalled();
 		confirmSpy.mockRestore();
 	});
 });

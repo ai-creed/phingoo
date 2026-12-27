@@ -198,29 +198,6 @@ describe("an unsaved edit of a review comment", () => {
 		expect(screen.getByText("old")).toBeInTheDocument();
 	});
 
-	it.each([
-		[true, [] as string[]],
-		[false, ["typed"]],
-	])(
-		"that is being saved while the file view closes: saved is %s",
-		async (isSaved, left) => {
-			const { app } = await editing();
-			const update = service.update.bind(service);
-			let answer = () => {};
-			vi.spyOn(service, "update").mockImplementation(async (id, patch) => {
-				await new Promise<void>((resolve) => (answer = resolve));
-				return isSaved ? update(id, patch) : { ok: false, error: "not_found" };
-			});
-			await click(app, "Save");
-			await closeView(app);
-			await openView(app);
-
-			await app.does(() => answer());
-
-			expect(fields().map(({ value }) => value)).toEqual(left);
-		},
-	);
-
 	it("does not mix with that of another comment, session or workspace", async () => {
 		await commentIn(service, MAIN, "in main");
 		await commentIn(service, MAIN_A, "in A");
@@ -249,5 +226,205 @@ describe("an unsaved edit of a review comment", () => {
 			"typed",
 			"typed second",
 		]);
+	});
+});
+
+describe("the answer of a save", () => {
+	const texts = () => fields().map(({ value }) => value);
+	const reopen = async (app: App) => {
+		await closeView(app);
+		await openView(app);
+	};
+	const edit = async (app: App, text: string) => {
+		await click(app, "Edit comment");
+		await type(app, text);
+	};
+	const press = (app: App, key: string) =>
+		app.does(() => fireEvent.keyDown(field(), { key }));
+
+	/** "typed" is saved, or refused, and each answer is still under way. */
+	const saving = async ({ isRefused = false, text = "typed" } = {}) => {
+		const { app, board, comment } = await editing();
+		if (isRefused) await app.does(() => service.markAddressed(comment.id));
+		const answers: (() => void)[] = [];
+		const update = service.update.bind(service);
+		vi.spyOn(service, "update").mockImplementation(async (id, patch) => {
+			const answer = await update(id, patch);
+			await new Promise<void>((resolve) => answers.push(resolve));
+			return answer;
+		});
+		await type(app, text);
+		await press(app, "Enter");
+		expect(answers).toHaveLength(1);
+		const answer = (index = 0) => app.does(() => answers[index]());
+		return { app, board, comment, answer };
+	};
+	type Saving = Awaited<ReturnType<typeof saving>>;
+	const saved = () => service.listByWorktree(LINKED).map(({ body }) => body);
+
+	it.each<[string, (started: Saving) => Promise<unknown>]>([
+		["nothing happened since", async () => {}],
+		["the file view was closed and opened", ({ app }) => reopen(app)],
+		[
+			"a letter was typed and removed again",
+			async ({ app }) => {
+				await type(app, "typedx");
+				await type(app, "typed");
+			},
+		],
+	])("ends the edit if %s", async (_, meanwhile) => {
+		const started = await saving();
+		await meanwhile(started);
+		expect(texts()).toEqual(["typed"]);
+
+		await started.answer();
+
+		expect(texts()).toEqual([]);
+		expect(screen.getByText("typed")).toBeInTheDocument();
+		expect(document.activeElement).toBe(screen.getByTestId("diff-editor"));
+	});
+
+	it("ends an edit whose text has spaces around it", async () => {
+		const { answer } = await saving({ text: " typed \n" });
+
+		await answer();
+
+		expect(texts()).toEqual([]);
+		expect(saved()).toEqual(["typed"]);
+	});
+
+	it.each<[string, string, (app: App, text: string) => Promise<unknown>]>([
+		["is typed meanwhile", "typed, and more", type],
+		["is a space, as before the next word", "typed ", type],
+		[
+			"is typed after the file view was opened again",
+			"second",
+			async (app, text) => {
+				await reopen(app);
+				await type(app, text);
+			},
+		],
+		[
+			"is that of an edit begun since, in the same thread",
+			"second",
+			async (app, text) => {
+				await click(app, "Cancel");
+				await edit(app, text);
+			},
+		],
+		[
+			"is that of an edit begun since, and the same as the saved one",
+			"typed",
+			async (app, text) => {
+				await click(app, "Cancel");
+				await edit(app, text);
+			},
+		],
+	])("leaves text and focus alone if the text %s", async (_, text, typeOn) => {
+		const { app, answer } = await saving();
+		await typeOn(app, text);
+		field().focus();
+
+		await answer();
+
+		expect(texts()).toEqual([text]);
+		expect(document.activeElement).toBe(field());
+		expect(saved()).toEqual(["typed"]);
+
+		await type(app, `${text}, later`);
+		await press(app, "Enter");
+		await answer(1);
+		expect(texts()).toEqual([]);
+		expect(saved()).toEqual([`${text}, later`]);
+	});
+
+	it.each([
+		["", async () => {}],
+		[" after the file view was opened again", reopen],
+	])("leaves the typed text if the save is refused%s", async (_, meanwhile) => {
+		const { app, answer } = await saving({ isRefused: true });
+		await meanwhile(app);
+		await type(app, "typed, and more");
+		field().focus();
+
+		await answer();
+
+		expect(texts()).toEqual(["typed, and more"]);
+		expect(document.activeElement).toBe(field());
+		expect(saved()).toEqual(["old"]);
+	});
+
+	it("is waited for by another Enter in the same thread, which keeps its text", async () => {
+		const { app, answer } = await saving();
+		await type(app, "typed, and more");
+		await press(app, "Enter");
+		expect(service.update).toHaveBeenCalledOnce();
+
+		await answer();
+
+		expect(texts()).toEqual(["typed, and more"]);
+		expect(saved()).toEqual(["typed"]);
+	});
+
+	it.each([
+		["in the order of the saves", [0, 1], ["second"]],
+		["the other way round", [1, 0], []],
+	])(
+		"of two saves, one from each side of a closed file view, %s",
+		async (_, [first, last], between) => {
+			const { app, answer } = await saving();
+			await reopen(app);
+			await type(app, "second");
+			await press(app, "Enter");
+
+			await answer(first);
+			expect(texts()).toEqual(between);
+			await answer(last);
+
+			expect(texts()).toEqual([]);
+			expect(saved()).toEqual(["second"]);
+		},
+	);
+
+	it.each<[string, string[], (started: Saving) => Promise<unknown>]>([
+		["Cancel", ["typed"], ({ app }) => click(app, "Cancel")],
+		["Escape", ["typed"], ({ app }) => press(app, "Escape")],
+		[
+			"a delete of its comment",
+			[],
+			({ app, comment }) => app.does(() => service.delete(comment.id)),
+		],
+	])("does not bring back an edit that ended with %s", async (_, body, end) => {
+		const started = await saving();
+		await end(started);
+		expect(texts()).toEqual([]);
+
+		await started.answer();
+		await reopen(started.app);
+
+		expect(texts()).toEqual([]);
+		expect(saved()).toEqual(body);
+	});
+
+	it("leaves the edit of a comment that was deleted and restored", async () => {
+		const { app, comment, answer } = await saving();
+		await app.does(() => service.delete(comment.id));
+		await app.does(() => service.restore(comment));
+		await edit(app, "typed");
+
+		await answer();
+
+		expect(texts()).toEqual(["typed"]);
+		expect(saved()).toEqual(["typed"]);
+	});
+
+	it("leaves the focus with a terminal that has it by then", async () => {
+		const { answer } = await saving();
+		terminal.focus();
+
+		await answer();
+
+		expect(texts()).toEqual([]);
+		expect(document.activeElement).toBe(terminal);
 	});
 });

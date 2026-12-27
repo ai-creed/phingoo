@@ -22,7 +22,7 @@ type Args = {
 	onSave: (id: string, body: string) => Promise<boolean>;
 	onToggleAddressed: (id: string) => void;
 	onDelete: (id: string) => void;
-	onCancelEdit: () => void;
+	onEditEnd: () => void;
 	threadActions: React.MutableRefObject<Map<string, ThreadActions>>;
 	draft: DraftSpec;
 	draftBody: string;
@@ -101,7 +101,7 @@ export function useInlineThreadMounts(args: Args): void {
 					onSave={async (body) => args.onSave(c.id, body)}
 					onToggleAddressed={() => args.onToggleAddressed(c.id)}
 					onDelete={() => args.onDelete(c.id)}
-					onCancelEdit={args.onCancelEdit}
+					onEditEnd={args.onEditEnd}
 					onRegisterActions={(a) => {
 						const map = args.threadActions.current;
 						if (a) map.set(c.id, a);
@@ -121,7 +121,7 @@ export function useInlineThreadMounts(args: Args): void {
 		args.onSave,
 		args.onToggleAddressed,
 		args.onDelete,
-		args.onCancelEdit,
+		args.onEditEnd,
 		args.threadActions,
 	]);
 

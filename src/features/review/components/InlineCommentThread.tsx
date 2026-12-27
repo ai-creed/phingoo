@@ -6,6 +6,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import type { ReviewComment } from "../../../../shared/models/review-comment";
 import { commentEdits } from "../logic/comment-edits";
 import type { ThreadActions } from "../logic/inline-thread-mount";
@@ -15,7 +16,7 @@ type Props = {
 	onSave: (body: string) => Promise<boolean>;
 	onToggleAddressed: () => void;
 	onDelete: () => void;
-	onCancelEdit: () => void;
+	onEditEnd: () => void;
 	onMeasureChange: () => void;
 	onRegisterActions?: (actions: ThreadActions | null) => void;
 };
@@ -25,7 +26,7 @@ export function InlineCommentThread({
 	onSave,
 	onToggleAddressed,
 	onDelete,
-	onCancelEdit,
+	onEditEnd,
 	onMeasureChange,
 	onRegisterActions,
 }: Props) {
@@ -56,9 +57,13 @@ export function InlineCommentThread({
 	const save = async () => {
 		if (saving || !draft?.trim()) return;
 		setSaving(true);
+		const endIfSaved = commentEdits.whenSaved(comment.id);
 		try {
-			const ok = await onSave(draft.trim());
-			if (ok) commentEdits.end(comment.id);
+			if (!(await onSave(draft.trim()))) return;
+			const hasEnded = flushSync(endIfSaved);
+			// Unless the operator, or a jump, has taken the focus elsewhere, it went
+			// away with the field.
+			if (hasEnded && document.activeElement === document.body) onEditEnd();
 		} finally {
 			setSaving(false);
 		}
@@ -134,7 +139,7 @@ export function InlineCommentThread({
 								window.confirm("Discard changes to this comment?")
 							) {
 								commentEdits.end(comment.id);
-								onCancelEdit();
+								onEditEnd();
 							}
 						}
 					}}
@@ -144,7 +149,7 @@ export function InlineCommentThread({
 						type="button"
 						onClick={() => {
 							commentEdits.end(comment.id);
-							onCancelEdit();
+							onEditEnd();
 						}}
 					>
 						Cancel

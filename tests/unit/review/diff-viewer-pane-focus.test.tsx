@@ -30,30 +30,26 @@ const hoisted = vi.hoisted(() => ({
 // the bridge normally mounts thread widgets into a live Monaco diff editor via
 // portals, which this suite doesn't exercise. Instead it stubs the bridge
 // down to plain buttons wired to the same callbacks DiffViewerPane passes in,
-// so each thread-closing action (draft submit/cancel, edit save/cancel,
+// so each thread-closing action (draft submit/cancel, the end of an edit,
 // delete) can be triggered directly and its focus-restore side effect
 // observed on `document.activeElement`. It also captures `threadActions` (the
 // ref DiffViewerPane owns and hands down) so the editFocused test can seed it
 // directly, mirroring a real InlineCommentThread's onRegisterActions call.
 vi.mock("../../../src/features/review/components/InlineMountsBridge", () => ({
 	InlineMountsBridge: (props: {
-		onSave: (id: string, body: string) => Promise<boolean>;
 		onDelete: (id: string) => void;
 		onSubmitDraft: () => void;
 		onCancelDraft: () => void;
-		onCancelEdit: () => void;
+		onEditEnd: () => void;
 		threadActions: MutableRefObject<Map<string, ThreadActions>>;
 	}) => {
 		hoisted.threadActionsRef = props.threadActions;
 		return (
 			<div data-testid="bridge-stub">
-				<button onClick={() => void props.onSave("c1", "updated body")}>
-					save-c1
-				</button>
 				<button onClick={() => props.onDelete("c1")}>delete-c1</button>
 				<button onClick={() => props.onSubmitDraft()}>submit-draft</button>
 				<button onClick={() => props.onCancelDraft()}>cancel-draft</button>
-				<button onClick={() => props.onCancelEdit()}>cancel-edit</button>
+				<button onClick={() => props.onEditEnd()}>end-edit</button>
 			</div>
 		);
 	},
@@ -240,24 +236,13 @@ describe("DiffViewerPane focus restore", () => {
 		await waitFor(() => expect(document.activeElement).toBe(sentinel));
 	});
 
-	it("focuses the host editor after an edit save resolves", async () => {
+	it("focuses the host editor after an edit has ended", async () => {
 		const user = userEvent.setup();
 		const { registry, sentinel } = seedRegistry(FILE_PATH);
 		const reviewState = buildReviewState([comment()]);
 		renderPane(reviewState, registry, null);
 
-		await user.click(screen.getByRole("button", { name: "save-c1" }));
-
-		await waitFor(() => expect(document.activeElement).toBe(sentinel));
-	});
-
-	it("focuses the host editor after edit cancel", async () => {
-		const user = userEvent.setup();
-		const { registry, sentinel } = seedRegistry(FILE_PATH);
-		const reviewState = buildReviewState([comment()]);
-		renderPane(reviewState, registry, null);
-
-		await user.click(screen.getByRole("button", { name: "cancel-edit" }));
+		await user.click(screen.getByRole("button", { name: "end-edit" }));
 
 		await waitFor(() => expect(document.activeElement).toBe(sentinel));
 	});
