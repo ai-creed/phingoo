@@ -826,11 +826,20 @@ test.describe("auto-runs board", () => {
 		await message.getByRole("button", { name: "dismiss" }).click();
 		await expect(message).toHaveCount(0);
 		await expect(name).toHaveValue("half typed");
-		await expect(main).toHaveAttribute("data-selected", "true");
-		await expect(feature).toHaveAttribute("data-selected", "false");
+		const behind = { includeHidden: true };
+		await expect(mainSessionButton(h.page, behind)).toHaveAttribute(
+			"data-selected",
+			"true",
+		);
+		await expect(featureSessionButton(h.page, behind)).toHaveAttribute(
+			"data-selected",
+			"false",
+		);
 
 		await dialog.getByRole("button", { name: "Cancel" }).click();
 		await expect(dialog).toHaveCount(0);
+		await expect(main).toHaveAttribute("data-selected", "true");
+		await expect(feature).toHaveAttribute("data-selected", "false");
 		await goTo.click();
 
 		await expect(feature).toHaveAttribute("data-selected", "true");
