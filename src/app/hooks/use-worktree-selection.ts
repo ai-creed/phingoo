@@ -5,7 +5,7 @@ import { logRendererShellEvent } from "../../features/terminals/logic/shell-even
 import { findWorkspaceForWorktree } from "../../features/workspace/logic/focus-target";
 import { paneOfTerminal } from "../../features/workspace/logic/terminal-places";
 import { logBindingChange } from "../logging/log-binding-change";
-import { isDialogOpen } from "../logic/open-dialog";
+import { isModalOpen } from "../logic/open-modal";
 import type { UseActiveWorkspace } from "./use-active-workspace";
 import type { UseTerminalRuntime } from "./use-terminal-runtime";
 import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
@@ -36,8 +36,10 @@ type Picker = (workspace: AppWorkspace) => Choice;
 
 const TERMINAL_GONE = "Its terminal is not there any more.";
 
-function refuseUnderDialog() {
-	if (isDialogOpen()) throw new Error("A dialog is open in the main window.");
+function refuseUnderModal() {
+	if (isModalOpen()) {
+		throw new Error("A dialog or a menu is open in the main window.");
+	}
 }
 
 export type SelectedPane = {
@@ -81,7 +83,7 @@ export type UseWorktreeSelection = {
  * - `handleSelectTerminal` does the same for the worktree whose pane shows a
  *   terminal. Without a pane, or if it has ended and its session would open with
  *   another one in its place, it rejects before anything is shown.
- *   These two are the jump's, and reject while a dialog is open.
+ *   These two are the jump's, and reject while a dialog or a menu is open.
  * - `handleFocusWorktree` is the voice assistant's: at once, without a question,
  *   and only in a workspace that is loaded.
  */
@@ -226,7 +228,8 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 
 	/**
 	 * For a jump. It comes from another window, so unlike a click on a row also
-	 * under a dialog, which would keep the focus and act on what is selected then.
+	 * under a dialog or a menu, which would keep the focus and act on what is
+	 * selected then.
 	 */
 	const jumpIn = useCallback(
 		async (
@@ -234,9 +237,9 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 			pick: Picker,
 			prepare?: (workspaceId: string) => Promise<void>,
 		): Promise<void> => {
-			refuseUnderDialog();
+			refuseUnderModal();
 			const pickUncovered: Picker = (workspace) => {
-				refuseUnderDialog();
+				refuseUnderModal();
 				return pick(workspace);
 			};
 			await selectIn(workspaceId, pickUncovered, prepare);

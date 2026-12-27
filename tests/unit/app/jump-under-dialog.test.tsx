@@ -27,7 +27,7 @@ const MAIN_A = "/repos/A";
 const [MAIN, LINKED] = ["/repos/B", "/repos/B/.worktrees/f"];
 const SUPERVISOR = "t-before";
 const REFUSED =
-	"Could not go to the session. A dialog is open in the main window.";
+	"Could not go to the session. A dialog or a menu is open in the main window.";
 
 beforeEach(() => {
 	backend.reset();

@@ -1,9 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReviewComment } from "../../../shared/models/review-comment";
-import { isDialogOpen } from "../../../src/app/logic/open-dialog";
+import { isModalOpen } from "../../../src/app/logic/open-modal";
 import { ConfirmDialog } from "../../../src/components/ui/confirm-dialog";
 import {
 	ContextMenu,
@@ -107,6 +107,17 @@ const modal: [string, (open: boolean) => ReactElement][] = [
 		),
 	],
 	[
+		"a menu",
+		(open) => (
+			<DropdownMenu open={open}>
+				<DropdownMenuTrigger>m</DropdownMenuTrigger>
+				<DropdownMenuContent>
+					<DropdownMenuItem>i</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+		),
+	],
+	[
 		"the welcome tour",
 		(open) =>
 			anchored(
@@ -159,16 +170,6 @@ const floating: [string, string, ReactElement][] = [
 		/>,
 	],
 	[
-		"a menu",
-		"menu",
-		<DropdownMenu open>
-			<DropdownMenuTrigger>m</DropdownMenuTrigger>
-			<DropdownMenuContent>
-				<DropdownMenuItem>i</DropdownMenuItem>
-			</DropdownMenuContent>
-		</DropdownMenu>,
-	],
-	[
 		"a tooltip",
 		"tooltip",
 		<TooltipProvider>
@@ -180,27 +181,27 @@ const floating: [string, string, ReactElement][] = [
 	],
 ];
 
-describe("isDialogOpen", () => {
+describe("isModalOpen", () => {
 	it.each(modal)("counts %s while it is open", (_, view) => {
 		const { rerender } = render(view(false));
-		expect(isDialogOpen()).toBe(false);
+		expect(isModalOpen()).toBe(false);
 
 		rerender(view(true));
-		expect(isDialogOpen()).toBe(true);
+		expect(isModalOpen()).toBe(true);
 
 		rerender(view(false));
-		expect(isDialogOpen()).toBe(false);
+		expect(isModalOpen()).toBe(false);
 	});
 
-	it("does not count a dialog on its way out", () => {
-		render(<div role="dialog" data-state="closed" />);
-		expect(isDialogOpen()).toBe(false);
+	it.each(["dialog", "menu"])("does not count a %s on its way out", (role) => {
+		render(<div role={role} data-state="closed" />);
+		expect(isModalOpen()).toBe(false);
 	});
 
 	it.each(floating)("does not count %s", (_, role, view) => {
 		render(view);
 		expect(screen.getAllByRole(role)).not.toEqual([]);
-		expect(isDialogOpen()).toBe(false);
+		expect(isModalOpen()).toBe(false);
 	});
 
 	it("does not count the preview of a comment", () => {
@@ -215,10 +216,10 @@ describe("isDialogOpen", () => {
 		);
 		const flyout = screen.getByRole("dialog", { hidden: true });
 		fireEvent.mouseEnter(flyout.parentElement!);
-		expect(isDialogOpen()).toBe(false);
+		expect(isModalOpen()).toBe(false);
 	});
 
-	it("does not count a context menu", () => {
+	it("counts a context menu until a press outside it", async () => {
 		render(
 			<ContextMenu>
 				<ContextMenuTrigger>t</ContextMenuTrigger>
@@ -229,7 +230,12 @@ describe("isDialogOpen", () => {
 		);
 		fireEvent.contextMenu(screen.getByText("t"));
 		expect(screen.getByRole("menu")).toBeInTheDocument();
-		expect(isDialogOpen()).toBe(false);
+		expect(isModalOpen()).toBe(true);
+		// The menu listens for presses outside it from the next task on.
+		await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+		fireEvent.pointerDown(document.body);
+		expect(isModalOpen()).toBe(false);
 	});
 
 	it("does not count insights, a hint or a toast", async () => {
@@ -252,6 +258,6 @@ describe("isDialogOpen", () => {
 		expect(await screen.findByText("said")).toBeInTheDocument();
 		expect(screen.getByTestId("coachmark")).toBeInTheDocument();
 		expect(document.querySelector(".insights-overlay")).not.toBeNull();
-		expect(isDialogOpen()).toBe(false);
+		expect(isModalOpen()).toBe(false);
 	});
 });

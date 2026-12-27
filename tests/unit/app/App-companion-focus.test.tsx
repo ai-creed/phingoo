@@ -498,7 +498,7 @@ describe("App companion viewer focus", () => {
 
 	describe("a jump from the window of insights", () => {
 		const REFUSED =
-			"Could not go to the session. A dialog is open in the main window.";
+			"Could not go to the session. A dialog or a menu is open in the main window.";
 		let jump: (target: AutoRunJump) => void;
 		let xterm: HTMLElement;
 
@@ -539,11 +539,12 @@ describe("App companion viewer focus", () => {
 			term.focus.mockImplementation(() => xterm.focus());
 			return terminalSessionId;
 		};
+		const focused = () => document.activeElement as HTMLElement;
 		/** As the main window does when it is raised, before the jump comes. */
 		const raise = () => {
-			const focused = document.activeElement as HTMLElement;
-			focused.blur();
-			focused.focus();
+			const element = focused();
+			element.blur();
+			element.focus();
 		};
 
 		it.each<[string, (terminalSessionId: string) => AutoRunJump]>([
@@ -581,7 +582,17 @@ describe("App companion viewer focus", () => {
 			expect(await screen.findByRole("textbox", note)).toHaveValue("typed");
 		});
 
-		it("leaves New worktree, and the workspace it is for, on the screen", async () => {
+		const shown = () =>
+			document
+				.querySelector('.shell-terminal-host[data-active="true"]')
+				?.getAttribute("data-workspace-id");
+		const row = () =>
+			within(screen.getByRole("group", { name: "test-repo" })).getByRole(
+				"button",
+				{ name: /^main/ },
+			);
+		/** r1 is on the screen, and the target is a terminal of r2. */
+		const twoWorkspaces = async () => {
 			const main = (repositoryId: string, path: string) => ({
 				id: path,
 				repositoryId,
@@ -590,10 +601,6 @@ describe("App companion viewer focus", () => {
 				label: "main",
 				isMain: true,
 			});
-			const shown = () =>
-				document
-					.querySelector('.shell-terminal-host[data-active="true"]')
-					?.getAttribute("data-workspace-id");
 			await loadRepository();
 			vi.mocked(repository.listWorktrees).mockImplementation(async (id) => [
 				id === "r1" ? main("r1", "/repo") : main("r2", "/other"),
@@ -615,30 +622,61 @@ describe("App companion viewer focus", () => {
 				workspaceId: "r2",
 				terminalSessionId: lastTerminal(),
 			} as const;
-			fireEvent.click(
-				within(screen.getByRole("group", { name: "test-repo" })).getByRole(
-					"button",
-					{ name: /^main/ },
-				),
-			);
+			fireEvent.click(row());
 			await waitFor(() => expect(shown()).toBe("r1"));
-			shortcut("n");
-			const name = await screen.findByLabelText("Name");
-			fireEvent.change(name, { target: { value: "typed" } });
+			return target;
+		};
+		const expectRefusalUnder = async (held: Element, target: AutoRunJump) => {
 			raise();
 
 			jump(target);
 
 			expect(await screen.findByText(REFUSED)).toBeInTheDocument();
 			expect(shown()).toBe("r1");
-			expect(name).toHaveValue("typed");
-			expect(document.activeElement).toBe(name);
-
-			fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+			expect(focused()).toBe(held);
+		};
+		const expectArrival = async (target: AutoRunJump) => {
 			jump(target);
 
 			await waitFor(() => expect(shown()).toBe("r2"));
 			await waitFor(() => expect(document.activeElement).toBe(xterm));
+		};
+
+		it("leaves New worktree, and the workspace it is for, on the screen", async () => {
+			const target = await twoWorkspaces();
+			shortcut("n");
+			const name = await screen.findByLabelText("Name");
+			fireEvent.change(name, { target: { value: "typed" } });
+
+			await expectRefusalUnder(name, target);
+			expect(name).toHaveValue("typed");
+
+			fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+			await expectArrival(target);
+		});
+
+		it.each([
+			[
+				"the Presets menu",
+				() => {
+					const presets = screen.getByRole("button", { name: /Presets/ });
+					presets.focus();
+					fireEvent.keyDown(presets, { key: "Enter" });
+				},
+			],
+			["the menu of a row", () => fireEvent.contextMenu(row())],
+		])("leaves %s open, and the session it is for", async (_, open) => {
+			const target = await twoWorkspaces();
+			open();
+			const menu = await screen.findByRole("menu");
+			await waitFor(() => expect(menu).toContainElement(focused()));
+
+			await expectRefusalUnder(focused(), target);
+			expect(menu).toBeInTheDocument();
+
+			fireEvent.keyDown(focused(), { key: "Escape" });
+			await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+			await expectArrival(target);
 		});
 
 		it("arrives with a floating shell open", async () => {
