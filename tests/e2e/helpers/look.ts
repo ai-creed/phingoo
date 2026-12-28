@@ -62,11 +62,39 @@ export function lookOf(target: Locator): Promise<Look> {
 				});
 				return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 			};
-			const ratio = (el: Element, colour: string) => {
-				const [light, dark] = [painted(el, colour), painted(el, null)]
+			const ratio = (
+				el: Element,
+				colour: string,
+				beside: string | null = null,
+			) => {
+				const [light, dark] = [painted(el, colour), painted(el, beside)]
 					.map(luminance)
 					.sort((a, b) => b - a);
 				return Math.round(((light! + 0.05) / (dark! + 0.05)) * 100) / 100;
+			};
+
+			/**
+			 * Whether the signal that a row draws over its content hides a ring that
+			 * ends this far outside `el`. One side alone still leaves it visible.
+			 */
+			const isUnderSignal = (el: Element, reach: number) => {
+				const row = el.parentElement?.closest("[data-attention]");
+				if (!row) return false;
+				const signal = getComputedStyle(row, "::before");
+				if (signal.content === "none" || signal.display === "none") {
+					return false;
+				}
+				const width =
+					parseFloat(getComputedStyle(row).borderTopWidth) +
+					parseFloat(signal.paddingTop);
+				const [own, outer] = [el, row].map((e) => e.getBoundingClientRect());
+				const hidden = [
+					own!.left - reach < outer!.left + width,
+					own!.top - reach < outer!.top + width,
+					own!.right + reach > outer!.right - width,
+					own!.bottom + reach > outer!.bottom - width,
+				];
+				return hidden.filter(Boolean).length > 1;
 			};
 
 			const texts: Record<string, number> = {};
@@ -105,10 +133,20 @@ export function lookOf(target: Locator): Promise<Look> {
 					}
 				}
 				if (el === document.activeElement && style.outlineStyle !== "none") {
-					// An inset ring lies on the element, any other on what is around it.
-					const under =
-						parseFloat(style.outlineOffset) < 0 ? el : el.parentElement!;
-					lowest(marks, "focus", ratio(under, style.outlineColor));
+					// An inset ring lies on the element or on its border, any other on
+					// what is around it.
+					const offset = parseFloat(style.outlineOffset);
+					const reach = offset + parseFloat(style.outlineWidth);
+					const isOnBorder =
+						offset < 0 && -reach < parseFloat(style.borderTopWidth);
+					const seen = isUnderSignal(el, reach)
+						? 1
+						: ratio(
+								offset < 0 ? el : el.parentElement!,
+								style.outlineColor,
+								isOnBorder ? style.borderTopColor : null,
+							);
+					lowest(marks, "focus", seen);
 				}
 			}
 			return {

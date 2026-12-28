@@ -84,15 +84,19 @@
 		flex-wrap: wrap;
 	}
 
-	/* The browser's own ring is under 3:1 on light. */
+	/* The browser's own ring can be under 3:1. */
 	.shell-sidebar__row[data-auto-run] button:focus-visible {
 		outline: 1px solid var(--ring);
 		outline-offset: 1px;
 	}
 	/* Inset: the row clips whatever is drawn outside it. */
-	.shell-sidebar__row[data-auto-run]
-		:is(.shell-sidebar__item, .run-card):focus-visible {
+	.shell-sidebar__row[data-auto-run] .run-card:focus-visible {
 		outline-offset: -1px;
+	}
+	/* Further in: the needs-you signal covers the outer 2px, and on the rail a
+	 * selected item has a border of up to 2px there. */
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__item:focus-visible {
+		outline-offset: -4px;
 	}
 }
 
