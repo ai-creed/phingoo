@@ -5,6 +5,7 @@ import {
 	type ReferenceEvent,
 	type ScoreInput,
 	scoreCapability,
+	timeAgreement,
 } from "../../../../scripts/attention-eval/lib/score";
 
 function reference(o: Partial<ReferenceEvent> = {}): ReferenceEvent {
@@ -215,5 +216,48 @@ describe("scoreCapability", () => {
 			reference({ caseId: "a" }),
 		];
 		expect(score({ references }).missedCaseIds).toEqual(["a", "b"]);
+	});
+});
+
+describe("timeAgreement", () => {
+	const span = (startMs: number, endMs: number, state: string) => ({
+		sessionId: "s",
+		startMs,
+		endMs,
+		state,
+	});
+
+	it("weighs the held state by the labelled time it agrees with", () => {
+		const spans = [
+			span(0, 1_000, "unknown"),
+			span(1_000, 3_000, "working"),
+			span(3_000, 4_000, "waiting"),
+			span(4_000, 6_000, "done"),
+			span(6_000, 7_000, "failed"),
+		];
+		const entries = [
+			entry(1_500),
+			entry(3_200, { capability: "explicit-waiting" }),
+			entry(4_100, { capability: "turn-end" }),
+			entry(5_000, { capability: "unknown" }),
+			entry(5_500, { capability: "ready" }),
+			entry(6_500, { capability: "failed" }),
+			entry(100, { sessionId: "other", capability: "failed" }),
+		];
+		// 1,500 working + 800 waiting + 900 and 500 done + 500 failed.
+		expect(timeAgreement(spans, entries)).toEqual({
+			agreeingMs: 4_200,
+			labelledMs: 6_000,
+		});
+	});
+
+	it("takes either kind of wait for a wait, and ready or asking for done", () => {
+		const spans = [span(0, 1_000, "waiting"), span(1_000, 2_000, "done")];
+		for (const capability of ["waiting", "conversational-waiting"] as const) {
+			const entries = [entry(0, { capability })];
+			expect(timeAgreement(spans, entries).agreeingMs).toBe(
+				capability === "waiting" ? 1_000 : 2_000,
+			);
+		}
 	});
 });

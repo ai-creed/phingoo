@@ -157,3 +157,57 @@ export function scoreCapability(i: ScoreInput): CapabilityScore {
 		missedCaseIds,
 	};
 }
+
+/** Which readings say what a label says. `done` is either end of a turn. */
+const AGREEING: Record<string, readonly PredictedEntry["capability"][]> = {
+	working: ["working"],
+	waiting: ["waiting", "explicit-waiting", "conversational-waiting"],
+	done: ["turn-end", "ready", "conversational-waiting"],
+	failed: ["failed"],
+};
+
+/**
+ * How much of the labelled time a detector's latest reading agreed with the
+ * label. Secondary to the entry scores: nothing is decided from it.
+ */
+export function timeAgreement(
+	spans: readonly {
+		sessionId: string;
+		startMs: number;
+		endMs: number;
+		state: string;
+	}[],
+	entries: readonly PredictedEntry[],
+): { agreeingMs: number; labelledMs: number } {
+	const bySession = new Map<string, PredictedEntry[]>();
+	for (const e of entries) {
+		if (e.atMs === null) continue;
+		const of = bySession.get(e.sessionId);
+		if (of) of.push(e);
+		else bySession.set(e.sessionId, [e]);
+	}
+	for (const of of bySession.values()) {
+		of.sort((a, b) => (a.atMs as number) - (b.atMs as number));
+	}
+
+	let agreeingMs = 0;
+	let labelledMs = 0;
+	for (const span of spans) {
+		if (span.state === "unknown") continue;
+		labelledMs += span.endMs - span.startMs;
+		const agreeing = AGREEING[span.state] ?? [];
+		let held = false;
+		let from = span.startMs;
+		for (const e of bySession.get(span.sessionId) ?? []) {
+			const at = e.atMs as number;
+			if (at >= span.endMs) break;
+			if (at > from) {
+				if (held) agreeingMs += at - from;
+				from = at;
+			}
+			held = agreeing.includes(e.capability);
+		}
+		if (held) agreeingMs += span.endMs - from;
+	}
+	return { agreeingMs, labelledMs };
+}

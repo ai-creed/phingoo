@@ -125,7 +125,7 @@ function allRows(i: ReportInput): ReportRow[] {
 }
 
 /** Rounded down: 99.999% must not read as 100%. */
-function percent(hits: number, of: number): string {
+export function percent(hits: number, of: number): string {
 	if (of === 0) return "n/a";
 	return `${Math.floor((hits * 10_000) / of) / 100}%`;
 }

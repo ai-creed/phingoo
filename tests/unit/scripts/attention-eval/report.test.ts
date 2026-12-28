@@ -204,18 +204,9 @@ describe("buildReport", () => {
 		expect(lines).toContain("- Remaining MCP calls: not measured");
 	});
 
-	it("lists limitations", () => {
-		const limitations = [
-			"missing frames",
-			"timing gaps",
-			"uncertain labels",
-			"skipped sessions",
-			"lifecycle-owned failures",
-		];
-		const { markdown } = buildReport(input({ limitations }));
-		for (const limitation of limitations) {
-			expect(markdown).toContain(`- ${limitation}`);
-		}
+	it("prints the limitations it is given", () => {
+		const { markdown } = buildReport(input({ limitations: ["one", "two"] }));
+		expect(markdown).toContain("## Limitations\n\n- one\n- two\n");
 	});
 
 	it("prints the combined waits and the diagnostic tables apart", () => {
@@ -236,17 +227,6 @@ describe("buildReport", () => {
 		expect(markdown).toContain("## Scripted recordings");
 		expect(markdown).toContain("Not evidence of accuracy.");
 		expect(scores.every((r) => r.score.labelled === 0)).toBe(true);
-	});
-
-	it("agreement never affects the decision", () => {
-		const outcomes = (agreement: number) =>
-			buildReport(
-				input({
-					rows: [row()],
-					meta: { ...input().meta, counts: { agreement } },
-				}),
-			).scores.map((r) => r.outcome);
-		expect(outcomes(0)).toEqual(outcomes(1));
 	});
 
 	it("run metadata is complete", () => {
@@ -332,6 +312,131 @@ describe("evaluateCorpus", () => {
 		expect(markdown).toContain("not evidence of accuracy");
 		expect(markdown).toContain("| broken | unknown recording tier |");
 		expect(result.limitations.join("\n")).toContain("1 scripted-model");
+	});
+
+	it("lists limitations", async () => {
+		const { limitations } = await evaluate(smallCorpus());
+
+		for (const limitation of [
+			/^Missing frames:/,
+			/^Timing gaps:/,
+			/^Uncertain labels: 1 turn ends/,
+			/^1 skipped sessions/,
+			/^1 failures known only from a non-zero exit/,
+			/right claims of ready and conversational waiting cannot be scored/i,
+		]) {
+			expect(limitations).toContainEqual(expect.stringMatching(limitation));
+		}
+	});
+
+	it("names every missed case, with its tier", async () => {
+		const root = corpusRoot();
+		const events = [label(500, "waiting", "hook.PermissionRequest")];
+		storeSession(root, { id: "real-1", events });
+		storeSession(root, { id: "scripted-1", tier: "scripted-model", events });
+		storeSession(root, { id: "nologin-1", tier: "no-login", events });
+		const { markdown } = buildReport(await evaluate(root));
+		const lines = markdown.split("\n");
+
+		for (const variant of ["candidate", "regex-shipped", "regex-last-only"]) {
+			expect(lines).toContain(
+				`| claude | real-model | ${variant} | real-1#1 |`,
+			);
+		}
+		for (const [tier, id] of [
+			["scripted-model", "scripted-1#1"],
+			["no-login", "nologin-1#1"],
+		]) {
+			expect(lines).toContainEqual(
+				expect.stringMatching(
+					`^\\| claude \\| ${tier} \\| candidate \\| explicit-waiting \\|.*\\| ${id} \\|$`,
+				),
+			);
+		}
+	});
+
+	/** Working for 5 s, then done for 5 s. */
+	function printedCorpus(cast: [number, string][], events = turn): string {
+		const root = corpusRoot();
+		storeSession(root, {
+			events,
+			cast: cast.map(([at, text]) => [at, "o", text]),
+		});
+		return root;
+	}
+	const turn = [
+		label(0, "working", "driver.submit-prompt"),
+		label(5_000, "done", "hook.Stop"),
+	];
+
+	it("scores a ready claim made while the label said otherwise", async () => {
+		const root = printedCorpus(
+			[1, 2, 3, 4, 5, 6, 7].map((at) => [
+				at,
+				at % 2 === 1 ? "all checks passed" : "compiling",
+			]),
+			[
+				label(0, "working", "a"),
+				label(2_500, "waiting", "b"),
+				label(4_500, "failed", "c"),
+				label(6_500, "done", "d"),
+			],
+		);
+		const { scores } = buildReport(await evaluate(root));
+		const of = (capability: string) =>
+			scores.find(
+				(r) => r.variant === "regex-last-only" && r.capability === capability,
+			);
+
+		// The claim at 7 s falls in the done span, which cannot judge it.
+		expect(of("ready")).toMatchObject({
+			outcome: "below threshold",
+			score: {
+				labelled: 0,
+				predicted: 3,
+				falsePositives: 3,
+				unscoredPredictions: 1,
+			},
+		});
+	});
+
+	const AGREEMENT = "Time-weighted agreement (secondary)";
+
+	it("reports how long each detector agreed with the labels", async () => {
+		const result = await evaluate(
+			printedCorpus([
+				[1, "compiling"],
+				[6, "all checks passed"],
+			]),
+		);
+		const table = result.tables?.find((t) => t.title === AGREEMENT);
+
+		expect(table?.rows).toEqual([
+			["claude", "real-model", "candidate", "10.0 s", "0%"],
+			["claude", "real-model", "regex-shipped", "10.0 s", "79.68%"],
+			["claude", "real-model", "regex-last-only", "10.0 s", "79.68%"],
+		]);
+	});
+
+	it("agreement never affects the decision", async () => {
+		const result = await evaluate(smallCorpus());
+		const scoresWith = (agreement: string) =>
+			JSON.stringify(
+				buildReport({
+					...result,
+					tables: result.tables?.map((t) =>
+						t.title === AGREEMENT
+							? {
+									...t,
+									rows: t.rows.map((r) => [...r.slice(0, -1), agreement]),
+								}
+							: t,
+					),
+				}).scores,
+			);
+
+		expect(result.tables?.map((t) => t.title)).toContain(AGREEMENT);
+		expect(scoresWith("0%")).toBe(scoresWith("100%"));
 	});
 
 	it("says what was detected instead of a missed reference", async () => {

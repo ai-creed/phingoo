@@ -20,6 +20,7 @@ import { deriveLabels, type LabelledSpan } from "./labels.js";
 import { type PredictedEntry, replaySession } from "./replay.js";
 import {
 	CAPABILITIES,
+	percent,
 	PROVIDERS,
 	type ReportInput,
 	type ReportRow,
@@ -31,6 +32,7 @@ import {
 	type ReferenceEvent,
 	saidDuring,
 	scoreCapability,
+	timeAgreement,
 } from "./score.js";
 
 type Variant = "candidate" | "regex-shipped" | "regex-last-only";
@@ -64,6 +66,9 @@ const NOT_A_TURN_END: ReadonlySet<string> = new Set([
 
 const lifecycleFailure = (s: LabelledSpan) =>
 	s.state === "failed" && s.basis === "exit";
+
+const isBusy = (s: LabelledSpan) =>
+	s.state === "working" || s.state === "waiting" || s.state === "failed";
 
 const capabilityOf = (span: LabelledSpan): Capability | null => {
 	if (span.state === "working") return "working";
@@ -106,9 +111,8 @@ const turnEnds = (runs: readonly Replayed[]) =>
 	);
 
 function labelledFor(spans: readonly Span[], capability: Capability): Span[] {
-	// Counting only the wrong "ready" and "conversational" entries, when no
-	// label can confirm a right one, would put their precision at zero.
-	if (UNSEPARATED.includes(capability)) return [];
+	// `done` cannot say whether such a claim is right; a busy label says it is not.
+	if (UNSEPARATED.includes(capability)) return spans.filter(isBusy);
 	return spans.filter(
 		(s) =>
 			s.state !== "unknown" &&
@@ -170,10 +174,7 @@ function turnEndRow(
 			(e) => e.capability === announces,
 		),
 	).length;
-	const busy = spansOf(runs).filter(
-		(s) =>
-			s.state === "working" || s.state === "waiting" || s.state === "failed",
-	);
+	const busy = spansOf(runs).filter(isBusy);
 	const contradicted = entries.filter(
 		(e) =>
 			(e.capability === announces ||
@@ -254,6 +255,7 @@ function diagnosticRows(
 				s.abstentions,
 				s.unlabelled,
 				s.unscoredPredictions,
+				s.missedCaseIds.join(", "),
 			];
 		}),
 	);
@@ -302,6 +304,8 @@ export async function evaluateCorpus(o: {
 	const waits: Record<string, number> = {};
 	const turnEndRows: (string | number)[][] = [];
 	const misses: (string | number)[][] = [];
+	const missedWaits: (string | number)[][] = [];
+	const agreements: (string | number)[][] = [];
 	const diagnostics: (string | number)[][] = [];
 	const unproven: Record<Tier, number> = {
 		"real-model": 0,
@@ -353,7 +357,22 @@ export async function evaluateCorpus(o: {
 			waits[`${key} matched`] = s.truePositives;
 			waits[`${key} false positives`] = s.falsePositives;
 			waits[`${key} missed`] = s.misses;
+			if (s.missedCaseIds.length > 0) {
+				const ids = s.missedCaseIds.join(", ");
+				missedWaits.push([provider, "real-model", variant, ids]);
+			}
 			turnEndRows.push(turnEndRow(provider, real, variant));
+			const { agreeingMs, labelledMs } = timeAgreement(
+				spansOf(real),
+				real.flatMap((r) => r.entries[variant]),
+			);
+			agreements.push([
+				provider,
+				"real-model",
+				variant,
+				`${(labelledMs / 1_000).toFixed(1)} s`,
+				percent(agreeingMs, labelledMs),
+			]);
 		}
 		misses.push(...missRows(provider, real));
 	}
@@ -383,6 +402,18 @@ export async function evaluateCorpus(o: {
 			rows: turnEndRows,
 		},
 		{
+			title: "Combined waits: missed cases",
+			note: "The waits each detector missed in the combined-wait diagnostic.",
+			columns: ["CLI", "Tier", "Variant", "Missed case IDs"],
+			rows: missedWaits,
+		},
+		{
+			title: "Time-weighted agreement (secondary)",
+			note: "The share of labelled time in which the latest reading agreed with the label; a turn-end reading agrees with `done`. It takes no part in any score or outcome.",
+			columns: ["CLI", "Tier", "Variant", "Labelled time", "Agreement"],
+			rows: agreements,
+		},
+		{
 			title: "Candidate misses",
 			note: "What the recorder said, and what the candidate said instead.",
 			columns: ["CLI", "Case ID", "Capability", "Label basis", "Said"],
@@ -404,6 +435,7 @@ export async function evaluateCorpus(o: {
 				"Abstentions",
 				"Unlabelled",
 				"Unscored",
+				"Missed case IDs",
 			],
 			rows: diagnostics,
 		},
@@ -436,7 +468,8 @@ export async function evaluateCorpus(o: {
 		combinedWaits: waits,
 		limitations: [
 			`${unproven["scripted-model"]} scripted-model and ${unproven["no-login"]} no-login recordings are not evidence of accuracy and are not scored.`,
-			`Uncertain labels: ${scoredTurnEnds} turn ends are labelled done, which cannot separate ready from conversational waiting. Both rows have no references, and their entries are unscored.`,
+			`Uncertain labels: ${scoredTurnEnds} turn ends are labelled done, which cannot separate ready from conversational waiting. Both rows have no references, and a claim made inside a done span is unscored.`,
+			"Right claims of ready and conversational waiting cannot be scored from recordings, so their precision covers only the claims made while the label said something else.",
 			`${lifecycle} failures known only from a non-zero exit belong to the process lifecycle: counted, not scored.`,
 			`${skipped.length} skipped sessions.`,
 			"Missing frames: replay sees the recorded output bytes, not what a live terminal rendered or dropped.",
