@@ -1,24 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import ts from "typescript";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-
-const ROOT = resolve(__dirname, "../../../..");
-
-function sourceFiles(...folders: string[]): string[] {
-	return folders.flatMap((folder) =>
-		readdirSync(join(ROOT, folder), { recursive: true, withFileTypes: true })
-			.filter((e) => e.isFile() && /\.(?:[cm]?[jt]sx?)$/.test(e.name))
-			.map((e) => join(e.parentPath, e.name)),
-	);
-}
-
-/** Static, dynamic, `require` and re-export specifiers. */
-function importsOf(source: string): string[] {
-	return ts
-		.preProcessFile(source, true, true)
-		.importedFiles.map((f) => f.fileName);
-}
+import { importsOf, sourceFiles } from "../../helpers/source-scan";
 
 describe("evaluation tooling boundary", () => {
 	it("sees every kind of import", () => {

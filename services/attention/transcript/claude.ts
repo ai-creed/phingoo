@@ -137,8 +137,9 @@ function selfReports(
 export function parseClaudeTranscript(
 	text: string,
 	conversationId: string,
-): ParsedTranscript {
+): ParsedTranscript & { identified?: boolean } {
 	const records: TranscriptRecord[] = [];
+	let identified = false;
 	// A record belongs to the turn of the prompt its parent chain leads to.
 	const turnOf = new Map<string, string | null>();
 	// The turn end that a later line of the same message may still add to.
@@ -155,8 +156,11 @@ export function parseClaudeTranscript(
 				? asObject(record.message)
 				: null;
 		const sessionId = asString(record.sessionId);
-		if (message && sessionId !== null && sessionId !== conversationId) {
-			return { ok: false, reason: "identity-mismatch" };
+		if (sessionId !== null) {
+			if (sessionId !== conversationId) {
+				return { ok: false, reason: "identity-mismatch" };
+			}
+			identified = true;
 		}
 		const uuid = asString(record.uuid);
 		const parent = parentOf(record, turnOf);
@@ -218,5 +222,5 @@ export function parseClaudeTranscript(
 		records.push(end);
 		open = messageId === null ? null : { messageId, index: records.length - 1 };
 	}
-	return { ok: true, records };
+	return { ok: true, records, identified };
 }
