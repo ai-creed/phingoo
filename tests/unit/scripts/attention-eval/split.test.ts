@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -79,5 +79,10 @@ describe("createSplit", () => {
 	it("refuses to read a file that is missing or damaged", () => {
 		const home = makeHome();
 		expect(() => readSplit(join(home, "none.json"))).toThrow(/no split file/);
+		for (const text of ['{"seed": 1,', "null", '{"seed": 1}']) {
+			const file = join(home, "damaged.json");
+			writeFileSync(file, text);
+			expect(() => readSplit(file)).toThrow(/damaged split file/);
+		}
 	});
 });

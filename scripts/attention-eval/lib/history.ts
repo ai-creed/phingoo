@@ -69,16 +69,21 @@ type SourceFile = {
 	mtimeMs: number;
 	birthtimeMs: number;
 };
-/** The files named after each conversation ID. */
-type Listing = Map<string, SourceFile[]>;
+type Listing = {
+	/** The files named after each conversation ID. */
+	files: Map<string, SourceFile[]>;
+	/** IDs with a file that was listed and could not be looked at. */
+	lostFiles: string[];
+	lostFolders: number;
+};
 
-async function entriesOf(folder: string): Promise<Dirent[]> {
+/** Null for a folder that is there and cannot be read. */
+async function entriesOf(folder: string): Promise<Dirent[] | null> {
 	try {
 		return await readdir(folder, { withFileTypes: true });
 	} catch (error) {
 		const code = (error as NodeJS.ErrnoException).code;
-		if (code === "ENOENT" || code === "ENOTDIR") return [];
-		throw error;
+		return code === "ENOENT" || code === "ENOTDIR" ? [] : null;
 	}
 }
 
@@ -91,18 +96,30 @@ async function listFiles(
 	home: string,
 	provider: AttentionProvider,
 ): Promise<Listing> {
-	const listing: Listing = new Map();
+	const listing: Listing = {
+		files: new Map(),
+		lostFiles: [],
+		lostFolders: 0,
+	};
 	const add = async (folder: string, name: string, id: string) => {
 		if (!isConversationId(id)) return;
 		const path = join(folder, name);
-		const { size, mtimeMs, birthtimeMs } = await stat(path);
-		const file = { path, size, mtimeMs, birthtimeMs };
-		const of = listing.get(id);
+		let file: SourceFile;
+		try {
+			const { size, mtimeMs, birthtimeMs } = await stat(path);
+			file = { path, size, mtimeMs, birthtimeMs };
+		} catch {
+			listing.lostFiles.push(id);
+			return;
+		}
+		const of = listing.files.get(id);
 		if (of) of.push(file);
-		else listing.set(id, [file]);
+		else listing.files.set(id, [file]);
 	};
 	const walk = async (folder: string, depth: number): Promise<void> => {
-		for (const entry of await entriesOf(folder)) {
+		const entries = await entriesOf(folder);
+		if (entries === null) listing.lostFolders++;
+		for (const entry of entries ?? []) {
 			if (entry.isDirectory()) {
 				if (provider === "codex" || depth === 0) {
 					await walk(join(folder, entry.name), depth + 1);
@@ -365,12 +382,17 @@ export async function discoverConversations(
 }> {
 	const newest = (files: readonly SourceFile[]) =>
 		Math.max(...files.map((f) => f.mtimeMs));
-	const listed = [...(await listFiles(home, provider))].sort(
+	const listing = await listFiles(home, provider);
+	const listed = [...listing.files].sort(
 		([a, x], [b, y]) => newest(y) - newest(x) || a.localeCompare(b),
 	);
 	const conversations: string[] = [];
 	const prompts = new Map<string, string[]>();
 	const leftOut: LeftOut = {};
+	const lost =
+		listing.lostFolders +
+		listing.lostFiles.filter((id) => !listing.files.has(id)).length;
+	if (lost > 0) count(leftOut, "unreadable", lost);
 	await inBatches(
 		listed,
 		(results: readonly (Conversation & { id: string })[]) => {
@@ -413,8 +435,16 @@ export async function readHistory(
 	const listing = await listFiles(home, provider);
 	const read: Conversation[] = [];
 	const leftOut: LeftOut = {};
+	if (listing.lostFolders > 0) {
+		count(leftOut, "folder: unreadable", listing.lostFolders);
+	}
+	const lost = new Set(
+		listing.lostFiles.filter((id) => !listing.files.has(id)),
+	);
+	const gone = conversations.filter((id) => lost.has(id)).length;
+	if (gone > 0) count(leftOut, "conversation: unreadable", gone);
 	await inBatches(
-		conversations,
+		conversations.filter((id) => !lost.has(id)),
 		(results: readonly Conversation[]) => {
 			for (const result of results) {
 				read.push(result);
@@ -424,7 +454,8 @@ export async function readHistory(
 			}
 			return false;
 		},
-		(id) => readConversation(provider, id, listing.get(id), endedBeforeMs),
+		(id) =>
+			readConversation(provider, id, listing.files.get(id), endedBeforeMs),
 	);
 	const originals = new Map<string, Found>();
 	for (const { found } of [...read].sort(
@@ -467,6 +498,9 @@ function idsOf(keys: readonly string[], provider: AttentionProvider): string[] {
 		.map((key) => key.slice(prefix.length));
 }
 
+export const FRESH_EVIDENCE_RULE =
+	"a split made under another file name after tuning is not fresh evidence";
+
 export async function historySplit(o: {
 	home: string;
 	file: string;
@@ -507,6 +541,7 @@ export async function historySplit(o: {
 	});
 	lines.push(
 		`tuning: ${split.tuning.length}, evaluation: ${split.evaluation.length}`,
+		`warning: ${FRESH_EVIDENCE_RULE}`,
 	);
 	return { split, lines };
 }
@@ -717,6 +752,7 @@ export async function historyScore(o: {
 			"Self-reports are the agent's own claims, not verified truth, so no row is judged against the promotion thresholds.",
 			"Saved text cannot recreate a terminal screen or say when a prompt appeared: there are no delays, and working, explicit waiting and failed are not tested.",
 			"A bare waiting report names no kind of wait: it shows a ready claim to be wrong and counts only in the combined waits.",
+			"Right claims of conversational waiting cannot be scored from self-reports, so a precision there covers only claims made while the report said something else.",
 			"A reply reported active or failed, or not reported at all, is unlabelled.",
 			`Transcripts over ${MAX_TRANSCRIPT_BYTES / 1024 / 1024} MiB are left out.`,
 		],
@@ -766,6 +802,9 @@ export async function historyScore(o: {
 	return { input, scores, markdown };
 }
 
+/** Agreements to look at however little disagrees. */
+const MIN_AGREEMENTS = 10;
+
 /** Only replies with a report that can agree or disagree with a verdict. */
 function agrees({ example, intent }: Judged): boolean | null {
 	const { selfReport } = example;
@@ -799,7 +838,12 @@ export async function historyErrors(o: {
 			.sort((a, b) => a.example.caseId.localeCompare(b.example.caseId));
 		const wrong = judged.filter((j) => agrees(j) === false);
 		const right = judged.filter((j) => agrees(j) === true);
-		const sample = new Set(shuffled(right, split.seed).slice(0, wrong.length));
+		const sample = new Set(
+			shuffled(right, split.seed).slice(
+				0,
+				Math.max(MIN_AGREEMENTS, wrong.length),
+			),
+		);
 		lines.push(
 			`${provider} tuning replies: ${judged.length}, disagreements: ${wrong.length}, agreements: ${right.length}, sampled: ${sample.size}`,
 		);

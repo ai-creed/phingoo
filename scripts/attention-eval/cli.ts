@@ -7,7 +7,12 @@ import { parseArgs } from "node:util";
 
 import { isInsideGitWorktree } from "../../services/attention/shadow/outside-git.js";
 import { evaluateCorpus } from "./lib/evaluate.js";
-import { historyErrors, historyScore, historySplit } from "./lib/history.js";
+import {
+	FRESH_EVIDENCE_RULE,
+	historyErrors,
+	historyScore,
+	historySplit,
+} from "./lib/history.js";
 import { preserveCorpus, verifyCorpus } from "./lib/preserve.js";
 import { buildReport } from "./lib/report.js";
 
@@ -105,6 +110,7 @@ const history: Command = {
 		"history split [--home <dir>] --file <split.json> --seed <n> [--limit 200]",
 		"history score [--home <dir>] --file <split.json> --out <dir> [--cli claude|codex]",
 		"history errors [--home <dir>] --file <split.json> [--cli claude|codex] [--show-text]",
+		`Note: ${FRESH_EVIDENCE_RULE}.`,
 	].join("\n  "),
 	async run([action, ...args]) {
 		const { values } = parseArgs({

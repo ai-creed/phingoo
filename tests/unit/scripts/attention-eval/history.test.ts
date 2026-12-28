@@ -1,6 +1,8 @@
+// @vitest-environment node
 import { execFileSync } from "node:child_process";
 import {
 	appendFileSync,
+	chmodSync,
 	mkdirSync,
 	readFileSync,
 	truncateSync,
@@ -8,7 +10,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	discoverConversations,
@@ -35,6 +37,18 @@ import {
 	uuid,
 	write,
 } from "./make-home";
+
+// A file listed and then gone before it could be looked at.
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("node:fs/promises")>();
+	return {
+		...fs,
+		stat: async (path: string) => {
+			if (!path.includes("vanishes")) return fs.stat(path);
+			throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+		},
+	};
+});
 
 const DONE = "All tests passed. The fix is done.";
 const ASKS = "Which database should the migration target?";
@@ -216,6 +230,52 @@ describe("discoverConversations", () => {
 	});
 });
 
+describe("files that cannot be read", () => {
+	const turns = [{ reply: DONE }];
+
+	it("counts a transcript that vanishes before it is looked at", async () => {
+		const home = makeHome();
+		claude(home, uuid(1), turns);
+		write(
+			join(home, ".claude/projects/-vanishes", `${uuid(2)}.jsonl`),
+			claudeText(uuid(2), turns),
+		);
+
+		expect(await discover(home, "claude")).toEqual({
+			conversations: [uuid(1)],
+			leftOut: { unreadable: 1 },
+			together: [],
+		});
+		const read = await readHistory(home, "claude", [uuid(1), uuid(2)]);
+		expect(read.examples).toHaveLength(1);
+		expect(read.leftOut).toEqual({ "conversation: unreadable": 1 });
+	});
+
+	it("counts an unreadable project folder and goes on", async () => {
+		const home = makeHome();
+		claude(home, uuid(1), turns);
+		const locked = join(home, ".claude/projects/-locked");
+		write(join(locked, `${uuid(2)}.jsonl`), claudeText(uuid(2), turns));
+		chmodSync(locked, 0o000);
+		try {
+			expect(await discover(home, "claude")).toEqual({
+				conversations: [uuid(1)],
+				leftOut: { unreadable: 1 },
+				together: [],
+			});
+			const file = join(home, "split.json");
+			const { lines } = await historySplit({ home, file, seed: 1 });
+			expect(lines).toContain("claude left out, unreadable: 1");
+			expect(lines.join("\n")).not.toContain("-locked");
+			const { markdown } = await score(home, file);
+			expect(markdown).toContain("| claude | folder: unreadable | 1 |");
+			expect(markdown).not.toContain("-locked");
+		} finally {
+			chmodSync(locked, 0o700);
+		}
+	});
+});
+
 describe("headless runs", () => {
 	const turns = [{ reply: DONE }];
 
@@ -359,6 +419,21 @@ describe("history split", () => {
 		}
 		await expect(historySplit({ home, file, seed: 2 })).rejects.toThrow(
 			/already exists/,
+		);
+	});
+
+	it("warns that a later split is not fresh evidence", async () => {
+		const home = makeHome();
+		claude(home, uuid(1), [{ reply: DONE }]);
+
+		const { lines } = await historySplit({
+			home,
+			file: join(home, "second.json"),
+			seed: 1,
+		});
+
+		expect(lines).toContain(
+			"warning: a split made under another file name after tuning is not fresh evidence",
 		);
 	});
 
@@ -536,6 +611,14 @@ describe("history score", () => {
 		expect(markdown).not.toContain("claude self-report: not recorded");
 	});
 
+	it("says that right waiting claims cannot be scored", async () => {
+		const { markdown } = await scored();
+
+		expect(markdown).toContain(
+			"Right claims of conversational waiting cannot be scored from self-reports, so a precision there covers only claims made while the report said something else.",
+		);
+	});
+
 	it("counts a conversation that has gone since the split", async () => {
 		const home = makeHome();
 		const { markdown } = await score(
@@ -591,9 +674,34 @@ describe("history errors", () => {
 			`claude-${hash(uuid(1))}-t1 disagree verdict=waiting rule=intent.question self-report=ready`,
 			`claude-${hash(uuid(1))}-t2 disagree verdict=unknown rule=intent.no-completion self-report=waiting`,
 		]);
-		expect(of("agree")).toHaveLength(2);
+		expect(of("agree")).toHaveLength(5);
 		expect(await historyErrors(o)).toEqual(output);
 	});
+
+	it.each([
+		[14, 10],
+		[3, 3],
+	])(
+		"samples ten agreements of %i when little disagrees",
+		async (agreements, sampled) => {
+			const home = makeHome();
+			claude(
+				home,
+				uuid(1),
+				Array.from({ length: agreements }, () => ({
+					reply: DONE,
+					report: "ready",
+				})),
+			);
+			const lines = await historyErrors({
+				home,
+				file: splitFile(home, { tuning: [`claude:${uuid(1)}`] }),
+				cli: "claude",
+			});
+
+			expect(lines.filter((l) => l.includes(" agree "))).toHaveLength(sampled);
+		},
+	);
 
 	it("shows Claude reply text only when asked", async () => {
 		const o = tuned();
@@ -642,5 +750,6 @@ describe("attention:eval history", () => {
 			/already exists/,
 		);
 		expect(() => run("split", ...common)).toThrow(/usage/);
+		expect(() => run("split", ...common)).toThrow(/not fresh evidence/);
 	}, 60_000);
 });

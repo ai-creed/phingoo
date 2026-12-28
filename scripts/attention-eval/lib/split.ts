@@ -113,7 +113,12 @@ export function readSplit(file: string): Split {
 		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		throw new Error(`no split file at ${file}: run history split first`);
 	}
-	const split = JSON.parse(text) as Partial<Split> | null;
+	let split: Partial<Split> | null = null;
+	try {
+		split = JSON.parse(text) as Partial<Split> | null;
+	} catch {
+		// Reported as damaged below.
+	}
 	if (
 		typeof split?.seed !== "number" ||
 		!Number.isFinite(Date.parse(split.createdAt ?? "")) ||
