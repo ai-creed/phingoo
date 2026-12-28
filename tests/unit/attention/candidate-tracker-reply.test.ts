@@ -261,10 +261,12 @@ describe("CandidateTracker stale replies", () => {
 		if (name === "terminal exit" || name === "dispose") {
 			expect(h.clock.pendingTimers()).toBe(0);
 		}
-		if (name === "rebinding") return;
-		await advance(h, 5_000);
+		// The rebound screen settles idle again and is read anew, so look only
+		// past the dropped retry's time and before that.
+		const rebound = name === "rebinding";
+		await advance(h, rebound ? 300 : 5_000);
 		expect(h.reads).toHaveLength(1);
-		expect(h.clock.pendingTimers()).toBe(0);
+		if (!rebound) expect(h.clock.pendingTimers()).toBe(0);
 	});
 
 	it.each(["noteExit", "dispose"] as const)(
