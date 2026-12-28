@@ -1,0 +1,260 @@
+# Evaluating attention detection
+
+Phingoo's sidebar says whether each terminal's agent is working, waiting for you, ready or failed. It learns this from
+the agents' own status reports (`report_session_status`), from patterns in terminal output, from workflows and from
+process exit. A new **candidate** detector reads the rendered screen and, at the end of a turn, the agent's last reply.
+This guide says how to measure it and what would have to be true before it takes over any decision.
+
+**The candidate decides nothing in the app.** It changes no sidebar row, badge, phone report, sound, notification, task
+text or resume registration. It covers Claude Code and Codex only. It calls no model and no network. Not evaluated here:
+other agents, plain shells, and token savings from dropping self-reports.
+
+## Modules
+
+| Path | What it does |
+| --- | --- |
+| `services/attention/screen/` | Reads one rendered screen per CLI; a reading must hold for its settle time. |
+| `services/attention/candidate-tracker.ts` | Follows turns in one terminal and publishes the candidate state. |
+| `services/attention/conversation/`, `transcript/` | Binds a terminal to its conversation and reads that turn's reply. |
+| `services/attention/intent/` | Fixed rules: does a finished reply ask for something, or is the work ready? |
+| `services/attention/shadow/` | Runs the candidate beside the app and writes the capture files. |
+| `scripts/attention-eval/` | Local tools that score the candidate and write reports. The app never imports them. |
+
+## Live capture
+
+Capture is off unless a development build is started with it:
+
+```sh
+PHINGOO_ATTENTION_EVAL=1 pnpm dev
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PHINGOO_ATTENTION_EVAL` | unset (off) | `1` turns capture on. |
+| `PHINGOO_ATTENTION_EVAL_DIR` | `<userData>/attention-eval` | The capture folder. |
+| `PHINGOO_ATTENTION_EVAL_MAX_MB` | `200` | Size cap in MiB. Zero, negative or not a number means the default. |
+
+Packaged builds ignore all three. The legacy `AI14ALL_` names are still read when the `PHINGOO_` name is unset. On
+macOS the default folder is `~/Library/Application Support/Phingoo/attention-eval`.
+
+Only one app instance writes to a folder at a time. A second one runs without capture and logs one warning:
+`attention capture is off: another instance is writing to its folder`. Give it its own `PHINGOO_ATTENTION_EVAL_DIR`.
+Capture is also off, with a warning, when the folder is inside a Git worktree or cannot be used. It stops for the rest
+of the run after a disk error. Capture never blocks terminal input or output.
+
+Terminals are watched once their workspace has been opened in the current run of the app.
+
+### What is stored
+
+**Screen snapshots hold whatever was on the screen**: source code, file paths, tokens, anything a command printed. Treat
+the folder as sensitive.
+
+- Candidate state changes, with the rule that gave them, the terminal ID and the worktree path.
+- The agents' status reports, and the terminal, turn and conversation ID each was matched to, or why none was.
+- The states the app showed, per worktree.
+- Screen snapshots: at state changes, at disagreements with a report, and at random 5 to 15 minutes apart per terminal.
+- Timing gaps, unreadable screens and a count of dropped records.
+
+The folder is created with mode `0700` and its files with `0600`. Files are named `events-<date>.<n>.jsonl`; the only
+other file is `writer.lock`. The store removes only files with that event name.
+
+- **Cap.** The oldest files are removed to stay under the cap. Other files in the folder count towards it but are never
+  removed; if they exceed it on their own, nothing is written.
+- **Expiry.** Files expire 7 days after their UTC date, checked at start and hourly. A development build started
+  *without* capture also removes expired files at start. A custom folder is cleared only while
+  `PHINGOO_ATTENTION_EVAL_DIR` names it.
+- **Turning it off.** Quit and start again without `PHINGOO_ATTENTION_EVAL`. Nothing new is written.
+- **Deleting it now.** Quit the app, then remove the folder, for example
+  `rm -r ~/Library/Application\ Support/Phingoo/attention-eval`.
+- Records still queued when the app quits are lost.
+
+## Commands
+
+All commands run as `pnpm attention:eval <subcommand>`; with no subcommand it prints the usage lines below. Commands
+that write refuse a destination inside a Git worktree. Keep recordings and reports outside the repository; the usual
+place is `~/phingoo-attention-corpus`. Never commit a corpus, capture, label or report.
+
+### Preserve the recordings
+
+```text
+preserve --repo <dir> --dest <dir> (--commit <rev> | --verify-only)
+```
+
+```sh
+pnpm attention:eval preserve --repo . --commit 69e2e28399edb6650ecd3af0c12c247439a2614a \
+	--dest ~/phingoo-attention-corpus
+pnpm attention:eval preserve --repo . --dest ~/phingoo-attention-corpus --verify-only
+```
+
+The recordings come from pull request 42. `--verify-only` compares the copy with commit
+`69e2e28399edb6650ecd3af0c12c247439a2614a`, so that commit must still exist in the repository: keep the pull request's
+branch, or tag the commit.
+
+### Replay the recordings
+
+```text
+replay --corpus <dir> --out <dir> [--split corpus|heldout] [--cli claude|codex] [--recording-cpus <n>]
+```
+
+```sh
+pnpm attention:eval replay --corpus ~/phingoo-attention-corpus --out ~/phingoo-attention-corpus/reports/replay
+```
+
+Runs the candidate and the shipped regex policy over the same recordings, on the live detector's timing code. The
+held-out recordings are opened only with `--split heldout`. `--recording-cpus` is the CPU count assumed for a recording
+that noted none; recordings made on an overloaded host are skipped.
+
+### Score saved conversations
+
+```text
+history split [--home <dir>] --file <split.json> --seed <n> [--limit 200]
+history score [--home <dir>] --file <split.json> --out <dir> [--cli claude|codex] [--cache <dir>]
+history label --cli claude [--home <dir>] --file <split.json> --cache <dir> [--max 40] [--side evaluation|tuning]
+history errors [--home <dir>] --file <split.json> [--cli claude|codex] [--show-text]
+```
+
+```sh
+pnpm attention:eval history split --file ~/phingoo-attention-corpus/split.json --seed 7
+pnpm attention:eval history score --file ~/phingoo-attention-corpus/split.json \
+	--out ~/phingoo-attention-corpus/reports/history
+pnpm attention:eval history errors --file ~/phingoo-attention-corpus/split.json
+pnpm attention:eval history label --cli claude --file ~/phingoo-attention-corpus/split.json \
+	--cache ~/phingoo-attention-corpus/labels
+pnpm attention:eval history score --file ~/phingoo-attention-corpus/split.json \
+	--cache ~/phingoo-attention-corpus/labels --out ~/phingoo-attention-corpus/reports/history-labelled
+```
+
+`--home` is the folder that holds `.claude` and `.codex`; it defaults to your home. `split` draws up to `--limit` recent
+terminal conversations per CLI and puts half aside for evaluation. It refuses to overwrite a split, and a split made
+under another file name after tuning is not fresh evidence. `errors` lists disagreements on the **tuning** side only;
+`--show-text` needs `--cli claude` and prints reply text, so whoever reads that terminal, an agent included, gets it.
+`score` with `--cache` needs a cache that `label` has made. Do not run two `label` commands on one cache at once.
+
+### Score a live capture
+
+```text
+live --capture <dir> --out <dir>
+```
+
+```sh
+pnpm attention:eval live --capture ~/Library/Application\ Support/Phingoo/attention-eval \
+	--out ~/phingoo-attention-corpus/reports/live
+```
+
+It reads only the event files, so the app may still be running. A line that is cut off or foreign is skipped and
+counted.
+
+- A report counts only when it was matched to one terminal and one turn. Others are counted by reason.
+- Nothing is timed: there are no delays, and every row reads *insufficient evidence*.
+- `active` is evidence of working, `ready` of ready, `failed` of failed. `waiting` does not say which kind of wait, so it
+  counts only in the combined waits. A state reported twice in a row counts once.
+- A claim of a finished turn (ready, a question, failed) is wrong only where the turn's last report says it ended
+  otherwise. No report can show a working or prompt claim wrong, so working has no precision.
+- A turn that began before the oldest record kept is neither a hit nor a miss.
+- The states the app showed are only counted.
+
+### Put the reports side by side
+
+```text
+report --in <dir> --out <dir>
+```
+
+```sh
+pnpm attention:eval report --in ~/phingoo-attention-corpus/reports --out ~/phingoo-attention-corpus/reports/all
+```
+
+Reads every `report.json` below `--in`, except one in `--out`, and writes `report.md`. Each row keeps the name of its
+report's folder, and nothing is added up across folders. A damaged or foreign `report.json` is named and skipped. The
+merged report promotes nothing.
+
+## What each label source can show
+
+| Label source | Can show | Cannot show |
+| --- | --- | --- |
+| `recording` | Timed states from real-model sessions: working, prompts, failures, with delays. | Ready against a question in prose; every recorded wait is a permission request or forced dialog. |
+| `self-report` (history) | How a saved turn ended, by the agent's own claim: ready, or some wait. | Anything about the screen or timing. The claim may be wrong or missing. |
+| `self-report` (live) | Whether the candidate said what the agent reported, in the same terminal and turn. | Delays, wrong working or prompt claims. |
+| `model` | One model's reading of a request and its final reply. | Earlier turns, screens, timing. It is not human-verified. |
+
+Proxy labels (self-report, model) never make a row eligible.
+
+**What is sent to a model.** Only `history label --cli claude` sends anything. It sends Claude excerpts to Claude and to
+no one else: for up to `--max` replies drawn in a fixed random order, the preceding request and the final reply. Status
+calls, self-reports and predictions are removed, and a reply that names a status or state is not sent; this removes the
+known forms, not every possible one. Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP
+servers, no persistence and an empty working folder. The session first answers a fixed probe, and the excerpt follows
+only if that turn shows it is clean. A sign that isolation failed stops the run. **Codex text is never sent**, because
+Codex cannot be run with its tools removed. Live captures and recordings are never sent.
+
+## Decisions
+
+- Promotion is not built. The tools report; each promotion is a separate reviewed change.
+- Runtime code is in `services/attention/`, tools are in `scripts/attention-eval/`.
+- The screen readers say `idle`, and the tracker decides whether that ends a turn. A user-opened menu reads `unknown`.
+  Question text is never kept in a verdict.
+- A live dialog outranks an old exit line above it. Codex exit is recognized by its closing lines with no composer below.
+- A settled failure counts as the agent having rested, so a later prompt starts a new turn. A turn end that an overlay
+  withdrew is verified again when the composer returns.
+- A conversation is bound by a `register_agent_session` call seen while running, or a whole resume command typed into a
+  terminal with no running agent. Saved registrations are not trusted.
+- A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal,
+  later ones none older than the previous turn end.
+- The reply is read for up to two seconds after a settled end. A turn starting more than 16 MiB from the end of its
+  transcript is unknown.
+- An empty completion is retried, then unknown. Truncated, refused, interrupted and aborted replies are unknown.
+- `ready` needs a statement of completion and nothing that could ask, block or wait. Courtesies are recognized only from
+  a closed list, as whole sentences. In doubt the answer is `unknown`.
+- Code blocks, quotes and introduced examples are ignored. An earlier unanswered question blocks `ready`.
+- A report is confirmed only if its worktree has one live agent, that agent's conversation is bound, and the transcript
+  holds the matching status call, made within 5 seconds before the report and after the worktree's previous report of
+  that state.
+- A wait without a kind (`waiting`, or a regex prompt) appears only in the combined-wait figures.
+- Recordings: a `done` label cannot separate ready from a question, so it feeds only a turn-end diagnostic. A failure
+  known only from the exit code belongs to the process lifecycle. Only real-model sessions are scored; scripted-model
+  and no-login sessions are listed apart.
+- History: only interactive terminal conversations. Conversations sharing a copied prompt stay on one side, and a copied
+  reply counts once.
+- Outcomes: a measured failure is *below threshold*; anything unmeasurable, untimed or without an agreed minimum is
+  *insufficient evidence*. No minimum is agreed yet.
+- Capture: one writer per folder; 200 MiB; 7 days; a wake more than one second late is a timing gap; lost records are
+  counted; the shadow stops only when the app really quits.
+
+## Known limits
+
+- **Screen readers** know the layouts of the recorded CLI versions. A new version or an unlisted dialog reads `unknown`
+  or is missed. An unlisted screen reached from a known menu can read as a wait.
+- **Exits** can be missed or misread with a named session, a very narrow pane, a shell prompt that looks like the CLI's
+  own, or old rows left below the exit hint.
+- **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
+- **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
+  not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form
+  next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too.
+- **Codex** sessions registered with `codex resume --last` have no conversation ID, so their replies are not read.
+
+## Fresh evidence decides
+
+The old held-out split has been evaluated before and its contents are readable, so it is regression data only. Promotion
+needs **fresh recordings** made after the rules being judged were fixed. In saved conversations, the evaluation side of
+the split was read for scores only; rules changed afterwards only for faults shown on invented replies, and a score
+taken before such a change is superseded.
+
+## Promotion checklist
+
+Nothing here is promoted. Before any capability is, its row must pass on fresh, independently timed evidence: precision
+and recall strictly above 99%, p95 delay below 2 seconds, and zero runtime model tokens. Then check each item:
+
+- [ ] The change is separate, reviewed and reversible, and covers one CLI and capability (or an explicitly listed group).
+- [ ] States map as: working to `active`, both kinds of wait to `waiting`, ready and failed to their namesakes. Idle
+      before a first turn stays neutral.
+- [ ] `unknown` withdraws the candidate and returns control to the existing fallback. The detector leads only for the
+      promoted capabilities.
+- [ ] A fresh self-report from the same turn is the fallback when promoted evidence is missing; without one, the existing
+      fallback chain applies.
+- [ ] Decisions that are not promoted stay with the self-report.
+- [ ] A promoted ready never clears an unresolved wait.
+- [ ] Workflow suppression, lifecycle failure, task text and resume registration are unchanged.
+- [ ] Unsupported agents and plain shells behave as before.
+- [ ] A test shows rollback to the previous behaviour.
+- [ ] A minimum amount of evidence per capability was agreed beforehand, rare failures first.
+
+If the fixed intent rules stop improving, keep selective self-reporting.
