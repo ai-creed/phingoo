@@ -1,0 +1,404 @@
+/**
+ * Runs the app in a sandbox of its own, with fake Claude and Codex terminals,
+ * and reads what the attention shadow captured.
+ *
+ * Nothing here may start a real `claude`, `codex` or `whisper`: every line a
+ * test types goes through `typeLine`, and the app is told never to type a stored
+ * resume command.
+ */
+import {
+	expect,
+	_electron as electron,
+	type ElectronApplication,
+	type Page,
+} from "@playwright/test";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+export type Provider = "claude" | "codex";
+
+export type Sandbox = {
+	root: string;
+	home: string;
+	userDataDir: string;
+	captureDir: string;
+	env: Record<string, string>;
+	remove: () => void;
+};
+
+const FAKE = resolve("tests/e2e/fixtures/fake-agent-tui.mjs");
+
+export function createSandbox(options: {
+	shadow: boolean;
+	/** A userData folder made elsewhere, with its own `config.toml`. */
+	userDataDir?: string;
+	env?: Record<string, string>;
+}): Sandbox {
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "phg-att-")));
+	const home = join(root, "home");
+	const userDataDir = options.userDataDir ?? join(root, "ud");
+	const captureDir = join(root, "eval");
+	const bin = join(root, "bin");
+	for (const dir of [home, userDataDir, bin, join(home, ".config")]) {
+		mkdirSync(dir, { recursive: true });
+	}
+	// Without them zsh opens its new-user dialog in the terminal.
+	for (const file of [".zshrc", ".bashrc", ".bash_profile"]) {
+		writeFileSync(join(home, file), "");
+	}
+	// The whisper stub runs `env node`; nothing else is added to the PATH, so
+	// that the app itself cannot find a real agent CLI.
+	symlinkSync(process.execPath, join(bin, "node"));
+	writeFileSync(
+		join(userDataDir, "settings.json"),
+		JSON.stringify({
+			version: 1,
+			agentResume: "off",
+			restorePreference: "alwaysRestore",
+		}),
+	);
+
+	const env: Record<string, string> = {};
+	for (const [key, value] of Object.entries(process.env)) {
+		// A developer may have any of the app's variables exported.
+		if (value === undefined || /^(PHINGOO|AI14ALL|TERM_)/.test(key)) continue;
+		env[key] = value;
+	}
+	delete env.CLAUDE_CONFIG_DIR;
+	delete env.CODEX_HOME;
+	Object.assign(env, {
+		HOME: home,
+		// What macOS frameworks read instead of HOME.
+		CFFIXED_USER_HOME: home,
+		ZDOTDIR: home,
+		XDG_CONFIG_HOME: join(home, ".config"),
+		SHELL: existsSync("/bin/zsh") ? "/bin/zsh" : "/bin/bash",
+		PATH: [bin, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":"),
+		PHINGOO_USER_DATA_PATH: userDataDir,
+		PHINGOO_WORKSPACE_STATE_PATH: join(root, "workspace-state.json"),
+		PHINGOO_ATTENTION_EVAL_DIR: captureDir,
+		...options.env,
+	});
+	if (options.shadow) env.PHINGOO_ATTENTION_EVAL = "1";
+
+	return {
+		root,
+		home,
+		userDataDir,
+		captureDir,
+		env,
+		remove: () => rmSync(root, { recursive: true, force: true }),
+	};
+}
+
+export async function launchApp(
+	sandbox: Sandbox,
+	repoPath: string,
+): Promise<{ app: ElectronApplication; page: Page }> {
+	const app = await electron.launch({
+		args: ["out/main/index.js", "--use-mock-keychain"],
+		env: {
+			...sandbox.env,
+			PHINGOO_E2E_PICK_PATH: repoPath,
+			PHINGOO_E2E: "1",
+		},
+	});
+	const page = await app.firstWindow({ timeout: 60_000 });
+	return { app, page };
+}
+
+export const worktreeNav = (page: Page) =>
+	page.getByRole("navigation", { name: "Worktree sessions" });
+
+// The main worktree's row also names the repository; the other one's does not.
+const BRANCH = { main: / main$/i, "feature-a": /^feature-a$/i };
+
+export const worktreeButton = (page: Page, branch: keyof typeof BRANCH) =>
+	worktreeNav(page).getByRole("button", { name: BRANCH[branch] });
+
+export const worktreeCard = (page: Page, branch: keyof typeof BRANCH) =>
+	page.locator(".shell-sidebar__row").filter({
+		has: page.getByRole("button", { name: BRANCH[branch] }),
+	});
+
+/** Loads the repository and returns the id of the shell it opens with. */
+export async function loadRepo(
+	page: Page,
+	repoPath: string,
+	branch: "main" | "feature-a" = "main",
+): Promise<string> {
+	await page.getByRole("button", { name: "Browse" }).click();
+	await expect(page.locator("#repo-path")).toHaveValue(repoPath);
+	await page.getByRole("button", { name: "Load" }).click();
+	await worktreeButton(page, branch).click({ timeout: 30_000 });
+	return shellReady(page);
+}
+
+export function visibleTerminalId(page: Page): Promise<string | null> {
+	return page.evaluate(
+		() =>
+			document.querySelector<HTMLElement>(
+				'.shell-terminal-pane[aria-hidden="false"]',
+			)?.dataset.terminalSessionId ?? null,
+	);
+}
+
+/** The id of the shell on show, once it is one other than `not` with a prompt. */
+export async function shellReady(page: Page, not?: string): Promise<string> {
+	let id: string | null = null;
+	await expect
+		.poll(async () => (id = await visibleTerminalId(page)) ?? not, {
+			timeout: 30_000,
+		})
+		.not.toBe(not);
+	await promptShown(page, id!);
+	return id!;
+}
+
+const terminalIds = (page: Page) =>
+	page.evaluate(() =>
+		[
+			...document.querySelectorAll<HTMLElement>(
+				".shell-terminal-pane[data-terminal-session-id]",
+			),
+		].map((pane) => pane.dataset.terminalSessionId!),
+	);
+
+export async function addShell(page: Page): Promise<string> {
+	// Shells stand side by side, so the new one is not the only one on show.
+	const before = await terminalIds(page);
+	await page.getByRole("button", { name: "Add shell" }).click();
+	let added: string | undefined;
+	await expect
+		.poll(async () => {
+			added = (await terminalIds(page)).find((id) => !before.includes(id));
+			return added;
+		})
+		.toBeDefined();
+	await promptShown(page, added!);
+	return added!;
+}
+
+/** Waits for the shell's prompt: a line typed earlier would be drawn twice. */
+async function promptShown(page: Page, id: string) {
+	const tree = page.locator(
+		`.shell-terminal-pane[data-terminal-session-id="${id}"] .xterm-accessibility-tree`,
+	);
+	await expect(tree.first()).toContainText(/[%$#]/, { timeout: 30_000 });
+}
+
+const sendInput = (page: Page, id: string, data: string) =>
+	page.evaluate(
+		([sid, text]) => window.phingoo.terminals.sendInput(sid!, text!),
+		[id, data],
+	);
+
+const typed: string[] = [];
+const AGENT_COMMAND = /^\s*(claude|codex|whisper)(\s|$)/;
+
+export async function typeLine(page: Page, id: string, line: string) {
+	if (AGENT_COMMAND.test(line)) {
+		throw new Error(`a test must not run ${line}`);
+	}
+	typed.push(line);
+	await sendInput(page, id, `${line}\r`);
+}
+
+export const typedAgentCommands = () =>
+	typed.filter((line) => AGENT_COMMAND.test(line));
+
+export const pressEnter = (page: Page, id: string) => sendInput(page, id, "\r");
+
+/**
+ * Has the app take the shell for an agent's, as the title a real CLI sets does.
+ * A title it already has is no change, hence the other one first.
+ */
+export async function markAgent(
+	page: Page,
+	id: string,
+	provider: Provider,
+	branch: "main" | "feature-a" = "main",
+	count = 1,
+) {
+	await typeLine(
+		page,
+		id,
+		` printf '\\033]0;shell\\007\\033]0;${provider}\\007'`,
+	);
+	await expect(
+		worktreeCard(page, branch).locator(
+			`.shell-sidebar__provider-badge[data-provider="${provider}"]`,
+		),
+	).toHaveCount(count, { timeout: 20_000 });
+}
+
+/** Returns once the fake has drawn its first screen. */
+export async function startFake(
+	page: Page,
+	sandbox: Sandbox,
+	id: string,
+	fake: {
+		provider: Provider;
+		screens: readonly string[];
+		conversation?: string;
+		reply?: "ask" | "done";
+	},
+) {
+	const args = [process.execPath, FAKE].map((path) => `'${path}'`);
+	args.push(fake.provider);
+	if (fake.conversation) {
+		args.push(`--conversation=${fake.conversation}`, `--reply=${fake.reply}`);
+	}
+	args.push(...fake.screens);
+	const before = draws(sandbox, id).length;
+	await typeLine(page, id, ` ${args.join(" ")}`);
+	await expect
+		.poll(() => draws(sandbox, id).length, { timeout: 20_000 })
+		.toBeGreaterThan(before);
+}
+
+function draws(sandbox: Sandbox, id: string): string[] {
+	const file = join(sandbox.home, "fake-draws", id);
+	return existsSync(file)
+		? readFileSync(file, "utf8").split("\n").filter(Boolean)
+		: [];
+}
+
+/** Presses Enter and returns once the fake has drawn `screen`, or `"left"`. */
+export async function advance(
+	page: Page,
+	sandbox: Sandbox,
+	id: string,
+	screen: string,
+) {
+	const before = draws(sandbox, id).length;
+	await pressEnter(page, id);
+	await expect
+		.poll(() => draws(sandbox, id).slice(before), { timeout: 20_000 })
+		.toEqual([screen]);
+}
+
+// --- MCP ---
+
+async function withMcp<T>(
+	sandbox: Sandbox,
+	use: (client: Client) => Promise<T>,
+): Promise<T> {
+	const file = join(sandbox.userDataDir, "phingoo", "mcp-port");
+	await expect.poll(() => existsSync(file), { timeout: 20_000 }).toBe(true);
+	const port = readFileSync(file, "utf8").trim();
+	const client = new Client({ name: "e2e-shadow", version: "1.0.0" });
+	await client.connect(
+		new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)),
+	);
+	try {
+		return await use(client);
+	} finally {
+		await client.close();
+	}
+}
+
+/** Calls the tool until the renderer's bridge takes it. */
+async function callTool(
+	sandbox: Sandbox,
+	name: string,
+	args: Record<string, unknown>,
+) {
+	await withMcp(sandbox, async (client) => {
+		await expect
+			.poll(
+				async () => {
+					const result = await client.callTool({ name, arguments: args });
+					const [first] = result.content as { text: string }[];
+					return JSON.parse(first!.text) as unknown;
+				},
+				{ timeout: 20_000 },
+			)
+			.toMatchObject({ ok: true });
+	});
+}
+
+export const reportStatus = (
+	sandbox: Sandbox,
+	worktreePath: string,
+	state: "active" | "waiting" | "ready",
+	task: string,
+) =>
+	callTool(sandbox, "report_session_status", {
+		worktreePath,
+		state,
+		summary: `e2e ${state}`,
+		nextAction: null,
+		task,
+	});
+
+/** Registers the conversation as its agent would. It is never typed. */
+export const registerConversation = (
+	sandbox: Sandbox,
+	worktreePath: string,
+	terminalSessionId: string,
+	provider: Provider,
+	conversationId: string,
+) =>
+	callTool(sandbox, "register_agent_session", {
+		worktreePath,
+		terminalSessionId,
+		provider,
+		resumeCommand:
+			provider === "claude"
+				? `claude --resume ${conversationId}`
+				: `codex resume ${conversationId}`,
+	});
+
+// --- The capture folder ---
+
+export type Captured = {
+	type: string;
+	terminalSessionId?: string;
+	state?: string;
+	rule?: string;
+};
+
+export function captures(sandbox: Sandbox): Captured[] {
+	const dir = sandbox.captureDir;
+	if (!existsSync(dir)) return [];
+	return readdirSync(dir)
+		.filter((name) => name.startsWith("events-"))
+		.sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+		.flatMap((name) =>
+			readFileSync(join(dir, name), "utf8")
+				.split("\n")
+				// A line still being written has no newline yet.
+				.slice(0, -1)
+				.map((line) => JSON.parse(line) as Captured),
+		);
+}
+
+export const candidates = (sandbox: Sandbox, id: string) =>
+	captures(sandbox).filter(
+		(r) => r.type === "candidate" && r.terminalSessionId === id,
+	);
+
+/** Waits for the terminal's last candidate to be in `state`. */
+export async function candidateBecomes(
+	sandbox: Sandbox,
+	id: string,
+	state: string,
+) {
+	await expect
+		.poll(() => candidates(sandbox, id).at(-1)?.state, { timeout: 20_000 })
+		.toBe(state);
+}
