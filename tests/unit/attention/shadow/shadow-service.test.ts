@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toLiveState } from "../../../../services/attention/shadow/candidate-mapping";
 import { AttentionShadowService } from "../../../../services/attention/shadow/shadow-service";
@@ -837,6 +837,43 @@ describe("AttentionShadowService shared conversation", () => {
 		expect(h.latest()).toMatchObject(DUPLICATE);
 	});
 
+	it("a terminal that leaves by registering another conversation marks the shared one", async () => {
+		const h = await running();
+		h.open(T2);
+		h.publish(T2);
+		h.register(T2);
+		await h.show(WORKING.claude);
+		h.claude.reply(h.claude.prompt(), DONE);
+		h.register(T2, "claude", {
+			resumeCommand: `claude --resume ${OTHER_ID}`,
+		});
+		await h.show(IDLE.claude);
+		expect(h.latest()).toMatchObject(DUPLICATE);
+	});
+
+	it("a call made while two claimed answers no later report", async () => {
+		const h = await running();
+		await intrude(h, (p) => h.claude.call(p, "waiting"));
+		await h.show(WORKING.claude);
+		expect((await h.report("waiting")).attribution).toEqual(
+			ambiguous("not-in-transcript"),
+		);
+	});
+
+	it("an own reply still being written is read again, not discarded", async () => {
+		const h = await running();
+		await intrude(h);
+		await h.show(WORKING.claude);
+		h.claude.reply(h.claude.prompt(), DONE);
+		// A half line after the first read, completed after the second.
+		reads.meanwhile = () => {
+			appendFileSync(h.claude.file, '{"type":');
+			reads.meanwhile = () => appendFileSync(h.claude.file, '"later"}\n');
+		};
+		await h.show(IDLE.claude);
+		expect(h.latest()).toMatchObject({ state: "ready" });
+	});
+
 	it("a turn begun while two claimed stays unread; a later one is read", async () => {
 		const h = await running();
 		h.open(T2);
@@ -956,6 +993,23 @@ describe("AttentionShadowService report age", () => {
 		expect(h.of("report")[0]!.attribution.kind).toBe("confirmed");
 	});
 
+	it.each([
+		["state", "active", WORKTREE],
+		["worktree", "waiting", "wt-2"],
+	])(
+		"an earlier report of another %s does not age a call",
+		async (_, state, worktreeId) => {
+			const { h, prompt } = await working("waiting");
+			h.claude.call(prompt, "active");
+			h.open(T2, "wt-2");
+			h.publish(T2);
+			await h.report(state, worktreeId);
+			expect((await h.report("waiting")).attribution).toMatchObject({
+				kind: "confirmed",
+			});
+		},
+	);
+
 	it("a call from before the turn's window is not taken", async () => {
 		const h = await running();
 		h.claude.call(h.claude.prompt(), "ready");
@@ -1029,6 +1083,34 @@ describe("AttentionShadowService trackers in one terminal", () => {
 
 	it("a replacement without a seen exit starts at the switch", async () => {
 		const h = await running();
+		h.codexReply(DONE);
+		await h.advance(500);
+		h.publish(T1, "codex");
+		h.register(T1, "codex");
+		await h.show(WORKING.codex);
+		await h.show(IDLE.codex);
+		await giveUp(h);
+		expect(h.latest()).toMatchObject({ rule: "reply.no-start" });
+	});
+
+	it("a replacement never starts at an older agent's exit", async () => {
+		const h = await running();
+		await h.show(EXITED.claude);
+		h.publish(T1, "codex");
+		await h.advance(500);
+		h.claude.reply(h.claude.prompt(), DONE);
+		await h.advance(500);
+		h.publish();
+		h.register();
+		await turn2(h);
+		await giveUp(h);
+		expect(h.latest()).toMatchObject({ rule: "reply.no-start" });
+	});
+
+	it("an agent that came back after leaving was not seen to leave", async () => {
+		const h = await running();
+		await h.show(EXITED.claude);
+		await h.show(WORKING.claude);
 		h.codexReply(DONE);
 		await h.advance(500);
 		h.publish(T1, "codex");

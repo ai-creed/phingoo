@@ -59,6 +59,8 @@ type Terminal = {
 	published: AgentNotice | null;
 	agent: ShadowAgent | null;
 	hadAgent: boolean;
+	/** When the last agent left, if it had when it was replaced. */
+	replacedLeftAt: number | null;
 	/** Counted on over the terminal's trackers, so no two turns share a name. */
 	generation: number;
 	lastExitAt: number | null;
@@ -143,7 +145,10 @@ export class AttentionShadowService {
 			terminal.published = { ...n };
 			const provider = trackedProvider(n);
 			if ((terminal.agent?.provider ?? null) === provider) return;
-			if (terminal.agent) terminal.generation = terminal.agent.close() + 1;
+			if (terminal.agent) {
+				terminal.replacedLeftAt = terminal.agent.leftAt;
+				terminal.generation = terminal.agent.close() + 1;
+			}
 			terminal.agent = null;
 			if (!provider) return;
 			this.track(terminal, listed, provider);
@@ -250,6 +255,7 @@ export class AttentionShadowService {
 				published: null,
 				agent: null,
 				hadAgent: false,
+				replacedLeftAt: null,
 				generation: 1,
 				lastExitAt: null,
 				waiting: null,
@@ -270,7 +276,7 @@ export class AttentionShadowService {
 			terminalSessionId: listed.id,
 			provider,
 			startedAt: terminal.hadAgent
-				? (terminal.lastExitAt ?? this.context.clock.now())
+				? (terminal.replacedLeftAt ?? this.context.clock.now())
 				: terminal.createdAt,
 			generation: terminal.generation,
 			onExit: (since) => {

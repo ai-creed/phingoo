@@ -56,8 +56,8 @@ export type ShadowAgentIdentity = {
 export class ShadowAgent {
 	/** The conversation claimed for the agent now in the terminal. */
 	ref: ConversationRef | null = null;
-	/** The last change was the agent leaving, or a rebinding straight after. */
-	exited = false;
+	/** When the agent left, until it is seen again. A rebinding says neither. */
+	leftAt: number | null = null;
 	readonly provider: AttentionProvider;
 	private readonly tracker: CandidateTracker;
 	private readonly lookups: StatusCallLookups;
@@ -129,6 +129,10 @@ export class ShadowAgent {
 			if (this.moreOutput) this.sampleWhenParsed();
 		};
 		void parsed().then(sample, sample);
+	}
+
+	get exited(): boolean {
+		return this.leftAt !== null;
 	}
 
 	/**
@@ -288,10 +292,12 @@ export class ShadowAgent {
 		const from = this.ownFrom(before.ref, window.notBefore);
 		if (
 			from > window.notBefore &&
-			(reply.kind === "completed" || reply.kind === "failed") &&
-			(await read(from)).kind !== reply.kind
+			(reply.kind === "completed" || reply.kind === "failed")
 		) {
-			reply = unusable("duplicate-claim");
+			const own = await read(from);
+			// Half written says nothing yet about whose turn it is.
+			if (own.kind === "pending" && own.reason === "writing") reply = own;
+			else if (own.kind !== reply.kind) reply = unusable("duplicate-claim");
 		}
 		const after = this.context.bindings.resolve(instance);
 		if (!after.ok) return unusable(after.reason);
@@ -318,11 +324,11 @@ export class ShadowAgent {
 		const left = !rebound && verdict.generation > this.generation;
 		this.generation = verdict.generation;
 		if (left) {
-			this.exited = true;
+			this.leftAt = verdict.since;
 			this.unclaim();
 			this.identity.onExit(verdict.since);
 		} else if (!rebound) {
-			this.exited = false;
+			this.leftAt = null;
 		}
 		this.snapshot("transition");
 		this.compare();
