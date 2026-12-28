@@ -70,12 +70,16 @@ const emptyScore = () =>
 		unlabelled: 0,
 	});
 
-/** Every CLI and capability gets a candidate row, measured or not. */
-function allRows(i: ReportInput): ReportRow[] {
+function askedProviders(i: ReportInput): readonly AttentionProvider[] {
 	const asked = PROVIDERS.filter(
 		(p) => i.meta.config.cli === undefined || i.meta.config.cli === p,
 	);
-	const providers = asked.length > 0 ? asked : PROVIDERS;
+	return asked.length > 0 ? asked : PROVIDERS;
+}
+
+/** Every CLI and capability gets a candidate row, measured or not. */
+function allRows(i: ReportInput): ReportRow[] {
+	const providers = askedProviders(i);
 	const sources = new Set<LabelSource>([
 		"recording",
 		...i.rows.map((r) => r.labelSource),
@@ -210,10 +214,16 @@ function toMarkdown(i: ReportInput, scores: ReportRow[]): string {
 			),
 		);
 	}
-	const selfReport = scores.some(
-		(r) => r.variant === "self-report" || r.labelSource === "self-report",
-	);
-	if (!selfReport) out.push("", "Baseline self-report: not recorded");
+	for (const provider of askedProviders(i)) {
+		const recorded = i.rows.some(
+			(r) =>
+				r.provider === provider &&
+				(r.variant === "self-report" || r.labelSource === "self-report"),
+		);
+		if (!recorded) {
+			out.push("", `Baseline ${provider} self-report: not recorded`);
+		}
+	}
 
 	out.push("", "## Missed case IDs", "");
 	for (const r of scores) {

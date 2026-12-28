@@ -261,11 +261,21 @@ function diagnosticRows(
 	);
 }
 
-function sourceRevision(): string {
-	const cwd = dirname(fileURLToPath(import.meta.url));
+export function sourceRevision(
+	cwd = dirname(fileURLToPath(import.meta.url)),
+): string {
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-	const changed = git("status", "--porcelain", "--", ":/scripts", ":/services");
+	// The regex baseline comes from `src` and `shared`.
+	const changed = git(
+		"status",
+		"--porcelain",
+		"--",
+		":/scripts",
+		":/services",
+		":/src",
+		":/shared",
+	);
 	return `${git("rev-parse", "HEAD")}${changed ? " with uncommitted changes" : ""}`;
 }
 
@@ -276,6 +286,18 @@ function corpusCommit(corpus: string): string | null {
 		(JSON.parse(readFileSync(manifest, "utf8")) as { sourceCommit?: string })
 			.sourceCommit ?? null
 	);
+}
+
+/** How often the recorder said its host had paused for over a second. */
+function hostPauses(sessions: readonly RecordedSession[]): string {
+	const count = (tier: Tier) =>
+		sessions
+			.filter((s) => s.tier === tier)
+			.reduce(
+				(n, s) => n + s.events.filter((e) => e.name === "host-lag").length,
+				0,
+			);
+	return `Recorded host pauses over 1 s: ${count("real-model")} in real-model, ${count("scripted-model")} in scripted-model, ${count("no-login")} in no-login recordings.`;
 }
 
 const noCpuCount = (s: RecordedSession) =>
@@ -467,13 +489,18 @@ export async function evaluateCorpus(o: {
 		rows,
 		combinedWaits: waits,
 		limitations: [
+			...(o.split === "heldout"
+				? [
+						"The held-out recordings have been evaluated before: these figures are regression data, not fresh evidence.",
+					]
+				: []),
 			`${unproven["scripted-model"]} scripted-model and ${unproven["no-login"]} no-login recordings are not evidence of accuracy and are not scored.`,
 			`Uncertain labels: ${scoredTurnEnds} turn ends are labelled done, which cannot separate ready from conversational waiting. Both rows have no references, and a claim made inside a done span is unscored.`,
 			"Right claims of ready and conversational waiting cannot be scored from recordings, so their precision covers only the claims made while the label said something else.",
 			`${lifecycle} failures known only from a non-zero exit belong to the process lifecycle: counted, not scored.`,
 			`${skipped.length} skipped sessions.`,
 			"Missing frames: replay sees the recorded output bytes, not what a live terminal rendered or dropped.",
-			`Timing gaps: onsets come from the recorder's hooks and keystrokes, not from the screen, and a busy host delays both. ${uncounted} recordings noted no CPU count and were judged against ${recordingCpus}.`,
+			`Timing gaps: onsets come from the recorder's hooks and keystrokes, not from the screen, and a busy host delays both. ${uncounted} recordings noted no CPU count and were judged against ${recordingCpus}. ${hostPauses(sessions)}`,
 			"Waiting labels do not name a kind; every recorded wait is a permission request or a forced dialog, and is scored as explicit waiting.",
 		],
 		labellingTokens: 0,

@@ -1006,9 +1006,15 @@ describe("classifyReply", () => {
 			};
 			// Four times the input: linear costs about 4 times as much, quadratic
 			// 16. A ratio holds on a loaded machine where a fixed limit does not.
-			const small = time(250_000);
-			expect(time(1_000_000)).toBeLessThan(Math.max(small, 25) * 10);
+			// A load spike can still land on one size, so measure both again: a
+			// quadratic pattern fails every attempt.
+			let ratio = Number.POSITIVE_INFINITY;
+			for (let attempt = 0; attempt < 5 && ratio >= 10; attempt++) {
+				const small = time(250_000);
+				ratio = time(1_000_000) / Math.max(small, 25);
+			}
+			expect(ratio).toBeLessThan(10);
 		},
-		60_000,
+		120_000,
 	);
 });

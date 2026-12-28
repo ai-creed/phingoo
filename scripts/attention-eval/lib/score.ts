@@ -167,6 +167,12 @@ const AGREEING: Record<string, readonly PredictedEntry["capability"][]> = {
 };
 
 /**
+ * A CLI at its prompt before any turn, or gone, reads as no capability at all,
+ * yet it is what a `done` label describes.
+ */
+const AT_REST = /^terminal\.exit$|\.(?:exited|idle-prompt|idle-composer)$/;
+
+/**
  * How much of the labelled time a detector's latest reading agreed with the
  * label. Secondary to the entry scores: nothing is decided from it.
  */
@@ -205,7 +211,11 @@ export function timeAgreement(
 				if (held) agreeingMs += at - from;
 				from = at;
 			}
-			held = agreeing.includes(e.capability);
+			held =
+				agreeing.includes(e.capability) ||
+				(span.state === "done" &&
+					e.capability === "unknown" &&
+					AT_REST.test(e.rule));
 		}
 		if (held) agreeingMs += span.endMs - from;
 	}

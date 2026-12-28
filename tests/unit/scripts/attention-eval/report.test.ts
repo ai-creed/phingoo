@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { evaluateCorpus } from "../../../../scripts/attention-eval/lib/evaluate";
 import {
@@ -17,6 +17,27 @@ import {
 	setTitle,
 	storeSession,
 } from "./make-session";
+
+/** Stands in for the measured agreement while a test sets it. */
+const forced = vi.hoisted(() => ({ agreeingMs: null as number | null }));
+vi.mock(
+	"../../../../scripts/attention-eval/lib/score",
+	async (importOriginal) => {
+		const actual =
+			await importOriginal<
+				typeof import("../../../../scripts/attention-eval/lib/score")
+			>();
+		return {
+			...actual,
+			timeAgreement: (...args: Parameters<typeof actual.timeAgreement>) => {
+				const measured = actual.timeAgreement(...args);
+				return forced.agreeingMs === null
+					? measured
+					: { ...measured, agreeingMs: forced.agreeingMs };
+			},
+		};
+	},
+);
 
 const score: CapabilityScore = {
 	labelled: 40,
@@ -190,9 +211,23 @@ describe("buildReport", () => {
 			"self-report: not recorded",
 		);
 		const present = buildReport(
-			input({ rows: [row({ variant: "self-report" })] }),
+			input({
+				rows: [
+					row({ variant: "self-report" }),
+					row({ provider: "codex", labelSource: "self-report" }),
+				],
+			}),
 		);
 		expect(present.markdown).not.toContain("self-report: not recorded");
+	});
+
+	it("says which CLI has no self-report", () => {
+		const { markdown } = buildReport(
+			input({ rows: [row({ variant: "self-report" })] }),
+		);
+
+		expect(markdown).toContain("codex self-report: not recorded");
+		expect(markdown).not.toContain("claude self-report: not recorded");
 	});
 
 	it("reports labelling, runtime and MCP tokens on separate lines", () => {
@@ -396,7 +431,19 @@ describe("evaluateCorpus", () => {
 				predicted: 3,
 				falsePositives: 3,
 				unscoredPredictions: 1,
+				coverageMs: 6_500,
 			},
+		});
+		// Only busy labels can judge either finished-turn claim.
+		expect(
+			scores.find(
+				(r) =>
+					r.variant === "candidate" &&
+					r.capability === "conversational-waiting",
+			),
+		).toMatchObject({
+			outcome: "insufficient evidence",
+			score: { labelled: 0, predicted: 0, coverageMs: 6_500 },
 		});
 	});
 
@@ -437,6 +484,19 @@ describe("evaluateCorpus", () => {
 
 		expect(result.tables?.map((t) => t.title)).toContain(AGREEMENT);
 		expect(scoresWith("0%")).toBe(scoresWith("100%"));
+	});
+
+	it("decides the same whatever the agreement measures", async () => {
+		const root = smallCorpus();
+		const scoresWith = async (agreeingMs: number) => {
+			forced.agreeingMs = agreeingMs;
+			return JSON.stringify(buildReport(await evaluate(root)).scores);
+		};
+		try {
+			expect(await scoresWith(0)).toBe(await scoresWith(1_000_000));
+		} finally {
+			forced.agreeingMs = null;
+		}
 	});
 
 	it("says what was detected instead of a missed reference", async () => {

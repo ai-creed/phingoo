@@ -251,6 +251,27 @@ describe("timeAgreement", () => {
 		});
 	});
 
+	it("counts idle and exit readings as agreeing with done", () => {
+		const at = (atMs: number, rule: string) =>
+			entry(atMs, { capability: "unknown", rule });
+		const done = [span(0, 6_000, "done")];
+		const entries = [
+			at(0, "claude.idle-prompt"),
+			at(1_000, "codex.idle-composer"),
+			at(2_000, "claude.exited"),
+			at(3_000, "codex.exited"),
+			at(4_000, "terminal.exit"),
+			at(5_000, "claude.unrecognized"),
+		];
+
+		expect(timeAgreement(done, entries).agreeingMs).toBe(5_000);
+		for (const state of ["working", "waiting", "failed"]) {
+			expect(timeAgreement([span(0, 6_000, state)], entries).agreeingMs).toBe(
+				0,
+			);
+		}
+	});
+
 	it("takes either kind of wait for a wait, and ready or asking for done", () => {
 		const spans = [span(0, 1_000, "waiting"), span(1_000, 2_000, "done")];
 		for (const capability of ["waiting", "conversational-waiting"] as const) {
