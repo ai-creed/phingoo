@@ -52,6 +52,32 @@ function insertAt(
 	return { ...frame, lines, rows: lines.length, cursorRow };
 }
 
+/** The last prompt-looking line is the box; earlier ones are history. */
+function boxRow(frame: ScreenFrame): number {
+	return frame.lines.map((l) => l.startsWith("❯")).lastIndexOf(true);
+}
+
+/** The same screen with `draft` typed in its box, the cursor at the end. */
+function withDraft(frame: ScreenFrame, draft: readonly string[]): ScreenFrame {
+	const row = boxRow(frame);
+	const typed = draft.map((text, i) => `${i === 0 ? "❯" : " "} ${text}`);
+	const lines = [...frame.lines];
+	lines.splice(row, 1, ...typed);
+	return {
+		...frame,
+		lines,
+		rows: lines.length,
+		cursorRow: row + typed.length - 1,
+		cursorCol: typed[typed.length - 1].length,
+	};
+}
+
+/** The same screen on a terminal that ends at the cursor's row. */
+function cutBelowCursor(frame: ScreenFrame): ScreenFrame {
+	const lines = frame.lines.slice(0, frame.cursorRow + 1);
+	return { ...frame, lines, rows: lines.length };
+}
+
 /** What an earlier run leaves in the scrollback when Claude is started again. */
 function relaunched(frame: ScreenFrame): ScreenFrame {
 	return insertAt(frame, 0, RESUME_LINE, "user@host:repo$ claude");
@@ -88,15 +114,66 @@ describe("claudeReader", () => {
 		"a resume command Claude printed above its live box is not an exit: %s",
 		(name, state, rule) => {
 			const frame = screen(name);
-			// The last prompt-looking line is the box; earlier ones are history.
-			const prompt = frame.lines
-				.map((l) => l.startsWith("❯"))
-				.lastIndexOf(true);
 			expect(
-				claudeReader.read(insertAt(frame, prompt - 1, `  ${RESUME_LINE}`)),
+				claudeReader.read(
+					insertAt(frame, boxRow(frame) - 1, `  ${RESUME_LINE}`),
+				),
 			).toEqual({ state, rule });
 		},
 	);
+
+	it.each([
+		["2-1-352-done-hook-stop", "idle", "claude.idle-prompt"],
+		["2-1-352-idle-draft", "idle", "claude.idle-prompt"],
+		["2-1-352-working-hook-userpromptsubmit", "working", "claude.spinner"],
+	])(
+		"Claude's exit text pasted into a live box is not an exit: %s",
+		(name, state, rule) => {
+			for (const draft of [
+				["Resume this session with:", RESUME_LINE],
+				["Resume this session with:", RESUME_LINE, "what does this mean?"],
+				[RESUME_LINE],
+			]) {
+				expect(claudeReader.read(withDraft(screen(name), draft))).toEqual({
+					state,
+					rule,
+				});
+			}
+		},
+	);
+
+	it("a resume command that a narrowed terminal wrapped to column 0 of the box is not an exit", () => {
+		const frame = withDraft(screen("2-1-352-done-hook-stop"), ["see", "x"]);
+		const lines = [...frame.lines];
+		lines[frame.cursorRow] = RESUME_LINE;
+		expect(claudeReader.read({ ...frame, lines })).toEqual({
+			state: "idle",
+			rule: "claude.idle-prompt",
+		});
+	});
+
+	it("a pasted exit text is not an exit when the box's closing rule is cut off", () => {
+		const frame = screen("2-1-352-done-hook-stop");
+		const read = (...draft: string[]) =>
+			claudeReader.read(cutBelowCursor(withDraft(frame, draft)));
+		const idle = { state: "idle", rule: "claude.idle-prompt" };
+		expect(read(RESUME_LINE)).toEqual(idle);
+		expect(read("Resume this session with:", RESUME_LINE)).toEqual(idle);
+		// Too little of the box is left to recognise it, whatever the draft says.
+		const unreadable = { state: "unknown", rule: "none" };
+		expect(read("one", "two", "three")).toEqual(unreadable);
+		expect(read("Hi", "Resume this session with:", RESUME_LINE)).toEqual(
+			unreadable,
+		);
+	});
+
+	it("a pasted exit text is not an exit in a draft taller than the box search", () => {
+		const frame = screen("2-1-352-done-hook-stop");
+		const filler = Array.from({ length: 14 }, (_, i) => `line ${i + 1}`);
+		const read = (...draft: string[]) =>
+			claudeReader.read(withDraft(frame, draft));
+		expect(read(...filler, RESUME_LINE)).toEqual(read(...filler, "the end"));
+	});
 
 	it("an old resume hint above a live dialog is not an exit", () => {
 		const dialog = compact(

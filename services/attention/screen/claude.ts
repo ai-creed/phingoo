@@ -46,8 +46,10 @@ const THEME_PICKER =
 const POPUP = /\bplugin recommendation\b/i;
 // Printed by Claude Code as it quits, under its last frame.
 // ("claude --resume <id>", newer: "claude --model … --resume <id>").
+// It starts in column 0. Draft and transcript lines are indented, which tells
+// them apart even when too little of the input box is visible to find it.
 const RESUME_HINT =
-	/^\s*claude\b[^\n]{0,160}--resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
+	/^claude\b[^\n]{0,160}--resume [0-9a-f]{8}-[0-9a-f-]{27}\s*$/i;
 const RUNNING_TOOL = /^\s*⎿\s+Running…\s*$/u;
 // Pickers the USER opened with a slash command (/model, ...). They look like
 // dialogs, but the agent is idle and nobody is being asked anything.
@@ -249,8 +251,8 @@ function readBehindPopup(lines: readonly string[], end: number): ScreenReading {
 
 /**
  * True when the resume hint Claude prints as it quits is the last word on the
- * screen. With a live input box or dialog below it, it is left over from an
- * earlier run, or Claude quoted the command itself.
+ * screen. Above a live input box or dialog it is left over from an earlier run;
+ * inside the box it is part of the user's draft.
  */
 function hasQuit(
 	lines: readonly string[],
@@ -262,7 +264,7 @@ function hasQuit(
 	const floor = Math.max(0, end - 12);
 	while (hint >= floor && !RESUME_HINT.test(lines[hint])) hint--;
 	if (hint < floor) return false;
-	if (box.top > hint) return false;
+	if (hint <= Math.max(box.bottom, box.prompt)) return false;
 	const below = lines.slice(Math.max(hint + 1, end - 29), end + 1);
 	const cursorLine = cursorRow === null ? null : (lines[cursorRow] ?? "");
 	return readDialog(below, cursorLine) === null;
