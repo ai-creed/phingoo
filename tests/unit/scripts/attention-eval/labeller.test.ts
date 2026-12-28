@@ -152,6 +152,28 @@ describe("labelExample", () => {
 		type: "rate_limit_event",
 		rate_limit_info: { status: "rejected" },
 	};
+	const retry = {
+		type: "system",
+		subtype: "api_retry",
+		attempt: 1,
+		max_retries: 10,
+		retry_delay_ms: 5,
+		error_status: 529,
+		error: "overloaded",
+	};
+	const refusals = [
+		{
+			type: "system",
+			subtype: "model_refusal_no_fallback",
+			original_model: "claude-invented-1",
+		},
+		{
+			type: "system",
+			subtype: "model_refusal_fallback",
+			original_model: "claude-invented-1",
+			fallback_model: "claude-invented-2",
+		},
+	];
 	const using = (change: object) => ({
 		usage: { ...result("").usage, ...change },
 	});
@@ -227,6 +249,10 @@ describe("labelExample", () => {
 			"a probe answered with an API error",
 			{ probe: [init(), result("ok", { api_error_status: 500 })] },
 		],
+		...refusals.map((refusal): [string, Script] => [
+			`a probe that met ${refusal.subtype}`,
+			{ probe: [init(), refusal, result("ok")] },
+		]),
 	];
 
 	it.each(faults)(
@@ -251,6 +277,7 @@ describe("labelExample", () => {
 		["a tool call", [init(), assistant("m", { type: "tool_use" })]],
 		["a denied tool", [init(), result("ready", { permission_denials: [1] })]],
 		["an unknown event", [init(), { type: "surprise" }]],
+		["an unknown system event", [init(), { ...retry, subtype: "surprise" }]],
 		["no init of its own", [result("ready")]],
 		[
 			"the probe's result again",
@@ -275,6 +302,99 @@ describe("labelExample", () => {
 		});
 		expect(calls[0].signals).not.toEqual([]);
 		expect(halt.signal.aborted).toBe(true);
+	});
+
+	const signs: [string, object][] = [
+		["a hook event", hook],
+		["an unclean init", init({ tools: ["Read"] })],
+		["a tool call", assistant("m", { type: "tool_use" })],
+		["a second result", result("ready")],
+	];
+	const endings: [string, object][] = [
+		["the label", result("ready")],
+		["an error", result("", { is_error: true })],
+	];
+	it.each(
+		signs.flatMap(([sign, event]) =>
+			endings.flatMap(([ending, last]): [string, string, string, Script][] => [
+				[sign, "right behind", ending, { answer: () => [init(), last, event] }],
+				[
+					sign,
+					"just after",
+					ending,
+					{ answer: () => [init(), last], lateAnswer: [event] },
+				],
+			]),
+		),
+	)("breaks off after %s %s %s", async (_sign, _when, _ending, script) => {
+		const halt = new AbortController();
+
+		const { outcome } = await label(script, { halt });
+
+		expect(outcome).toMatchObject({
+			ok: false,
+			reason: "isolation",
+			detail: "after-excerpt",
+		});
+		expect(halt.signal.aborted).toBe(true);
+	});
+
+	it("lets a retried request end in its result", async () => {
+		const halt = new AbortController();
+
+		const answered = await label(
+			{
+				probe: [init(), retry, result("ok")],
+				answer: () => [init(), retry, retry, result("waiting")],
+			},
+			{ halt },
+		);
+		const failed = await label(
+			{ answer: () => [init(), retry, result("", { is_error: true })] },
+			{ halt },
+		);
+
+		expect(answered.outcome).toMatchObject({ ok: true, label: "waiting" });
+		expect(failed.outcome).toMatchObject({ ok: false, reason: "error" });
+		expect(halt.signal.aborted).toBe(false);
+	});
+
+	it.each(refusals)("takes $subtype for an error", async (refusal) => {
+		const halt = new AbortController();
+		// The excerpt may have been read once by each model.
+		const twice = result("ready", using({ input_tokens: 90_000 }));
+
+		for (const events of [
+			[init(), refusal, result("ready")],
+			[init(), refusal, twice],
+			[init(), result("ready"), refusal],
+		]) {
+			const { outcome } = await label({ answer: () => events }, { halt });
+
+			expect(outcome).toEqual({
+				ok: false,
+				reason: "error",
+				tokens: expect.any(Number),
+			});
+		}
+		expect(halt.signal.aborted).toBe(false);
+	});
+
+	it("sends no excerpt after a refusal just behind the probe", async () => {
+		const { outcome, calls } = await label({ late: [refusals[0]] });
+
+		expect(outcome).toMatchObject({ ok: false, reason: "isolation" });
+		expect(calls[0].messages).toEqual([PROBE]);
+	});
+
+	it("starts nothing for a run that has stopped", async () => {
+		const halt = new AbortController();
+		halt.abort();
+
+		const { outcome, calls } = await label({}, { halt });
+
+		expect(outcome).toEqual({ ok: false, reason: "stopped" });
+		expect(calls).toEqual([]);
 	});
 
 	it.each<[string, Script, Partial<Options>?]>([
@@ -350,6 +470,10 @@ describe("labelExample", () => {
 		[
 			"an answer behind a rejected limit",
 			{ answer: () => [init(), rejected, said()] },
+		],
+		[
+			"an answer before a rejected limit",
+			{ answer: () => [init(), said(), rejected] },
 		],
 	] satisfies [string, Script][])(
 		"says that %s is the account limit",

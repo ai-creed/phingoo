@@ -164,6 +164,13 @@ function inputOf(usage: unknown): number | null {
 	return sum;
 }
 
+/** Progress of a request to the API; its turn still ends in a result. */
+const QUIET_EVENTS = new Set<unknown>(["thinking_tokens", "api_retry"]);
+const REFUSALS = new Set<unknown>([
+	"model_refusal_fallback",
+	"model_refusal_no_fallback",
+]);
+
 const QUIET_BLOCKS = new Set(["text", "thinking", "redacted_thinking"]);
 
 /** An answer and nothing else: no tool was asked for. */
@@ -205,6 +212,10 @@ function converse(
 		let reopened = false;
 		/** Whether the account's limit was met; no answer counts after that. */
 		let limited = false;
+		/** Whether a model refused the turn; another one may then have answered. */
+		let refused = false;
+		/** Set by the result of the excerpt's turn, whose outcome it gives. */
+		let conclude: (() => void) | null = null;
 		/** The most the excerpt's turn may read. */
 		let readLimit = 0;
 		let version: string | null = null;
@@ -254,9 +265,13 @@ function converse(
 			child.stdin.write(`${JSON.stringify({ type: "user", message })}\n`);
 		};
 
-		const sendExcerpt = () => {
-			if (done || sent || buffer !== "") return;
-			if (limited) return failed();
+		/** Takes the step that a turn's result allows. */
+		const goOn = () => {
+			// Part of a line is more to come.
+			if (done || buffer !== "") return;
+			if (conclude) return conclude();
+			if (sent) return;
+			if (limited || refused) return failed();
 			sent = true;
 			within(timeouts.answerMs ?? ANSWER_MS);
 			send(excerpt);
@@ -278,7 +293,9 @@ function converse(
 				reopened = sent;
 				return;
 			}
-			if (event.type === "system" && event.subtype === "thinking_tokens") {
+			if (event.type === "system" && QUIET_EVENTS.has(event.subtype)) return;
+			if (event.type === "system" && REFUSALS.has(event.subtype)) {
+				refused = true;
 				return;
 			}
 			if (event.type === "rate_limit_event") {
@@ -286,8 +303,8 @@ function converse(
 				limited ||= status === "rejected";
 				return;
 			}
-			// The probe's turn is over: nothing more of it is expected.
-			if (probed && !sent) return broken();
+			// The turn is over: nothing more of it is expected.
+			if ((probed && !sent) || conclude) return broken();
 			if (event.type === "assistant") {
 				if (!isPlainMessage(event)) broken();
 				return;
@@ -299,11 +316,16 @@ function converse(
 			if (denials !== undefined && !isEmptyList(denials)) return broken();
 			const input = inputOf(event.usage);
 			// Something other than the excerpt went into the turn, also if it failed.
-			if (sent && input !== null && input > readLimit) {
+			// A model asked after a refusal may have read the same excerpt again.
+			if (sent && !refused && input !== null && input > readLimit) {
 				return broken("input-tokens");
 			}
 			limited ||= event.api_error_status === 429;
-			if (limited || !isAnswer(event)) return failed();
+			if (limited || refused || !isAnswer(event)) {
+				if (!sent) return failed();
+				conclude = failed;
+				return;
+			}
 			if (!sent) {
 				if (version === null || input === null) return broken();
 				probed = true;
@@ -313,18 +335,21 @@ function converse(
 				return;
 			}
 			if (!reopened || input === null) return broken();
-			finish({
+			const labelled: LabelResult = {
 				ok: true,
 				label: labelOf(asString(event.result) ?? ""),
 				tokens,
 				labellerVersion: version as string,
-			});
+			};
+			conclude = () => (limited || refused ? failed() : finish(labelled));
 		};
 
 		child.on("error", (error: NodeJS.ErrnoException) =>
 			fail(error.code === "ENOENT" ? "cli-missing" : "error"),
 		);
-		child.on("close", failed);
+		child.on("close", () =>
+			conclude && buffer === "" ? conclude() : failed(),
+		);
 		// A write to a process that has gone is reported by its closing.
 		child.stdin.on("error", () => {});
 		child.stderr.resume();
@@ -336,9 +361,11 @@ function converse(
 				if (done) return;
 				if (line.trim()) read(line);
 			}
-			// Once more round the event loop, so that anything already behind the
-			// probe's result is read before the excerpt goes out.
-			if (probed && !sent) setImmediate(() => setImmediate(sendExcerpt));
+			// Once more round the event loop, so that anything already behind a
+			// turn's result is read before the excerpt goes out or a label is taken.
+			if ((probed && !sent) || conclude) {
+				setImmediate(() => setImmediate(goOn));
+			}
 		});
 
 		halt.signal.addEventListener("abort", stopped);
@@ -379,6 +406,8 @@ export async function labelExample(
 	},
 ): Promise<LabelResult> {
 	const halt = d.halt ?? new AbortController();
+	// An aborted signal fires no more, so the session would not hear of it.
+	if (halt.signal.aborted) return { ok: false, reason: "stopped" };
 	// No other provider gets the text, and none has a way to prove isolation.
 	if (e.provider !== "claude") return { ok: false, reason: "isolation" };
 	const blinded = blindExcerpt(e);

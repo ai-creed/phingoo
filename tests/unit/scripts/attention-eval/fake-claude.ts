@@ -25,6 +25,8 @@ export type Script = {
 	late?: object[];
 	/** Events the excerpt's turn prints. */
 	answer?: (excerpt: string) => object[] | null;
+	/** Printed a moment after the excerpt's turn. */
+	lateAnswer?: object[];
 	/** Ends the process instead of finishing the probe turn. */
 	exitEarly?: boolean;
 	/** Fails to start, as a missing program does. */
@@ -174,7 +176,7 @@ export function fakeClaude(
 					}
 				} else {
 					const events = of.answer ? of.answer(text) : turn("ready");
-					if (events) print("answer", events);
+					if (events) print("answer", events, of.lateAnswer);
 				}
 			}
 		});
