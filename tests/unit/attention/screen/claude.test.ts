@@ -38,7 +38,77 @@ function withoutRequestText(frame: ScreenFrame): ScreenFrame {
 	return { ...frame, lines };
 }
 
+const RESUME_LINE = "claude --resume 0f9a1c2e-1234-4abc-8def-0123456789ab";
+
+function insertAt(
+	frame: ScreenFrame,
+	row: number,
+	...added: string[]
+): ScreenFrame {
+	const lines = [...frame.lines];
+	lines.splice(row, 0, ...added);
+	const cursorRow =
+		frame.cursorRow >= row ? frame.cursorRow + added.length : frame.cursorRow;
+	return { ...frame, lines, rows: lines.length, cursorRow };
+}
+
+/** What an earlier run leaves in the scrollback when Claude is started again. */
+function relaunched(frame: ScreenFrame): ScreenFrame {
+	return insertAt(frame, 0, RESUME_LINE, "user@host:repo$ claude");
+}
+
+/** The same screen with its blank rows squeezed out, as on a short terminal. */
+function compact(frame: ScreenFrame): ScreenFrame {
+	const kept = frame.lines
+		.map((line, row) => ({ line, row }))
+		.filter(({ line }) => line.trim() !== "");
+	return {
+		...frame,
+		lines: kept.map(({ line }) => line),
+		rows: kept.length,
+		cursorRow: kept.findIndex(({ row }) => row === frame.cursorRow),
+	};
+}
+
 describe("claudeReader", () => {
+	it.each(["2-1-352-done-hook-sessionstart", "2-1-352-idle-draft"])(
+		"an old resume hint above a relaunched Claude is not an exit: %s",
+		(name) => {
+			expect(claudeReader.read(relaunched(screen(name)))).toEqual({
+				state: "idle",
+				rule: "claude.idle-prompt",
+			});
+		},
+	);
+
+	it.each([
+		["2-1-352-done-hook-stop", "idle", "claude.idle-prompt"],
+		["2-1-352-working-hook-userpromptsubmit", "working", "claude.spinner"],
+	])(
+		"a resume command Claude printed above its live box is not an exit: %s",
+		(name, state, rule) => {
+			const frame = screen(name);
+			// The last prompt-looking line is the box; earlier ones are history.
+			const prompt = frame.lines
+				.map((l) => l.startsWith("❯"))
+				.lastIndexOf(true);
+			expect(
+				claudeReader.read(insertAt(frame, prompt - 1, `  ${RESUME_LINE}`)),
+			).toEqual({ state, rule });
+		},
+	);
+
+	it("an old resume hint above a live dialog is not an exit", () => {
+		const dialog = compact(
+			screen("2-1-352-waiting-driver-forced-dialog-trust"),
+		);
+		const expected = { state: "waiting", rule: "claude.dialog" };
+		expect(claudeReader.read(dialog)).toEqual(expected);
+		expect(claudeReader.read(insertAt(dialog, 0, RESUME_LINE))).toEqual(
+			expected,
+		);
+	});
+
 	it.each(CLAUDE_SCREENS)(
 		"readers match every selected Claude screen: %s",
 		(_name, fixture) => {

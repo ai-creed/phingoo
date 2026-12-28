@@ -247,25 +247,44 @@ function readBehindPopup(lines: readonly string[], end: number): ScreenReading {
 	return reading("unknown", "claude.popup");
 }
 
+/**
+ * True when the resume hint Claude prints as it quits is the last word on the
+ * screen. With a live input box or dialog below it, it is left over from an
+ * earlier run, or Claude quoted the command itself.
+ */
+function hasQuit(
+	lines: readonly string[],
+	end: number,
+	box: Chrome,
+	cursorRow: number | null,
+): boolean {
+	let hint = end;
+	const floor = Math.max(0, end - 12);
+	while (hint >= floor && !RESUME_HINT.test(lines[hint])) hint--;
+	if (hint < floor) return false;
+	if (box.top > hint) return false;
+	const below = lines.slice(Math.max(hint + 1, end - 29), end + 1);
+	const cursorLine = cursorRow === null ? null : (lines[cursorRow] ?? "");
+	return readDialog(below, cursorLine) === null;
+}
+
 function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	const end = lastContentRow(frame);
 	if (end < 0) return UNKNOWN;
 	const lines = frame.lines;
+	const found = findInputBox(lines, end);
+	const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
 	// Claude Code draws inline, so after it quits its last frame (input box
 	// included) stays on screen above the shell prompt. That frame says
 	// nothing about any agent: Claude prints how to resume as it leaves.
-	if (
-		lines.slice(Math.max(0, end - 12), end + 1).some((l) => RESUME_HINT.test(l))
-	) {
+	if (hasQuit(lines, end, found, hasCursor ? frame.cursorRow : null)) {
 		return reading("exited", "claude.exited");
 	}
-	const found = findInputBox(lines, end);
 	// A live Claude Code keeps the terminal cursor inside its input box (on
 	// every recorded frame). With the cursor on a line under the box, that
 	// box is not the live one: a dialog is up below it (cursor on the
 	// selected option), or the frame is dead and a shell prompt, which
 	// starts in column 0 unlike Claude's indented footer, sits under it.
-	const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
 	const cursorLine = hasCursor ? (lines[frame.cursorRow] ?? "") : "";
 	const underBox =
 		found.prompt >= 0 && frame.cursorRow > Math.max(found.bottom, found.prompt);

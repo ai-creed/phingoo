@@ -64,6 +64,22 @@
 		}
 	},
 	{
+		"name": "2-1-217-working-hook-pretooluse",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-y22611",
+		"atSec": 14.09,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 28,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "working",
+		"expect": {
+			"state": "working",
+			"rule": "claude.background-agent"
+		}
+	},
+	{
 		"name": "2-1-301-screen-256color-popup",
 		"cliVersion": "2.1.301",
 		"session": "claude-2.1.301-w268d0",
