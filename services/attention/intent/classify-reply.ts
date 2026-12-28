@@ -264,30 +264,52 @@ const anyOf = (start: RegExp, patterns: (RegExp | string)[]) => {
 };
 
 // Agents also wait for their helpers, a test run or a release. So a wait is a
-// request only for something "from you" or for what a person gives, and that
-// noun has to end its phrase: "the token refresh" is other work.
-const PHRASE_END =
-	"(?= ?(?:[.,;:!?()—–]|$)| - | (?:on|for|about|before|until|so|first|now|right now|because|since|as|whether|to {1,2}(?:the|my|your|this|that|it|_|continue|proceed|go)|(?:and|or) (?:the|an?|your|i|then|will))\\b)";
-const FROM_USER = `(?:you|the user)(?: to\\b|${PHRASE_END})`;
-const ANY_WORD = "[\\p{L}_'-]{1,30} {1,3}";
+// request only for something from the user or for what a person gives.
+const TERM = "[\\p{L}_][\\p{L}_'-]{0,29}";
+const DET = "(?:the|an?|my|your|our|its|this|that|these|it|them|_)\\b";
+const FINITE =
+	"(?:is|are|was|were|has|have|had|will|would|can|could|may|might|must|should)\\b";
+const NEW_CLAUSE =
+	"(?:i|we|it|there|so|but|then|while|which|that|who|because|since|as|when|where|once|if|unless|whether|until|before|after|without)\\b";
+const WORK_NOUN =
+	"(?:work ?flows?|jobs?|gates?|steps?|checks?|tests?|runs?|scans?|refresh|queues?|bots?|services?|servers?|handlers?|pages?|forms?|(?!confirm|clarif|author|instruc|direc)\\p{L}{1,20}tion)\\b";
+const OTHER_WORK = `(?:${TERM} {1,3})?${WORK_NOUN}(?! ${DET})`;
+/** "the token today" ends the noun, but "the token refresh" is other work. */
+const NOUN_END = `(?= ?(?:[.,;:!?()—–]|$)| - | {1,3}${oneOf(
+	NEW_CLAUSE,
+	DET,
+	"(?:you|they|those|on|in|at|for|from|with|of|by|about|between|among|regarding|concerning|over|under|within|during|via|per|given|now|just|today|tonight|overnight|tomorrow|later|soon|again|here|first|next|right|still|yet|too|also|only|though|whenever|either|anyway|instead|please)\\b",
+	`(?:and|or) (?! {0,2}${OTHER_WORK})`,
+	// What a key does by itself.
+	`to (?! {0,2}(?:refresh|renew|rotate|expire|load|sync|spread|propagate|reset|finish|take effect)\\b(?! ${DET}))`,
+)})`;
+/** But "a reply from you is optional" starts a clause of its own. */
+const USER = `(?:(?:you|your (?:side|end))\\b(?! ${FINITE})|(?:the user|a human)(?: to\\b|${NOUN_END}))`;
+const OTHERS =
+	"(?:(?:sub-?)?agents?|teams?|bots?|services?|servers?|ci|qa|codex|claude|reviewers?|helpers?|managers?|owners?)\\b";
+/** "approval of the plan by the team", but not "of the text written by" it. */
+const FROM_OTHERS = ` {1,3}(?:from (?!${USER})|(?:(?!${NEW_CLAUSE}|(?:and|or|to) (?! {0,2}${DET}))${TERM} {1,3}){0,8}(?<!(?:ed|tten|made) )(?:(?:from|by) (?:${TERM} ){0,2}${OTHERS}|by (?:the|an?|our|another) (?!(?:end|time|deadline|weekend)\\b)))`;
 /** What leads from the thing waited for to something else about it. */
-const LEADS_AWAY =
-	"(?:so|but|or|then|while|which|that|who|because|if|to|for|from|on|in|by|with|without|using|about|until|before|after|no|not|nothing|anything|never)\\b|\\p{L}{1,30}n't";
-const NOT_FROM_USER = `(?:(?!(?:so|before|until)\\b)${ANY_WORD}){0,10}(?:from (?!${FROM_USER})|by (?:the|an?|our) )`;
-const PLAIN =
-	"(?:(?:the user's|the|an?|some|any|more|further|final|explicit|clear|written|formal|quick|short|one|two|three|user|human) ){0,3}";
+const LEADS_AWAY = `(?!but\\b)${NEW_CLAUSE}|${FINITE}|(?:to|by|using|no|not|nothing|never|got|and \\p{L}{2,20}ed)\\b|\\p{L}{1,30}n't`;
+const wordsBefore = (sender: string) =>
+	`(?:(?!${LEADS_AWAY}|(?:on|in|for|from|with|about|(?<!\\b(?:one|any|all|some|both|rest|last|round|kind) )of)\\b|\\p{L}{1,30}'${sender})${TERM},? {1,3}){0,5}`;
 const GIVEN = oneOf(
 	// Any word may say which key it is, but "the server response" has a sender.
-	`(?:(?:the|an?|some) {1,3})?(?:(?!${LEADS_AWAY}|(?:and|of)\\b|\\p{L}{1,30}')${ANY_WORD}){0,2}(?:keys?|tokens?|credentials|passwords?|secrets?|access|permissions?)${PHRASE_END}`,
-	"(?:(?:read|write|admin) )?access to\\b",
-	`${PLAIN}(?:(?:(?:release|deploy|deployment|rollout|merge|push|migration|deletion|plan) )?(?:permission|approvals?|go-ahead|sign-offs?)|confirmations?|decisions?)(?: (?:to|of|in)\\b|${PHRASE_END})`,
-	`${PLAIN}(?:answers?|repl(?:y|ies)|responses?|input|feedback|clarifications?|instructions?)${PHRASE_END}`,
+	`${wordsBefore("")}(?:keys?|tokens?|credentials|passwords?|secrets?|access|permissions)(?: (?:files?|pairs?|values?|codes?|details|rights))?${NOUN_END}`,
+	`${wordsBefore(`|${OTHERS}|(?:merge|push|deploy|upload|${WORK_NOUN}) confirmation`)}${oneOf(
+		"permission|approvals?|go[- ]ahead|green light|sign[- ]?offs?|consent|authori[sz]ation|clarifications?|guidance",
+		// "Confirmation that the crawl ended" comes from the crawl.
+		`confirmations?(?! that (?:(?!(?:i|we|you|can|could|may|might|must|should)\\b)${TERM} {1,3}){1,6}(?:(?<!\\b(?:is|are) )\\p{L}{2,20}ed|done|finished|completed?|through)${NOUN_END})`,
+		`(?:decisions?|choices?|preferences?|answers?|repl(?:y|ies)|feedback|yes|ok(?:ay)?|thumbs[- ]up|(?:responses?|input|comments?|instructions?|directions?)${NOUN_END})(?! of (?:the|an?|our|another)\\b)`,
+	)}(?!['-]| {1,3}(?:${WORK_NOUN}|${FINITE}))`,
 );
-const WAIT = `(?:i'm|i am|we're|we are)(?: still| currently| now)? waiting (?:on|for) {1,3}${oneOf(
+// "The tests from you" are still a run, whoever wrote them.
+const WAIT = `(?:i'm|i am|we're|we are)(?: still| currently| now)? waiting (?:on|for)(?! (?:it|the (?:tests?|builds?|suite|ci|checks?|job))\\b) {1,3}(?:that {1,3})?${oneOf(
 	"your?",
-	FROM_USER,
-	`(?:(?!${LEADS_AWAY}|and\\b(?! (?:the|an?)\\b))${ANY_WORD}){1,10}from ${FROM_USER}`,
-	`(?!${NOT_FROM_USER})${GIVEN}`,
+	`the user's (?!${OTHER_WORK})`,
+	USER,
+	`(?:(?!${LEADS_AWAY})${TERM},? {1,3}){1,10}from ${USER}`,
+	`${GIVEN}(?!${FROM_OTHERS})`,
 )}`;
 
 // The only patterns that make a statement read "waiting": the agent says what
@@ -403,7 +425,7 @@ const CONCERN = anyOf(WORD, [
 	/(?:i|we)(?:'m going to|'re going to| am going to| are going to)|will|'ll|next,? i/,
 	// Something else is at work, or its turn comes: a finished step is then not
 	// the end. Only after a pronoun is "'s" a verb, as in "it's", not "lexer's".
-	/(?:is|are|am|(?:it|that|there|here)'s|(?:they|we|you)'re|i'm) (?:(?:now|still|also|already|currently|just|all|both|being|back|\p{L}{1,20}ly) ){0,3}(?!(?:(?:any|every|some|no)thing|passing|working(?! (?:on|through)))\b)(?:\p{L}{2,20}ing|on (?:it|them|(?:its|their|the) (?:first|second|third|fourth|fifth|next|last|final))|with (?:its|their|the|an?|another|one) (?:\p{L}{1,20} ){0,2}(?:(?:sub-?)?agents?|\p{L}{2,20}ers?(?= ?(?:[.,;:!()—–]|$)| (?:now|for|who|on|in|and|until)\b)))/u,
+	/(?:is|are|am|(?:it|that|there|here)'s|(?:they|we|you)'re|i'm) (?:(?:now|still|also|already|currently|just|all|both|being|back|\p{L}{1,20}ly) ){0,3}(?!(?:(?:any|every|some|no)thing|passing|working(?! (?:on|through)))\b)(?:\p{L}{2,20}ing|on (?:it|them|(?:its|their|the) (?:first|second|third|fourth|fifth|next|last|final))|with (?:its|their|the|an?|another|one) (?:[\p{L}'-]{1,20} ){0,2}(?!(?:oth|und|ov)ers?\b)(?:(?:sub-?)?agents?|[\p{L}-]{2,30}ers?))/u,
 	/under (?:\p{L}{1,20} )?review|under ?way|in (?:the background|flight|the works)|so far/u,
 	/(?:has|have|just|now) (?:started|begun)|(?:ci|reviews?|suite|pipeline|(?:re)?builds?|runs?|tests?) (?:started|began)|(?<!getting )started(?=[ .!]{0,3}$)|(?:comes?|goes|runs?|is|are|up) next|next, |(?<!as )follows?(?=[ .,;!]{0,3}$)/,
 ]);
