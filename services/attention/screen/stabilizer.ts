@@ -20,9 +20,9 @@ export class ScreenStabilizer {
 	private reported: ScreenChange["state"] | null = null;
 	private pending: { state: Settling; since: number } | null = null;
 	private unrecognizedSince: number | null = null;
-	// After a finished turn, a dialog that names no request is more likely one
-	// the user opened than the agent asking.
-	private idleSinceWork = false;
+	// Once a turn has finished or failed, a dialog that names no request is more
+	// likely one the user opened (to log in again, say) than the agent asking.
+	private restedSinceWork = false;
 
 	constructor(private readonly settle: SettleTimes) {}
 
@@ -37,7 +37,7 @@ export class ScreenStabilizer {
 		const state =
 			reading.state !== "menu"
 				? reading.state
-				: this.idleSinceWork
+				: this.restedSinceWork
 					? "unknown"
 					: "waiting";
 		if (state === "unknown") return this.observeUnrecognized(reading.rule, at);
@@ -88,8 +88,8 @@ export class ScreenStabilizer {
 	): ScreenChange {
 		this.pending = null;
 		this.reported = state;
-		if (state === "idle") this.idleSinceWork = true;
-		if (state === "working" || state === "exited") this.idleSinceWork = false;
+		if (state === "idle" || state === "failed") this.restedSinceWork = true;
+		if (state === "working" || state === "exited") this.restedSinceWork = false;
 		return { state, rule, since, at };
 	}
 }

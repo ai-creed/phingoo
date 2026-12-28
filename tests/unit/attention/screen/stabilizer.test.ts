@@ -334,6 +334,25 @@ describe("ScreenStabilizer dialogs after idle", () => {
 		});
 	});
 
+	it("an unidentified menu after a settled failure is not a wait", () => {
+		const s = stabilizer();
+		settleWorking(s, 0);
+		expect(settle(s, F, 1_000, SETTLE.failed)).toMatchObject({
+			state: "failed",
+		});
+		s.observe(M, 5_000);
+		expect(s.observe(M, 5_250)).toBeNull();
+		expect(s.observe(M, 15_000)).toMatchObject({ state: "withdrawn" });
+	});
+
+	it("an unidentified menu after a failure at start-up is not a wait", () => {
+		const s = stabilizer();
+		settle(s, F, 0, SETTLE.failed);
+		s.observe(M, 5_000);
+		expect(s.observe(M, 5_250)).toBeNull();
+		expect(s.observe(M, 15_000)).toMatchObject({ state: "withdrawn" });
+	});
+
 	it("work that never settles leaves a menu unrecognized", () => {
 		const s = stabilizer();
 		settleIdle(s, 0);
