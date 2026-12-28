@@ -11,7 +11,10 @@ export type PhingooEnvName =
 	| "CORTEX_CACHE_ROOT"
 	| "CODE_NAV_CACHE_ROOT"
 	| "AGENT_ATTENTION_LOG"
-	| "PTY_CAPTURE_DIR";
+	| "PTY_CAPTURE_DIR"
+	| "ATTENTION_EVAL"
+	| "ATTENTION_EVAL_DIR"
+	| "ATTENTION_EVAL_MAX_MB";
 
 /** Reads `PHINGOO_<name>`, falling back to the legacy `AI14ALL_<name>` only when the new one is undefined. */
 export function readEnv(

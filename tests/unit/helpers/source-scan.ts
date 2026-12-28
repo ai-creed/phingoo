@@ -65,7 +65,10 @@ const LOCAL_ONLY = /^(\.|node:fs$|node:fs\/promises$|node:path$)/;
 const CAPTURE_STORE =
 	/^(\.|node:fs$|node:fs\/promises$|node:path$|better-sqlite3$)/;
 const RUNTIME = "services/attention";
-const OUTSIDE_RUNTIME = ["services/pty-inspect/pty-mirror.js"];
+const OUTSIDE_RUNTIME = [
+	"services/pty-inspect/pty-mirror.js",
+	"shared/env/read-env.js",
+];
 const FORBIDDEN_CALLS = ["fetch", "eval", "getBuiltinModule"];
 
 /** What a runtime module at repo-relative or absolute `file` may not do. */

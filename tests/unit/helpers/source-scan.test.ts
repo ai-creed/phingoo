@@ -35,9 +35,10 @@ describe("runtimeViolations", () => {
 		expect(runtimeViolations(RUNTIME, source)).not.toEqual([]),
 	);
 
-	it("allows local files and the listed outside module", () => {
+	it("allows local files and the listed outside modules", () => {
 		const source = [
 			'import { readFileSync } from "node:fs";',
+			'import { readEnv } from "../../../shared/env/read-env.js";',
 			'import type { A } from "../types.js";',
 			'import type { PtyMirror } from "../../pty-inspect/pty-mirror.js";',
 			'await import("./lines.js");',
