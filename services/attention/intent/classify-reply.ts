@@ -1,4 +1,4 @@
-export const INTENT_RULES_VERSION = 2;
+export const INTENT_RULES_VERSION = 3;
 
 type Verdict = { intent: "waiting" | "ready" | "unknown"; rule: string };
 
@@ -263,14 +263,40 @@ const anyOf = (start: RegExp, patterns: (RegExp | string)[]) => {
 	return new RegExp(`${start.source}${oneOf(...forms)}\\b`, "u");
 };
 
+// Agents also wait for their helpers, a test run or a release. So a wait is a
+// request only for something "from you" or for what a person gives, and that
+// noun has to end its phrase: "the token refresh" is other work.
+const PHRASE_END =
+	"(?= ?(?:[.,;:!?()—–]|$)| - | (?:on|for|about|before|until|so|first|now|right now|because|since|as|whether|to {1,2}(?:the|my|your|this|that|it|_|continue|proceed|go)|(?:and|or) (?:the|an?|your|i|then|will))\\b)";
+const FROM_USER = `(?:you|the user)(?: to\\b|${PHRASE_END})`;
+const ANY_WORD = "[\\p{L}_'-]{1,30} {1,3}";
+/** What leads from the thing waited for to something else about it. */
+const LEADS_AWAY =
+	"(?:so|but|or|then|while|which|that|who|because|if|to|for|from|on|in|by|with|without|using|about|until|before|after|no|not|nothing|anything|never)\\b|\\p{L}{1,30}n't";
+const NOT_FROM_USER = `(?:(?!(?:so|before|until)\\b)${ANY_WORD}){0,10}(?:from (?!${FROM_USER})|by (?:the|an?|our) )`;
+const PLAIN =
+	"(?:(?:the user's|the|an?|some|any|more|further|final|explicit|clear|written|formal|quick|short|one|two|three|user|human) ){0,3}";
+const GIVEN = oneOf(
+	// Any word may say which key it is, but "the server response" has a sender.
+	`(?:(?:the|an?|some) {1,3})?(?:(?!${LEADS_AWAY}|(?:and|of)\\b|\\p{L}{1,30}')${ANY_WORD}){0,2}(?:keys?|tokens?|credentials|passwords?|secrets?|access|permissions?)${PHRASE_END}`,
+	"(?:(?:read|write|admin) )?access to\\b",
+	`${PLAIN}(?:(?:(?:release|deploy|deployment|rollout|merge|push|migration|deletion|plan) )?(?:permission|approvals?|go-ahead|sign-offs?)|confirmations?|decisions?)(?: (?:to|of|in)\\b|${PHRASE_END})`,
+	`${PLAIN}(?:answers?|repl(?:y|ies)|responses?|input|feedback|clarifications?|instructions?)${PHRASE_END}`,
+);
+const WAIT = `(?:i'm|i am|we're|we are)(?: still| currently| now)? waiting (?:on|for) {1,3}${oneOf(
+	"your?",
+	FROM_USER,
+	`(?:(?!${LEADS_AWAY}|and\\b(?! (?:the|an?)\\b))${ANY_WORD}){1,10}from ${FROM_USER}`,
+	`(?!${NOT_FROM_USER})${GIVEN}`,
+)}`;
+
 // The only patterns that make a statement read "waiting": the agent says what
 // it lacks, or a clause opens with a request to the user.
 const REQUESTS = anyOf(CLAUSE, [
 	/i(?:'ll| will)?(?: still| also| now)? need (?:your|you to|to know|an?|the|some|permission|approval|access)/,
 	/i(?:'ll| will)?(?: still)? need\b[^.?!]{0,80}\b(?:before i can|to (?:continue|proceed|finish)|from you)/,
-	// Agents also wait for their helpers, a test run or a release.
-	/(?:i'm|i am|we're|we are)(?: still| currently| now)? (?:blocked|stuck|holding (?:off )?(?:on|for|until)|waiting (?:on|for) (?:your?|(?:(?:the|an?|some) )?(?:\p{L}+ )?(?:keys?|tokens?|credentials|password|secret|access|permission|approval|confirmation|go-ahead|sign-off|answer|decision)))/u,
-	/(?:here(?:'s| is) )?what i(?: still)? need from you(?!:? (?:is )?(?:no|nothing)\b)/,
+	/(?:i'm|i am|we're|we are)(?: still| currently| now)? (?:blocked|stuck|holding (?:off )?(?:on|for|until))/,
+	WAIT,
 	/i(?:'ll| will)? (?:wait|hold|pause)(?: for| on| until)? (?:your?|confirmation|approval|the go-ahead)/,
 	/i (?:won't|will not|can't|cannot) \p{L}+\b[^.?!]{0,60}\b(?:without|until) your?/u,
 	/i(?:'ll| will) [^.?!]{0,60}\b(?:once|when|after|as soon as) you (?:confirm|approve|choose|decide|say|give)/,
@@ -377,9 +403,21 @@ const CONCERN = anyOf(WORD, [
 	/(?:i|we)(?:'m going to|'re going to| am going to| are going to)|will|'ll|next,? i/,
 	// Something else is at work, or its turn comes: a finished step is then not
 	// the end. Only after a pronoun is "'s" a verb, as in "it's", not "lexer's".
-	/(?:is|are|am|(?:it|that|there|here)'s|(?:they|we|you)'re|i'm) (?:(?:now|still|also|already|currently|just|all|both|being|back|\p{L}{1,20}ly) ){0,3}(?!(?:(?:any|every|some|no)thing|passing|working(?! (?:on|through)))\b)(?:\p{L}{2,20}ing|on (?:it|them|(?:its|their|the) (?:first|second|third|fourth|fifth|next|last|final))|with (?:its|their|the|an?|another|one) (?:\p{L}{1,20} ){0,2}(?:(?:sub-?)?agents?|implementers?|reviewers?|fixers?|builders?|workers?|helpers?|testers?))/u,
+	/(?:is|are|am|(?:it|that|there|here)'s|(?:they|we|you)'re|i'm) (?:(?:now|still|also|already|currently|just|all|both|being|back|\p{L}{1,20}ly) ){0,3}(?!(?:(?:any|every|some|no)thing|passing|working(?! (?:on|through)))\b)(?:\p{L}{2,20}ing|on (?:it|them|(?:its|their|the) (?:first|second|third|fourth|fifth|next|last|final))|with (?:its|their|the|an?|another|one) (?:\p{L}{1,20} ){0,2}(?:(?:sub-?)?agents?|\p{L}{2,20}ers?(?= ?(?:[.,;:!()—–]|$)| (?:now|for|who|on|in|and|until)\b)))/u,
 	/under (?:\p{L}{1,20} )?review|under ?way|in (?:the background|flight|the works)|so far/u,
-	/(?:has|have|just|now) (?:started|begun)|(?:comes?|goes|runs?|is|are|up) next|next, |(?<!as )follows?(?=[ .,;!]{0,3}$)/,
+	/(?:has|have|just|now) (?:started|begun)|(?:ci|reviews?|suite|pipeline|(?:re)?builds?|runs?|tests?) (?:started|began)|(?<!getting )started(?=[ .!]{0,3}$)|(?:comes?|goes|runs?|is|are|up) next|next, |(?<!as )follows?(?=[ .,;!]{0,3}$)/,
+]);
+// The same without "is". "Indexing is faster" tells of a feature instead, and
+// "…, keeping the old format" of the finished step, but not with a "now".
+const ONGOING = anyOf(
+	/(?<=^(?:(?:now|also|still|next|then|\p{L}{2,20}ly),? )?|; ?)/u,
+	[
+		/(?!(?:(?:any|every|some|no)th|str|dur|exist)ing\b)\p{L}{2,20}ing {1,3}(?!(?:is|are|was|were|has|have|works?)\b)[\p{L}_]{1,30}/u,
+	],
+);
+const HANDED_ON = anyOf(CLAUSE, [
+	/(?:(?:i|we)(?:'ve| have)? (?:(?:also|now|just|already|then) )?)?(?:started|launched|dispatched|kicked off|spawned|queued|triggered|sent|handed|asked)|on to/,
+	/\p{L}{2,20}ing (?:[\p{L}_'-]{1,30} {1,3}){0,6}now(?=[ .!]{0,3}$)/u,
 ]);
 const INSTRUCTION = anyOf(CLAUSE, [
 	/(?:just |simply )?(?:use|run|rerun|restart|rebuild|reload|try|check|test|verify|install|enable|rotate|grant|merge|push|deploy|publish|open|add|set|copy|fill|delete|reproduce|log in|sign in) (?:the|it|this|that|an?|your|_|to|into)/,
@@ -387,7 +425,8 @@ const INSTRUCTION = anyOf(CLAUSE, [
 
 /** Whether a statement could still be asking, blocking or waiting. */
 const mayAsk = (text: string) =>
-	!COURTESY.test(text) && (CONCERN.test(text) || INSTRUCTION.test(text));
+	!COURTESY.test(text) &&
+	[CONCERN, INSTRUCTION, ONGOING, HANDED_ON].some((p) => p.test(text));
 
 /** What an introduction such as "the wizard asks:" still covers. */
 type Cover = {

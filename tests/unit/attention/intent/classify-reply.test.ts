@@ -175,6 +175,30 @@ describe("classifyReply", () => {
 		"The lexer is done. Next I rename the bindings.",
 		"The lexer is done. That'll run tonight.",
 		"The lexer is done. A helper is working on the grammar.",
+		"The lexer is done. The grammar is with a second subagent.",
+		"The lexer is done. Indexing the grammar now.",
+		"The lexer is done; indexing the grammar.",
+		"The lexer is done. Now indexing the grammar.",
+		"Step 3 is complete. Calling the second agent.",
+		"All tests pass. Indexing _the grammar_ files.",
+		"The lexer is done. I started the index.",
+		"The lexer is done, and I've just launched two helpers.",
+		"The lexer is done. We dispatched the comparison.",
+		"The lexer is done. I sent the grammar to a helper.",
+		"The lexer is done. Started the index.",
+		"The lexer is done. Kicked off a rebuild.",
+		"The lexer is done. CI started.",
+		"The lexer is done. The nightly build started a minute ago.",
+		"The lexer is done, indexing the grammar now.",
+		"The lexer is done — indexing the grammar now.",
+		"The lexer is done. Quickly indexing the grammar.",
+		"The lexer is done. The grammar is with the second checker.",
+		"The lexer is done. The grammar is with a helper for a second look.",
+		"The lexer is done. The grammar is with the checker: the rules come first.",
+		"The lexer is done. The grammar is with the checker on the other machine.",
+		"The lexer is done. I asked a helper to index the grammar.",
+		"The lexer is done. I handed the grammar over.",
+		"The lexer is done. On to the grammar.",
 	])("abstains while work goes on: %s", (t) =>
 		expect(intent(t)).toBe("unknown"),
 	);
@@ -194,6 +218,16 @@ describe("classifyReply", () => {
 		"Added a test. It is with the other parser tests.",
 		"Fixed the crash. The app started cleanly.",
 		"Fixed the timer. The job is started by the clock.",
+		"Fixed the lexer. Everything else is fine.",
+		"Fixed the lexer. String handling is covered.",
+		"Fixed the lexer. Existing tests pass.",
+		"Fixed the lexer. Indexing is faster too.",
+		"**Testing**\n\nFixed the lexer and all tests pass.",
+		"Fixed the lexer. Testing: all checks pass.",
+		"Fixed the lexer, including the grammar.",
+		"Added the cache, keeping the old format.",
+		"Fixed the crash. The sent mail folder opens.",
+		"Added a chapter on getting started.",
 	])("does not take other words for work that goes on: %s", (t) =>
 		expect(intent(t)).toBe("ready"),
 	);
@@ -205,6 +239,46 @@ describe("classifyReply", () => {
 		"The map is drawn; I'm waiting for the helper's legend before I print it.",
 		"I'm now waiting for the font to load on the mirror.",
 		"Fixed the lexer. We're waiting on the nightly job.",
+		// The noun names other work.
+		"I'm waiting for the token refresh to finish.",
+		"I'm waiting for the key generation job.",
+		"I'm waiting for the key-generation job.",
+		"I'm waiting for the secret scan.",
+		"I'm waiting for the password tests.",
+		"I'm waiting for the approval workflow to load.",
+		"I'm waiting for the token's refresh.",
+		"I'm waiting for the token to refresh.",
+		"I'm waiting for the permissions to spread to the mirror.",
+		"I'm waiting for the access to spread to the mirror.",
+		"I'm waiting for the key and token rotation.",
+		"I'm waiting for the key- and token-rotation jobs.",
+		"I'm waiting for input validation to run.",
+		"I'm waiting for a crawl that needs access.",
+		"I'm waiting for the crawl to get access.",
+		// Somebody or something else answers.
+		"I'm waiting for an answer from the build server.",
+		"I'm waiting for an answer about the region from the build server.",
+		"I'm waiting for a reply from the second agent.",
+		"I'm waiting for approval from the security team.",
+		"I'm waiting for approval of the plan by the security team.",
+		"I'm waiting for the credentials from the vault job.",
+		"I'm waiting for the helper's answer.",
+		"I'm waiting for the server response.",
+		"I'm waiting for the reviewer approval.",
+		"I'm waiting for the QA sign-off.",
+		"I'm waiting for the merge confirmation.",
+		"I'm waiting for the user service to start.",
+		"I'm waiting for a reply from the user service.",
+		"I'm waiting for an answer on the region from the user service.",
+		"I'm waiting for confirmation that the crawl ended.",
+		// "You" is not who gives it.
+		"I'm waiting for the crawl you asked for.",
+		"I'm waiting for the crawl and need nothing from you.",
+		"I'm waiting for the crawl, nothing is needed from you.",
+		"I'm waiting for the crawl so there is no work from you in the way.",
+		"I'm waiting on nothing from you.",
+		"I'm waiting for the crawl and a reply from you is optional.",
+		"I'm waiting for the export from your nightly job.",
 	])("does not nag about a wait for other work: %s", (t) =>
 		expect(intent(t)).toBe("unknown"),
 	);
@@ -215,6 +289,35 @@ describe("classifyReply", () => {
 		"Fixed the client. I'm waiting for the signing key.",
 		"We're waiting for a decision on the region.",
 		"I'm now waiting for access to the bucket.",
+		"I'm waiting for a reply from you.",
+		"I'm waiting for two answers from you.",
+		"I'm waiting for 2 answers from you.",
+		"I'm waiting for the export file from you.",
+		"I'm waiting for the list of regions from you before I can continue.",
+		"I'm waiting for the file and the region from you.",
+		"I'm waiting for a word from you to start the import.",
+		"I'm waiting for the `regions.csv` file from you.",
+		"I'm waiting for the production database credentials.",
+		"I'm waiting for the `EXPORT` key (the staging one).",
+		"I'm waiting for the key to the vault.",
+		"I'm waiting for access to staging.",
+		"I'm waiting for write access to `exports/`.",
+		"I'm waiting for input.",
+		"I'm waiting for a response.",
+		"I'm waiting for user input.",
+		"I'm waiting for further instructions.",
+		"I'm waiting for feedback on the draft.",
+		"I'm waiting for clarification on the region.",
+		"I'm waiting for permissions on the bucket.",
+		"I'm waiting for permission to drop the old table.",
+		"I'm waiting for approvals.",
+		"I'm waiting for approval of the plan.",
+		"I'm waiting for the release approval.",
+		"I'm waiting for the final deploy go-ahead.",
+		"I'm waiting for the final go-ahead, then I start the import.",
+		"I'm waiting for the user to choose a region.",
+		"I'm waiting for the user's decision.",
+		"I'm waiting on a reply from the user before I go on.",
 	])("waits for what only a person can give: %s", (t) =>
 		expect(intent(t)).toBe("waiting"),
 	);
@@ -231,6 +334,31 @@ describe("classifyReply", () => {
 	it.each([
 		"I have not started the import; say go and I'll run it.",
 		'The plan is above. Say "go" and I\'ll write the first part.',
+		"The legend is written. Do you approve it?",
+		"I've added the legend. Do you approve the colours, or is one too dark?",
+	])("waits on a go-ahead put in other words: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	// Whether anything is needed often stands in the next sentence or block.
+	it.each([
+		"Fixed the import. What I need from you: nothing.",
+		"Fixed the import. What I need from you is nothing more.",
+		"Fixed the import. What I need from you: none.",
+		"Fixed the import. What I need from you — nothing.",
+		"Fixed the import. What I need from you right now: nothing.",
+		"Fixed the import.\n\nWhat I need from you:\nNothing.",
+		...["Nothing.", "No action needed.", "- Nothing, all done.", "N/A"].map(
+			(said) =>
+				paragraphs("Fixed the import.", "## What I need from you", said),
+		),
+		"Added the page. It lists what I need from you.",
+		paragraphs(
+			"The template now has three headings:",
+			"- What I did\n- What I need from you\n- What comes next",
+			"All tests pass.",
+		),
+		"Fixed the template, what I need from you is now its last heading.",
 		"The import stopped. What I need from you: the export file.",
 		paragraphs(
 			"The import stopped.",
@@ -242,18 +370,8 @@ describe("classifyReply", () => {
 			"## What I still need from you",
 			"1. The weight of the crate.\n2. The colour of the lid.",
 		),
-		"The legend is written. Do you approve it?",
-		"I've added the legend. Do you approve the colours, or is one too dark?",
-	])("waits on a go-ahead or a need put in other words: %s", (t) =>
-		expect(intent(t)).toBe("waiting"),
-	);
-
-	it.each([
-		"Fixed the import. What I need from you: nothing.",
-		"Fixed the import. What I need from you is nothing more.",
-		"Added the page. It lists what I need from you.",
-	])("does not nag when nothing is needed: %s", (t) =>
-		expect(intent(t)).not.toBe("waiting"),
+	])("abstains on a heading about needs: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
 	);
 
 	// Completed work followed by something that may still need the user.
@@ -1074,7 +1192,7 @@ describe("classifyReply", () => {
 			expect(classifyReply(text).rule).toMatch(/^intent\.[a-z-]+$/);
 			expect(classifyReply(text).rule).not.toContain("zebra");
 		}
-		expect(INTENT_RULES_VERSION).toBe(2);
+		expect(INTENT_RULES_VERSION).toBe(3);
 	});
 
 	it.each([
@@ -1087,6 +1205,11 @@ describe("classifyReply", () => {
 		["lines", "", "- Fixed it\n> no\n\n", ""],
 		["questions", "", "Why? Because. ", ""],
 		["waiting", "", "I am waiting ", ""],
+		["waits for a thing", "", "I'm waiting for the big red ", ""],
+		["waits in clauses", "", "I'm waiting for the key of a lock, ", ""],
+		["a wait for one long word", "I'm waiting for the ", "a", " key"],
+		["a wait with many spaces", "I'm waiting for the", " ", "key"],
+		["work in clauses", "Done. ", "indexing it; I started ", ""],
 		["concerns", "", "it was needed and you said so, ", ""],
 		["clauses", "Fixed ", ", but", ""],
 		["indented", "", "\n\n    code?", ""],

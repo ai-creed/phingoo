@@ -309,6 +309,10 @@ describe("labelExample", () => {
 		["an unclean init", init({ tools: ["Read"] })],
 		["a tool call", assistant("m", { type: "tool_use" })],
 		["a second result", result("ready")],
+		["a clean init", init()],
+		["a retry", retry],
+		["a thinking event", { type: "system", subtype: "thinking_tokens" }],
+		...refusals.map((refusal): [string, object] => [refusal.subtype, refusal]),
 	];
 	const endings: [string, object][] = [
 		["the label", result("ready")],
@@ -359,25 +363,14 @@ describe("labelExample", () => {
 		expect(halt.signal.aborted).toBe(false);
 	});
 
-	it.each(refusals)("takes $subtype for an error", async (refusal) => {
-		const halt = new AbortController();
-		// The excerpt may have been read once by each model.
-		const twice = result("ready", using({ input_tokens: 90_000 }));
+	it("lets a rate limit event follow the label", async () => {
+		const allowed = {
+			type: "rate_limit_event",
+			rate_limit_info: { status: "allowed" },
+		};
+		const { outcome } = await label({ lateAnswer: [allowed] });
 
-		for (const events of [
-			[init(), refusal, result("ready")],
-			[init(), refusal, twice],
-			[init(), result("ready"), refusal],
-		]) {
-			const { outcome } = await label({ answer: () => events }, { halt });
-
-			expect(outcome).toEqual({
-				ok: false,
-				reason: "error",
-				tokens: expect.any(Number),
-			});
-		}
-		expect(halt.signal.aborted).toBe(false);
+		expect(outcome).toMatchObject({ ok: true, label: "ready" });
 	});
 
 	it("sends no excerpt after a refusal just behind the probe", async () => {
@@ -431,7 +424,9 @@ describe("labelExample", () => {
 		init(),
 		result("ready", { ...using({ input_tokens: input }), ...change }),
 	];
-	const limit = 112 + 5 + Math.ceil(Buffer.byteLength(excerpt) / 2) + 500 - 110;
+	const cached = 110;
+	const mostRead = 112 + 5 + Math.ceil(Buffer.byteLength(excerpt) / 2) + 500;
+	const limit = mostRead - cached;
 
 	it("discards the label when the excerpt turn read more than the excerpt", async () => {
 		const within = await label({ answer: () => read(limit) });
@@ -448,6 +443,45 @@ describe("labelExample", () => {
 				detail: "input-tokens",
 				tokens: expect.any(Number),
 			});
+		}
+	});
+
+	// Only another model that answers in its place reads the excerpt again.
+	it.each([
+		["model_refusal_no_fallback", limit],
+		["model_refusal_fallback", 2 * mostRead - cached],
+	])("takes %s for an error, up to what was read", async (subtype, most) => {
+		const refusal = refusals.find((event) => event.subtype === subtype);
+		const after = async (events: object[]) => {
+			const halt = new AbortController();
+			const answer = () => [init(), refusal as object, ...events.slice(1)];
+			const { outcome } = await label({ answer }, { halt });
+			return { outcome, halted: halt.signal.aborted };
+		};
+		const error = {
+			outcome: { ok: false, reason: "error", tokens: expect.any(Number) },
+			halted: false,
+		};
+		const broken = (detail: string) => ({
+			outcome: {
+				ok: false,
+				reason: "isolation",
+				detail,
+				tokens: expect.any(Number),
+			},
+			halted: true,
+		});
+
+		expect(await after(read(2))).toEqual(error);
+		expect(await after(read(most))).toEqual(error);
+		expect(await after(read(most + 1))).toEqual(broken("input-tokens"));
+		expect(await after(read(most + 1, { is_error: true }))).toEqual(
+			broken("input-tokens"),
+		);
+		for (const [, change] of uncounted) {
+			expect(await after([init(), result("ready", change)])).toEqual(
+				broken("after-excerpt"),
+			);
 		}
 	});
 

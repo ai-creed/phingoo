@@ -166,9 +166,13 @@ function inputOf(usage: unknown): number | null {
 
 /** Progress of a request to the API; its turn still ends in a result. */
 const QUIET_EVENTS = new Set<unknown>(["thinking_tokens", "api_retry"]);
-const REFUSALS = new Set<unknown>([
-	"model_refusal_fallback",
-	"model_refusal_no_fallback",
+/**
+ * How often a refused turn's excerpt may have been read: once more by the model
+ * that answers in the place of the first, if there is one.
+ */
+const REFUSED_READS = new Map<unknown, number>([
+	["model_refusal_fallback", 2],
+	["model_refusal_no_fallback", 1],
 ]);
 
 const QUIET_BLOCKS = new Set(["text", "thinking", "redacted_thinking"]);
@@ -212,12 +216,13 @@ function converse(
 		let reopened = false;
 		/** Whether the account's limit was met; no answer counts after that. */
 		let limited = false;
-		/** Whether a model refused the turn; another one may then have answered. */
+		/** Whether a model refused the turn; no answer counts after that. */
 		let refused = false;
 		/** Set by the result of the excerpt's turn, whose outcome it gives. */
 		let conclude: (() => void) | null = null;
-		/** The most the excerpt's turn may read. */
+		/** The most one reading of the excerpt may take. */
 		let readLimit = 0;
+		let reads = 1;
 		let version: string | null = null;
 		// Mid-stream messages carry partial counts, so each turn's total is used.
 		let tokens = 0;
@@ -285,6 +290,8 @@ function converse(
 				// Refused below.
 			}
 			if (!event) return broken();
+			// Only something other than the excerpt can start a further turn.
+			if (conclude && event.type !== "rate_limit_event") return broken();
 			if (event.type === "system" && event.subtype === "init") {
 				const cli = asString(event.claude_code_version);
 				const model = asString(event.model);
@@ -294,8 +301,10 @@ function converse(
 				return;
 			}
 			if (event.type === "system" && QUIET_EVENTS.has(event.subtype)) return;
-			if (event.type === "system" && REFUSALS.has(event.subtype)) {
+			const refusedReads = REFUSED_READS.get(event.subtype);
+			if (event.type === "system" && refusedReads) {
 				refused = true;
+				reads = Math.max(reads, refusedReads);
 				return;
 			}
 			if (event.type === "rate_limit_event") {
@@ -304,7 +313,7 @@ function converse(
 				return;
 			}
 			// The turn is over: nothing more of it is expected.
-			if ((probed && !sent) || conclude) return broken();
+			if (probed && !sent) return broken();
 			if (event.type === "assistant") {
 				if (!isPlainMessage(event)) broken();
 				return;
@@ -316,10 +325,10 @@ function converse(
 			if (denials !== undefined && !isEmptyList(denials)) return broken();
 			const input = inputOf(event.usage);
 			// Something other than the excerpt went into the turn, also if it failed.
-			// A model asked after a refusal may have read the same excerpt again.
-			if (sent && !refused && input !== null && input > readLimit) {
+			if (sent && input !== null && input > reads * readLimit) {
 				return broken("input-tokens");
 			}
+			if (sent && refused && input === null && isAnswer(event)) return broken();
 			limited ||= event.api_error_status === 429;
 			if (limited || refused || !isAnswer(event)) {
 				if (!sent) return failed();
@@ -341,7 +350,7 @@ function converse(
 				tokens,
 				labellerVersion: version as string,
 			};
-			conclude = () => (limited || refused ? failed() : finish(labelled));
+			conclude = () => (limited ? failed() : finish(labelled));
 		};
 
 		child.on("error", (error: NodeJS.ErrnoException) =>
