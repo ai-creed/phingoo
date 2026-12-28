@@ -63,15 +63,19 @@ import {
 	expectPresentation,
 	featureSessionButton,
 	fullToggle,
+	hoverTerminalText,
 	inViewer,
 	mainSessionButton,
 	MOD,
+	modClickTerminalText,
 	NARROW_WORK_AREA,
 	openViewer,
 	openViewerInMode,
 	selectSession,
 	sessionNav,
 	setWorkAreaWidth,
+	terminalUnderlineAt,
+	viewerLocator,
 	visibleTerminalSessionId,
 	WIDE_WORK_AREA,
 } from "./helpers/companion";
@@ -1709,5 +1713,50 @@ test.describe("auto-runs jump", () => {
 			"data-selected",
 			"true",
 		);
+	});
+
+	test("a link pressed before the jump does not cover the terminal on a window narrowed since", async () => {
+		test.setTimeout(120_000);
+		const link = "src/index.ts";
+		await closeInsights(h.page);
+		await selectSession(h.page, featureSessionButton(h.page));
+		await ensureViewerClosed(h.page);
+		await setWorkAreaWidth(h.app!, h.page, WIDE_WORK_AREA);
+		await h.page
+			.locator(`[data-terminal-session-id="${featureTerminal}"] .xterm`)
+			.click();
+		await expectTerminalFocused(h.page, featureTerminal, link);
+		await hoverTerminalText(h.page, featureTerminal, link);
+		await expect
+			.poll(() => terminalUnderlineAt(h.page, featureTerminal, link))
+			.toBe(true);
+		const changed = h.page.getByTestId("review-chipbar-files");
+		await expect(changed).toHaveText(/^\d+ changed$/);
+		const before = await changed.innerText();
+
+		const summaries = await holdIpc(h.app!, "git:readSummary");
+		await modClickTerminalText(h.page, featureTerminal, link);
+		await expect.poll(summaries.waiting).toBe(1);
+		await setWorkAreaWidth(h.app!, h.page, NARROW_WORK_AREA);
+		const button = await jumpButton(
+			featureSessionButton(h.page),
+			runs.supervised,
+			`go to ${workspaceName} · terminal`,
+		);
+		await button.click();
+		await expect(dashboard(h.page)).toHaveCount(0);
+		await expectTerminalFocused(h.page, featureTerminal, "before-the-answer");
+		await expectPresentation(h.page, "closed");
+
+		// Only the held answer can bring the count of this file, in the step that
+		// would open the view. An open view takes the place of the count.
+		writeFileSync(join(h.repo.worktreePath, "late.txt"), "late\n");
+		expect(await summaries.waiting()).toBe(1);
+		await summaries.release();
+		await expect(
+			changed.filter({ hasNotText: before }).or(viewerLocator(h.page)),
+		).toBeVisible();
+		await expectPresentation(h.page, "closed");
+		await expectTerminalFocused(h.page, featureTerminal, "after-the-answer");
 	});
 });

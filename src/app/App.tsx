@@ -2162,6 +2162,8 @@ function AppContent() {
 	// open in Changes, and the diff loader reads the same cached list.
 	const activeWorkspaceIdRef = useRef(activeWorkspaceId);
 	activeWorkspaceIdRef.current = activeWorkspaceId;
+	const workAreaWidthRef = useRef(workAreaWidth);
+	workAreaWidthRef.current = workAreaWidth;
 	const terminalLinkSeqRef = useRef(0);
 	const handleOpenTerminalLink = useCallback(
 		async (target: TerminalLinkTarget) => {
@@ -2175,6 +2177,10 @@ function AppContent() {
 					workspaceStateRef.current.sessionsByWorktreeId[worktreeId],
 				);
 			const subjectAtClick = subjectNow();
+			const wouldCoverJump = () =>
+				isTooNarrowToSplit(workAreaWidthRef.current) &&
+				hasJumped() &&
+				isFocusAtJump();
 			let changedFiles: GitChange[];
 			let summary: GitSummary | null = null;
 			try {
@@ -2192,7 +2198,7 @@ function AppContent() {
 				seq !== terminalLinkSeqRef.current ||
 				workspaceStateRef.current.selectedWorktreeId !== worktreeId ||
 				subjectNow() !== subjectAtClick ||
-				(isTooNarrowToSplit(workAreaWidth) && hasJumped() && isFocusAtJump());
+				wouldCoverJump();
 			if (summary) {
 				dispatch({
 					type: "session/cacheGitSummarySuccess",
@@ -2204,7 +2210,7 @@ function AppContent() {
 			// The gate runs after the read so the open follows its answer with no
 			// wait in between: text typed during the read is still asked about.
 			await guardSubjectChange(() => {
-				if (seq !== terminalLinkSeqRef.current) return;
+				if (seq !== terminalLinkSeqRef.current || wouldCoverJump()) return;
 				dispatch({
 					type: "session/openTerminalLink",
 					worktreeId,
@@ -2215,7 +2221,7 @@ function AppContent() {
 				});
 			});
 		},
-		[dispatch, workspaceStateRef, workAreaWidth],
+		[dispatch, workspaceStateRef],
 	);
 
 	const { handleRemoveWorkspace } = useWorkspaceRemoval({

@@ -1,4 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+	describe,
+	it,
+	expect,
+	vi,
+	beforeEach,
+	afterEach,
+	onTestFinished,
+} from "vitest";
 import { pinRail, unpinRail } from "../helpers/pin-rail";
 import {
 	act,
@@ -856,22 +864,63 @@ describe("App companion viewer focus", () => {
 				return created();
 			};
 			const settled = () => new Promise((done) => setTimeout(done, 20));
-			/** Of the work area. */
-			const setWidth = (width: number) =>
+			let width: number;
+			const observers = new Set<() => void>();
+			/** Of the work area, also of one that is on the screen already. */
+			const setWidth = (next: number) => {
+				width = next;
+				act(() => observers.forEach((tell) => tell()));
 				vi.stubGlobal(
 					"ResizeObserver",
 					class {
 						constructor(
-							private tell: (
+							private report: (
 								entries: { contentRect: { width: number } }[],
 							) => void,
 						) {}
-						observe = () => this.tell([{ contentRect: { width } }]);
+						tell = () => this.report([{ contentRect: { width } }]);
+						observe = () => {
+							observers.add(this.tell);
+							this.tell();
+						};
 						unobserve = () => {};
-						disconnect = () => {};
+						disconnect = () => void observers.delete(this.tell);
 					},
 				);
-			afterEach(() => vi.unstubAllGlobals());
+			};
+			afterEach(() => {
+				vi.unstubAllGlobals();
+				observers.clear();
+			});
+			/** Its read of the changes ends only when the result is called. */
+			const pressLink = (terminalSessionId: string) => {
+				let answer = (_summary: GitSummary) => {};
+				vi.mocked(git.readSummary).mockReturnValueOnce(
+					new Promise((resolve) => (answer = resolve)),
+				);
+				links.get(terminalSessionId)!({
+					relativePath: "b.ts",
+					line: 20,
+					column: null,
+				});
+				return () => answer(NO_CHANGES);
+			};
+			/** The same, but it waits for the question about unsaved edits. */
+			const pressLinkThatAsks = async (terminalSessionId: string) => {
+				let answer = (_answer: "proceed") => {};
+				const requestSwitch = vi
+					.fn(async () => "proceed" as const)
+					.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+				onTestFinished(
+					registerInlineEditor(
+						{ workspaceId: "r1", worktreeId: "wt1", relativePath: "a.ts" },
+						{ requestSwitch, isDirty: () => true },
+					),
+				);
+				pressLink(terminalSessionId)();
+				await waitFor(() => expect(requestSwitch).toHaveBeenCalled());
+				return () => answer("proceed");
+			};
 			/** The next terminal is focusable as soon as it is attached. */
 			const nextFocusable = () => {
 				const set = vi.spyOn(terms, "set").mockImplementation((id, term) => {
@@ -947,47 +996,44 @@ describe("App companion viewer focus", () => {
 				return { launch, collabIsReady };
 			};
 
-			it.each([
-				["narrow", 700, "leaves the view closed after a jump", "at", "closed"],
-				["narrow", 700, "opens the view without one", "no", "forced-full"],
-				[
-					"narrow",
-					700,
-					"opens the view if the operator has left the jump",
-					"left",
-					"forced-full",
-				],
-				["wide", 1400, "opens the view beside a jump", "at", "split"],
-			])(
-				"a terminal link on a %s window (%d) %s",
-				async (_, width, __, jumped, presentation) => {
-					setWidth(width);
-					await loadRepository();
-					const terminalSessionId = await started(() => void addShell());
-					const area = focusable(terminalSessionId);
-					area.focus();
-					let answer = (_summary: GitSummary) => {};
-					vi.mocked(git.readSummary).mockReturnValueOnce(
-						new Promise((resolve) => (answer = resolve)),
-					);
-					links.get(terminalSessionId)!({
-						relativePath: "b.ts",
-						line: 20,
-						column: null,
-					});
-					if (jumped !== "no") {
-						jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
-					}
-					await settled();
-					if (jumped === "left") area.blur();
+			describe.each([
+				["the changes", pressLink],
+				["the question about edits", pressLinkThatAsks],
+			])("a terminal link that waits for %s", (_, press) => {
+				it.each([
+					["narrow", 700, 700, "at a jump", "closed"],
+					["narrow", 700, 700, "without a jump", "forced-full"],
+					["narrow", 700, 700, "after leaving a jump", "forced-full"],
+					["wide", 1400, 1400, "at a jump", "split"],
+					["narrowed", 1400, 700, "at a jump", "closed"],
+					["narrowed", 1400, 700, "without a jump", "forced-full"],
+					["narrowed", 1400, 700, "after leaving a jump", "forced-full"],
+					["widened", 700, 1400, "at a jump", "split"],
+					["widened", 700, 1400, "without a jump", "split"],
+				])(
+					"on a %s window (%d, then %d) %s: %s",
+					async (_, atPress, atAnswer, jumped, presentation) => {
+						setWidth(atPress);
+						await loadRepository();
+						const terminalSessionId = await started(() => void addShell());
+						const area = focusable(terminalSessionId);
+						area.focus();
+						const answer = await press(terminalSessionId);
+						if (jumped !== "without a jump") {
+							jump({ kind: "terminal", workspaceId: "r1", terminalSessionId });
+						}
+						await settled();
+						if (jumped === "after leaving a jump") area.blur();
 
-					answer(NO_CHANGES);
-					await settled();
+						setWidth(atAnswer);
+						answer();
+						await settled();
 
-					expect(presentationOf()).toBe(presentation);
-					if (jumped === "at") expect(focused()).toBe(area);
-				},
-			);
+						expect(presentationOf()).toBe(presentation);
+						if (jumped === "at a jump") expect(focused()).toBe(area);
+					},
+				);
+			});
 
 			it.each([
 				["a jump to its floating shell leaves it the focus", "jump"],
@@ -1100,25 +1146,22 @@ describe("App companion viewer focus", () => {
 					expect(paneOf(supervisor)).toContainElement(focused());
 				});
 
-				it("a terminal link does not cover it on a narrow window", async () => {
-					setWidth(700);
+				it.each([
+					["does not cover it on a narrow window", 700, 700, "closed"],
+					["does not cover it on one that was narrowed", 1400, 700, "closed"],
+					["opens beside it on one that was widened", 700, 1400, "split"],
+				])("a terminal link %s", async (_, atPress, atAnswer, presentation) => {
+					setWidth(atPress);
 					await loadRepository();
 					const terminalSessionId = await started(() => void addShell());
 					const area = focusable(terminalSessionId);
-					let answer = (_summary: GitSummary) => {};
-					vi.mocked(git.readSummary).mockReturnValueOnce(
-						new Promise((resolve) => (answer = resolve)),
-					);
-					links.get(terminalSessionId)!({
-						relativePath: "b.ts",
-						line: 20,
-						column: null,
-					});
+					const answer = pressLink(terminalSessionId);
+					setWidth(atAnswer);
 
-					await jumpAnd(terminalSessionId, () => answer(NO_CHANGES));
+					await jumpAnd(terminalSessionId, answer);
 					await settled();
 
-					expect(presentationOf()).toBe("closed");
+					expect(presentationOf()).toBe(presentation);
 					expect(focused()).toBe(area);
 				});
 			});
