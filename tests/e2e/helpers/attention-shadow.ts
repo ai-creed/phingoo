@@ -193,11 +193,33 @@ export async function addShell(page: Page): Promise<string> {
 }
 
 /** Waits for the shell's prompt: a line typed earlier would be drawn twice. */
-async function promptShown(page: Page, id: string) {
+async function shows(page: Page, id: string, text: string | RegExp) {
 	const tree = page.locator(
 		`.shell-terminal-pane[data-terminal-session-id="${id}"] .xterm-accessibility-tree`,
 	);
-	await expect(tree.first()).toContainText(/[%$#]/, { timeout: 30_000 });
+	await expect(tree.first()).toContainText(text, { timeout: 30_000 });
+}
+
+const promptShown = (page: Page, id: string) => shows(page, id, /[%$#]/);
+
+/**
+ * Puts another worktree on show, so that the app no longer counts the terminal's
+ * output as seen.
+ *
+ * `drawn` is text of the screen the terminal holds now. The app classifies output
+ * a chunk at a time and drops a whole chunk that carries the CLI's mode footer,
+ * so that screen has to have been read before the next one is drawn: on a busy
+ * machine the two can otherwise arrive together and the next one goes unnoticed.
+ */
+export async function lookAway(
+	page: Page,
+	id: string,
+	branch: "main" | "feature-a",
+	drawn: string,
+) {
+	await shows(page, id, drawn);
+	await worktreeButton(page, branch).click();
+	await expect.poll(() => visibleTerminalId(page)).not.toBe(id);
 }
 
 const sendInput = (page: Page, id: string, data: string) =>

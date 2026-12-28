@@ -26,6 +26,7 @@ import {
 	createSandbox,
 	launchApp,
 	loadRepo,
+	lookAway,
 	markAgent,
 	registerConversation,
 	reportStatus,
@@ -53,6 +54,8 @@ const SCREENS = {
 	},
 };
 const { claude } = SCREENS;
+/** Text of the mode footer on Claude's idle screen. */
+const CLAUDE_FOOTER = "shift+tab to cycle";
 
 let app: ElectronApplication | undefined;
 let page: Page;
@@ -146,28 +149,39 @@ test("approval, working and ready are observed for Claude and for Codex", async 
 	}
 });
 
-/** What the sidebar says of the main worktree. */
+/**
+ * What the sidebar says of the main worktree. Recent output reads as activity for
+ * a few seconds only, so that and its absence are both "quiet" here: how slow the
+ * machine is must not show in what is compared.
+ */
 const sidebar = () =>
-	worktreeCard(page, "main").evaluate((card) => ({
-		attention: card
-			.querySelector("[data-attention]")
-			?.getAttribute("data-attention"),
-		processes: [
-			...card.querySelectorAll('[data-testid="process-state-indicator"]'),
-		].map((indicator) => {
-			const row = indicator.parentElement!;
-			return {
-				state: indicator.getAttribute("data-state"),
-				badge:
-					row
-						.querySelector(".shell-sidebar__provider-badge")
-						?.getAttribute("data-provider") ?? null,
-				label: row.querySelector(".shell-sidebar__process-label")?.textContent,
-			};
-		}),
-		task:
-			card.querySelector('[data-testid="sidebar-task"]')?.textContent ?? null,
-	}));
+	worktreeCard(page, "main").evaluate((card) => {
+		const lasting = (value: string | null | undefined) =>
+			value === "activity" || value === "active" || value === "idle"
+				? "quiet"
+				: value;
+		return {
+			attention: lasting(
+				card.querySelector("[data-attention]")?.getAttribute("data-attention"),
+			),
+			processes: [
+				...card.querySelectorAll('[data-testid="process-state-indicator"]'),
+			].map((indicator) => {
+				const row = indicator.parentElement!;
+				return {
+					state: lasting(indicator.getAttribute("data-state")),
+					badge:
+						row
+							.querySelector(".shell-sidebar__provider-badge")
+							?.getAttribute("data-provider") ?? null,
+					label: row.querySelector(".shell-sidebar__process-label")
+						?.textContent,
+				};
+			}),
+			task:
+				card.querySelector('[data-testid="sidebar-task"]')?.textContent ?? null,
+		};
+	});
 
 /** The sidebar once it has reached `expected`, however long that takes. */
 async function checkpoint(expected: {
@@ -194,16 +208,16 @@ async function sidebarScript(shadow: boolean) {
 	await launch(sandbox, repo);
 	const id = await loadRepo(page, repo.repoPath);
 	await markAgent(page, id, "claude");
-	// Output of a worktree on show raises no attention.
-	await worktreeButton(page, "feature-a").click();
 	const seen = [];
 
 	await startFake(page, sandbox, id, {
 		provider: "claude",
 		screens: [claude.idle, claude.waiting],
 	});
+	// Output of a worktree on show raises no attention.
+	await lookAway(page, id, "feature-a", CLAUDE_FOOTER);
 	seen.push(
-		await checkpoint({ attention: "activity", state: "active", task: null }),
+		await checkpoint({ attention: "quiet", state: "quiet", task: null }),
 	);
 	// The app's own patterns raise this wait, from the dialog's text.
 	await advance(page, sandbox, id, claude.waiting);
@@ -219,7 +233,7 @@ async function sidebarScript(shadow: boolean) {
 	seen.push(
 		await checkpoint({
 			attention: "actionRequired",
-			state: "active",
+			state: "quiet",
 			task: "Shadow task",
 		}),
 	);
@@ -227,7 +241,7 @@ async function sidebarScript(shadow: boolean) {
 	seen.push(
 		await checkpoint({
 			attention: "ready",
-			state: "active",
+			state: "quiet",
 			task: "Shadow task",
 		}),
 	);
@@ -390,7 +404,7 @@ test("a workflow stays the only voice with the shadow on", async () => {
 		provider: "claude",
 		screens: [claude.idle, claude.waiting],
 	});
-	await worktreeButton(page, "main").click();
+	await lookAway(page, id, "main", CLAUDE_FOOTER);
 	await advance(page, sandbox, id, claude.waiting);
 	await candidateBecomes(sandbox, id, "explicit-waiting");
 
@@ -452,9 +466,8 @@ test("leaving to the shell withdraws the wait", async () => {
 		await advance(page, sandbox, id, "left");
 		await shellReady(page);
 		// By the rule for an exit, not by the screen going unread for long.
-		expect(candidates(sandbox, id).at(-1)).toMatchObject({
-			state: "unknown",
-			rule: `${provider}.exited`,
-		});
+		await expect
+			.poll(() => candidates(sandbox, id).at(-1))
+			.toMatchObject({ state: "unknown", rule: `${provider}.exited` });
 	}
 });
