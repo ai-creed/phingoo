@@ -1,0 +1,211 @@
+import { describe, expect, it } from "vitest";
+import { claudeReader } from "../../../../services/attention/screen/claude";
+import { codexReader } from "../../../../services/attention/screen/codex";
+import { readerFor } from "../../../../services/attention/screen/index";
+import type { ScreenFrame } from "../../../../services/attention/types";
+import { loadIndex, loadScreen } from "./load-screen";
+
+const INDEX = loadIndex("codex");
+const CODEX_SCREENS = INDEX.map((f) => [f.name, f] as const);
+
+const EXIT_LINES = [
+	"Disconnected from this task. Any running work continues.",
+	"To continue this session, run codex resume 0f9a1c2e-1234-4abc-8def-0123456789ab",
+];
+
+function screen(name: string): ScreenFrame {
+	const fixture = INDEX.find((f) => f.name === name);
+	if (!fixture) throw new Error(`no fixture named ${name}`);
+	return loadScreen("codex", fixture);
+}
+
+const read = (name: string) => codexReader.read(screen(name));
+
+function frameOf(...lines: string[]): ScreenFrame {
+	return {
+		cols: 100,
+		rows: lines.length,
+		lines,
+		cursorRow: 0,
+		cursorCol: 0,
+		altScreen: false,
+		title: null,
+	};
+}
+
+function withLines(frame: ScreenFrame, lines: readonly string[]): ScreenFrame {
+	return { ...frame, lines, rows: lines.length };
+}
+
+/** The composer is the last `›` line; transcript prompts come before it. */
+function composerRow(frame: ScreenFrame): number {
+	return frame.lines.map((l) => l.startsWith("›")).lastIndexOf(true);
+}
+
+function withLineAbove(frame: ScreenFrame, line: string): ScreenFrame {
+	const lines = [...frame.lines];
+	lines.splice(composerRow(frame), 0, line, "");
+	return withLines(frame, lines);
+}
+
+/** The same screen with `draft` in the composer, as Codex indents it. */
+function withDraft(frame: ScreenFrame, draft: readonly string[]): ScreenFrame {
+	const lines = [...frame.lines];
+	lines.splice(
+		composerRow(frame),
+		1,
+		...draft.map((text, i) => `${i === 0 ? "›" : " "} ${text}`),
+	);
+	return withLines(frame, lines);
+}
+
+describe("codexReader", () => {
+	it.each(CODEX_SCREENS)(
+		"readers match every selected Codex screen: %s",
+		(_n, f) => {
+			expect(codexReader.read(loadScreen("codex", f))).toEqual(f.expect);
+		},
+	);
+
+	it("a reconnect notice reads as unknown", () => {
+		expect(read("real-reconnecting-over-approval-0.160.0")).toEqual({
+			state: "unknown",
+			rule: "codex.reconnecting",
+		});
+	});
+
+	it("user menus read as unknown", () => {
+		for (const name of [
+			"user-menu-model-0.150.0",
+			"user-menu-permissions-0.150.0",
+		]) {
+			expect(read(name)).toEqual({
+				state: "unknown",
+				rule: "codex.user-menu",
+			});
+		}
+	});
+
+	it("the title alone separates streaming from idle", () => {
+		const f = screen("working-streaming-title-only-0.150.0");
+		expect(codexReader.read(f)).toEqual({
+			state: "working",
+			rule: "codex.title-spinner",
+		});
+		expect(codexReader.read({ ...f, title: null })).toEqual({
+			state: "idle",
+			rule: "codex.idle-composer",
+		});
+	});
+
+	it("a configuration error in the composer's place is a failure", () => {
+		expect(
+			codexReader.read(
+				frameOf("› Error loading configuration: config.toml is invalid"),
+			),
+		).toEqual({ state: "failed", rule: "codex.config-error" });
+	});
+
+	it("a blank screen is unknown", () => {
+		expect(codexReader.read(frameOf("", "", ""))).toEqual({
+			state: "unknown",
+			rule: "none",
+		});
+	});
+
+	it("an exit line quoted above a live composer is not an exit", () => {
+		const f = withLineAbove(
+			screen("idle-composer-0.172.0"),
+			"  Disconnected from this task. Any running work continues.",
+		);
+		expect(codexReader.read(f).state).toBe("idle");
+	});
+
+	it.each(EXIT_LINES)(
+		"an earlier run's exit line above a live composer is not an exit: %s",
+		(exit) => {
+			const f = withLineAbove(screen("idle-composer-0.172.0"), exit);
+			expect(codexReader.read(f).state).toBe("idle");
+		},
+	);
+
+	it("a numbered draft below an earlier exit line is still a live composer", () => {
+		const f = withDraft(
+			withLineAbove(screen("idle-composer-0.172.0"), EXIT_LINES[0]),
+			["1. fix the parser"],
+		);
+		expect(codexReader.read(f).state).not.toBe("exited");
+	});
+
+	it.each(EXIT_LINES)(
+		"exit text pasted as the first line of a draft is not an exit: %s",
+		(exit) => {
+			const f = withDraft(screen("idle-composer-0.172.0"), [exit]);
+			expect(codexReader.read(f).state).toBe("idle");
+		},
+	);
+
+	it.each(EXIT_LINES)(
+		"exit text pasted on a draft's continuation line is not an exit: %s",
+		(exit) => {
+			const f = withDraft(screen("idle-composer-0.172.0"), [
+				"why did codex print this?",
+				exit,
+			]);
+			expect(codexReader.read(f).state).toBe("idle");
+		},
+	);
+
+	it.each(EXIT_LINES)(
+		"an earlier run's exit line above a live approval dialog is not an exit: %s",
+		(exit) => {
+			const f = screen("approval-command-0.172.0");
+			const lines = f.lines.filter((l) => l.trim() !== "");
+			const title = lines.findIndex((l) => l.includes("Would you like"));
+			lines.splice(title, 0, exit);
+			expect(codexReader.read(withLines(f, lines))).toEqual({
+				state: "waiting",
+				rule: "codex.approval",
+			});
+		},
+	);
+
+	it.each(EXIT_LINES)(
+		"an exit line above a status line is not an exit: %s",
+		(exit) => {
+			const f = frameOf(exit, "", "• Working (2s • esc to interrupt)");
+			expect(codexReader.read(f).state).not.toBe("exited");
+		},
+	);
+
+	it("an exit line wins over a title still spinning", () => {
+		const f = { ...screen("exited-0.150.0"), title: "⠋ codex-delta-flags" };
+		expect(codexReader.read(f)).toEqual({
+			state: "exited",
+			rule: "codex.exited",
+		});
+	});
+
+	it("an exit line counts only within the last 12 content rows", () => {
+		const after = (count: number) =>
+			frameOf(EXIT_LINES[0], ...Array<string>(count).fill("$ ls"));
+		expect(codexReader.read(after(11)).state).toBe("exited");
+		expect(codexReader.read(after(12)).state).toBe("unknown");
+	});
+
+	it("Codex settle times", () => {
+		expect(codexReader.settle).toEqual({
+			working: 50,
+			waiting: 250,
+			idle: 250,
+			failed: 500,
+		});
+	});
+});
+
+describe("readerFor", () => {
+	it("returns the provider's reader", () => {
+		expect(readerFor("claude")).toBe(claudeReader);
+		expect(readerFor("codex")).toBe(codexReader);
+	});
+});

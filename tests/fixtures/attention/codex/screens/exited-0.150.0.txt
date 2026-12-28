@@ -1,0 +1,40 @@
+
+╭─────────────────────────────────────────────────────╮
+│ >_ OpenAI Codex (v0.150.0)                          │
+│                                                     │
+│ model:     gpt-nonexistent-9 low   /model to change │
+│ directory: /var/tmp/…/repos/sly-nectar-go-a35463    │
+╰─────────────────────────────────────────────────────╯
+
+  Tip: New Use /fast to enable our fastest inference with increased plan usage.
+
+
+› What is in this repository?
+
+
+⚠ Model metadata for `gpt-nonexistent-9` not found. Defaulting to fallback metadata; this can degrade performance and
+  cause issues.
+
+■ {"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The 'gpt-nonexistent-9' model is not
+supported when using Codex with a ChatGPT
+account.","code":"model_not_found","subreason":"model_not_in_accessible_catalog"}}
+
+
+› What is in this repository?
+
+
+■ {"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The 'gpt-nonexistent-9' model is not
+supported when using Codex with a ChatGPT
+account.","code":"model_not_found","subreason":"model_not_in_accessible_catalog"}}
+To continue this session, run codex resume, then select Inspect repository contents (00000000-0000-0000-0000-00000000000
+0)
+
+
+
+
+
+
+
+
+
+
