@@ -178,21 +178,32 @@ type Sentence = {
 	list: boolean;
 	/** A heading or bold line with its answer under it. */
 	intro: boolean;
+	/** The first sentence of a list item. */
+	item: boolean;
 	/** Set when an earlier sentence introduced this one. */
 	cover?: Cover["kind"];
-	/** No more than the quote that an earlier sentence introduced. */
-	quote?: boolean;
+	/**
+	 * Holds "only" the quote that an earlier sentence introduced, or opens a list
+	 * item with it "first" and goes on in the agent's own words.
+	 */
+	quote?: "only" | "first";
+	/** Asked by the agent or, as the introduction is in doubt, by the product. */
+	doubtful?: boolean;
 };
 
 const isQuestion = (text: string) => /\?[)\]"'_]{0,3}$/.test(text);
 const WORDED = new RegExp(`[\\p{L}_${QUOTE}]`, "u");
+const QUOTES = `${QUOTE}(?:[\\s,]*(?:(?:and|or|then)\\s+)?${QUOTE})*`;
+const QUOTED_LINE = new RegExp(`^${QUOTES}[ ,;]*$`);
 
 /** Sentences of one block, with hard-wrapped lines joined back together. */
 function sentencesOf(block: string[], isLast: boolean): Sentence[] {
 	const lines = proseOf(block).split("\n");
-	type Unit = Pick<Sentence, "list" | "intro"> & {
+	type Unit = Pick<Sentence, "list" | "item" | "intro"> & {
 		parts: string[];
 		closed: boolean;
+		/** A list item that holds nothing but quotes so far. */
+		quoted: boolean;
 	};
 	const units: Unit[] = [];
 	for (let i = 0; i < lines.length; i++) {
@@ -205,19 +216,36 @@ function sentencesOf(block: string[], isLast: boolean): Sentence[] {
 		const closed = heading || /[.?!:]$/.test(line);
 		const open = units.at(-1);
 		const list = item || (INDENTED.test(raw) && (open?.list ?? true));
+		const quoted = QUOTED_LINE.test(line);
 		if (open && !open.closed && !item && !heading) {
-			open.parts.push(line);
+			// Under a quote, a flush line may be back to the agent's own words.
+			const flush = open.quoted && !INDENTED.test(raw);
+			open.parts.push(flush ? `\n${line}` : line);
+			open.quoted &&= quoted && !flush;
 			open.closed = closed;
 		} else {
-			units.push({ parts: [line], list, intro, closed });
+			units.push({
+				parts: [line],
+				list,
+				item,
+				intro,
+				closed,
+				quoted: item && quoted,
+			});
 		}
 	}
-	return units.flatMap(({ parts, list, intro }) =>
+	return units.flatMap(({ parts, list, item, intro }) =>
 		parts
 			.join(" ")
 			.split(/(?<=[.?!][)\]"'_]{0,3})[ \t]+/)
 			.filter((text) => WORDED.test(text))
-			.map((text) => ({ text, question: isQuestion(text), list, intro })),
+			.map((text, i) => ({
+				text,
+				question: isQuestion(text),
+				list,
+				item: item && i === 0,
+				intro,
+			})),
 	);
 }
 
@@ -354,7 +382,12 @@ const mayAsk = (text: string) =>
 	!COURTESY.test(text) && (CONCERN.test(text) || INSTRUCTION.test(text));
 
 /** What an introduction such as "the wizard asks:" still covers. */
-type Cover = { kind: "example" | "doubt"; span: "next" | "list" | "paragraph" };
+type Cover = {
+	kind: "example" | "doubt";
+	span: "next" | "list" | "paragraph";
+	/** Used up by a quote until the next list item. */
+	spent?: boolean;
+};
 
 const EXAMPLE =
 	/(?:^|[;:—–] ?)eg\b|\b(?:for example|for instance|eg):|^(?:(?:here (?:is|are)|some|an?|a few|more|new|two|three) ){0,2}examples?:|\b(?:wizard|dialog|prompt|form|screen|cli|app|installer|modal|banner|pop-?up|command|tool|page|menu|script|setup)(?: now| then| also| first)? (?:asks|prompts):/;
@@ -376,53 +409,76 @@ function introductionOf(text: string) {
 }
 
 /** Quotes that open a sentence or stand right behind an introduction. */
-const LEADING_QUOTES = new RegExp(
-	`(^|:|\\beg,?)\\s*${QUOTE}(?:[\\s,]*(?:(?:and|or|then)\\s+)?${QUOTE})*\\s*`,
-	"g",
-);
+const LEADING_QUOTES = new RegExp(`(^|:|\\beg,?)\\s*${QUOTES}\\s*`, "g");
 
 /** Cuts a sentence behind every quote that an introduction opens. */
 function cutAfterQuotes(sentence: Sentence, cover: Cover | null): Sentence[] {
-	const { text, question, list } = sentence;
+	const { question, list, item } = sentence;
 	const plain = (part: string) => part.replaceAll(QUOTE, "_").toLowerCase();
+	const covered = item && cover !== null && cover.span !== "paragraph";
+	// Not cut from an item's quote, a courtesy keeps the reply in doubt.
+	const courtesy = (part: string) => !question && COURTESY.test(plain(part));
+	const [quotes = "", flush] = sentence.text.split(" \n");
+	if (covered && flush && !courtesy(flush)) {
+		const own = { ...sentence, text: flush, list: false, item: false };
+		return [
+			{ ...sentence, text: plain(quotes), question: false, quote: "only" },
+			...cutAfterQuotes(own, null),
+		];
+	}
+	const text = sentence.text.replace("\n", "");
 	const parts: Sentence[] = [];
+	let quote: Sentence["quote"];
 	let from = 0;
 	let seen = 0;
 	for (const found of text.matchAll(LEADING_QUOTES)) {
 		const opens = !found[1];
 		const end = found.index + found[0].length;
 		const introduced = opens
-			? cover?.span === "next" && !list
+			? covered || (cover?.span === "next" && !list)
 			: introductionOf(plain(text.slice(seen, end)));
 		seen = end;
 		if (!introduced) continue;
 		const rest = text.slice(end);
-		if (WORDED.test(rest)) {
-			// `"EU" or US?` and `"exit 1" and fails` go on behind the quote.
-			if (question ? /^or\b/.test(rest) : !/^\p{Lu}/u.test(rest)) continue;
+		const more = WORDED.test(rest);
+		// `"EU" or US?` and `"exit 1" and fails` go on behind the quote.
+		const alternative = question && /^or\b/.test(rest);
+		const inItem = opens && covered;
+		if (inItem) {
+			quote = alternative || (question && !more) ? "only" : "first";
+			if (courtesy(rest)) continue;
+		}
+		if (more) {
+			const goesOn = !/^\p{Lu}/u.test(rest);
+			if (question && !inItem ? alternative : goesOn) continue;
 		} else if (question || !opens) continue;
+		if (opens) quote = "only";
 		const said = plain(text.slice(from, end)).trim();
-		parts.push({ ...sentence, text: said, question: false, quote: opens });
+		parts.push({ ...sentence, text: said, question: false, quote });
+		quote = undefined;
 		from = end;
 	}
 	const left = text.slice(from);
-	if (WORDED.test(left)) parts.push({ ...sentence, text: plain(left) });
+	if (WORDED.test(left)) parts.push({ ...sentence, text: plain(left), quote });
 	return parts;
 }
 
 /** Marks a sentence the cover reaches and returns the cover for the next one. */
 function introduce(from: Cover | null, sentence: Sentence): Cover | null {
-	const { text, list, question } = sentence;
-	if (from && sentence.quote) {
+	const { text, list, question, quote } = sentence;
+	if (from && quote === "only") {
 		sentence.cover = from.kind;
-		return null;
+		return list ? { ...from, span: "list", spent: true } : null;
 	}
 	// A flush line right under an item may be back to the agent's own words.
 	const left = from?.span === "list" && !list;
 	const cover: Cover | null = left
 		? { kind: "doubt", span: "paragraph" }
 		: from;
-	if (cover && (cover.span !== "paragraph" || question)) {
+	const spent = quote === "first" || cover?.spent;
+	if (cover && spent) {
+		sentence.doubtful = question && cover.kind === "doubt";
+	} else if (cover && (cover.span !== "paragraph" || question)) {
 		sentence.cover = cover.kind;
 	}
 	const intro = introductionOf(text);
@@ -432,7 +488,9 @@ function introduce(from: Cover | null, sentence: Sentence): Cover | null {
 	}
 	if (intro && question) return { kind: "doubt", span: "paragraph" };
 	if (!cover) return null;
-	if (list && cover.span !== "paragraph") return { ...cover, span: "list" };
+	if (list && cover.span !== "paragraph") {
+		return { ...cover, span: "list", spent };
+	}
 	// Past any prose, a paragraph may be back to the agent's questions.
 	return { kind: question ? cover.kind : "doubt", span: "paragraph" };
 }
@@ -442,14 +500,14 @@ const GO_AHEAD = anyOf(CLAUSE, [
 ]);
 // Asks what to do at all, which names neither a choice nor a missing input.
 const OPEN_ENDED =
-	/\bwhat(?:'s| is) next\b|\bnext(?: (?:steps?|tasks?|thing|move|item|one|up)\b|[ .?!]{0,3}$)|\bfrom here\b|\b(?:what|which|where|who) else\b|\b(?:to|(?<!before )(?:i|we|you)) (?:proceed|continue|go (?:on|ahead)|move (?:on|forward|ahead))\b|\b(?:what|which|where|how|when)\b[^?]{0,120}\b(?:to|i|we) (?:do|start|begin|tackle|pick up|work on|focus on|look at|see|handle (?:it|this|that))(?: with)?(?: now| first| then| today| instead| about (?:it|this|that))?[ .?!]{0,3}$|^what (?:should|shall|can) (?:i|we) (?:build|change|help with) now[ .?!]{0,3}$/;
+	/\bwhat(?:'s| is) next\b|\bnext(?: (?:steps?|tasks?|thing|move|item|one|up)\b|[ .?!]{0,3}$)|\bfrom here\b|\b(?:what|which|where|who) else\b|\b(?:to|(?<!before )(?:i|we|you)) (?:proceed|continue|go (?:on|ahead)|move (?:on|forward|ahead))\b|\b(?:what|which|where|how|when)\b[^?]{0,120}\b(?:to|i|we) (?:do|start|begin|tackle|pick up|work on|focus on|look at|see|handle (?:it|this|that))(?: with)?(?: now| first| then| today| instead| about (?:it|this|that))?[ .?!]{0,3}$/;
 // "what you need the flag to do", "what to change, the name or the icon"
 const NAMED =
 	"(?: {1,2}(?:the|this|that|these|those|it|them|your|an?|_)\\b| ?[,;:—–] [^?]{1,80}\\bor\\b)";
 // Asks for whatever is left to do, which no work waits for.
 const FOLLOW_UP = anyOf(CLAUSE, [
 	/what else/,
-	`what (?:comes next|${YOU_WANT}(?: me)? to ${DO} now)(?=[ .?!]{0,3}$)`,
+	`what (?:comes next|(?:${YOU_WANT}(?: me)? to|${SHALL_I}) ${DO} now)(?=[ .?!]{0,3}$)`,
 	`what(?: do)? you need\\b(?!(?: me to \\p{L}+(?: with)?)?${NAMED})`,
 ]);
 // "what should change", "what you'd like me to adjust", "what changes you want"
@@ -626,6 +684,7 @@ export function classifyReply(text: string): Verdict {
 		if (cover?.span !== "next" && !goesOn) cover = null;
 		const said: Sentence[] = [];
 		for (const sentence of sentences) {
+			if (cover && sentence.item) cover.spent = false;
 			for (const part of cutAfterQuotes(sentence, cover)) {
 				cover = introduce(cover, part);
 				said.push(part);
@@ -654,6 +713,7 @@ export function classifyReply(text: string): Verdict {
 				if (!sentence.list && !NO_ANSWER.test(sentence.text)) answered = true;
 				continue;
 			}
+			if (sentence.doubtful) asks.add("open");
 			const ask = questionAsk(sentence, answered);
 			if (!ask) continue;
 			if (closing) asks.add(ask);
@@ -661,7 +721,10 @@ export function classifyReply(text: string): Verdict {
 			else if (ask !== "offer" && ask !== "rhetorical") askedEarlier = true;
 		}
 	}
-	const completed = statements.some((s) => !s.cover && isCompletion(s.text));
+	// "`unit`: passed" in an introduced list may be what the log says.
+	const completed = statements.some(
+		(s) => !s.cover && !s.quote && isCompletion(s.text),
+	);
 	if (asks.has("required")) return waiting("intent.question");
 	if (asks.has("permission")) {
 		return completed

@@ -403,6 +403,12 @@ describe("classifyReply", () => {
 		"The notes are in the README. What do you need?",
 		"The notes are in the README. What comes next?",
 		"The notes are in the README, so what else should I cover?",
+		"Cleaned up the config and moved the helpers. What would you like me to do now?",
+		"The build broke on the main branch. What would you like me to do now?",
+		"Cleaned up the config. What should I do now?",
+		"The notes are in the README. What do you want me to tackle now?",
+		"The notes are in the README, so what can we work on now?",
+		"The parser reads one token at a time. What shall I build now?",
 	])("does not nag with an open follow-up: %s", (t) =>
 		expect(intent(t)).toBe("unknown"),
 	);
@@ -415,7 +421,8 @@ describe("classifyReply", () => {
 		"Cleaned up the config. Which store should I use, and what else do you need?",
 		"Cleaned up the config. Let me know what you need the flag to do.",
 		"Cleaned up the config. What comes next, the parser or the lexer?",
-		"The build broke on the main branch. What would you like me to do now?",
+		"Cleaned up the config. What should I do now, keep the flag or drop it?",
+		"Cleaned up the config. What should I do now, and which store should I use?",
 	])("an open follow-up hides no other question: %s", (t) =>
 		expect(intent(t)).toBe("waiting"),
 	);
@@ -867,6 +874,78 @@ describe("classifyReply", () => {
 		expect(intent(t)).toBe(expected),
 	);
 
+	it.each([
+		"All tests pass. Some names are inconsistent, for example:\n\n- `getUser`: which name do you prefer?",
+		"All tests pass. Some names are inconsistent, for example:\n\n- `getUser` - which name do you prefer?",
+		"All tests pass. Some names are inconsistent, for example:\n\n- `getUser`: I need your decision on the name.",
+		'Done. The wizard now asks:\n- "Which region?"\n- "Which size?" Which store should I use?',
+		'Done. The wizard now asks:\n- "Which region?" Which store should I use?\n- Which size do you want?',
+		'Done. The wizard now asks:\n1. "Which region?"\n   Which store should I use?\n2. "Which size?"',
+		paragraphs(
+			"Done. The wizard now asks:",
+			'- "Which region?"',
+			"  Which store should I use?",
+			'- "Which size?"',
+		),
+		'Done. The wizard now asks:\n- "Which region?" is shown first. Which store should I use?',
+		'Done. The wizard now asks:\n- "EU" or US? Which store should I use?',
+		'Done. The wizard now asks:\n- "Which region?" I need your API key before I can deploy.',
+		'Done. The spec says:\n- "Which region?" Which store should I use?',
+		'Done. The wizard now asks:\n- "Which region?"\nI need your API key before I can deploy.',
+	])("a quote uses up the cover of its list item: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	it.each([
+		'Done. The wizard now asks:\n- "Region?"\n- Which size do you want?',
+		'Done. The wizard now asks:\n- "Region?" It opens first.\n- Which size do you want?',
+		'Done. The wizard now asks:\n- "Region?" is shown first.\n- Which size do you want?',
+		'Done. The wizard now asks:\n- "EU" or US?\n- `S` or `M`?\n- Which store do you want?',
+		'Done. The wizard now asks:\n- "Region?"\n  ```\n  eu\n  ```\n- Which size do you want?',
+		paragraphs(
+			"Done. For example:",
+			"- `Region?`",
+			"  It opens first.",
+			"- Which size do you want?",
+		),
+	])("the next list item is covered again: %s", (t) =>
+		expect(intent(t)).toBe("ready"),
+	);
+
+	it.each([
+		'Done. The wizard now asks:\n\n1. "Which region?"\n2. "Which size?"\nWhich one should come first?',
+		"Done. The wizard now asks:\n- Which region?\n- `Which size?`\nShould I drop one?",
+		'Done. For example:\n- "Which region?" and "Which size?"\nWhich one do you want first?',
+		'Done. The wizard now asks:\n- "Which region?"\n  "Which size?"\nWhich one should come first?',
+		'Done. The wizard now asks:\n- "Which size?"\nIt runs. Which one should come first?',
+		'Done. The wizard now asks:\n- "Which size?" It is new.\nWhich one should come first?',
+		'Done. The wizard now asks:\n- "Which size?" (optional)\nWhich one should come first?',
+		'Done. The wizard now asks:\n- "Which region?"\nDefaults to EU.\n- Which size do you want?',
+		'Done. The wizard now asks:\n- "Which region?"\nWant me to commit?',
+		'Done. The wizard now asks:\n- "Which region?"\nThe app asks: "Which size?" Which one should come first?',
+	])("abstains on a flush line under a quoted list item: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		['The wizard now asks:\n- "Which region?"\nAll tests pass.', "ready"],
+		['The wizard now asks:\n- "Which region?" All tests pass.', "ready"],
+		["The log shows:\n- `unit`: passed\n- `e2e`: crashed", "unknown"],
+		["The log shows:\n- `unit` passed\n- `e2e` crashed", "unknown"],
+		["Done. The log shows:\n- `exit 0` Want me to commit?", "unknown"],
+		["Done. The log shows:\n- `a` What broke?\nThe cache.", "unknown"],
+		["Done. For example:\n- `a` Let me know if you want changes.", "unknown"],
+		["Done. For example:\n- `a`\nLet me know if you want changes.", "unknown"],
+	])("text behind a quoted list item settles no doubt: %s", (t, expected) =>
+		expect(intent(t)).toBe(expected),
+	);
+
+	it("joins a flush line to a quoted item that nothing introduced", () => {
+		expect(
+			intent("Done. Touched files:\n- `a.ts`\nWhich one should I pick?"),
+		).toBe("unknown");
+	});
+
 	it("asks in a paragraph that belongs to a list item", () => {
 		expect(
 			intent("Done so far:\n- The reader.\n\n    Which store should it use?"),
@@ -911,6 +990,8 @@ describe("classifyReply", () => {
 		["quotes behind colons", "Done ", ': "a" ', ""],
 		["quotes that go on", "Done ", 'it asks: "a" or ', "?"],
 		["verbs before a colon", "Done ", "it asks on start and prompts ", ":"],
+		["quoted items", "Done. The app asks:\n", '- "a" It runs.\n', ""],
+		["flush lines", "Done. The app asks:\n", '- "a"\n"b"\nWhich one\n', ""],
 	])(
 		"stays linear up to a 1 MB reply: %s",
 		(_name, head, unit, tail) => {
