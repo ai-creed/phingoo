@@ -119,6 +119,34 @@ describe("parseCodexRollout", () => {
 		expect(records.map((r) => r.kind)).toEqual(["activity"]);
 	});
 
+	it("leaves out turns a fork copied without saying where its own begin", () => {
+		// Copied lines carry the fork's time; the payload keeps the original's.
+		const at = (s: number) => ms(s) / 1000;
+		const records = parse(
+			jsonl(
+				codexMeta(CODEX_ID, { forked_from_id: "parent" }),
+				codexTurn(100, "task_started", "p1", { started_at: at(1) }),
+				codexTurn(100, "task_complete", "p1", {
+					completed_at: at(2),
+					last_agent_message: "Old.",
+				}),
+				codexTurn(100, "turn_aborted", "p2", { completed_at: at(96) }),
+				codexTurn(101, "task_started", "t1", {
+					started_at: Math.floor(at(101)),
+				}),
+				codexTurn(103, "task_complete", "t1", {
+					completed_at: at(101),
+					last_agent_message: "New.",
+				}),
+			),
+		);
+
+		expect(records.map((r) => [r.kind, r.turnId])).toEqual([
+			["turn-start", "t1"],
+			["turn-end", "t1"],
+		]);
+	});
+
 	it("a failed status call is not a self-report", () => {
 		const records = parse(jsonl(codexMeta(), report(2, "failed")));
 

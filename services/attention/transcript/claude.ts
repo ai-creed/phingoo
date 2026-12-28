@@ -14,7 +14,52 @@ const INTERRUPTED = "[Request interrupted by user";
 // What a slash or shell command printed is written as a user record too.
 const COMMAND_OUTPUT = /^<(local-command|bash)-std(out|err)>/;
 
+const LOCAL_OUTPUT = /^<local-command-std(out|err)>/;
+const LOCAL_CAVEAT = "<local-command-caveat>";
+const SLASH_COMMAND = /^<command-(name|message)>/;
+
 type TurnEnd = Extract<TranscriptRecord, { kind: "turn-end" }>;
+
+function isLocalOutput(record: JsonObject): boolean {
+	const content =
+		record.type === "user"
+			? asObject(record.message)?.content
+			: record.subtype === "local_command"
+				? record.content
+				: null;
+	return LOCAL_OUTPUT.test(blockText(content));
+}
+
+/**
+ * What a command that Claude Code answers itself leaves behind: no agent works
+ * on it. `answered` holds the commands that printed such output.
+ */
+function isLocalCommand(
+	record: JsonObject,
+	answered: ReadonlySet<unknown>,
+): boolean {
+	if (isLocalOutput(record)) return true;
+	if (record.type !== "user") return false;
+	const text = blockText(asObject(record.message)?.content);
+	return record.isMeta === true
+		? text.startsWith(LOCAL_CAVEAT)
+		: SLASH_COMMAND.test(text) && answered.has(record.uuid);
+}
+
+/** A compaction can name a parent that was never written to the file. */
+function parentOf(
+	record: JsonObject,
+	seen: ReadonlyMap<string, unknown>,
+): string | null {
+	const parent =
+		asString(record.parentUuid) ?? asString(record.logicalParentUuid);
+	const kept = asObject(
+		asObject(record.compactMetadata)?.preservedSegment,
+	)?.tailUuid;
+	return parent !== null && seen.has(parent)
+		? parent
+		: (asString(kept) ?? parent);
+}
 
 function isPrompt(record: JsonObject, content: unknown): boolean {
 	if (record.type !== "user" || record.isSidechain === true) return false;
@@ -99,7 +144,12 @@ export function parseClaudeTranscript(
 	// The turn end that a later line of the same message may still add to.
 	let open = null as { messageId: string; index: number } | null;
 
-	for (const record of jsonLines(text)) {
+	const lines = jsonLines(text);
+	const answered = new Set<unknown>(
+		lines.filter(isLocalOutput).map((r) => r.parentUuid),
+	);
+
+	for (const record of lines) {
 		const message =
 			record.type === "user" || record.type === "assistant"
 				? asObject(record.message)
@@ -109,14 +159,15 @@ export function parseClaudeTranscript(
 			return { ok: false, reason: "identity-mismatch" };
 		}
 		const uuid = asString(record.uuid);
-		const parent =
-			asString(record.parentUuid) ?? asString(record.logicalParentUuid);
-		const prompt = message !== null && isPrompt(record, message.content);
+		const parent = parentOf(record, turnOf);
+		const local = isLocalCommand(record, answered);
+		const prompt =
+			!local && message !== null && isPrompt(record, message.content);
 		const turnId = prompt
 			? uuid
 			: ((parent === null ? null : turnOf.get(parent)) ?? null);
 		if (uuid !== null) turnOf.set(uuid, turnId);
-		if (!message || record.isSidechain === true) continue;
+		if (local || !message || record.isSidechain === true) continue;
 
 		const at = epochMs(record.timestamp);
 		const activity: TranscriptRecord = {

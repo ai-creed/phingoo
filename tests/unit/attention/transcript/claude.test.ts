@@ -184,14 +184,14 @@ describe("parseClaudeTranscript", () => {
 	});
 
 	it.each([
-		"<local-command-stdout>ok</local-command-stdout>",
-		"<local-command-stderr>no</local-command-stderr>",
-		"<bash-stdout>ok</bash-stdout><bash-stderr></bash-stderr>",
-		"<bash-stderr>no</bash-stderr>",
-	])("command output is not a prompt: %s", (content) => {
+		["<local-command-stdout>ok</local-command-stdout>", []],
+		["<local-command-stderr>no</local-command-stderr>", []],
+		["<bash-stdout>ok</bash-stdout><bash-stderr></bash-stderr>", ["activity"]],
+		["<bash-stderr>no</bash-stderr>", ["activity"]],
+	])("command output is not a prompt: %s", (content, kinds) => {
 		const records = parse(jsonl(claudeUser("u1", null, 1, content)));
 
-		expect(records.map((r) => r.kind)).toEqual(["activity"]);
+		expect(records.map((r) => r.kind)).toEqual(kinds);
 	});
 
 	it.each(["isMeta", "isCompactSummary"])(
@@ -242,6 +242,94 @@ describe("parseClaudeTranscript", () => {
 		);
 
 		expect(ends(records)[0]).toMatchObject({ turnId: "u1" });
+	});
+
+	const boundary = (metadata: object) => ({
+		uuid: "b1",
+		parentUuid: null,
+		logicalParentUuid: "lost",
+		type: "system",
+		subtype: "compact_boundary",
+		sessionId: CLAUDE_ID,
+		compactMetadata: metadata,
+	});
+
+	it.each([
+		["the preserved tail", { preservedSegment: { tailUuid: "u1" } }, "u1"],
+		["nothing", {}, null],
+	])(
+		"ties a turn across a compaction with a lost parent to %s",
+		(_, metadata, turnId) => {
+			const records = parse(
+				jsonl(
+					claudeUser("u1", null, 1),
+					boundary(metadata),
+					claudeReply("a1", "b1", 3, "end_turn"),
+				),
+			);
+
+			expect(ends(records)[0]).toMatchObject({ turnId });
+		},
+	);
+
+	const command = (name: string) =>
+		`<command-name>${name}</command-name>\n<command-message>x</command-message>`;
+
+	it.each([
+		[
+			"a user record",
+			claudeUser(
+				"o1",
+				"c1",
+				12,
+				"<local-command-stdout>ok</local-command-stdout>",
+			),
+		],
+		[
+			"a system record",
+			{
+				uuid: "o1",
+				parentUuid: "c1",
+				type: "system",
+				subtype: "local_command",
+				content: "<local-command-stdout></local-command-stdout>",
+				sessionId: CLAUDE_ID,
+			},
+		],
+	])("a local command answered by %s does not hide the reply", (_, output) => {
+		const records = parse(
+			jsonl(
+				claudeUser("u1", null, 1),
+				claudeReply("a1", "u1", 2, "end_turn"),
+				claudeUser(
+					"m1",
+					"a1",
+					10,
+					"<local-command-caveat>x</local-command-caveat>",
+					{ isMeta: true },
+				),
+				claudeUser("c1", "m1", 11, command("/model")),
+				output,
+			),
+		);
+
+		expect(records.map((r) => r.kind)).toEqual(["turn-start", "turn-end"]);
+		expect(select(records)).toMatchObject({ kind: "completed" });
+	});
+
+	it("a slash command that starts agent work is a turn start", () => {
+		const records = parse(
+			jsonl(
+				claudeUser("c1", null, 1, command("/doctor")),
+				claudeUser("m1", "c1", 1, [{ type: "text", text: "Check." }], {
+					isMeta: true,
+				}),
+				claudeReply("a1", "m1", 3, "end_turn"),
+			),
+		);
+
+		expect(records[0]).toMatchObject({ kind: "turn-start", turnId: "c1" });
+		expect(select(records)).toMatchObject({ kind: "completed" });
 	});
 
 	it("a record without a timestamp is neither a start nor an end", () => {

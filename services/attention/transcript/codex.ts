@@ -14,6 +14,21 @@ type TurnStart = Extract<TranscriptRecord, { kind: "turn-start" }>;
 
 const TURN_EVENTS = new Set(["task_started", "task_complete", "turn_aborted"]);
 
+/**
+ * A fork copies its parent's turns under the fork's own line times, while the
+ * payload keeps the original ones, in whole seconds. A rollout's own events are
+ * written within 1.2 s of their payload time; copied ones are 4 s old or more.
+ */
+const INHERITED_AFTER_MS = 3000;
+
+function inherited(payload: JsonObject, at: number): boolean {
+	const happened =
+		payload.type === "task_started" ? payload.started_at : payload.completed_at;
+	return (
+		typeof happened === "number" && at - happened * 1000 > INHERITED_AFTER_MS
+	);
+}
+
 function turnEvent(
 	payload: JsonObject,
 	turnId: string | null,
@@ -106,6 +121,7 @@ export function parseCodexRollout(
 		if (record.type !== "event_msg") continue;
 
 		if (TURN_EVENTS.has(payload.type as string)) {
+			if (at !== null && inherited(payload, at)) continue;
 			const root = asString(payload.root_turn_id);
 			if (at === null || (root !== null && root !== turnId)) {
 				records.push(activity);
