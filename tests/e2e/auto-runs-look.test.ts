@@ -1,12 +1,14 @@
 /**
  * What auto-runs look like in the built app, in every theme: where a board
- * row's text is drawn, and the signal, contrast and motion of a sidebar row.
+ * row's text is drawn, the focus rings of the insights header, and the signal,
+ * contrast and motion of a sidebar row.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import type { PhingooDesktopApi } from "../../shared/contracts/commands";
 import {
 	answers,
 	boardRow,
+	dashboard,
 	expectBoard,
 	launch,
 	openRepo,
@@ -173,6 +175,53 @@ test("a row that is not an auto-run's keeps its moving signal", async () => {
 			el.setAttribute("data-attention", "actionRequired"),
 		);
 		expect((await lookOf(row)).moving.sort()).toEqual(moving);
+	}
+});
+
+test("the insights header shows where the keyboard is in every theme", async () => {
+	test.setTimeout(120_000);
+	h = setUp();
+	h.stub.writeAutoRuns(answers([]));
+	await launch(h);
+	await openRepo(h);
+	await openRunsTab(h.page);
+	const pressAndExpectRing = async (
+		page: Page,
+		key: string,
+		control: Locator,
+		name: string,
+	) => {
+		await page.keyboard.press(key);
+		await expect(control).toBeFocused();
+		// Polled: the tabs fade from one theme's colours to the next.
+		await expect
+			.poll(async () => (await lookOf(control)).marks.focus, { message: name })
+			.toBeGreaterThanOrEqual(3);
+	};
+
+	const names = ["overview", "workspaces", "runs", "memory", "⧉ detach", "✕"];
+	const controls = dashboard(h.page).locator(".idb-head button");
+	await expect(controls).toHaveText(names);
+	await expect(controls.nth(2)).toHaveClass("on");
+	for (const theme of THEMES) {
+		await setTheme(h.page, theme);
+		await h.page.locator(".insights-overlay").focus();
+		for (const [i, name] of names.entries()) {
+			const control = controls.nth(i);
+			await pressAndExpectRing(h.page, "Tab", control, `${theme} ${name}`);
+		}
+	}
+
+	const opened = h.app!.waitForEvent("window");
+	await dashboard(h.page).getByTitle("Detach into its own window").click();
+	const detached = await opened;
+	const reattach = dashboard(detached).getByTitle("Reattach to main window");
+	for (const theme of THEMES) {
+		await setTheme(h.page, theme);
+		await expect(detached.locator("html")).toHaveAttribute("data-theme", theme);
+		await dashboard(detached).locator(".idb-head button").first().focus();
+		const name = `${theme} reattach`;
+		await pressAndExpectRing(detached, "Shift+Tab", reattach, name);
 	}
 });
 

@@ -734,17 +734,12 @@
 		color: var(--text-secondary);
 	}
 
-	/* The browser's own ring is under 3:1 on light. Inset, because segmented
-	 * controls clip whatever is drawn outside them. */
+	/* The browser's own ring can be under 3:1. Inset, because the body scrolls
+	 * and clips whatever is drawn outside it. */
 	:is(.rb-row, .rv-back, .tl-hd, .tle.more, .rv-peek):focus-visible,
-	:is(.rv-hist-list, .idb-body[tabindex]):focus-visible,
-	:is(.rv .idb-act, .rv .idb-seg button, .rb-state .idb-act):focus-visible {
+	:is(.rv-hist-list, .idb-body[tabindex]):focus-visible {
 		outline: 1px solid var(--ring);
 		outline-offset: -1px;
-	}
-	/* Inside the border, where the ring cannot pass for a change of its colour. */
-	:is(.rv, .rb-state) button.idb-act:focus-visible {
-		outline-offset: -3px;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

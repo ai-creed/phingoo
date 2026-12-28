@@ -160,6 +160,18 @@
 	.idb-shell.is-window .idb-act--detach {
 		display: none;
 	}
+	/* The browser's own ring can be under 3:1. Inset, because a segmented
+	 * control clips whatever is drawn outside it. */
+	.idb-seg button:focus-visible,
+	.idb-act:focus-visible,
+	.tb-btn:focus-visible {
+		outline: 1px solid var(--ring);
+		outline-offset: -1px;
+	}
+	/* Inside the border, where the ring cannot pass for a change of its colour. */
+	.idb-act:focus-visible {
+		outline-offset: -3px;
+	}
 
 	/* headline stat tiles */
 	.idb-stats {
