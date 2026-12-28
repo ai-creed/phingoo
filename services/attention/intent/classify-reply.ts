@@ -283,24 +283,27 @@ const NOUN_END = `(?= ?(?:[.,;:!?()—–]|$)| - | {1,3}${oneOf(
 	// What a key does by itself.
 	`to (?! {0,2}(?:refresh|renew|rotate|expire|load|sync|spread|propagate|reset|finish|take effect)\\b(?! ${DET}))`,
 )})`;
+/** Kept out of NOUN_END, which also decides what counts as an event below. */
+const GIVEN_END = `(?:${NOUN_END}|(?= {1,3}(?:(?:and|or) {1,3}(?!_)${DET}|(?:needed|required|necessary|mentioned|listed|described)\\b(?! {1,3}from\\b))))`;
 /** But "a reply from you is optional" starts a clause of its own. */
 const USER = `(?:(?:you|your (?:side|end))\\b(?! ${FINITE})|(?:the user|a human)(?: to\\b|${NOUN_END}))`;
 const OTHERS =
 	"(?:(?:sub-?)?agents?|teams?|bots?|services?|servers?|ci|qa|codex|claude|reviewers?|helpers?|managers?|owners?)\\b";
 /** "approval of the plan by the team", but not "of the text written by" it. */
-const FROM_OTHERS = ` {1,3}(?:from (?!${USER})|(?:(?!${NEW_CLAUSE}|(?:and|or|to) (?! {0,2}${DET}))${TERM} {1,3}){0,8}(?<!(?:ed|tten|made) )(?:(?:from|by) (?:${TERM} ){0,2}${OTHERS}|by (?:the|an?|our|another) (?!(?:end|time|deadline|weekend)\\b)))`;
+const FROM_OTHERS = ` {1,3}(?:from (?!${USER})|(?:(?!${NEW_CLAUSE}|(?:and|or|to) (?! {0,2}${DET}))${TERM} {1,3}){0,8}(?<!(?:ed|tten|made) )(?:(?:from|by) (?:${TERM} ){0,2}${OTHERS}|by (?:the|an?|our|another) (?!(?:end|time|deadline|weekend)\\b|(?:user|human)${NOUN_END})))`;
 /** What leads from the thing waited for to something else about it. */
 const LEADS_AWAY = `(?!but\\b)${NEW_CLAUSE}|${FINITE}|(?:to|by|using|no|not|nothing|never|got|and \\p{L}{2,20}ed)\\b|\\p{L}{1,30}n't`;
 const wordsBefore = (sender: string) =>
 	`(?:(?!${LEADS_AWAY}|(?:on|in|for|from|with|about|(?<!\\b(?:one|any|all|some|both|rest|last|round|kind) )of)\\b|\\p{L}{1,30}'${sender})${TERM},? {1,3}){0,5}`;
 const GIVEN = oneOf(
 	// Any word may say which key it is, but "the server response" has a sender.
-	`${wordsBefore("")}(?:keys?|tokens?|credentials|passwords?|secrets?|access|permissions)(?: (?:files?|pairs?|values?|codes?|details|rights))?${NOUN_END}`,
+	`${wordsBefore("")}(?:keys?|tokens?|credentials|passwords?|secrets?|access|permissions)(?: (?:files?|pairs?|values?|codes?|details|rights))?${GIVEN_END}`,
 	`${wordsBefore(`|${OTHERS}|(?:merge|push|deploy|upload|${WORK_NOUN}) confirmation`)}${oneOf(
 		"permission|approvals?|go[- ]ahead|green light|sign[- ]?offs?|consent|authori[sz]ation|clarifications?|guidance",
-		// "Confirmation that the crawl ended" comes from the crawl.
-		`confirmations?(?! that (?:(?!(?:i|we|you|can|could|may|might|must|should)\\b)${TERM} {1,3}){1,6}(?:(?<!\\b(?:is|are) )\\p{L}{2,20}ed|done|finished|completed?|through)${NOUN_END})`,
-		`(?:decisions?|choices?|preferences?|answers?|repl(?:y|ies)|feedback|yes|ok(?:ay)?|thumbs[- ]up|(?:responses?|input|comments?|instructions?|directions?)${NOUN_END})(?! of (?:the|an?|our|another)\\b)`,
+		// "Confirmation that the crawl ended" comes from the crawl, but "that it is
+		// safe" from a person.
+		`confirmations?(?! that (?:(?!(?:i|we|you|is|are|it's|be|to|can|could|may|might|must|should)\\b)${TERM} {1,3}){1,6}(?:(?!(?:need|proceed)\\b)\\p{L}{2,20}ed|done|finished|completed?|through)${NOUN_END})`,
+		`(?:decisions?|choices?|preferences?|answers?|repl(?:y|ies)|feedback|yes|ok(?:ay)?|thumbs[- ]up|(?:responses?|input|comments?|instructions?|directions?)${GIVEN_END})(?! of (?:the|an?|our|another)\\b)`,
 	)}(?!['-]| {1,3}(?:${WORK_NOUN}|${FINITE}))`,
 );
 // "The tests from you" are still a run, whoever wrote them.
