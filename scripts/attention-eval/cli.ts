@@ -1,8 +1,13 @@
 // `pnpm attention:eval <subcommand>`: local tooling for judging attention
 // detection against recordings kept outside the repository.
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { isInsideGitWorktree } from "../../services/attention/shadow/outside-git.js";
+import { evaluateCorpus } from "./lib/evaluate.js";
 import { preserveCorpus, verifyCorpus } from "./lib/preserve.js";
+import { buildReport } from "./lib/report.js";
 
 type Command = {
 	usage: string;
@@ -41,7 +46,59 @@ const preserve: Command = {
 	},
 };
 
-const commands: Record<string, Command> = { preserve };
+const replay: Command = {
+	usage:
+		"replay --corpus <dir> --out <dir> [--split corpus|heldout] [--cli claude|codex] [--recording-cpus <n>]",
+	async run(args) {
+		const { values } = parseArgs({
+			args,
+			options: {
+				corpus: { type: "string" },
+				out: { type: "string" },
+				// The held-out recordings are opened only when named.
+				split: { type: "string", default: "corpus" },
+				cli: { type: "string" },
+				"recording-cpus": { type: "string" },
+			},
+		});
+		const { corpus, out, split, cli } = values;
+		const cpus = values["recording-cpus"];
+		const recordingCpus = cpus === undefined ? undefined : Number(cpus);
+		if (
+			!corpus ||
+			!out ||
+			(split !== "corpus" && split !== "heldout") ||
+			(cli !== undefined && cli !== "claude" && cli !== "codex") ||
+			(recordingCpus !== undefined && !(recordingCpus > 0))
+		) {
+			console.error(`usage: ${replay.usage}`);
+			return 1;
+		}
+		if (isInsideGitWorktree(out)) {
+			throw new Error(
+				`refusing to write a report inside a Git worktree: ${out}`,
+			);
+		}
+		const input = await evaluateCorpus({
+			corpus,
+			split,
+			provider: cli,
+			recordingCpus,
+		});
+		const { scores, markdown } = buildReport(input);
+		const { rows: _unjudged, ...rest } = input;
+		await mkdir(out, { recursive: true });
+		await writeFile(
+			join(out, "report.json"),
+			`${JSON.stringify({ ...rest, scores }, null, "\t")}\n`,
+		);
+		await writeFile(join(out, "report.md"), markdown);
+		console.log(join(out, "report.md"));
+		return 0;
+	},
+};
+
+const commands: Record<string, Command> = { preserve, replay };
 
 const [name = "", ...args] = process.argv.slice(2);
 // `hasOwn`, so that a name like `toString` is unknown too.

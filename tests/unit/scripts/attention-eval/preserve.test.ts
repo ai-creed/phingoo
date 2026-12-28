@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { corpusRoot, storeSession } from "./make-session";
 import {
 	preserveCorpus,
 	verifyCorpus,
@@ -213,5 +214,25 @@ describe("attention-eval command", () => {
 		const second = run(...args, "--verify-only");
 		expect(second.stdout).toContain("changed: split.json");
 		expect(second.status).toBe(1);
+	});
+
+	it("replays into a folder outside Git, and only there", () => {
+		const corpus = corpusRoot();
+		storeSession(corpus);
+		const replay = (out: string) =>
+			run("replay", "--corpus", corpus, "--cli", "claude", "--out", out);
+
+		const refused = replay(join(root, "reports"));
+		expect(refused.status).toBe(1);
+		expect(refused.stderr).toContain("inside a Git worktree");
+
+		const out = join(corpus, "reports");
+		expect(replay(out).status).toBe(0);
+		expect(readFileSync(join(out, "report.md"), "utf8")).toContain(
+			"| claude |",
+		);
+		expect(
+			JSON.parse(readFileSync(join(out, "report.json"), "utf8")).scores.length,
+		).toBeGreaterThan(0);
 	});
 });

@@ -29,7 +29,7 @@ const CAPABILITY: Record<AgentAttentionState, PredictedEntry["capability"]> = {
 };
 
 /** The app's default; it hands the classifier one batch, not one PTY chunk. */
-const OUTPUT_BATCH_WINDOW_MS = 16;
+export const OUTPUT_BATCH_WINDOW_MS = 16;
 /** A batch this long is sent without waiting for its window. */
 const OUTPUT_BATCH_CAP = 256 * 1024;
 
