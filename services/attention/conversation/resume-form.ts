@@ -38,7 +38,8 @@ export function parseResumeForm(command: string): ConversationRef | null {
 
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i] as string;
-		const [name, ...inline] = arg.split("=");
+		// Short options take no `=`: the CLI would read it as part of the value.
+		const [name, ...inline] = arg.startsWith("--") ? arg.split("=") : [arg];
 		const value = () => (inline.length ? inline.join("=") : args[++i]);
 		if (valued.includes(name as string)) {
 			const given = value();

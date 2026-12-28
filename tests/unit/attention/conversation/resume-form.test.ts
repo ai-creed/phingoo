@@ -47,6 +47,8 @@ describe("parseResumeForm", () => {
 			`claude --resume ${ID}; ls`,
 			`claude --resume ${ID}\nls`,
 			`claude --resume "${ID}"`,
+			`claude -r=${ID}`,
+			`codex -m=gpt resume ${ID}`,
 		])
 			expect(parseResumeForm(c), c).toBeNull();
 	});
