@@ -1,9 +1,11 @@
 // Scores the reply rules on saved conversations, taking the agent's own status
-// reports as provisional labels. The text has no screen and no timing, so only
-// what a finished reply asks of the user can be tested.
+// reports, and model labels where they were made, as provisional labels. The
+// text has no screen and no timing, so only what a finished reply asks of the
+// user can be tested.
 //
 // Nothing here may print reply text, except the Claude excerpts that
-// `historyErrors` is asked for.
+// `historyErrors` is asked for. `historyLabel` sends blinded Claude excerpts to
+// Claude.
 import { createHash } from "node:crypto";
 import { type Dirent, existsSync } from "node:fs";
 import { mkdir, open, readdir, stat, writeFile } from "node:fs/promises";
@@ -25,7 +27,16 @@ import {
 	type TranscriptRecord,
 } from "../../../services/attention/transcript/types.js";
 import type { AttentionProvider } from "../../../services/attention/types.js";
+import { blindExcerpt } from "./blind.js";
 import { sourceRevision } from "./evaluate.js";
+import {
+	type CachedLabel,
+	readCache,
+	readFailures,
+	writeFailures,
+	writeLabel,
+} from "./label-cache.js";
+import { labelExample, RUBRIC_VERSION, type SpawnFn } from "./labeller.js";
 import type { PredictedEntry } from "./replay.js";
 import {
 	buildReport,
@@ -656,14 +667,90 @@ function combinedWaits(judged: readonly Judged[]) {
 	});
 }
 
+/** Why no Codex reply is ever labelled by a model. */
+export const CODEX_SKIPPED = "Codex cannot be run with its tools removed";
+
+type Covered = Judged & { label: CachedLabel };
+
+/** The replies with a cached model label, and why each other one has none. */
+function modelLabels(cache: string, judged: readonly Judged[]) {
+	const labels = readCache(cache);
+	const failures = readFailures(cache);
+	const covered: Covered[] = [];
+	const uncovered: Record<string, number> = {};
+	/** By excerpt, since replies that share one share its session. */
+	const spent = new Map<string, number>();
+	for (const one of judged) {
+		const { caseId, provider } = one.example;
+		if (provider !== "claude") {
+			count(uncovered, `isolation: ${CODEX_SKIPPED}`);
+			continue;
+		}
+		const blinded = blindExcerpt(one.example);
+		const label = blinded.ok ? labels.find(blinded.excerpt) : undefined;
+		if (label) {
+			covered.push({ ...one, label });
+			spent.set(label.excerptHash, label.tokens);
+			continue;
+		}
+		const failed = failures[caseId];
+		count(uncovered, blinded.ok ? (failed?.reason ?? "not drawn") : "blinding");
+		spent.set(caseId, failed?.tokens ?? 0);
+	}
+	const tokens = [...spent.values()].reduce((sum, n) => sum + n, 0);
+	return { covered, uncovered, tokens };
+}
+
+/** The same rows as for self-reports, over the replies a model labelled. */
+function modelRows(
+	provider: AttentionProvider,
+	covered: readonly Covered[],
+	uncovered: number,
+): ReportInput["rows"] {
+	const references = covered.flatMap((one) => {
+		const { label } = one.label;
+		if (label === "uncertain") return [];
+		return [
+			reference(one, label === "waiting" ? "conversational-waiting" : "ready"),
+		];
+	});
+	const entries = covered.map(entry);
+	const cliVersions = [
+		...new Set(covered.map((j) => j.example.cliVersion)),
+	].sort();
+	return (["conversational-waiting", "ready"] as const).map((capability) => ({
+		provider,
+		capability,
+		variant: "candidate",
+		labelSource: "model",
+		cliVersions,
+		score: scoreCapability({
+			capability,
+			references,
+			entries,
+			labelled: [],
+			uncertain: covered.length - references.length,
+			unlabelled: uncovered,
+		}),
+	}));
+}
+
 export async function historyScore(o: {
 	home: string;
 	file: string;
 	out: string;
 	cli?: AttentionProvider;
+	/** A label cache; its model labels are scored beside the self-reports. */
+	cache?: string;
 }): Promise<{ input: ReportInput; scores: ReportRow[]; markdown: string }> {
 	outsideGit(o.file);
 	outsideGit(o.out);
+	if (o.cache !== undefined) {
+		outsideGit(o.cache);
+		if (!existsSync(o.cache)) {
+			throw new Error(`no label cache at ${o.cache}: run history label first`);
+		}
+	}
 	const split = readSplit(o.file);
 	const providers = o.cli ? [o.cli] : PROVIDERS;
 
@@ -675,6 +762,11 @@ export async function historyScore(o: {
 	const conversationRows: (string | number)[][] = [];
 	const leftOutRows: (string | number)[][] = [];
 	const missedWaits: (string | number)[][] = [];
+	const unlabelledRows: (string | number)[][] = [];
+	const comparedRows: (string | number)[][] = [];
+	const agreement: Record<string, string> = {};
+	const labellers = new Set<string>();
+	let labellingTokens = 0;
 
 	for (const provider of providers) {
 		const ids = idsOf(split.evaluation, provider);
@@ -696,6 +788,42 @@ export async function historyScore(o: {
 			selfReported.push(provider);
 		}
 		if (judged.length > 0) rows.push(...scoreRows(provider, judged));
+
+		if (o.cache !== undefined && judged.length > 0) {
+			const { covered, uncovered, tokens } = modelLabels(o.cache, judged);
+			counts[`${provider} model labels`] = covered.length;
+			labellingTokens += tokens;
+			for (const one of covered) labellers.add(one.label.labellerVersion);
+			if (covered.length > 0) {
+				const missing = judged.length - covered.length;
+				rows.push(...modelRows(provider, covered, missing));
+			}
+			for (const [reason, n] of Object.entries(uncovered).sort()) {
+				unlabelledRows.push([provider, reason, n]);
+			}
+			for (const state of STATES) {
+				for (const label of ["waiting", "ready", "uncertain"]) {
+					const n = covered.filter(
+						(c) => c.example.selfReport === state && c.label.label === label,
+					).length;
+					if (n > 0) comparedRows.push([provider, state, label, n]);
+				}
+			}
+			// Only where both name ready or waiting can the two agree.
+			const both = covered.filter(
+				(c) =>
+					(c.example.selfReport === "ready" ||
+						c.example.selfReport === "waiting") &&
+					c.label.label !== "uncertain",
+			);
+			if (both.length > 0) {
+				const same = both.filter(
+					(c) => c.example.selfReport === c.label.label,
+				).length;
+				agreement[`${provider} self-report and model label agree`] =
+					`${same} of ${both.length}`;
+			}
+		}
 
 		const s = combinedWaits(judged);
 		waits[`${provider} candidate labelled`] = s.labelled;
@@ -739,12 +867,17 @@ export async function historyScore(o: {
 				"split created": split.createdAt,
 				"intent rules version": INTENT_RULES_VERSION,
 				"transcript size limit MiB": MAX_TRANSCRIPT_BYTES / 1024 / 1024,
+				...(o.cache !== undefined && {
+					"rubric version": RUBRIC_VERSION,
+					"labeller versions": [...labellers].sort().join("; ") || "none",
+					...agreement,
+				}),
 				generatedAt: new Date().toISOString(),
 			},
 			counts,
 		},
 		rows,
-		sources: ["self-report"],
+		sources: o.cache === undefined ? ["self-report"] : ["self-report", "model"],
 		proxyOnly: true,
 		selfReported,
 		combinedWaits: waits,
@@ -755,9 +888,31 @@ export async function historyScore(o: {
 			"Right claims of conversational waiting cannot be scored from self-reports, so a precision there covers only claims made while the report said something else.",
 			"A reply reported active or failed, or not reported at all, is unlabelled.",
 			`Transcripts over ${MAX_TRANSCRIPT_BYTES / 1024 / 1024} MiB are left out.`,
+			...(o.cache === undefined
+				? []
+				: [
+						"Model labels are one model's reading of a request and its final reply, not verified truth. It sees no earlier turns.",
+						"Model labels and self-reports are scored apart and never merged.",
+					]),
 		],
-		labellingTokens: 0,
+		labellingTokens,
 		tables: [
+			...(o.cache === undefined
+				? []
+				: [
+						{
+							title: "Self-report and model label",
+							note: "Replies that have both.",
+							columns: ["CLI", "Self-report", "Model label", "Replies"],
+							rows: comparedRows,
+						},
+						{
+							title: "Not labelled by the model",
+							note: "These are covered by self-reports only, where there is one.",
+							columns: ["CLI", "Reason", "Replies"],
+							rows: unlabelledRows,
+						},
+					]),
 			{
 				title: "Self-reports",
 				note: "The last report each reply's own turn made.",
@@ -800,6 +955,104 @@ export async function historyScore(o: {
 	);
 	await writeFile(join(o.out, "report.md"), markdown);
 	return { input, scores, markdown };
+}
+
+/** Sessions run at once, and failures in a row that end the run. */
+const LABELLERS = 2;
+const GIVE_UP_AFTER = 3;
+
+/**
+ * Labels up to `max` more Claude replies of one side. They are drawn in an
+ * order set by the split's seed alone, so what is labelled so far is a random
+ * sample of the side, whatever was reported or read from it.
+ */
+export async function historyLabel(o: {
+	home: string;
+	file: string;
+	cache: string;
+	max: number;
+	side: "tuning" | "evaluation";
+	spawn: SpawnFn;
+	model: string;
+	managedSettings?: readonly string[];
+}): Promise<string[]> {
+	outsideGit(o.file);
+	outsideGit(o.cache);
+	const split = readSplit(o.file);
+	const { examples } = await readHistory(
+		o.home,
+		"claude",
+		idsOf(split[o.side], "claude"),
+		Date.parse(split.createdAt),
+	);
+	const drawn = shuffled(
+		[...examples].sort((a, b) => a.caseId.localeCompare(b.caseId)),
+		split.seed,
+	);
+
+	const cache = readCache(o.cache);
+	const failures = readFailures(o.cache);
+	const notLabelled: Record<string, number> = {};
+	const waiting = new Map<string, HistoricalExample>();
+	let cached = 0;
+	for (const example of drawn) {
+		const blinded = blindExcerpt(example);
+		if (!blinded.ok) count(notLabelled, "blinding");
+		else if (cache.find(blinded.excerpt)) cached++;
+		else if (!waiting.has(blinded.excerpt)) {
+			waiting.set(blinded.excerpt, example);
+		}
+	}
+
+	const queue = [...waiting].slice(0, o.max);
+	const labels: string[] = [];
+	let tokens = 0;
+	let failedInARow = 0;
+	let stopped = false;
+	const label = async () => {
+		while (!stopped) {
+			const next = queue.shift();
+			if (!next) return;
+			const [excerpt, example] = next;
+			const { caseId } = example;
+			const outcome = await labelExample(example, {
+				spawn: o.spawn,
+				model: o.model,
+				managedSettings: o.managedSettings,
+			});
+			tokens += outcome.tokens ?? 0;
+			// An earlier attempt at this reply was paid for too.
+			const spent = (failures[caseId]?.tokens ?? 0) + (outcome.tokens ?? 0);
+			if (outcome.ok) {
+				writeLabel(o.cache, excerpt, { ...outcome, tokens: spent, caseId });
+				delete failures[caseId];
+				labels.push(`${caseId} ${outcome.label}`);
+				failedInARow = 0;
+			} else {
+				failures[caseId] = { reason: outcome.reason, tokens: spent };
+				count(notLabelled, outcome.reason);
+				failedInARow++;
+				stopped ||=
+					outcome.reason === "cli-missing" || failedInARow >= GIVE_UP_AFTER;
+			}
+			writeFailures(o.cache, failures);
+		}
+	};
+	// Written even when empty: a later score then finds the folder.
+	writeFailures(o.cache, failures);
+	await Promise.all(Array.from({ length: LABELLERS }, label));
+
+	return [
+		`claude side: ${o.side}`,
+		`replies: ${examples.length}`,
+		`already labelled: ${cached}`,
+		`labelled now: ${labels.length}`,
+		...labels.sort(),
+		...Object.entries(notLabelled)
+			.sort()
+			.map(([reason, n]) => `not labelled, ${reason}: ${n}`),
+		`labelling tokens: ${tokens}`,
+	];
 }
 
 /** Agreements to look at however little disagrees. */

@@ -1,5 +1,6 @@
 // `pnpm attention:eval <subcommand>`: local tooling for judging attention
 // detection against recordings kept outside the repository.
+import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -8,8 +9,10 @@ import { parseArgs } from "node:util";
 import { isInsideGitWorktree } from "../../services/attention/shadow/outside-git.js";
 import { evaluateCorpus } from "./lib/evaluate.js";
 import {
+	CODEX_SKIPPED,
 	FRESH_EVIDENCE_RULE,
 	historyErrors,
+	historyLabel,
 	historyScore,
 	historySplit,
 } from "./lib/history.js";
@@ -108,7 +111,8 @@ const replay: Command = {
 const history: Command = {
 	usage: [
 		"history split [--home <dir>] --file <split.json> --seed <n> [--limit 200]",
-		"history score [--home <dir>] --file <split.json> --out <dir> [--cli claude|codex]",
+		"history score [--home <dir>] --file <split.json> --out <dir> [--cli claude|codex] [--cache <dir>]",
+		"history label --cli claude [--home <dir>] --file <split.json> --cache <dir> [--max 40] [--side evaluation|tuning]",
 		"history errors [--home <dir>] --file <split.json> [--cli claude|codex] [--show-text]",
 		`Note: ${FRESH_EVIDENCE_RULE}.`,
 	].join("\n  "),
@@ -123,13 +127,20 @@ const history: Command = {
 				out: { type: "string" },
 				cli: { type: "string" },
 				"show-text": { type: "boolean", default: false },
+				cache: { type: "string" },
+				max: { type: "string", default: "40" },
+				side: { type: "string", default: "evaluation" },
 			},
 		});
-		const { home, file, out, cli } = values;
+		const { home, file, out, cli, cache, side } = values;
 		const usage = () => {
 			console.error(`usage: ${history.usage}`);
 			return 1;
 		};
+		if (action === "label" && cli === "codex") {
+			console.log(`codex labelling skipped: ${CODEX_SKIPPED}`);
+			return 0;
+		}
 		if (!file || (cli !== undefined && cli !== "claude" && cli !== "codex")) {
 			return usage();
 		}
@@ -144,16 +155,46 @@ const history: Command = {
 			return 0;
 		}
 		if (action === "score" && out) {
-			const { input, scores } = await historyScore({ home, file, out, cli });
+			const { input, scores } = await historyScore({
+				home,
+				file,
+				out,
+				cli,
+				cache,
+			});
 			for (const [key, n] of Object.entries(input.meta.counts)) {
 				console.log(`${key}: ${n}`);
 			}
 			for (const r of scores) {
 				if (r.score.missedCaseIds.length === 0) continue;
 				const ids = r.score.missedCaseIds.join(", ");
-				console.log(`${r.provider} ${r.capability} missed: ${ids}`);
+				console.log(
+					`${r.provider} ${r.capability} (${r.labelSource}) missed: ${ids}`,
+				);
 			}
 			console.log(join(out, "report.md"));
+			return 0;
+		}
+		if (action === "label" && cli === "claude" && cache) {
+			const max = Number(values.max);
+			if (
+				!(Number.isInteger(max) && max > 0) ||
+				(side !== "evaluation" && side !== "tuning")
+			) {
+				return usage();
+			}
+			const lines = await historyLabel({
+				home,
+				file,
+				cache,
+				max,
+				side,
+				spawn: (command, args, options) =>
+					spawn(command, args, { ...options, stdio: "pipe" }),
+				// The owner's choice for headless Claude sessions.
+				model: "opus",
+			});
+			console.log(lines.join("\n"));
 			return 0;
 		}
 		if (action === "errors") {
