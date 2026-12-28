@@ -49,6 +49,7 @@ export function claudeText(
 			sessionId: id,
 			timestamp: iso(at),
 			version: "2.1.358",
+			entrypoint: "cli",
 			...record,
 		});
 		parent = own;
@@ -99,7 +100,13 @@ export function codexText(
 		{
 			timestamp: iso(BASE),
 			type: "session_meta",
-			payload: { id, cli_version: "0.179.0", ...meta },
+			payload: {
+				id,
+				cli_version: "0.179.0",
+				originator: "codex-tui",
+				source: "cli",
+				...meta,
+			},
 		},
 	];
 	const event = (at: number, payload: object) =>
@@ -149,6 +156,17 @@ export const codexFile = (home: string, id: string) =>
 		".codex/sessions/2020/01/01",
 		`rollout-2020-01-01T00-00-00-${id}.jsonl`,
 	);
+
+/** The records of `text` as a session of its own kind would write them. */
+export const startedBy = (entrypoint: string | null, text: string) =>
+	text.replaceAll(
+		',"entrypoint":"cli"',
+		entrypoint === null ? "" : `,"entrypoint":"${entrypoint}"`,
+	);
+
+/** A fork keeps each copied record's UUID and time under its own session ID. */
+export const forked = (from: string, to: string, text: string) =>
+	text.replaceAll(`"sessionId":"${from}"`, `"sessionId":"${to}"`);
 
 export function claude(
 	home: string,

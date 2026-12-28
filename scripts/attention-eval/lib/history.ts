@@ -54,6 +54,7 @@ export type HistoricalExample = {
 /** A few transcripts run to hundreds of megabytes; those are left out. */
 export const MAX_TRANSCRIPT_BYTES = 64 * 1024 * 1024;
 const PARALLEL = 8;
+const TERMINAL_ORIGINATORS = new Set(["codex-tui", "codex_cli_rs"]);
 const STATES = ["active", "waiting", "ready", "failed"] as const;
 
 type LeftOut = Record<string, number>;
@@ -62,7 +63,12 @@ function count(leftOut: LeftOut, reason: string, n = 1): void {
 	leftOut[reason] = (leftOut[reason] ?? 0) + n;
 }
 
-type SourceFile = { path: string; size: number; mtimeMs: number };
+type SourceFile = {
+	path: string;
+	size: number;
+	mtimeMs: number;
+	birthtimeMs: number;
+};
 /** The files named after each conversation ID. */
 type Listing = Map<string, SourceFile[]>;
 
@@ -89,10 +95,11 @@ async function listFiles(
 	const add = async (folder: string, name: string, id: string) => {
 		if (!isConversationId(id)) return;
 		const path = join(folder, name);
-		const { size, mtimeMs } = await stat(path);
+		const { size, mtimeMs, birthtimeMs } = await stat(path);
+		const file = { path, size, mtimeMs, birthtimeMs };
 		const of = listing.get(id);
-		if (of) of.push({ path, size, mtimeMs });
-		else listing.set(id, [{ path, size, mtimeMs }]);
+		if (of) of.push(file);
+		else listing.set(id, [file]);
 	};
 	const walk = async (folder: string, depth: number): Promise<void> => {
 		for (const entry of await entriesOf(folder)) {
@@ -137,6 +144,8 @@ type Parsed =
 			records: TranscriptRecord[];
 			/** The CLI version of the turn that started with this prompt. */
 			versionOf: (turnId: string) => string | null;
+			/** Whether a terminal showed the turn; null when nothing says. */
+			interactive: (turnId: string) => boolean | null;
 	  }
 	| { ok: false; reason: string };
 
@@ -145,13 +154,16 @@ const unverified: Parsed = { ok: false, reason: "identity not verified" };
 function parseClaude(text: string, id: string): Parsed {
 	const parsed = parseClaudeTranscript(text, id);
 	if (!parsed.ok || parsed.identified !== true) return unverified;
-	const versions = new Map(
-		jsonLines(text).map((r) => [r.uuid, asString(r.version)]),
-	);
+	const lines = new Map(jsonLines(text).map((r) => [r.uuid, r]));
 	return {
 		ok: true,
 		records: parsed.records,
-		versionOf: (turnId) => versions.get(turnId) ?? null,
+		versionOf: (turnId) => asString(lines.get(turnId)?.version),
+		// A resumed conversation can change hands, so each prompt says its own.
+		interactive: (turnId) => {
+			const entrypoint = asString(lines.get(turnId)?.entrypoint);
+			return entrypoint === null ? null : entrypoint === "cli";
+		},
 	};
 }
 
@@ -169,12 +181,23 @@ function parseCodex(text: string, id: string): Parsed {
 	const parsed = parseCodexRollout(text, id);
 	if (!parsed.ok) return unverified;
 	const version = asString(meta.cli_version);
-	return { ok: true, records: parsed.records, versionOf: () => version };
+	// Turn records name no source: the one that started the rollout decides.
+	const originator = asString(meta.originator);
+	const shown =
+		originator === null
+			? null
+			: TERMINAL_ORIGINATORS.has(originator) && meta.source !== "exec";
+	return {
+		ok: true,
+		records: parsed.records,
+		versionOf: () => version,
+		interactive: () => shown,
+	};
 }
 
 /**
  * One example per turn whose reply the runtime would have accepted, had it
- * looked when the next turn began.
+ * looked when the next turn began, with the prompt each came from.
  */
 function examplesOf(
 	provider: AttentionProvider,
@@ -182,7 +205,7 @@ function examplesOf(
 	parsed: Extract<Parsed, { ok: true }>,
 	endedBeforeMs: number,
 	leftOut: LeftOut,
-): HistoricalExample[] {
+): Found[] {
 	const { records } = parsed;
 	const starts = records.flatMap((r, i) =>
 		r.kind === "turn-start" ? [i] : [],
@@ -192,10 +215,17 @@ function examplesOf(
 		.digest("hex")
 		.slice(0, 12);
 	const earlier: TranscriptRecord[] = [];
-	const examples: HistoricalExample[] = [];
+	const examples: Found[] = [];
 	for (const [n, from] of starts.entries()) {
 		const own = records.slice(from, starts[n + 1] ?? records.length);
 		const start = own[0] as Extract<TranscriptRecord, { kind: "turn-start" }>;
+		const shown =
+			start.turnId === null ? true : parsed.interactive(start.turnId);
+		if (shown !== true) {
+			earlier.push(start);
+			count(leftOut, `turn: ${whyNotShown(shown)}`);
+			continue;
+		}
 		const reply = selectReply([...earlier, ...own], {
 			generation: 0,
 			turn: 0,
@@ -217,7 +247,7 @@ function examplesOf(
 				r.kind === "self-report" && r.turnId === start.turnId ? [r.state] : [],
 			)
 			.at(-1);
-		examples.push({
+		const example: HistoricalExample = {
 			caseId: `${provider}-${hash}-t${n + 1}`,
 			provider,
 			conversationId,
@@ -226,13 +256,23 @@ function examplesOf(
 			reply: reply.text,
 			cliVersion: parsed.versionOf(start.turnId) ?? "unknown",
 			selfReport: STATES.find((state) => state === reported) ?? null,
-		});
+		};
+		examples.push({ example, promptId: start.turnId });
 	}
 	return examples;
 }
 
+type Found = { example: HistoricalExample; promptId: string };
+
 type Conversation = {
-	examples: HistoricalExample[];
+	found: Found[];
+	/**
+	 * The prompts a copy of this conversation would hold too. Codex has none:
+	 * its parser already drops what a fork inherited.
+	 */
+	prompts: string[];
+	/** When the file was created and last written. */
+	age: [number, number];
 	/** Why the file, or some of its turns, give no example. */
 	leftOut: LeftOut;
 };
@@ -246,7 +286,7 @@ async function readConversation(
 	const leftOut: LeftOut = {};
 	const none = (reason: string) => {
 		count(leftOut, `conversation: ${reason}`);
-		return { examples: [], leftOut };
+		return { found: [], prompts: [], age: [0, 0], leftOut } as Conversation;
 	};
 	const [file, second] = files ?? [];
 	if (!file) return none("not found");
@@ -261,9 +301,23 @@ async function readConversation(
 	const parsed =
 		provider === "claude" ? parseClaude(text, id) : parseCodex(text, id);
 	if (!parsed.ok) return none(parsed.reason);
-	const examples = examplesOf(provider, id, parsed, endedBeforeMs, leftOut);
-	return { examples, leftOut };
+	const prompts = parsed.records.flatMap((r) =>
+		r.kind === "turn-start" && r.turnId !== null ? [r.turnId] : [],
+	);
+	const shown = prompts.map(parsed.interactive);
+	if (shown.length > 0 && !shown.includes(true)) {
+		return none(whyNotShown(shown.includes(false) ? false : null));
+	}
+	return {
+		found: examplesOf(provider, id, parsed, endedBeforeMs, leftOut),
+		prompts: provider === "claude" ? prompts : [],
+		age: [file.birthtimeMs, file.mtimeMs],
+		leftOut,
+	};
 }
+
+const whyNotShown = (shown: false | null) =>
+	shown === false ? "headless" : "interactivity not recorded";
 
 async function inBatches<T, R>(
 	items: readonly T[],
@@ -275,26 +329,56 @@ async function inBatches<T, R>(
 	}
 }
 
-/** The most recently written conversations that hold a completed reply. */
+/** The conversations that share each prompt more than one of them holds. */
+function sharing(prompts: ReadonlyMap<string, readonly string[]>): string[][] {
+	const holders = new Map<string, Set<string>>();
+	for (const [id, of] of prompts) {
+		for (const prompt of of) {
+			const held = holders.get(prompt);
+			if (held) held.add(id);
+			else holders.set(prompt, new Set([id]));
+		}
+	}
+	const groups = new Map(
+		[...holders.values()]
+			.filter((held) => held.size > 1)
+			.map((held) => {
+				const ids = [...held].sort();
+				return [ids.join(), ids];
+			}),
+	);
+	return [...groups.values()];
+}
+
+/**
+ * The most recently written conversations that hold a completed reply, and
+ * which of them are copies of one another in part.
+ */
 export async function discoverConversations(
 	home: string,
 	provider: AttentionProvider,
 	o: { limit: number; endedBeforeMs: number },
-): Promise<{ conversations: string[]; leftOut: LeftOut }> {
+): Promise<{
+	conversations: string[];
+	leftOut: LeftOut;
+	together: string[][];
+}> {
 	const newest = (files: readonly SourceFile[]) =>
 		Math.max(...files.map((f) => f.mtimeMs));
 	const listed = [...(await listFiles(home, provider))].sort(
 		([a, x], [b, y]) => newest(y) - newest(x) || a.localeCompare(b),
 	);
 	const conversations: string[] = [];
+	const prompts = new Map<string, string[]>();
 	const leftOut: LeftOut = {};
 	await inBatches(
 		listed,
 		(results: readonly (Conversation & { id: string })[]) => {
 			for (const result of results) {
 				if (conversations.length >= o.limit) return true;
-				if (result.examples.length > 0) {
+				if (result.found.length > 0) {
 					conversations.push(result.id);
+					prompts.set(result.id, result.prompts);
 					continue;
 				}
 				// The reason a whole file was passed over, not its turns' reasons.
@@ -313,10 +397,13 @@ export async function discoverConversations(
 			...(await readConversation(provider, id, files, o.endedBeforeMs)),
 		}),
 	);
-	return { conversations, leftOut };
+	return { conversations, leftOut, together: sharing(prompts) };
 }
 
-/** The named conversations' examples, in the order given. */
+/**
+ * The named conversations' examples, in the order given. A copied reply is
+ * kept only in the oldest file that holds it.
+ */
 export async function readHistory(
 	home: string,
 	provider: AttentionProvider,
@@ -324,13 +411,13 @@ export async function readHistory(
 	endedBeforeMs = Number.POSITIVE_INFINITY,
 ): Promise<{ examples: HistoricalExample[]; leftOut: LeftOut }> {
 	const listing = await listFiles(home, provider);
-	const examples: HistoricalExample[] = [];
+	const read: Conversation[] = [];
 	const leftOut: LeftOut = {};
 	await inBatches(
 		conversations,
 		(results: readonly Conversation[]) => {
 			for (const result of results) {
-				for (const example of result.examples) examples.push(example);
+				read.push(result);
 				for (const [reason, n] of Object.entries(result.leftOut)) {
 					count(leftOut, reason, n);
 				}
@@ -339,6 +426,21 @@ export async function readHistory(
 		},
 		(id) => readConversation(provider, id, listing.get(id), endedBeforeMs),
 	);
+	const originals = new Map<string, Found>();
+	for (const { found } of [...read].sort(
+		(a, b) => a.age[0] - b.age[0] || a.age[1] - b.age[1],
+	)) {
+		for (const one of found) {
+			const key = provider === "claude" ? one.promptId : one.example.caseId;
+			if (!originals.has(key)) originals.set(key, one);
+		}
+	}
+	const kept = new Set(originals.values());
+	const all = read.flatMap((c) => c.found);
+	const examples = all.flatMap((one) => (kept.has(one) ? [one.example] : []));
+	if (examples.length < all.length) {
+		count(leftOut, "turn: copied", all.length - examples.length);
+	}
 	return { examples, leftOut };
 }
 
@@ -375,6 +477,7 @@ export async function historySplit(o: {
 	// Refused again when writing; this spares the scan.
 	if (existsSync(o.file)) throw new Error(`${o.file} already exists`);
 	const conversations: string[] = [];
+	const together: string[][] = [];
 	const lines: string[] = [];
 	const endedBeforeMs = Date.now();
 	for (const provider of PROVIDERS) {
@@ -383,6 +486,9 @@ export async function historySplit(o: {
 			endedBeforeMs,
 		});
 		conversations.push(...found.conversations.map((id) => keyOf(provider, id)));
+		for (const group of found.together) {
+			together.push(group.map((id) => keyOf(provider, id)));
+		}
 		lines.push(`${provider}: ${found.conversations.length} conversations`);
 		for (const [reason, n] of Object.entries(found.leftOut).sort()) {
 			lines.push(`${provider} left out, ${reason}: ${n}`);
@@ -397,6 +503,7 @@ export async function historySplit(o: {
 		seed: o.seed,
 		conversations,
 		evaluationShare: 0.5,
+		together,
 	});
 	lines.push(
 		`tuning: ${split.tuning.length}, evaluation: ${split.evaluation.length}`,

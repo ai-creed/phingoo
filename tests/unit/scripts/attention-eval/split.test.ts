@@ -51,6 +51,31 @@ describe("createSplit", () => {
 		expect(other.evaluation).not.toEqual(split.evaluation);
 	});
 
+	it("draws keys that belong together as one", () => {
+		const home = makeHome();
+		const together = [
+			["claude:0", "claude:1"],
+			["claude:1", "claude:2"],
+		];
+
+		for (let seed = 0; seed < 20; seed++) {
+			const split = createSplit({
+				file: join(home, `${seed}.json`),
+				seed,
+				conversations: keys("claude", 8),
+				evaluationShare: 0.5,
+				together,
+			});
+			const side = split.evaluation.includes("claude:0")
+				? split.evaluation
+				: split.tuning;
+			expect(side).toEqual(expect.arrayContaining(together.flat()));
+			expect(split.tuning.length + split.evaluation.length).toBe(8);
+			expect(split.evaluation.length).toBeGreaterThanOrEqual(4);
+			expect(split.evaluation.length).toBeLessThanOrEqual(6);
+		}
+	});
+
 	it("refuses to read a file that is missing or damaged", () => {
 		const home = makeHome();
 		expect(() => readSplit(join(home, "none.json"))).toThrow(/no split file/);

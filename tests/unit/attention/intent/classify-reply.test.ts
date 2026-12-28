@@ -1009,11 +1009,11 @@ describe("classifyReply", () => {
 			// A load spike can still land on one size, so measure both again: a
 			// quadratic pattern fails every attempt.
 			let ratio = Number.POSITIVE_INFINITY;
-			for (let attempt = 0; attempt < 5 && ratio >= 10; attempt++) {
+			for (let attempt = 0; attempt < 5 && ratio >= 8; attempt++) {
 				const small = time(250_000);
-				ratio = time(1_000_000) / Math.max(small, 25);
+				ratio = time(1_000_000) / Math.max(small, 10);
 			}
-			expect(ratio).toBeLessThan(10);
+			expect(ratio).toBeLessThan(8);
 		},
 		120_000,
 	);

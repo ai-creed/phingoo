@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	truncateSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +17,7 @@ import {
 	historySplit,
 	loadExamples,
 	MAX_TRANSCRIPT_BYTES,
+	readHistory,
 } from "../../../../scripts/attention-eval/lib/history";
 import { readSplit } from "../../../../scripts/attention-eval/lib/split";
 import {
@@ -25,8 +27,10 @@ import {
 	codex,
 	codexFile,
 	codexText,
+	forked,
 	hash,
 	makeHome,
+	startedBy,
 	type Turn,
 	uuid,
 	write,
@@ -136,6 +140,7 @@ describe("discoverConversations", () => {
 		expect(await discover(home, "claude", 1)).toEqual({
 			conversations: [uuid(2)],
 			leftOut: { "no completed reply": 1 },
+			together: [],
 		});
 		expect((await discover(home, "claude")).conversations).toEqual([
 			uuid(2),
@@ -163,6 +168,7 @@ describe("discoverConversations", () => {
 		expect(await discover(home, "claude")).toEqual({
 			conversations: [uuid(1)],
 			leftOut: { "identity not verified": 1, "over the size limit": 1 },
+			together: [],
 		});
 	});
 
@@ -197,6 +203,7 @@ describe("discoverConversations", () => {
 				"no completed reply": 1,
 				"subagent transcript": 1,
 			},
+			together: [],
 		});
 	});
 
@@ -204,7 +211,133 @@ describe("discoverConversations", () => {
 		expect(await discover(makeHome(), "claude")).toEqual({
 			conversations: [],
 			leftOut: {},
+			together: [],
 		});
+	});
+});
+
+describe("headless runs", () => {
+	const turns = [{ reply: DONE }];
+
+	it("leaves out Claude runs that no terminal showed", async () => {
+		const home = makeHome();
+		claude(home, uuid(1), turns);
+		for (const [n, entrypoint] of [
+			[2, "sdk-cli"],
+			[3, "remote-control"],
+			[4, null],
+		] as const) {
+			write(
+				claudeFile(home, uuid(n)),
+				startedBy(entrypoint, claudeText(uuid(n), turns)),
+			);
+		}
+
+		expect(await discover(home, "claude")).toEqual({
+			conversations: [uuid(1)],
+			leftOut: { headless: 2, "interactivity not recorded": 1 },
+			together: [],
+		});
+	});
+
+	it("counts a resumed Claude conversation turn by turn", async () => {
+		const home = makeHome();
+		const later = claudeText(
+			uuid(1),
+			[{ reply: ASKS }],
+			Date.UTC(2021, 0, 1),
+		).replaceAll(`${uuid(1)}-`, "later-");
+		write(
+			claudeFile(home, uuid(1)),
+			startedBy("sdk-cli", claudeText(uuid(1), turns)) + later,
+		);
+
+		const { examples, leftOut } = await readHistory(home, "claude", [uuid(1)]);
+
+		expect(examples.map((e) => [e.turn, e.reply])).toEqual([[2, ASKS]]);
+		expect(leftOut).toEqual({ "turn: headless": 1 });
+	});
+
+	it("leaves out Codex rollouts that no terminal showed", async () => {
+		const home = makeHome();
+		codex(home, uuid(1), turns);
+		for (const [n, meta] of [
+			[2, { source: "exec", originator: "codex_exec" }],
+			[3, { source: "vscode", originator: "codex_vscode" }],
+			[4, { source: undefined, originator: undefined }],
+		] as const) {
+			write(codexFile(home, uuid(n)), codexText(uuid(n), turns, meta));
+		}
+
+		expect(await discover(home, "codex")).toEqual({
+			conversations: [uuid(1)],
+			leftOut: { headless: 2, "interactivity not recorded": 1 },
+			together: [],
+		});
+	});
+});
+
+describe("copied turns", () => {
+	const shared = [{ reply: DONE, report: "ready" }];
+
+	/** uuid(1), and uuid(2) forked from it with one more turn of its own. */
+	async function forkedHome() {
+		const home = makeHome();
+		const original = claudeText(uuid(1), shared);
+		write(claudeFile(home, uuid(1)), original);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		write(
+			claudeFile(home, uuid(2)),
+			forked(uuid(1), uuid(2), original) +
+				claudeText(uuid(2), [{ reply: ASKS }], Date.UTC(2021, 0, 1)),
+		);
+		// The original goes on being written after the fork.
+		const later = Date.now() / 1000 + 60;
+		utimesSync(claudeFile(home, uuid(1)), later, later);
+		return home;
+	}
+
+	it("counts a copied reply once, where it is original", async () => {
+		const home = await forkedHome();
+
+		const { examples, leftOut } = await readHistory(home, "claude", [
+			uuid(2),
+			uuid(1),
+		]);
+
+		expect(examples.map((e) => [e.conversationId, e.reply])).toEqual([
+			[uuid(2), ASKS],
+			[uuid(1), DONE],
+		]);
+		expect(leftOut).toEqual({ "turn: copied": 1 });
+	});
+
+	it("keeps conversations that share a prompt on one side", async () => {
+		const home = await forkedHome();
+		for (const n of [3, 4, 5]) claude(home, uuid(n), [{ reply: DONE }]);
+		for (let seed = 0; seed < 8; seed++) {
+			const file = join(home, `split-${seed}.json`);
+			const { split } = await historySplit({ home, file, seed });
+			const side = split.evaluation.includes(`claude:${uuid(1)}`)
+				? split.evaluation
+				: split.tuning;
+			expect(side).toContain(`claude:${uuid(2)}`);
+		}
+	});
+
+	it("neither score nor errors counts a copy twice", async () => {
+		const home = await forkedHome();
+		const keys = [`claude:${uuid(1)}`, `claude:${uuid(2)}`];
+
+		const { input } = await score(home, splitFile(home, { evaluation: keys }));
+		const lines = await historyErrors({
+			home,
+			file: splitFile(home, { tuning: keys }),
+			cli: "claude",
+		});
+
+		expect(input.meta.counts["claude replies"]).toBe(2);
+		expect(lines[0]).toContain("tuning replies: 2,");
 	});
 });
 

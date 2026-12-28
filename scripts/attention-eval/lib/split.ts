@@ -34,15 +34,36 @@ export function shuffled<T>(items: readonly T[], seed: number): T[] {
 
 const exists = (file: string) => new Error(`${file} already exists`);
 
+/** The keys that must share a side, as one list each. */
+function unitsOf(
+	keys: readonly string[],
+	together: readonly (readonly string[])[],
+): string[][] {
+	const units = new Map(keys.map((key) => [key, [key]]));
+	for (const group of together) {
+		const [first, ...rest] = group.flatMap((key) => units.get(key) ?? []);
+		if (first === undefined) continue;
+		const unit = units.get(first) as string[];
+		for (const key of rest) {
+			const other = units.get(key) as string[];
+			if (other === unit) continue;
+			unit.push(...other);
+			for (const moved of other) units.set(moved, unit);
+		}
+	}
+	return [...new Set(units.values())];
+}
+
 /**
  * A key of the form `provider:id` is drawn among its provider's keys, so each
- * provider gets the same share on each side.
+ * provider gets about the same share on each side.
  */
 export function createSplit(o: {
 	file: string;
 	seed: number;
 	conversations: string[];
 	evaluationShare: number;
+	together?: readonly (readonly string[])[];
 }): Split {
 	const groups = new Map<string, string[]>();
 	// Sorted, so membership depends on the set and the seed alone.
@@ -55,10 +76,15 @@ export function createSplit(o: {
 	const tuning: string[] = [];
 	const evaluation: string[] = [];
 	for (const keys of groups.values()) {
-		const drawn = shuffled(keys, o.seed);
-		const held = Math.round(drawn.length * o.evaluationShare);
-		evaluation.push(...drawn.slice(0, held).sort());
-		tuning.push(...drawn.slice(held).sort());
+		const held = Math.round(keys.length * o.evaluationShare);
+		const drawn: string[] = [];
+		const rest: string[] = [];
+		// The last unit drawn may carry the side a little past its share.
+		for (const unit of shuffled(unitsOf(keys, o.together ?? []), o.seed)) {
+			(drawn.length < held ? drawn : rest).push(...unit);
+		}
+		evaluation.push(...drawn.sort());
+		tuning.push(...rest.sort());
 	}
 	const split: Split = {
 		seed: o.seed,
