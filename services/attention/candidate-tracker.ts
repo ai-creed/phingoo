@@ -48,12 +48,14 @@ export class CandidateTracker {
 	private generation = 1;
 	private turn = 0;
 	private turnOpen = false;
-	// A turn has ended or failed, so a later request belongs to another one
-	// even if the work in between was too short to be sampled.
+	// The agent has been at rest (idle, at start-up too, or failed), so a later
+	// request is a turn's, even if its work was too short to be sampled.
 	private rested = false;
 	private endedByIdle = false;
+	// The last thing the screen showed for certain was an agent leaving.
+	private exitOnScreen = false;
 	// One exit reaches us twice, from the screen and from the PTY.
-	private exitSeen = false;
+	private exitCounted = false;
 	private terminalGone = false;
 	private disposed = false;
 	private sampleAt: number | null = null;
@@ -86,7 +88,7 @@ export class CandidateTracker {
 		if (this.stopped()) return;
 		this.terminalGone = true;
 		this.schedule();
-		if (this.exitSeen) return;
+		if (this.exitCounted) return;
 		this.startGeneration();
 		this.publish("unknown", "terminal.exit", this.deps.clock.now());
 	}
@@ -95,8 +97,15 @@ export class CandidateTracker {
 	noteRebound(): void {
 		if (this.stopped()) return;
 		this.startGeneration();
-		this.exitSeen = false;
-		this.stabilizer = new ScreenStabilizer(this.deps.reader.settle);
+		// A PTY exit from here on ends the new conversation.
+		this.exitCounted = false;
+		// The old exit hint stays up until the next agent draws over it, and a
+		// new stabilizer would report it as another exit.
+		if (this.exitOnScreen) {
+			this.stabilizer.observe(null, this.deps.clock.now());
+		} else {
+			this.stabilizer = new ScreenStabilizer(this.deps.reader.settle);
+		}
 		this.requestSample(SAMPLE_INTERVAL_MS);
 		this.schedule();
 		this.publish("unknown", "conversation.rebound", this.deps.clock.now());
@@ -161,7 +170,8 @@ export class CandidateTracker {
 	}
 
 	private apply({ state, rule, since }: ScreenChange): void {
-		this.exitSeen = state === "exited";
+		this.exitOnScreen = state === "exited";
+		this.exitCounted = this.exitOnScreen;
 		switch (state) {
 			case "working":
 				this.openTurn();

@@ -55,6 +55,18 @@ const UNNAMED_DIALOG = screen(
 );
 const BLANK: ScreenFrame = { ...IDLE.claude, lines: [], title: null };
 
+/** `next` drawn under what `before` left on the screen. */
+function below(before: ScreenFrame, next: ScreenFrame): ScreenFrame {
+	const kept = before.lines.join("\n").trimEnd().split("\n");
+	const lines = [...kept, ...next.lines];
+	return {
+		...next,
+		lines,
+		rows: lines.length,
+		cursorRow: kept.length + next.cursorRow,
+	};
+}
+
 function harness(provider: AttentionProvider, startedAt: number = 0) {
 	const clock = virtualClock(startedAt);
 	const verdicts: AttentionVerdict[] = [];
@@ -212,7 +224,7 @@ describe("CandidateTracker late wakes and missing frames", () => {
 	it("output after a missed deadline does not move it", () => {
 		const h = harness("claude");
 		h.tracker.noteOutput();
-		h.clock.setTimer(() => {}, 0);
+		h.clock.setTimer(() => h.tracker.noteOutput(), 0);
 		h.clock.jumpTo(50_000);
 		expect(h.samples).toMatchObject([{ dueAt: 100, at: 50_000 }]);
 	});
@@ -534,6 +546,82 @@ describe("CandidateTracker exit and rebinding", () => {
 		h.tracker.noteRebound();
 		h.tracker.noteRebound();
 		expect(h.verdicts.map((v) => v.generation)).toEqual([2, 3]);
+	});
+});
+
+describe("CandidateTracker rebinding after an exit", () => {
+	it.each(PROVIDERS)("does not report that exit again: %s", (provider) => {
+		const h = harness(provider);
+		h.paint(WORKING[provider]);
+		h.paint(EXITED[provider]);
+		h.tracker.noteRebound();
+		h.clock.advanceTo(h.clock.now() + 1_000);
+		h.tracker.noteRebound();
+		h.clock.advanceTo(h.clock.now() + 1_000);
+		expect(h.paint(IDLE[provider])).toMatchObject({
+			state: "idle",
+			generation: 4,
+		});
+		expect(h.verdicts.map((v) => [v.state, v.generation])).toEqual([
+			["working", 1],
+			["unknown", 2],
+			["unknown", 3],
+			["unknown", 4],
+			["idle", 4],
+		]);
+	});
+
+	it.each(PROVIDERS)(
+		"takes a new agent drawn before the exit screen is read again: %s",
+		(provider) => {
+			const h = harness(provider);
+			h.paint(EXITED[provider]);
+			h.tracker.noteRebound();
+			expect(h.paint(APPROVAL[provider])).toMatchObject({
+				state: "explicit-waiting",
+				generation: 3,
+			});
+		},
+	);
+
+	it.each(PROVIDERS)(
+		"keeps one generation while the old exit line is above the new agent: %s",
+		(provider) => {
+			const command: ScreenFrame = {
+				...BLANK,
+				lines: ["$ resume"],
+				cursorRow: 0,
+			};
+			const starting = below(EXITED[provider], command);
+			expect(readerFor(provider).read(starting).state).toBe("exited");
+
+			const h = harness(provider);
+			h.paint(EXITED[provider]);
+			h.tracker.noteRebound();
+			h.paint(starting);
+			expect(h.paint(below(starting, IDLE[provider]))).toMatchObject({
+				state: "idle",
+				generation: 3,
+			});
+		},
+	);
+
+	it.each([
+		["before the new agent settles", false],
+		["after the new agent settled", true],
+	])("a PTY exit ends the new binding %s", (_, settled) => {
+		const h = harness("claude");
+		h.paint(EXITED.claude);
+		h.tracker.noteRebound();
+		h.clock.advanceTo(h.clock.now() + 1_000);
+		if (settled) h.paint(IDLE.claude);
+		h.tracker.noteExit();
+		expect(h.tracker.current()).toMatchObject({
+			state: "unknown",
+			rule: "terminal.exit",
+			generation: 4,
+		});
+		expect(h.clock.pendingTimers()).toBe(0);
 	});
 });
 

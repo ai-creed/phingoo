@@ -1,4 +1,4 @@
-import type { AttentionClock } from "../../../services/attention/candidate-tracker";
+import type { AttentionClock } from "../../../services/attention/candidate-tracker.js";
 
 export type VirtualClock = AttentionClock & {
 	/** Runs the timers due by `time` in time order, each at its own deadline. */
