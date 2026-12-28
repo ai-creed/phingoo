@@ -1,5 +1,10 @@
 // Turns scores into the report. It prints only IDs, counts and the names of
 // rules and states, so a report can be shared without sharing a screen.
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { z } from "zod";
+
 import type { AttentionProvider } from "../../../services/attention/types.js";
 import { decide, MINIMUM_EVIDENCE, type Outcome } from "./decide.js";
 import {
@@ -158,7 +163,14 @@ const COLUMNS: [string, (r: ReportRow) => string | number][] = [
 	["Unlabelled", (r) => r.score.unlabelled],
 	["Unscored", (r) => r.score.unscoredPredictions],
 	["Coverage", (r) => `${(r.score.coverageMs / 1_000).toFixed(1)} s`],
-	["Precision", (r) => percent(r.score.truePositives, r.score.predicted)],
+	[
+		"Precision",
+		(r) =>
+			// Null also where right claims count but wrong ones cannot be told.
+			r.score.precision === null
+				? "n/a"
+				: percent(r.score.truePositives, r.score.predicted),
+	],
 	["Recall", (r) => percent(r.score.truePositives, r.score.labelled)],
 	[
 		"p95 delay",
@@ -283,4 +295,192 @@ export function buildReport(i: ReportInput): {
 } {
 	const scores = allRows(i);
 	return { scores, markdown: toMarkdown(i, scores) };
+}
+
+/** Writes `report.json`, which `mergeReports` reads, and `report.md`. */
+export async function writeReport(
+	out: string,
+	input: ReportInput,
+): Promise<{ scores: ReportRow[]; markdown: string }> {
+	const { scores, markdown } = buildReport(input);
+	const { rows: _unjudged, ...rest } = input;
+	await mkdir(out, { recursive: true });
+	await writeFile(
+		join(out, "report.json"),
+		`${JSON.stringify({ ...rest, scores }, null, "\t")}\n`,
+	);
+	await writeFile(join(out, "report.md"), markdown);
+	return { scores, markdown };
+}
+
+const count = z.number();
+/** What the merged report reads of a `report.json`. */
+const STORED = z.object({
+	meta: z.object({
+		sourceRevision: z.string(),
+		corpusCommit: z.string().nullable(),
+	}),
+	scores: z.array(
+		z.object({
+			provider: z.enum(["claude", "codex"]),
+			capability: z.enum([
+				...["working", "explicit-waiting", "conversational-waiting"],
+				...["ready", "failed"],
+			] as const),
+			variant: z.enum([
+				...["candidate", "regex-shipped", "regex-last-only"],
+				"self-report",
+			] as const),
+			labelSource: z.enum(["recording", "self-report", "model"]),
+			cliVersions: z.array(z.string()),
+			outcome: z.enum([
+				...["eligible", "below threshold", "insufficient evidence"],
+			] as const),
+			score: z.object({
+				labelled: count,
+				predicted: count,
+				truePositives: count,
+				falsePositives: count,
+				misses: count,
+				abstentions: count,
+				uncertain: count,
+				unlabelled: count,
+				unscoredPredictions: count,
+				coverageMs: count,
+				precision: count.nullable(),
+				recall: count.nullable(),
+				p95DelayMs: count.nullable(),
+				timedMatches: count,
+				untimedMatches: count,
+				missedCaseIds: z.array(z.string()),
+			}),
+		}),
+	),
+	limitations: z.array(z.string()),
+	tables: z
+		.array(
+			z.object({
+				title: z.string(),
+				columns: z.array(z.string()),
+				rows: z.array(z.array(z.union([z.string(), z.number()]))),
+			}),
+		)
+		.optional(),
+});
+
+type Stored = z.infer<typeof STORED> & { folder: string };
+
+/** The tables that say what a run left out. */
+const LEFT_OUT = ["Skipped sessions", "Left out"];
+
+/** Every folder below `dir`; a link is not followed. */
+function foldersIn(dir: string): string[] {
+	const inside = readdirSync(dir, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.flatMap((entry) => foldersIn(join(dir, entry.name)));
+	return [dir, ...inside];
+}
+
+function folderSection(r: Stored): string[] {
+	const missed = r.scores.filter((s) => s.score.missedCaseIds.length > 0);
+	return [
+		"",
+		`## Folder: ${r.folder}`,
+		"",
+		`- Source revision: ${r.meta.sourceRevision}`,
+		`- Corpus commit: ${r.meta.corpusCommit ?? "not recorded"}`,
+		"",
+		"### Limitations",
+		"",
+		...r.limitations.map((limitation) => `- ${limitation}`),
+		...(r.tables ?? [])
+			.filter((t) => LEFT_OUT.includes(t.title))
+			.flatMap((t) => [
+				"",
+				`### ${t.title}`,
+				"",
+				...markdownTable(t.columns, t.rows),
+			]),
+		...(missed.length === 0
+			? []
+			: [
+					"",
+					"### Missed case IDs",
+					"",
+					...missed.map(
+						(s) =>
+							`- ${s.provider} ${s.capability}, ${s.variant} (${s.labelSource}): ${s.score.missedCaseIds.join(", ")}`,
+					),
+				]),
+	];
+}
+
+/**
+ * Sets the rows of every `report.json` below `in` side by side. Nothing is
+ * added up: the folders may share examples and do not share label sources.
+ */
+export function mergeReports(o: { in: string; out: string }): {
+	markdown: string;
+	skipped: { folder: string; reason: string }[];
+} {
+	const nothing = () => new Error(`no report.json of this tool below ${o.in}`);
+	if (!existsSync(o.in)) throw nothing();
+	// A report already merged there is not one of the inputs.
+	const own = existsSync(o.out) ? realpathSync(o.out) : null;
+	const reports: Stored[] = [];
+	const skipped: { folder: string; reason: string }[] = [];
+	for (const dir of foldersIn(o.in)) {
+		const file = join(dir, "report.json");
+		if (realpathSync(dir) === own || !existsSync(file)) continue;
+		const folder = relative(o.in, dir) || ".";
+		let json: unknown;
+		try {
+			json = JSON.parse(readFileSync(file, "utf8"));
+		} catch {
+			skipped.push({ folder, reason: "damaged" });
+			continue;
+		}
+		const stored = STORED.safeParse(json);
+		if (stored.success) reports.push({ ...stored.data, folder });
+		else skipped.push({ folder, reason: "not a report of this tool" });
+	}
+	if (reports.length === 0) throw nothing();
+	reports.sort((a, b) => a.folder.localeCompare(b.folder));
+	skipped.sort((a, b) => a.folder.localeCompare(b.folder));
+
+	const order = (r: ReportRow) => [
+		PROVIDERS.indexOf(r.provider),
+		CAPABILITIES.indexOf(r.capability),
+		SOURCES.indexOf(r.labelSource),
+	];
+	// The folders are sorted already, and the sort keeps their order.
+	const rows = reports
+		.flatMap((r) => r.scores.map((row) => ({ row, folder: r.folder })))
+		.sort((a, b) => {
+			const [x, y] = [order(a.row), order(b.row)];
+			const at = x.findIndex((value, k) => value !== y[k]);
+			return at < 0 ? 0 : x[at] - y[at];
+		});
+	const markdown = [
+		"# Attention detection evaluation: all reports",
+		"",
+		"No capability is promoted. These rows only compare: nothing in the app reads them.",
+		"Each row is one report's own. Nothing is added up across folders.",
+		"",
+		...markdownTable(
+			[...COLUMNS.map(([name]) => name), "Folder"],
+			rows.map((r) => [...COLUMNS.map(([, cell]) => cell(r.row)), r.folder]),
+		),
+		...reports.flatMap(folderSection),
+		...(skipped.length === 0
+			? []
+			: [
+					"",
+					"## Skipped reports",
+					"",
+					...skipped.map((s) => `- ${s.folder}: ${s.reason}`),
+				]),
+		"",
+	].join("\n");
+	return { markdown, skipped };
 }

@@ -8,7 +8,7 @@
 // Claude.
 import { createHash } from "node:crypto";
 import { type Dirent, existsSync } from "node:fs";
-import { mkdir, open, readdir, stat, writeFile } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { isConversationId } from "../../../services/attention/conversation/resume-form.js";
@@ -44,7 +44,7 @@ import {
 } from "./labeller.js";
 import type { PredictedEntry } from "./replay.js";
 import {
-	buildReport,
+	writeReport,
 	PROVIDERS,
 	type ReportInput,
 	type ReportRow,
@@ -1012,15 +1012,7 @@ export async function historyScore(o: {
 			},
 		],
 	};
-	const { scores, markdown } = buildReport(input);
-	const { rows: _unjudged, ...rest } = input;
-	await mkdir(o.out, { recursive: true });
-	await writeFile(
-		join(o.out, "report.json"),
-		`${JSON.stringify({ ...rest, scores }, null, "\t")}\n`,
-	);
-	await writeFile(join(o.out, "report.md"), markdown);
-	return { input, scores, markdown };
+	return { input, ...(await writeReport(o.out, input)) };
 }
 
 /** Sessions run at once, and failures in a row that end the run. */

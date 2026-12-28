@@ -20,7 +20,7 @@ export type PredictedEntry = {
 	rule: string;
 };
 
-function capabilityOf({
+export function capabilityOf({
 	state,
 	rule,
 }: AttentionVerdict): PredictedEntry["capability"] {

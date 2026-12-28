@@ -16,8 +16,9 @@ import {
 	historyScore,
 	historySplit,
 } from "./lib/history.js";
+import { liveInput } from "./lib/live.js";
 import { preserveCorpus, verifyCorpus } from "./lib/preserve.js";
-import { buildReport } from "./lib/report.js";
+import { mergeReports, writeReport } from "./lib/report.js";
 
 type Command = {
 	usage: string;
@@ -84,25 +85,14 @@ const replay: Command = {
 			console.error(`usage: ${replay.usage}`);
 			return 1;
 		}
-		if (isInsideGitWorktree(out)) {
-			throw new Error(
-				`refusing to write a report inside a Git worktree: ${out}`,
-			);
-		}
+		refuseInsideGit(out);
 		const input = await evaluateCorpus({
 			corpus,
 			split,
 			provider: cli,
 			recordingCpus,
 		});
-		const { scores, markdown } = buildReport(input);
-		const { rows: _unjudged, ...rest } = input;
-		await mkdir(out, { recursive: true });
-		await writeFile(
-			join(out, "report.json"),
-			`${JSON.stringify({ ...rest, scores }, null, "\t")}\n`,
-		);
-		await writeFile(join(out, "report.md"), markdown);
+		await writeReport(out, input);
 		console.log(join(out, "report.md"));
 		return 0;
 	},
@@ -211,7 +201,60 @@ const history: Command = {
 	},
 };
 
-const commands: Record<string, Command> = { preserve, replay, history };
+function refuseInsideGit(out: string): void {
+	if (isInsideGitWorktree(out)) {
+		throw new Error(`refusing to write a report inside a Git worktree: ${out}`);
+	}
+}
+
+const live: Command = {
+	usage: "live --capture <dir> --out <dir>",
+	async run(args) {
+		const { values } = parseArgs({
+			args,
+			options: { capture: { type: "string" }, out: { type: "string" } },
+		});
+		const { capture, out } = values;
+		if (!capture || !out) {
+			console.error(`usage: ${live.usage}`);
+			return 1;
+		}
+		refuseInsideGit(out);
+		await writeReport(out, liveInput(capture));
+		console.log(join(out, "report.md"));
+		return 0;
+	},
+};
+
+const report: Command = {
+	usage: "report --in <dir> --out <dir>",
+	async run(args) {
+		const { values } = parseArgs({
+			args,
+			options: { in: { type: "string" }, out: { type: "string" } },
+		});
+		const { in: from, out } = values;
+		if (!from || !out) {
+			console.error(`usage: ${report.usage}`);
+			return 1;
+		}
+		refuseInsideGit(out);
+		const { markdown, skipped } = mergeReports({ in: from, out });
+		await mkdir(out, { recursive: true });
+		await writeFile(join(out, "report.md"), markdown);
+		for (const s of skipped) console.log(`skipped ${s.folder}: ${s.reason}`);
+		console.log(join(out, "report.md"));
+		return 0;
+	},
+};
+
+const commands: Record<string, Command> = {
+	preserve,
+	replay,
+	history,
+	live,
+	report,
+};
 
 const [name = "", ...args] = process.argv.slice(2);
 // `hasOwn`, so that a name like `toString` is unknown too.

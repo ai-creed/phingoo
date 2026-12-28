@@ -14,6 +14,7 @@ import type {
 	AttentionVerdict,
 	ScreenFrame,
 } from "../types.js";
+import { byAge, type CaptureName, parseCaptureName } from "./capture-files.js";
 import {
 	type AttentionEvalConfig,
 	captureFolder,
@@ -101,7 +102,6 @@ const nodeFs: CaptureFs = {
 	open: (path, flags, mode) => open(path, flags, mode),
 };
 
-const FILE_NAME = /^events-(\d{4}-\d{2}-\d{2})\.(\d+)\.jsonl$/;
 const FILE_LIMIT = 5 * 1024 * 1024;
 const QUEUE_LIMIT = 1000;
 const HOUR = 60 * 60 * 1000;
@@ -111,7 +111,7 @@ type EventFile = {
 	name: string;
 	size: number;
 	/** Set only for a name the store itself gives, so only these are removed. */
-	own: { date: string; n: number } | null;
+	own: CaptureName | null;
 };
 
 type OwnFile = EventFile & { own: NonNullable<EventFile["own"]> };
@@ -154,7 +154,7 @@ export async function removeExpiredCaptures(
 		const fs = d.fs ?? nodeFs;
 		const now = (d.now ?? Date.now)();
 		for (const name of await fs.readdir(dir)) {
-			const date = FILE_NAME.exec(name)?.[1];
+			const date = parseCaptureName(name)?.date;
 			if (!date || !isExpired(date, now, RETENTION_DAYS)) continue;
 			try {
 				const path = join(dir, name);
@@ -391,12 +391,7 @@ export class CaptureStore {
 				.lstat(join(this.config.dir, name))
 				.catch(unlessMissing);
 			if (!stats?.isFile()) continue;
-			const match = FILE_NAME.exec(name);
-			files.push({
-				name,
-				size: stats.size,
-				own: match && { date: match[1]!, n: Number(match[2]) },
-			});
+			files.push({ name, size: stats.size, own: parseCaptureName(name) });
 		}
 		return files;
 	}
@@ -405,9 +400,7 @@ export class CaptureStore {
 	private ownFiles(files: EventFile[]): OwnFile[] {
 		return files
 			.filter((f): f is OwnFile => f.own !== null)
-			.sort(
-				(a, b) => a.own.date.localeCompare(b.own.date) || a.own.n - b.own.n,
-			);
+			.sort((a, b) => byAge(a.own, b.own));
 	}
 
 	private async remove(name: string): Promise<void> {
