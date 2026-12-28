@@ -1,0 +1,871 @@
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toLiveState } from "../../../../services/attention/shadow/candidate-mapping";
+import { AttentionShadowService } from "../../../../services/attention/shadow/shadow-service";
+import type { AttentionLogEvent } from "../../../../services/diagnostics/agent-attention-logger";
+import { importsOf, ROOT } from "../../helpers/source-scan";
+import { APPROVAL, EXITED, IDLE, WORKING } from "../tracker-harness";
+import { ms } from "../transcript/lines";
+import {
+	drawing,
+	IDS,
+	RESUME,
+	type Shadow,
+	shadow,
+	T1,
+	T2,
+	WORKTREE,
+} from "./shadow-harness";
+
+vi.mock(
+	"../../../../services/attention/conversation/read-turn-reply",
+	async (original) => {
+		const real =
+			await original<
+				typeof import("../../../../services/attention/conversation/read-turn-reply")
+			>();
+		const { counted } = await import("./pending-reads");
+		return {
+			readTurnReply: counted(real.readTurnReply),
+			findStatusCall: counted(real.findStatusCall),
+		};
+	},
+);
+
+const DONE = "Tests passed.";
+const QUESTION = "Which database should the migration target?";
+
+afterEach(() => vi.restoreAllMocks());
+
+/** A published Claude terminal, its conversation bound unless told not to be. */
+async function running(
+	o: { bound?: boolean; random?: () => number } = {},
+): Promise<Shadow> {
+	const h = shadow({ random: o.random });
+	h.open();
+	h.publish();
+	if (o.bound !== false) h.register();
+	await h.advance(500);
+	return h;
+}
+
+/** One turn, from its prompt to the composer and the reply's reading. */
+async function turn(h: Shadow, reply = DONE, id = T1) {
+	await h.show(WORKING.claude, id);
+	const prompt = h.claude.prompt();
+	h.claude.reply(prompt, reply);
+	await h.show(IDLE.claude, id);
+	return h.latest(id);
+}
+
+/** A turn at work, whose transcript holds a status call. */
+async function working(
+	state = "waiting",
+	o: Parameters<typeof running>[0] = {},
+) {
+	const h = await running(o);
+	await h.show(WORKING.claude);
+	const prompt = h.claude.prompt();
+	h.claude.call(prompt, state);
+	return { h, prompt };
+}
+
+const UNBOUND = { state: "unknown", rule: "reply.unbound" };
+const ambiguous = (reason: string) => ({ kind: "ambiguous", reason });
+
+describe("AttentionShadowService terminals", () => {
+	it("tracks a terminal from the published provider", async () => {
+		const h = await running({ bound: false });
+		await h.show(WORKING.claude);
+		expect(h.latest()).toMatchObject({
+			type: "candidate",
+			terminalSessionId: T1,
+			worktreeId: WORKTREE,
+			provider: "claude",
+			state: "working",
+			generation: 1,
+			turn: 1,
+		});
+	});
+
+	it("samples a screen that was there before the publication", async () => {
+		const h = shadow();
+		h.open().write(drawing(APPROVAL.claude));
+		await h.advance(100);
+		h.publish();
+		await h.advance(1_000);
+		expect(h.latest()).toMatchObject({ state: "explicit-waiting" });
+	});
+
+	it("ignores shells, cursor and antigravity", async () => {
+		const h = shadow();
+		const read = vi.spyOn(h.source, "getMirror");
+		h.open();
+		for (const [provider, agentDetected] of [
+			[null, false],
+			["claude", false],
+			["cursor", true],
+			["antigravity", true],
+		] as const) {
+			h.publish(T1, provider, { agentDetected });
+			await h.show(WORKING.claude);
+		}
+		h.service.noteActivity("never-seen");
+		expect(h.records).toEqual([]);
+		expect(read).not.toHaveBeenCalled();
+		expect(h.clock.pendingTimers()).toBe(0);
+	});
+
+	it("republishing one terminal keeps one tracker; two terminals get two", async () => {
+		const h = await running();
+		await h.show(WORKING.claude);
+		h.publish();
+		h.publish();
+		await h.advance(1_000);
+		expect(h.candidates()).toHaveLength(1);
+		h.open(T2);
+		h.publish(T2);
+		await h.show(APPROVAL.claude, T2);
+		expect(h.latest(T2)).toMatchObject({ state: "explicit-waiting" });
+		expect(h.candidates()).toHaveLength(1);
+		h.publish();
+		await turn(h);
+		expect(h.latest()).toMatchObject({
+			state: "ready",
+			generation: 1,
+			turn: 1,
+		});
+	});
+
+	it("a provider change in one shell replaces the tracker", async () => {
+		const h = await running();
+		await turn(h);
+		await h.show(EXITED.claude);
+		h.publish(T1, "codex");
+		await h.show(WORKING.codex);
+		h.codexReply(DONE);
+		await h.show(IDLE.codex);
+		expect(h.latest()).toMatchObject({
+			...UNBOUND,
+			provider: "codex",
+			generation: 1,
+			turn: 1,
+		});
+		h.register(T1, "codex");
+		await h.show(WORKING.codex);
+		h.codexReply(DONE);
+		await h.show(IDLE.codex);
+		expect(h.latest()).toMatchObject({ state: "ready", provider: "codex" });
+	});
+
+	it("noteAgent rejects a worktree that is not the terminal's own", async () => {
+		const h = shadow();
+		h.open();
+		h.publish(T1, "claude", { worktreeId: "wt-other" });
+		await h.show(WORKING.claude);
+		expect(h.records).toEqual([]);
+	});
+
+	it("a publication for a terminal that is gone is ignored", async () => {
+		const h = shadow();
+		h.open();
+		h.sessions.get(T1)!.status = "exited";
+		h.publish();
+		h.publish("never-listed");
+		h.service.noteAgent({
+			worktreeId: WORKTREE,
+			terminalSessionId: null,
+			provider: "claude",
+			agentDetected: true,
+		});
+		await h.show(WORKING.claude);
+		expect(h.records).toEqual([]);
+	});
+
+	it("never takes or disposes the mirror", async () => {
+		const h = await running();
+		const mirror = h.mirrors.get(T1)!;
+		const dispose = vi.spyOn(mirror, "dispose");
+		await h.show(WORKING.claude);
+		h.service.noteTerminalExit(T1);
+		h.service.dispose();
+		expect(h.source).not.toHaveProperty("takeMirror");
+		expect(dispose).not.toHaveBeenCalled();
+		mirror.write("\x1bcstill here");
+		await mirror.drained();
+		expect(mirror.snapshotLineText(0)).toBe("still here");
+	});
+
+	it("the last parsed frame is always sampled", async () => {
+		const h = await running();
+		const { cols, rows } = APPROVAL.claude;
+		h.mirrors.get(T1)!.resize(cols, rows);
+		const drained = vi.spyOn(h.mirrors.get(T1)!, "drained");
+		const chunk = `${"x".repeat(100)}\r\n`.repeat(256);
+		for (let i = 0; i < 199; i++) h.write(T1, chunk);
+		h.write(T1, drawing(APPROVAL.claude));
+		// One wait however many chunks arrive meanwhile.
+		expect(drained).toHaveBeenCalledTimes(1);
+		// Nothing is parsed yet, so no sample may be taken however late it is.
+		h.clock.advanceTo(h.clock.now() + 500);
+		await h.advance(2_000);
+		expect(h.latest()).toMatchObject({ state: "explicit-waiting" });
+	});
+
+	it("waits again for output that arrived during a wait", async () => {
+		const h = await running();
+		const parsed: (() => void)[] = [];
+		h.mirrors.get(T1)!.drained = () =>
+			new Promise<void>((resolve) => parsed.push(resolve));
+		const flush = () => new Promise((resolve) => setImmediate(resolve));
+		h.service.noteActivity(T1);
+		h.service.noteActivity(T1);
+		h.service.noteActivity(T1);
+		await flush();
+		expect(parsed).toHaveLength(1);
+		parsed[0]!();
+		await flush();
+		expect(parsed).toHaveLength(2);
+		parsed[1]!();
+		await flush();
+		expect(parsed).toHaveLength(2);
+	});
+
+	it("a restarted terminal starts clean", async () => {
+		const h = await running();
+		await turn(h);
+		h.exit();
+		expect(h.latest()).toMatchObject({
+			state: "unknown",
+			rule: "terminal.exit",
+		});
+		h.open(T2);
+		h.publish(T2);
+		await h.show(WORKING.claude, T2);
+		expect(h.candidates(T2)).toEqual([
+			expect.objectContaining({ generation: 1, turn: 1, state: "working" }),
+		]);
+		const prompt = h.claude.prompt();
+		h.claude.reply(prompt, DONE);
+		await h.show(IDLE.claude, T2);
+		expect(h.latest(T2)).toMatchObject(UNBOUND);
+		expect(h.clock.pendingTimers()).toBe(0);
+	});
+});
+
+describe("AttentionShadowService bindings", () => {
+	it.each([
+		["a registration", "after"],
+		["a registration", "before"],
+		// After the publication a launch line needs the agent to have left.
+		["a launch line", "before"],
+	])("binds from %s that comes %s the publication", async (from, when) => {
+		const h = shadow();
+		h.open();
+		const name = () => {
+			if (from === "a registration") h.register();
+			else h.service.noteInput(T1, `${RESUME.claude}\r`);
+		};
+		if (when === "before") name();
+		h.publish();
+		if (when === "after") name();
+		await h.advance(500);
+		expect(await turn(h, QUESTION)).toMatchObject({
+			state: "conversational-waiting",
+		});
+	});
+
+	it("a resume line typed into a running agent does not bind", async () => {
+		const h = await running({ bound: false });
+		h.service.noteInput(T1, `${RESUME.claude}\n`);
+		expect(await turn(h)).toMatchObject(UNBOUND);
+	});
+
+	it.each([
+		["is still being typed", [RESUME.claude]],
+		["comes key by key", [...`${RESUME.claude}\r`]],
+		["is one of several lines", [`ls\n${RESUME.claude}\n`]],
+		["does more than resume", [`${RESUME.claude} --fork-session\n`]],
+		["is followed by a fresh start", [`${RESUME.claude}\n`, "claude\n"]],
+	])("a resume line that %s does not bind", async (_, inputs) => {
+		const h = shadow();
+		h.open();
+		for (const data of inputs) h.service.noteInput(T1, data);
+		h.publish();
+		await h.advance(500);
+		expect(await turn(h)).toMatchObject(UNBOUND);
+	});
+
+	it("a launch line binds again once the agent has left", async () => {
+		const h = await running({ bound: false });
+		await h.show(EXITED.claude);
+		h.service.noteInput(T1, `${RESUME.claude}\n`);
+		expect(await turn(h)).toMatchObject({ state: "ready", generation: 2 });
+	});
+
+	it("a fresh start drops the claim of a launch line after an exit", async () => {
+		const h = await running({ bound: false });
+		await h.show(EXITED.claude);
+		h.service.noteInput(T1, `${RESUME.claude}\n`);
+		h.service.noteInput(T1, "claude\n");
+		expect(await turn(h)).toMatchObject(UNBOUND);
+	});
+
+	it("an exit releases the binding", async () => {
+		const h = await running();
+		await turn(h);
+		await h.show(EXITED.claude);
+		expect(await turn(h)).toMatchObject({ ...UNBOUND, generation: 2 });
+	});
+
+	it("another conversation rebinds; the same one changes nothing", async () => {
+		const h = await running();
+		await turn(h);
+		const changes = h.candidates().length;
+		h.register();
+		await h.advance(1_000);
+		expect(h.candidates()).toHaveLength(changes);
+		h.register(T1, "claude", {
+			resumeCommand: "claude --resume 99999999-9999-4999-8999-999999999999",
+		});
+		await h.advance(5_000);
+		expect(h.candidates().slice(changes)[0]).toMatchObject({
+			rule: "conversation.rebound",
+			generation: 2,
+		});
+		expect(h.latest()).toMatchObject({ rule: "reply.not-found" });
+	});
+
+	it.each([
+		["older than the terminal", { reportedAt: ms(0) - 1 }],
+		["for a dead terminal", { dead: true }],
+	])("a registration %s is ignored", async (_, o) => {
+		const h = shadow();
+		h.open();
+		if ("dead" in o) h.sessions.get(T1)!.status = "exited";
+		h.register(T1, "claude", "dead" in o ? {} : o);
+		h.sessions.get(T1)!.status = "running";
+		h.publish();
+		await h.advance(500);
+		expect(await turn(h)).toMatchObject(UNBOUND);
+	});
+
+	it("a registration older than the last exit is ignored", async () => {
+		const h = await running({ bound: false });
+		const before = h.clock.now();
+		await h.show(EXITED.claude);
+		h.register(T1, "claude", { reportedAt: before });
+		expect(await turn(h)).toMatchObject(UNBOUND);
+	});
+
+	it.each([
+		["another worktree", "claude", { worktreeId: "wt-other" }],
+		["another provider", "codex", {}],
+		["no conversation", "claude", { resumeCommand: "codex resume --last" }],
+	] as const)(
+		"a registration for %s is ignored",
+		async (_, provider, extra) => {
+			const h = await running({ bound: false });
+			h.register(T1, provider, extra);
+			expect(await turn(h)).toMatchObject(UNBOUND);
+		},
+	);
+
+	it("a duplicate claim makes both abstain", async () => {
+		const h = await running();
+		expect(await turn(h)).toMatchObject({ state: "ready" });
+		h.open(T2);
+		h.publish(T2);
+		h.register(T2);
+		expect(h.latest()).toMatchObject({
+			state: "unknown",
+			rule: "conversation.rebound",
+		});
+		await h.advance(1_000);
+		expect(h.latest()).toMatchObject({ rule: "reply.duplicate-claim" });
+		expect(await turn(h, DONE, T2)).toMatchObject({
+			rule: "reply.duplicate-claim",
+		});
+		h.exit(T1);
+		expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
+	});
+});
+
+describe("AttentionShadowService records", () => {
+	it("records candidate changes and self-reports with timestamps", async () => {
+		const { h } = await working();
+		const ts = h.clock.now();
+		const logged: AttentionLogEvent = {
+			type: "mcp",
+			ts,
+			worktreeId: WORKTREE,
+			provider: null,
+			state: "waiting",
+			summary: "secret summary",
+			task: "secret task",
+			nextAction: "secret action",
+		};
+		h.service.noteReportedEvent(logged);
+		await h.advance(500);
+		expect(h.of("candidate").at(-1)).toMatchObject({
+			state: "working",
+			ts: expect.any(Number),
+			since: expect.any(Number),
+		});
+		expect(h.of("report")).toEqual([
+			{
+				type: "report",
+				ts,
+				worktreeId: WORKTREE,
+				state: "waiting",
+				attribution: expect.objectContaining({ kind: "confirmed" }),
+			},
+		]);
+		const shown = { state: "ready", source: "mcp", summary: "secret summary" };
+		for (const after of [shown, null]) {
+			const resolution: AttentionLogEvent = {
+				type: "resolution",
+				ts,
+				worktreeId: WORKTREE,
+				processId: null,
+				provider: null,
+				before: null,
+				after,
+			};
+			h.service.noteReportedEvent(resolution);
+		}
+		expect(h.of("shown")).toEqual(
+			[
+				["ready", "mcp"],
+				["none", "none"],
+			].map(([state, source]) => ({
+				type: "shown",
+				ts,
+				worktreeId: WORKTREE,
+				state,
+				source,
+			})),
+		);
+		expect(JSON.stringify(h.records)).not.toContain("secret");
+	});
+
+	it("snapshots transitions, disagreements and random intervals", async () => {
+		const { h } = await working("waiting");
+		expect(h.snapshots("transition")).toHaveLength(1);
+		expect(h.snapshots("transition")[0]!.frame.lines.join("")).not.toBe("");
+		expect(h.snapshots("disagreement")).toEqual([]);
+		await h.report("waiting");
+		await h.report("waiting");
+		expect(h.snapshots("disagreement")).toHaveLength(1);
+		await h.show(APPROVAL.claude);
+		await h.show(WORKING.claude);
+		// The same turn and pair again.
+		expect(h.snapshots("disagreement")).toHaveLength(1);
+		expect(h.snapshots("random")).toEqual([]);
+	});
+
+	it.each([
+		[0, 5],
+		[1, 15],
+	])(
+		"random() %i spaces random snapshots %i minutes apart",
+		async (value, minutes) => {
+			const h = shadow({ random: () => value });
+			h.open();
+			h.publish();
+			const started = h.clock.now();
+			const span = minutes * 60_000;
+			for (const round of [1, 2]) {
+				await h.show(WORKING.claude);
+				expect(h.snapshots("random")).toHaveLength(round - 1);
+				h.clock.advanceTo(started + round * span + round * 2_000);
+				// Due, but nothing new on the screen.
+				await h.advance(100);
+				expect(h.snapshots("random")).toHaveLength(round - 1);
+				await h.show(WORKING.claude);
+				expect(h.snapshots("random")).toHaveLength(round);
+			}
+		},
+	);
+
+	it("records missing frames and timing gaps", async () => {
+		const h = await running();
+		const mirror = h.mirrors.get(T1)!;
+		const gaps = () => h.of("gap").map((g) => [g.kind, g.lateMs]);
+		h.mirrors.delete(T1);
+		h.service.noteActivity(T1);
+		await h.advance(5_000);
+		expect(gaps()).toEqual([["missing-frame", 0]]);
+		h.mirrors.set(T1, mirror);
+		await h.advance(2_000);
+		h.mirrors.delete(T1);
+		h.service.noteActivity(T1);
+		await h.advance(500);
+		expect(gaps()).toHaveLength(2);
+		h.mirrors.set(T1, mirror);
+		await h.advance(2_000);
+		h.write(T1, "more");
+		await h.settle();
+		h.clock.jumpTo(h.clock.now() + 3 * 3_600_000);
+		await h.settle();
+		expect(gaps().at(-1)).toEqual(["late-wake", 3 * 3_600_000 - 100]);
+	});
+
+	it("takes no snapshot without a frame", async () => {
+		const h = shadow();
+		h.open();
+		h.mirrors.delete(T1);
+		h.publish();
+		await h.advance(500);
+		h.exit();
+		expect(h.of("candidate")).toHaveLength(1);
+		expect(h.of("snapshot")).toEqual([]);
+	});
+
+	it("maps candidates onto live states for comparison only", () => {
+		expect(
+			(
+				[
+					"working",
+					"explicit-waiting",
+					"conversational-waiting",
+					"ready",
+					"failed",
+					"idle",
+					"unknown",
+				] as const
+			).map(toLiveState),
+		).toEqual(["active", "waiting", "waiting", "ready", "failed", null, null]);
+	});
+});
+
+describe("AttentionShadowService attribution", () => {
+	it("attributes a report to the one agent whose own transcript holds the call", async () => {
+		const { h } = await working();
+		const started = h.latest()!.since;
+		expect((await h.report("waiting")).attribution).toEqual({
+			kind: "confirmed",
+			terminalSessionId: T1,
+			provider: "claude",
+			conversationId: IDS.claude,
+			generation: 1,
+			turn: 1,
+			turnStartedAt: started,
+		});
+	});
+
+	it("finds a call that is written after the report arrives", async () => {
+		const h = await running();
+		await h.show(WORKING.claude);
+		const prompt = h.claude.prompt();
+		const ts = h.clock.now();
+		h.service.noteReportedEvent({
+			type: "mcp",
+			ts,
+			worktreeId: WORKTREE,
+			state: "ready",
+		});
+		await h.advance(1_600);
+		expect(h.of("report")).toEqual([]);
+		// Written late, but made before the report reached the app.
+		h.claude.call(prompt, "ready", ts);
+		await h.advance(400);
+		expect(h.of("report")).toEqual([
+			expect.objectContaining({
+				ts,
+				attribution: expect.objectContaining({ kind: "confirmed" }),
+			}),
+		]);
+	});
+
+	it.each([
+		["claude", "claude"],
+		["cursor", "cursor"],
+	])(
+		"a silent second %s agent makes a report ambiguous",
+		async (_, provider) => {
+			const { h } = await working();
+			h.open(T2);
+			h.publish(T2, provider);
+			expect((await h.report("waiting")).attribution).toEqual(
+				ambiguous("several-agents"),
+			);
+		},
+	);
+
+	it("an agent that left, or one in another worktree, does not count", async () => {
+		const { h } = await working();
+		h.open(T2);
+		h.publish(T2);
+		await h.show(EXITED.claude, T2);
+		h.open("term-3", "wt-other");
+		expect((await h.report("waiting")).attribution).toMatchObject({
+			kind: "confirmed",
+			terminalSessionId: T1,
+		});
+	});
+
+	it("an unpublished live terminal makes a report ambiguous", async () => {
+		const { h } = await working();
+		h.open(T2);
+		expect((await h.report("waiting")).attribution).toEqual(
+			ambiguous("unpublished-terminal"),
+		);
+		h.publish(T2, null, { agentDetected: false });
+		expect((await h.report("waiting")).attribution).toMatchObject({
+			kind: "confirmed",
+		});
+	});
+
+	it("a report from an agent outside the app is ambiguous", async () => {
+		const h = await running();
+		await h.show(WORKING.claude);
+		h.claude.prompt();
+		h.service.noteReportedEvent({
+			type: "mcp",
+			ts: h.clock.now(),
+			worktreeId: WORKTREE,
+			state: "ready",
+		});
+		await h.advance(1_990);
+		expect(h.of("report")).toEqual([]);
+		await h.advance(10);
+		expect(h.of("report")[0]!.attribution).toEqual(
+			ambiguous("not-in-transcript"),
+		);
+		expect(h.clock.pendingTimers()).toBe(0);
+	});
+
+	it.each([
+		[
+			"no-agent",
+			async () => {
+				const h = shadow();
+				h.open();
+				h.publish(T1, null, { agentDetected: false });
+				return h;
+			},
+		],
+		["unbound", async () => (await working("waiting", { bound: false })).h],
+		[
+			"unbound",
+			async () => {
+				const h = shadow();
+				h.open();
+				h.publish(T1, "cursor");
+				return h;
+			},
+		],
+		["no-open-turn", () => running()],
+	])("a report is %s without waiting", async (reason, arrange) => {
+		const h = await arrange();
+		h.service.noteReportedEvent({
+			type: "mcp",
+			ts: h.clock.now(),
+			worktreeId: WORKTREE,
+			state: "waiting",
+		});
+		await h.settle();
+		expect(h.of("report").map((r) => r.attribution)).toEqual([
+			ambiguous(reason),
+		]);
+	});
+
+	it("two equal reports do not share one status call", async () => {
+		const { h, prompt } = await working();
+		const send = () =>
+			h.service.noteReportedEvent({
+				type: "mcp",
+				ts: h.clock.now(),
+				worktreeId: WORKTREE,
+				state: "waiting",
+			});
+		const kinds = () => h.of("report").map((r) => r.attribution.kind);
+		send();
+		send();
+		await h.advance(5_000);
+		expect(kinds()).toEqual(["confirmed", "ambiguous"]);
+		h.claude.call(prompt, "waiting");
+		send();
+		await h.advance(500);
+		expect(kinds()).toEqual(["confirmed", "ambiguous", "confirmed"]);
+	});
+
+	it.each([
+		[
+			"a rebinding",
+			(h: Shadow) =>
+				h.register(T1, "claude", {
+					resumeCommand: "claude --resume 99999999-9999-4999-8999-999999999999",
+				}),
+		],
+		[
+			"a duplicate claim",
+			(h: Shadow) => {
+				h.open(T2);
+				h.publish(T2);
+				h.register(T2);
+			},
+		],
+		["the terminal's exit", (h: Shadow) => h.exit()],
+	])("%s during the lookup leaves the report unbound", async (_, happen) => {
+		const h = await running();
+		await h.show(WORKING.claude);
+		h.claude.prompt();
+		h.service.noteReportedEvent({
+			type: "mcp",
+			ts: h.clock.now(),
+			worktreeId: WORKTREE,
+			state: "ready",
+		});
+		await h.advance(300);
+		happen(h);
+		await h.advance(2_500);
+		expect(h.of("report").map((r) => r.attribution)).toEqual([
+			ambiguous("unbound"),
+		]);
+	});
+
+	it("a disagreement uses only confirmed reports of the same generation and turn", async () => {
+		const { h, prompt } = await working("ready");
+		// Not in the transcript, so it proves nothing about this terminal.
+		await h.report("failed");
+		expect(h.snapshots("disagreement")).toEqual([]);
+		h.claude.reply(prompt, DONE);
+		await h.show(IDLE.claude);
+		await h.show(WORKING.claude);
+		await h.report("failed");
+		const next = h.claude.prompt();
+		h.claude.call(next, "active");
+		expect((await h.report("active")).attribution).toMatchObject({ turn: 2 });
+		expect(h.snapshots("disagreement")).toEqual([]);
+		h.claude.reply(next, QUESTION);
+		await h.show(IDLE.claude);
+		expect(h.snapshots("disagreement")).toHaveLength(1);
+	});
+
+	it("a report confirmed before the turn end is compared with the end", async () => {
+		const { h, prompt } = await working("ready");
+		await h.report("ready");
+		expect(h.snapshots("disagreement")).toHaveLength(1);
+		h.claude.reply(prompt, DONE);
+		await h.show(IDLE.claude);
+		expect(h.snapshots("disagreement")).toHaveLength(1);
+	});
+});
+
+describe("AttentionShadowService safety", () => {
+	it("diagnostics never receive screen or transcript text", async () => {
+		const spies = (["log", "info", "warn", "error", "debug"] as const).map(
+			(level) => vi.spyOn(console, level),
+		);
+		const { h, prompt } = await working("ready");
+		h.claude.reply(prompt, QUESTION);
+		await h.show(IDLE.claude);
+		await h.report("ready");
+		h.store.append = () => {
+			throw new Error(QUESTION);
+		};
+		await h.show(APPROVAL.claude);
+		h.exit();
+		h.service.dispose();
+		for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+	});
+
+	it("after dispose nothing is recorded and no timer is left", async () => {
+		const h = await running();
+		await h.show(WORKING.claude);
+		h.claude.prompt();
+		h.service.noteReportedEvent({
+			type: "mcp",
+			ts: h.clock.now(),
+			worktreeId: WORKTREE,
+			state: "ready",
+		});
+		h.write(T1, drawing(APPROVAL.claude));
+		await h.advance(20);
+		const written = h.records.length;
+		h.service.dispose();
+		h.service.dispose();
+		h.publish();
+		h.register();
+		h.write(T1, "more");
+		h.service.noteReportedEvent({
+			type: "resolution",
+			ts: h.clock.now(),
+			worktreeId: WORKTREE,
+			after: null,
+		});
+		await h.advance(5_000);
+		expect(h.records).toHaveLength(written);
+		expect(h.clock.pendingTimers()).toBe(0);
+		expect(h.stop).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(["store", "mirror", "drained", "source"])(
+		"no public method throws when the %s does",
+		async (broken) => {
+			const h = await running();
+			await h.show(WORKING.claude);
+			const boom = () => {
+				throw new Error("boom");
+			};
+			if (broken === "store") {
+				h.store.append = boom;
+				h.stop.mockImplementation(boom);
+			}
+			if (broken === "mirror") h.source.getMirror = boom;
+			if (broken === "drained") {
+				h.mirrors.get(T1)!.drained = () => Promise.reject(new Error("boom"));
+			}
+			if (broken === "source") h.source.listSessions = boom;
+			const calls = [
+				() => h.service.noteTerminalCreated(T2),
+				() => h.publish(),
+				() => h.service.noteActivity(T1),
+				() => h.service.noteInput(T1, `${RESUME.claude}\n`),
+				() => h.register(),
+				() =>
+					h.service.noteReportedEvent({
+						type: "mcp",
+						ts: h.clock.now(),
+						worktreeId: WORKTREE,
+						state: "ready",
+					}),
+				() =>
+					h.service.noteReportedEvent({
+						type: "resolution",
+						ts: h.clock.now(),
+						worktreeId: WORKTREE,
+						after: null,
+					}),
+			];
+			for (const call of calls) expect(call).not.toThrow();
+			h.clock.advanceTo(h.clock.now() + 3_000);
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(() => h.service.noteTerminalExit(T1)).not.toThrow();
+			expect(() => h.service.dispose()).not.toThrow();
+		},
+	);
+
+	it("works without terminals attached", () => {
+		const service = new AttentionShadowService({
+			store: { append: () => {}, stop: () => {} },
+			home: "/nowhere",
+		});
+		expect(() => {
+			service.noteTerminalCreated(T1);
+			service.noteActivity(T1);
+			service.noteTerminalExit(T1);
+			service.dispose();
+		}).not.toThrow();
+	});
+
+	it("the service exposes no way to reach live attention", () => {
+		const file = "services/attention/shadow/shadow-service.ts";
+		const source = readFileSync(`${ROOT}/${file}`, "utf8");
+		expect(importsOf(source, file).join()).not.toMatch(
+			/bridge|electron|ipc|settings|xbp|plugins/,
+		);
+	});
+});
