@@ -40,7 +40,8 @@ macOS the default folder is `~/Library/Application Support/Phingoo/attention-eva
 Only one app instance writes to a folder at a time. A second one runs without capture and logs one warning:
 `attention capture is off: another instance is writing to its folder`. Give it its own `PHINGOO_ATTENTION_EVAL_DIR`.
 Capture is also off, with a warning, when the folder is inside a Git worktree or cannot be used. It stops for the rest
-of the run after a disk error. Capture never blocks terminal input or output.
+of the run after a disk error. Writing never holds up terminal input or output. Reading the transcript of a very long
+turn can pause the app for a moment: a limit to measure before any promotion.
 
 Terminals are watched once their workspace has been opened in the current run of the app.
 
@@ -58,8 +59,8 @@ the folder as sensitive.
 The folder is created with mode `0700` and its files with `0600`. Files are named `events-<date>.<n>.jsonl`; the only
 other file is `writer.lock`. The store removes only files with that event name.
 
-- **Cap.** The oldest files are removed to stay under the cap. Other files in the folder count towards it but are never
-  removed; if they exceed it on their own, nothing is written.
+- **Cap.** The oldest files are removed to stay under the cap. Only files named `events-*` count towards it. One that
+  the store did not name is never removed; if such files exceed the cap on their own, nothing is written.
 - **Expiry.** Files expire 7 days after their UTC date, checked at start and hourly. A development build started
   *without* capture also removes expired files at start. A custom folder is cleared only while
   `PHINGOO_ATTENTION_EVAL_DIR` names it.
@@ -126,7 +127,8 @@ pnpm attention:eval history score --file ~/phingoo-attention-corpus/split.json \
 
 `--home` is the folder that holds `.claude` and `.codex`; it defaults to your home. `split` draws up to `--limit` recent
 terminal conversations per CLI and puts half aside for evaluation. It refuses to overwrite a split, and a split made
-under another file name after tuning is not fresh evidence. `errors` lists disagreements on the **tuning** side only;
+under another file name after tuning is not fresh evidence. `errors` lists disagreements and a sample of agreements, on
+the **tuning** side only;
 `--show-text` needs `--cli claude` and prints reply text, so whoever reads that terminal, an agent included, gets it.
 `score` with `--cache` needs a cache that `label` has made. Do not run two `label` commands on one cache at once.
 
@@ -149,7 +151,9 @@ counted.
 - `active` is evidence of working, `ready` of ready, `failed` of failed. `waiting` does not say which kind of wait, so it
   counts only in the combined waits. A state reported twice in a row counts once.
 - A claim of a finished turn (ready, a question, failed) is wrong only where the turn's last report says it ended
-  otherwise. No report can show a working or prompt claim wrong, so working has no precision.
+  otherwise, and such a claim is never a hit. No report can show a working or prompt claim wrong, so working has no
+  precision. Neither has conversational waiting: a right question reported as `waiting` is not scored in its row, so only
+  wrong ones would count.
 - A turn that began before the oldest record kept is neither a hit nor a miss.
 - The states the app showed are only counted.
 
@@ -163,9 +167,10 @@ report --in <dir> --out <dir>
 pnpm attention:eval report --in ~/phingoo-attention-corpus/reports --out ~/phingoo-attention-corpus/reports/all
 ```
 
-Reads every `report.json` below `--in`, except one in `--out`, and writes `report.md`. Each row keeps the name of its
-report's folder, and nothing is added up across folders. A damaged or foreign `report.json` is named and skipped. The
-merged report promotes nothing.
+Reads every `report.json` below `--in` and writes `report.md`. It refuses an `--out` folder that holds a `report.json`,
+since that is another command's report. Each row keeps the name of its report's folder, and nothing is added up across
+folders. A damaged or foreign `report.json`, or a folder that cannot be listed, is named and skipped. Only a `recording`
+row can read *eligible*, and the merged report promotes nothing.
 
 ## What each label source can show
 
@@ -173,7 +178,7 @@ merged report promotes nothing.
 | --- | --- | --- |
 | `recording` | Timed states from real-model sessions: working, prompts, failures, with delays. | Ready against a question in prose; every recorded wait is a permission request or forced dialog. |
 | `self-report` (history) | How a saved turn ended, by the agent's own claim: ready, or some wait. | Anything about the screen or timing. The claim may be wrong or missing. |
-| `self-report` (live) | Whether the candidate said what the agent reported, in the same terminal and turn. | Delays, wrong working or prompt claims. |
+| `self-report` (live) | Whether the candidate said what the agent reported, in the same terminal and turn. | Delays, wrong working or prompt claims, the precision of conversational waiting. |
 | `model` | One model's reading of a request and its final reply. | Earlier turns, screens, timing. It is not human-verified. |
 
 Proxy labels (self-report, model) never make a row eligible.
@@ -216,8 +221,8 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
   reply counts once.
 - Outcomes: a measured failure is *below threshold*; anything unmeasurable, untimed or without an agreed minimum is
   *insufficient evidence*. No minimum is agreed yet.
-- Capture: one writer per folder; 200 MiB; 7 days; a wake more than one second late is a timing gap; lost records are
-  counted; the shadow stops only when the app really quits.
+- Capture: one writer per folder; 200 MiB; 7 days; a wake more than one second late is a timing gap; only records
+  dropped from a full write queue are counted; the shadow stops only when the app really quits.
 
 ## Known limits
 
@@ -238,6 +243,10 @@ needs **fresh recordings** made after the rules being judged were fixed. In save
 the split was read for scores only; rules changed afterwards only for faults shown on invented replies, and a score
 taken before such a change is superseded.
 
+These tools contain no recorder. A fresh recording has to hold a session answered by a real model, labels timed
+independently of the detector, and the layout of the corpus folders: `<split>/<cli>/<version>/<id>/` with
+`session.cast`, `events.jsonl` and `meta.json`.
+
 ## Promotion checklist
 
 Nothing here is promoted. Before any capability is, its row must pass on fresh, independently timed evidence: precision
@@ -253,6 +262,7 @@ and recall strictly above 99%, p95 delay below 2 seconds, and zero runtime model
 - [ ] Decisions that are not promoted stay with the self-report.
 - [ ] A promoted ready never clears an unresolved wait.
 - [ ] Workflow suppression, lifecycle failure, task text and resume registration are unchanged.
+- [ ] The other CLI and the other capabilities stay unchanged.
 - [ ] Unsupported agents and plain shells behave as before.
 - [ ] A test shows rollback to the previous behaviour.
 - [ ] A minimum amount of evidence per capability was agreed beforehand, rare failures first.

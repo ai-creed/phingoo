@@ -1,6 +1,6 @@
 // Turns scores into the report. It prints only IDs, counts and the names of
 // rules and states, so a report can be shared without sharing a screen.
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { z } from "zod";
@@ -370,14 +370,27 @@ const STORED = z.object({
 
 type Stored = z.infer<typeof STORED> & { folder: string };
 
+/** Only recordings are evidence enough for a row to read as eligible. */
+const unpromoted = (r: ReportRow): ReportRow =>
+	r.labelSource !== "recording" && r.outcome === "eligible"
+		? { ...r, outcome: "insufficient evidence" }
+		: r;
+
 /** The tables that say what a run left out. */
 const LEFT_OUT = ["Skipped sessions", "Left out"];
 
 /** Every folder below `dir`; a link is not followed. */
-function foldersIn(dir: string): string[] {
-	const inside = readdirSync(dir, { withFileTypes: true })
+function foldersIn(dir: string, closed: (dir: string) => void): string[] {
+	let entries: Dirent[];
+	try {
+		entries = readdirSync(dir, { withFileTypes: true });
+	} catch {
+		closed(dir);
+		return [];
+	}
+	const inside = entries
 		.filter((entry) => entry.isDirectory())
-		.flatMap((entry) => foldersIn(join(dir, entry.name)));
+		.flatMap((entry) => foldersIn(join(dir, entry.name), closed));
 	return [dir, ...inside];
 }
 
@@ -425,14 +438,22 @@ export function mergeReports(o: { in: string; out: string }): {
 } {
 	const nothing = () => new Error(`no report.json of this tool below ${o.in}`);
 	if (!existsSync(o.in)) throw nothing();
-	// A report already merged there is not one of the inputs.
-	const own = existsSync(o.out) ? realpathSync(o.out) : null;
+	// The merged report writes none, so this one is another command's.
+	if (existsSync(join(o.out, "report.json"))) {
+		throw new Error(
+			`${o.out} already holds a report.json; give --out another folder`,
+		);
+	}
 	const reports: Stored[] = [];
 	const skipped: { folder: string; reason: string }[] = [];
-	for (const dir of foldersIn(o.in)) {
+	const named = (dir: string) => relative(o.in, dir) || ".";
+	const folders = foldersIn(o.in, (dir) =>
+		skipped.push({ folder: named(dir), reason: "cannot be listed" }),
+	);
+	for (const dir of folders) {
 		const file = join(dir, "report.json");
-		if (realpathSync(dir) === own || !existsSync(file)) continue;
-		const folder = relative(o.in, dir) || ".";
+		if (!existsSync(file)) continue;
+		const folder = named(dir);
 		let json: unknown;
 		try {
 			json = JSON.parse(readFileSync(file, "utf8"));
@@ -469,7 +490,10 @@ export function mergeReports(o: { in: string; out: string }): {
 		"",
 		...markdownTable(
 			[...COLUMNS.map(([name]) => name), "Folder"],
-			rows.map((r) => [...COLUMNS.map(([, cell]) => cell(r.row)), r.folder]),
+			rows.map((r) => [
+				...COLUMNS.map(([, cell]) => cell(unpromoted(r.row))),
+				r.folder.replaceAll("|", "\\|"),
+			]),
 		),
 		...reports.flatMap(folderSection),
 		...(skipped.length === 0

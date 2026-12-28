@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -147,6 +148,18 @@ describe("readCapture", () => {
 				state: "a sentence from a screen",
 				source: "mcp",
 			}),
+			// The app shows only the states and sources it knows.
+			...[
+				{ state: "Zebra", source: "mcp" },
+				{ state: "ready", source: "Zebra" },
+			].map((shown) =>
+				JSON.stringify({
+					type: "shown",
+					ts: 1,
+					worktreeId: WORKTREE,
+					...shown,
+				}),
+			),
 		];
 		writeFileSync(
 			join(dir, "events-2026-03-10.1.jsonl"),
@@ -301,13 +314,16 @@ describe("live report", () => {
 			report(120, "active"),
 			candidate(130, "ready", { rule: "intent.completion" }),
 			report(140, "ready"),
+			// A missed turn, which would put a judged row below threshold.
+			report(150, "ready", { turn: 2 }),
 		];
 		expect(liveReferences(records).references.map((r) => r.onset)).toEqual([
 			"unreliable",
 			"unreliable",
+			"unreliable",
 		]);
 		const { scores, row } = rowsOf(records);
-		expect(row("ready")).toMatchObject({ truePositives: 1, labelled: 1 });
+		expect(row("ready")).toMatchObject({ truePositives: 1, labelled: 2 });
 		for (const r of scores) {
 			expect(r.score.p95DelayMs).toBeNull();
 			expect(r.score.timedMatches).toBe(0);
@@ -448,6 +464,86 @@ describe("live report", () => {
 		});
 	});
 
+	it("gives a question after a prompt the match of the reported wait", () => {
+		const { input } = rowsOf([
+			START,
+			report(110, "waiting"),
+			candidate(120, "explicit-waiting"),
+			candidate(130, "working"),
+			candidate(140, "conversational-waiting"),
+		]);
+		expect(input.combinedWaits).toMatchObject({
+			"claude candidate labelled": 1,
+			"claude candidate predicted": 1,
+			"claude candidate matched": 1,
+			"claude candidate false positives": 0,
+		});
+	});
+
+	it("counts a second question of one turn as an extra prediction", () => {
+		const { input } = rowsOf([
+			START,
+			report(110, "waiting"),
+			candidate(120, "explicit-waiting"),
+			candidate(130, "conversational-waiting"),
+			candidate(140, "unknown", { rule: "screen.withdrawn" }),
+			candidate(150, "conversational-waiting"),
+		]);
+		expect(input.combinedWaits).toMatchObject({
+			"claude candidate predicted": 2,
+			"claude candidate matched": 1,
+			"claude candidate false positives": 1,
+		});
+	});
+
+	it("gives conversational waiting no precision, and says why", () => {
+		// A right question reported as `waiting` is never scored.
+		const { row, markdown, input } = rowsOf([
+			START,
+			report(110, "waiting"),
+			candidate(120, "conversational-waiting"),
+			report(130, "ready", { turn: 2 }),
+			candidate(140, "conversational-waiting", { turn: 2 }),
+		]);
+		expect(row("conversational-waiting")).toMatchObject({
+			predicted: 1,
+			falsePositives: 1,
+			precision: null,
+		});
+		expect(markdown).toMatch(
+			/\| claude \| conversational-waiting [^\n]*\| n\/a \| n\/a \|/,
+		);
+		expect(input.limitations.join("\n")).toContain(
+			"Right claims of conversational waiting cannot be scored",
+		);
+	});
+
+	it("gives no hit to a claim the turn's last report denies", () => {
+		const { row } = rowsOf([
+			START,
+			report(110, "ready"),
+			report(120, "waiting"),
+			candidate(130, "ready"),
+		]);
+		expect(row("ready")).toMatchObject({
+			labelled: 1,
+			predicted: 1,
+			truePositives: 0,
+			falsePositives: 1,
+			misses: 1,
+			abstentions: 0,
+		});
+	});
+
+	it("does not date the oldest record by a report written late", () => {
+		const records = [
+			candidate(150, "ready"),
+			report(60, "active", { turn: 2, startedAt: 200 }),
+			report(200, "ready", { startedAt: 100 }),
+		];
+		expect(liveReferences(records).truncated).toBe(1);
+	});
+
 	it("counts what the app showed, and prints no worktree path", () => {
 		const shown = (state: string): CaptureRecord => ({
 			type: "shown",
@@ -566,7 +662,64 @@ describe("mergeReports", () => {
 		expect(section("live")).toContain("Self-reports are");
 	});
 
-	it("names and skips what is not a report, and leaves out its own folder", async () => {
+	it("refuses an out folder that holds another command's report", async () => {
+		const root = tmp();
+		await writeReport(join(root, "good"), replayInput());
+		const out = join(root, "out");
+		await writeReport(out, replayInput());
+		expect(() => mergeReports({ in: root, out })).toThrow(
+			/already holds a report\.json/,
+		);
+	});
+
+	it("never calls a row of a proxy label eligible", async () => {
+		const root = tmp();
+		await writeReport(join(root, "a"), replayInput());
+		const file = join(root, "a", "report.json");
+		const stored = JSON.parse(readFileSync(file, "utf8"));
+		const row = stored.scores.find(
+			(s: { capability: string }) => s.capability === "ready",
+		);
+		stored.scores = [
+			["recording", "eligible"],
+			["self-report", "eligible"],
+			["model", "eligible"],
+			["model", "below threshold"],
+		].map(([labelSource, outcome]) => ({ ...row, labelSource, outcome }));
+		writeFileSync(file, JSON.stringify(stored));
+		const { markdown } = mergeReports({ in: root, out: tmp() });
+		expect(cells(markdown).map((r) => [r[5], r.at(-3)])).toEqual([
+			["recording", "eligible"],
+			["self-report", "insufficient evidence"],
+			["model", "insufficient evidence"],
+			["model", "below threshold"],
+		]);
+	});
+
+	it("names and skips a folder it cannot list", async () => {
+		const root = tmp();
+		await writeReport(join(root, "good"), replayInput());
+		const closed = join(root, "closed");
+		mkdirSync(closed, 0o000);
+		try {
+			const { markdown, skipped } = mergeReports({ in: root, out: tmp() });
+			expect(skipped).toEqual([
+				{ folder: "closed", reason: "cannot be listed" },
+			]);
+			expect(markdown).toContain("- closed: cannot be listed");
+		} finally {
+			chmodSync(closed, 0o700);
+		}
+	});
+
+	it("keeps a folder name with a bar in one cell", async () => {
+		const root = tmp();
+		await writeReport(join(root, "a|b"), replayInput());
+		const { markdown } = mergeReports({ in: root, out: tmp() });
+		expect(markdown).toContain("| a\\|b |");
+	});
+
+	it("names and skips what is not a report", async () => {
 		const root = tmp();
 		await writeReport(join(root, "good"), replayInput());
 		for (const [folder, text] of [
@@ -576,10 +729,8 @@ describe("mergeReports", () => {
 			mkdirSync(join(root, folder));
 			writeFileSync(join(root, folder, "report.json"), text);
 		}
-		const out = join(root, "out");
-		await writeReport(out, replayInput());
 		symlinkSync(root, join(root, "loop"));
-		const { markdown, skipped } = mergeReports({ in: root, out });
+		const { markdown, skipped } = mergeReports({ in: root, out: tmp() });
 		expect(skipped.map((s) => s.folder)).toEqual(["other", "torn"]);
 		expect(markdown).toContain("- other: not a report of this tool");
 		expect(markdown).toContain("- torn: damaged");

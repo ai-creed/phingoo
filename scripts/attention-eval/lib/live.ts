@@ -75,8 +75,14 @@ const RECORD = z.discriminatedUnion("type", [
 		...at,
 		type: z.literal("shown"),
 		worktreeId: z.string(),
-		state: word,
-		source: word,
+		state: z.enum([
+			...["active", "waiting", "ready", "failed", "stale", "idle"],
+			"none",
+		] as const),
+		source: z.enum([
+			...["mcp", "terminal", "lifecycle", "workflow"],
+			"none",
+		] as const),
 	}),
 	z.object({
 		...at,
@@ -183,7 +189,11 @@ function turnsOf(records: readonly CaptureRecord[]) {
 	const cut = new Set<string>();
 	const unassociated: Record<string, number> = {};
 	let [truncated, missingFrames, gaps, dropped] = [0, 0, 0, 0];
-	const oldest = records.reduce((ms, r) => Math.min(ms, r.ts), Infinity);
+	// A report is appended late, under an earlier time: it shows nothing kept.
+	const oldest = records.reduce(
+		(ms, r) => (r.type === "report" ? ms : Math.min(ms, r.ts)),
+		Infinity,
+	);
 	const turn = (name: string, of: AttentionProvider, number: number) => {
 		let found = turns.get(name);
 		if (!found) {
@@ -271,6 +281,12 @@ const DENIED_BY: Record<Reported, readonly string[]> = {
 /** Announced once a turn; a second announcement is one too many. */
 const TURN_ENDS = new Set(["ready", "conversational-waiting", "failed"]);
 
+/**
+ * A right claim of these can go unscored (no report names it) while a wrong
+ * one is counted, or none can be counted: a precision would mislead.
+ */
+const NO_PRECISION = new Set<Capability>(["working", "conversational-waiting"]);
+
 function scoreTurns(
 	turns: readonly (readonly [string, Turn])[],
 	o: {
@@ -287,34 +303,49 @@ function scoreTurns(
 	for (const [name, turn] of turns) {
 		const wanted = turn.said.filter((state) => state === o.reported).length;
 		const last = turn.said.at(-1);
-		let claimed = 0;
-		let denied = false;
+		const isDenied = (claim: PredictedEntry) =>
+			last !== undefined && DENIED_BY[last].includes(claim.capability);
+		const own = turn.claims.filter(
+			(claim) => o.claims.includes(claim.capability) && !isDenied(claim),
+		);
+		const ends = new Map<string, PredictedEntry>();
+		const repeats = new Set<PredictedEntry>();
+		for (const claim of own) {
+			if (!TURN_ENDS.has(claim.capability)) continue;
+			if (ends.has(claim.capability)) repeats.add(claim);
+			else ends.set(claim.capability, claim);
+		}
+		// What may match the reports: an end of the turn before a prompt in it.
+		const chosen = new Set(
+			[...new Set([...ends.values(), ...own])].slice(0, wanted),
+		);
+		// Another case, so that a denied claim is counted but never matches.
+		const denied = `${name}:denied`;
 		for (const claim of turn.claims) {
 			if (!o.claims.includes(claim.capability)) {
 				entries.push(claim);
-				continue;
+			} else if (isDenied(claim)) {
+				entries.push({ ...claim, capability: o.capability, caseId: denied });
+				// The detector did say something, so a miss is no abstention.
+				entries.push({ ...claim, capability: "working" });
+			} else {
+				const judged = chosen.has(claim) || (wanted > 0 && repeats.has(claim));
+				entries.push({
+					...claim,
+					capability: o.capability,
+					// Without a case it is counted as unscored.
+					caseId: judged ? name : undefined,
+				});
 			}
-			const wrong =
-				last !== undefined && DENIED_BY[last].includes(claim.capability);
-			const judged =
-				wrong ||
-				claimed < wanted ||
-				(wanted > 0 && TURN_ENDS.has(claim.capability));
-			claimed++;
-			denied ||= wrong;
-			entries.push({
-				...claim,
-				capability: o.capability,
-				// Without a case it is counted as unscored.
-				caseId: judged ? name : undefined,
-			});
 		}
 		for (let k = 0; k < wanted; k++) {
 			references.push(reference(name, turn.number, o.capability));
 		}
 		// A reference of another capability: it only lets the claim be judged.
-		if (denied && wanted === 0) {
-			references.push(reference(name, turn.number, "working"));
+		if (
+			turn.claims.some((c) => o.claims.includes(c.capability) && isDenied(c))
+		) {
+			references.push(reference(denied, turn.number, "working"));
 		}
 	}
 	const score = scoreCapability({
@@ -325,8 +356,7 @@ function scoreTurns(
 		uncertain: o.uncertain,
 		unlabelled: o.unlabelled,
 	});
-	// No working claim can be judged wrong, so right ones give no precision.
-	return o.capability === "working" ? { ...score, precision: null } : score;
+	return NO_PRECISION.has(o.capability) ? { ...score, precision: null } : score;
 }
 
 export function liveReferences(records: readonly CaptureRecord[]): {
@@ -426,6 +456,7 @@ export function liveInput(dir: string): ReportInput {
 		"A bare waiting report names no kind of wait: it counts only in the combined waits.",
 		"A claim of a finished turn is wrong only where the last report of that turn says it ended otherwise. An agent that went on without reporting again makes a right claim look wrong.",
 		"No report can show a claim of working or of an explicit wait to be wrong. Working has no precision, and explicit waiting is not tested.",
+		"Right claims of conversational waiting cannot be scored from self-reports, only wrong ones: it has no precision.",
 		"A state reported twice in a row in one turn counts once.",
 		"A verdict still queued when the app quit, or not yet written when the folder was read, is missing, and its turn reads as a miss.",
 		"A capture does not record CLI versions.",
