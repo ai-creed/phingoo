@@ -22,6 +22,7 @@ export type LabelResult =
 			reason: "cli-missing" | "isolation" | "blinding" | "error";
 			/** Spent on a session that gave no label. */
 			tokens?: number;
+			detail?: "account-limit" | "input-tokens";
 	  };
 
 /** Fixed text with no user data; its turn must finish cleanly before an excerpt is sent. */
@@ -65,6 +66,12 @@ const ENV_ALLOWED = [
 	"CLAUDE_CODE_OAUTH_TOKEN",
 	"ANTHROPIC_API_KEY",
 ];
+
+/** An `@` mention in a message is then sent as text, not as the file. */
+const ENV_SET = { CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" };
+
+/** What the second turn may read beyond the excerpt itself. */
+const TOKEN_SLACK = 500;
 
 const PROBE_MS = 60_000;
 const ANSWER_MS = 180_000;
@@ -135,6 +142,16 @@ function tokensOf(usage: unknown): number {
 	}, 0);
 }
 
+/** What a turn read: fresh, written to the cache and read back from it. */
+function inputOf(usage: unknown): number | null {
+	const fields = asObject(usage);
+	if (typeof fields?.input_tokens !== "number") return null;
+	return TOKEN_FIELDS.slice(0, 3).reduce((sum, field) => {
+		const n = fields[field];
+		return sum + (typeof n === "number" ? n : 0);
+	}, 0);
+}
+
 const QUIET_BLOCKS = new Set(["text", "thinking", "redacted_thinking"]);
 
 /** An answer and nothing else: no tool was asked for. */
@@ -169,7 +186,13 @@ function converse(
 	timeouts: Timeouts,
 ): Promise<LabelResult> {
 	return new Promise((resolve) => {
+		let probed = false;
 		let sent = false;
+		/** Whether the excerpt's turn has opened with its own `init`. */
+		let reopened = false;
+		let limited = false;
+		/** The most the excerpt's turn may read. */
+		let readLimit = 0;
 		let version: string | null = null;
 		// Mid-stream messages carry partial counts, so each turn's total is used.
 		let tokens = 0;
@@ -183,8 +206,18 @@ function converse(
 			clearTimeout(timer);
 			resolve(outcome);
 		};
-		const fail = (reason: "isolation" | "error" | "cli-missing") =>
-			finish({ ok: false, reason, ...(tokens > 0 && { tokens }) });
+		const fail = (
+			reason: "isolation" | "error" | "cli-missing",
+			detail: "account-limit" | "input-tokens" | undefined = limited
+				? "account-limit"
+				: undefined,
+		) =>
+			finish({
+				ok: false,
+				reason,
+				...(tokens > 0 && { tokens }),
+				...(detail && { detail }),
+			});
 		/** Before the excerpt went out, any failure leaves isolation unproven. */
 		const failed = () => fail(sent ? "error" : "isolation");
 		const within = (ms: number) => {
@@ -194,6 +227,13 @@ function converse(
 		const send = (text: string) => {
 			const message = { role: "user", content: [{ type: "text", text }] };
 			child.stdin.write(`${JSON.stringify({ type: "user", message })}\n`);
+		};
+
+		const sendExcerpt = () => {
+			if (done || sent || buffer !== "") return;
+			sent = true;
+			within(timeouts.answerMs ?? ANSWER_MS);
+			send(excerpt);
 		};
 
 		const read = (line: string) => {
@@ -209,12 +249,20 @@ function converse(
 				const model = asString(event.model);
 				if (!isCleanInit(event) || !cli || !model) return fail("isolation");
 				version = `claude ${cli} ${model}`;
+				reopened = sent;
 				return;
 			}
 			if (event.type === "system" && event.subtype === "thinking_tokens") {
 				return;
 			}
-			if (event.type === "rate_limit_event") return;
+			if (event.type === "rate_limit_event") {
+				// Only a turn that then fails was stopped by it.
+				const status = asObject(event.rate_limit_info)?.status;
+				limited ||= status === "rejected";
+				return;
+			}
+			// The probe's turn is over: nothing more of it is expected.
+			if (probed && !sent) return fail("isolation");
 			if (event.type === "assistant") {
 				if (!isPlainMessage(event)) fail("isolation");
 				return;
@@ -222,14 +270,21 @@ function converse(
 			// Hook events and every kind not named above end the session.
 			if (event.type !== "result") return fail("isolation");
 			tokens += tokensOf(event.usage);
+			limited ||= event.api_error_status === 429;
 			if (!isCleanResult(event)) return failed();
+			const input = inputOf(event.usage);
 			if (!sent) {
-				if (version === null) return fail("isolation");
-				sent = true;
-				within(timeouts.answerMs ?? ANSWER_MS);
-				send(excerpt);
+				if (version === null || input === null) return fail("isolation");
+				probed = true;
+				const output = tokensOf(event.usage) - input;
+				// Two bytes a token is more than ordinary text takes.
+				const added = Math.ceil(Buffer.byteLength(excerpt) / 2);
+				readLimit = input + output + added + TOKEN_SLACK;
 				return;
 			}
+			if (!reopened || input === null) return fail("isolation");
+			// Something other than the excerpt went into the turn.
+			if (input > readLimit) return fail("isolation", "input-tokens");
 			finish({
 				ok: true,
 				label: labelOf(asString(event.result) ?? ""),
@@ -253,6 +308,9 @@ function converse(
 				if (done) return;
 				if (line.trim()) read(line);
 			}
+			// Once more round the event loop, so that anything already behind the
+			// probe's result is read before the excerpt goes out.
+			if (probed && !sent) setImmediate(() => setImmediate(sendExcerpt));
 		});
 
 		within(timeouts.probeMs ?? PROBE_MS);
@@ -300,11 +358,14 @@ export async function labelExample(
 	}
 
 	const from = d.env ?? process.env;
-	const env = Object.fromEntries(
-		ENV_ALLOWED.flatMap((name) =>
-			from[name] === undefined ? [] : [[name, from[name]]],
+	const env = {
+		...Object.fromEntries(
+			ENV_ALLOWED.flatMap((name) =>
+				from[name] === undefined ? [] : [[name, from[name]]],
+			),
 		),
-	) as NodeJS.ProcessEnv;
+		...ENV_SET,
+	} as NodeJS.ProcessEnv;
 	const cwd = mkdtempSync(join(tmpdir(), "label-"));
 	try {
 		const child = d.spawn(

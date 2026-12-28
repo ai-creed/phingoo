@@ -73,24 +73,44 @@ export function writeLabel(
 	writeJson(dir, `${cacheKey({ excerpt, ...entry })}.json`, entry);
 }
 
+const isCount = (value: unknown) => Number.isFinite(value);
+
+function isLabelEntry(
+	entry: Record<string, unknown> | null,
+): entry is CachedLabel {
+	return (
+		entry !== null &&
+		isCount(entry.rubricVersion) &&
+		isCount(entry.tokens) &&
+		typeof entry.excerptHash === "string" &&
+		typeof entry.labellerVersion === "string" &&
+		typeof entry.caseId === "string" &&
+		["waiting", "ready", "uncertain"].includes(entry.label as string)
+	);
+}
+
 /**
  * The labels made under the current rubric. Where two labeller versions have
- * labelled one excerpt, the one that sorts last is used.
+ * labelled one excerpt, the one that sorts last is used. `tokens` is what every
+ * label in the folder cost, whichever rubric or side it was made for.
  */
 export function readCache(dir: string): {
 	find(excerpt: string): CachedLabel | undefined;
+	tokens: number;
+	damaged: number;
 } {
 	const entries = new Map<string, CachedLabel>();
+	let tokens = 0;
+	let damaged = 0;
 	for (const name of existsSync(dir) ? readdirSync(dir).sort() : []) {
 		if (!LABEL_FILE.test(name)) continue;
-		const entry = readJson(join(dir, name)) as CachedLabel | null;
-		if (
-			entry?.rubricVersion !== RUBRIC_VERSION ||
-			typeof entry.excerptHash !== "string" ||
-			!["waiting", "ready", "uncertain"].includes(entry.label)
-		) {
+		const entry = readJson(join(dir, name));
+		if (!isLabelEntry(entry)) {
+			damaged++;
 			continue;
 		}
+		tokens += entry.tokens;
+		if (entry.rubricVersion !== RUBRIC_VERSION) continue;
 		const held = entries.get(entry.excerptHash);
 		if (
 			!held ||
@@ -99,11 +119,28 @@ export function readCache(dir: string): {
 			entries.set(entry.excerptHash, entry);
 		}
 	}
-	return { find: (excerpt) => entries.get(sha(excerpt)) };
+	return { find: (excerpt) => entries.get(sha(excerpt)), tokens, damaged };
 }
 
-export function readFailures(dir: string): Failures {
-	return (readJson(join(dir, FAILURES_FILE)) ?? {}) as Failures;
+export function readFailures(dir: string): {
+	failures: Failures;
+	damaged: number;
+} {
+	const file = join(dir, FAILURES_FILE);
+	if (!existsSync(file)) return { failures: {}, damaged: 0 };
+	const stored = readJson(file);
+	if (!stored) return { failures: {}, damaged: 1 };
+	const failures: Failures = {};
+	let damaged = 0;
+	for (const [caseId, raw] of Object.entries(stored)) {
+		const one = asObject(raw);
+		if (typeof one?.reason === "string" && isCount(one.tokens)) {
+			failures[caseId] = one as Failures[string];
+		} else {
+			damaged++;
+		}
+	}
+	return { failures, damaged };
 }
 
 export function writeFailures(dir: string, failures: Failures): void {

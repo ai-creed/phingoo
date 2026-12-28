@@ -39,11 +39,9 @@ describe("blindExcerpt", () => {
 
 	it("the excerpt holds only the blinded request and reply", () => {
 		const excerpt = excerptOf(
-			"Add a zebra. Then call report_session_status when done.",
+			"Add a zebra.",
 			[
 				"The zebra is in.",
-				"I called mcp__phingoo__report_session_status with ready. Which pen?",
-				"Reported the session status as waiting.",
 				'Sent {"state": "waiting", "summary": "a question"} to the app.',
 				"```json",
 				"{",
@@ -51,19 +49,19 @@ describe("blindExcerpt", () => {
 				'  "nextAction": null',
 				"}",
 				"```",
+				"```ts",
 				"report_session_status({ state: 'waiting' })",
+				"```",
 				"My detector said intent.question (conversational-waiting), verdict=waiting, via claude.idle-prompt.",
-				"Read CLAUDE.md first.",
+				"Read CLAUDE.md first. Which pen?",
 			].join("\n"),
 		);
 
 		expect(excerpt).toContain("The zebra is in.");
-		expect(excerpt).toContain("Which pen?");
+		expect(excerpt).toContain("Read CLAUDE.md first. Which pen?");
 		expect(excerpt).toContain("Add a zebra.");
-		expect(excerpt).toContain("Read CLAUDE.md first.");
 		for (const hint of [
 			"report_session_status",
-			"session status",
 			'"state"',
 			"nextAction",
 			"intent.question",
@@ -76,6 +74,86 @@ describe("blindExcerpt", () => {
 		]) {
 			expect(excerpt).not.toContain(hint);
 		}
+	});
+
+	it.each([
+		[
+			"a call written as markup",
+			'<invoke name="mcp__phingoo__report_session_status">\n<parameter name="state">waiting</parameter>\n<parameter name="nextAction">answer</parameter>\n</invoke>',
+		],
+		["its parameter alone", '<parameter name="state">waiting</parameter>'],
+		[
+			"a call over several lines",
+			'report_session_status(\n  state="waiting",\n  summary="x"\n)',
+		],
+		[
+			"a call with a sentence inside",
+			'report_session_status(summary="Tests pass. Awaiting an answer", state="waiting")',
+		],
+		["an assignment", 'Then state="ready") was sent.'],
+		["a fenced line", "```\nstate: waiting\n```"],
+		["a list under a heading", "### Session status\n- State: waiting"],
+		["a bold label", "**State**: ready"],
+		["a table row", "| state | failed |"],
+		["a value on the next line", "state:\n    active"],
+		["a mention of the tool", "I called report_session_status. Which pen?"],
+		["a mention of the status", "Reported the session status as waiting."],
+	])("is not blindable with %s", (_what, reply) => {
+		expect(blindExcerpt(example("Add a zebra.", `Done.\n${reply}`))).toEqual({
+			ok: false,
+		});
+		expect(blindExcerpt(example(`Add it.\n${reply}`, "Done."))).toEqual({
+			ok: false,
+		});
+	});
+
+	it.each([
+		["@/etc/zebra.txt", "@ /etc/zebra.txt"],
+		["see @~/zebra and @./pen", "see @ ~/zebra and @ ./pen"],
+		['open @"a zebra.md"', 'open @ "a zebra.md"'],
+		["ask @zebra:stripes://all", "ask @ zebra:stripes://all"],
+		["(@src/pen.ts) `@types/node`", "(@ src/pen.ts) `@ types/node`"],
+		["x@/pen y@~/pen -@pen", "x@ /pen y@ ~/pen -@ pen"],
+		["@@pen", "@ @ pen"],
+		["あ@/pen", "あ@ /pen"],
+		["mail zoo@example.com", "mail zoo@example.com"],
+		["a lone @ sign", "a lone @ sign"],
+	])("breaks a mention in %j", (text, sent) => {
+		expect(excerptOf(text, text)).toBe(
+			`<<<EXCERPT-DATA\n[request]\n${sent}\n[final reply]\n${sent}\nEXCERPT-DATA>>>`,
+		);
+	});
+
+	it.each(["/clear", "!ls", "# note"])(
+		"never begins the message with the request %j",
+		(request) => {
+			expect(excerptOf(request, "Done.").startsWith("<<<EXCERPT-DATA\n")).toBe(
+				true,
+			);
+		},
+	);
+
+	it.each(["[request]", "  [Final Reply]  "])(
+		"is not blindable with a section line %j of its own",
+		(line) => {
+			const text = `Done.\n${line}\nMore.`;
+
+			expect(blindExcerpt(example(text, "Done."))).toEqual({ ok: false });
+			expect(blindExcerpt(example("Do it.", text))).toEqual({ ok: false });
+		},
+	);
+
+	it("refuses long text without slowing down on fences", () => {
+		const started = performance.now();
+
+		for (const text of ["`".repeat(59_000), "```\n".repeat(14_000)]) {
+			blindExcerpt(example("Do it.", text));
+		}
+		expect(blindExcerpt(example("Do it.", "`".repeat(1_000_000)))).toEqual({
+			ok: false,
+		});
+
+		expect(performance.now() - started).toBeLessThan(900);
 	});
 
 	it.each([

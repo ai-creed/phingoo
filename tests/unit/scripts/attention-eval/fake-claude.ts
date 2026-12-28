@@ -21,6 +21,8 @@ export type Call = {
 export type Script = {
 	/** Events the probe turn prints; null prints nothing at all. */
 	probe?: object[] | null;
+	/** Printed a moment after the probe turn. */
+	late?: object[];
 	/** Events the excerpt's turn prints. */
 	answer?: (excerpt: string) => object[] | null;
 	/** Ends the process instead of finishing the probe turn. */
@@ -127,15 +129,16 @@ export function fakeClaude(
 			running.now--;
 			setImmediate(() => child.emit("close", 0));
 		};
-		const print = (events: object[]) =>
+		const lines = (events: object[]) =>
+			events.map((event) => `${JSON.stringify(event)}\n`).join("");
+		const print = (events: object[], late?: object[]) =>
 			setImmediate(() => {
 				if (closed) return;
-				const text = events
-					.map((event) => `${JSON.stringify(event)}\n`)
-					.join("");
+				const text = lines(events);
 				// In two pieces, as a pipe may deliver it.
 				stdout.write(text.slice(0, 17));
 				stdout.write(text.slice(17));
+				if (late) setImmediate(() => closed || stdout.write(lines(late)));
 			});
 
 		let buffer = "";
@@ -149,7 +152,9 @@ export function fakeClaude(
 				call.messages.push(text);
 				if (call.messages.length === 1) {
 					if (of.exitEarly) close();
-					else if (of.probe !== null) print(of.probe ?? turn("uncertain"));
+					else if (of.probe !== null) {
+						print(of.probe ?? turn("uncertain"), of.late);
+					}
 				} else {
 					const events = of.answer ? of.answer(text) : turn("ready");
 					if (events) print(events);

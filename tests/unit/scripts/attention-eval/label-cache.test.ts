@@ -18,10 +18,17 @@ import {
 import {
 	cacheKey,
 	readCache,
+	readFailures,
 	writeLabel,
 } from "../../../../scripts/attention-eval/lib/label-cache";
 import { shuffled } from "../../../../scripts/attention-eval/lib/split";
-import { fakeClaude, type Script, TURN_TOKENS } from "./fake-claude";
+import {
+	fakeClaude,
+	init,
+	result,
+	type Script,
+	TURN_TOKENS,
+} from "./fake-claude";
 import { claude, codex, makeHome, type Turn, uuid } from "./make-home";
 
 const DONE = "All tests passed. The fix is done.";
@@ -73,6 +80,42 @@ describe("cacheKey", () => {
 
 		expect(readCache(cache).find("a")).toBeUndefined();
 	});
+
+	it("skips and counts a file with missing fields or damaged text", () => {
+		const cache = makeHome();
+		writeLabel(cache, "good", {
+			label: "ready",
+			tokens: 7,
+			labellerVersion: "v",
+			caseId: "c",
+		});
+		const whole = JSON.parse(
+			readFileSync(join(cache, readdirSync(cache)[0]), "utf8"),
+		);
+		for (const [n, field] of ["labellerVersion", "tokens"].entries()) {
+			writeFileSync(
+				join(cache, `${String(n).repeat(64)}.json`),
+				JSON.stringify({ ...whole, [field]: undefined }),
+			);
+		}
+		writeFileSync(join(cache, `${"a".repeat(64)}.json`), "{");
+
+		const read = readCache(cache);
+
+		expect(read.damaged).toBe(3);
+		expect(read.tokens).toBe(7);
+		expect(read.find("good")?.label).toBe("ready");
+		writeFileSync(join(cache, "failures.json"), "{");
+		expect(readFailures(cache)).toEqual({ failures: {}, damaged: 1 });
+		writeFileSync(
+			join(cache, "failures.json"),
+			'{"a": {"reason": "error", "tokens": 3}, "b": {"reason": "error"}}',
+		);
+		expect(readFailures(cache)).toEqual({
+			failures: { a: { reason: "error", tokens: 3 } },
+			damaged: 1,
+		});
+	});
 });
 
 /** One Claude conversation of its own for each turn, all on the evaluation side. */
@@ -98,14 +141,18 @@ function labelHome(turns: readonly Turn[], codexTurns: readonly Turn[] = []) {
 		}),
 	);
 	const cache = join(home, "cache");
-	const run = (script: Parameters<typeof fakeClaude>[0], max = 40) => {
+	const run = (
+		script: Parameters<typeof fakeClaude>[0],
+		max = 40,
+		side: "tuning" | "evaluation" = "evaluation",
+	) => {
 		const fake = fakeClaude(script);
 		return historyLabel({
 			home,
 			file,
 			cache,
 			max,
-			side: "evaluation",
+			side,
 			spawn: fake.spawn,
 			model: "opus",
 			managedSettings: [],
@@ -189,6 +236,59 @@ describe("history label", () => {
 
 			expect(calls.length).toBeLessThanOrEqual(most);
 			expect(lines).toContain(`not labelled, ${reason}: ${calls.length}`);
+		},
+	);
+
+	it("draws the replies that failed before last", async () => {
+		const { run } = labelHome(turns);
+		const error = [init(), result("", { is_error: true })];
+
+		const failed = await run({ answer: () => error }, 2);
+		const next = await run(judge, 3);
+		const last = await run(judge, 3);
+
+		expect(failed.calls).toHaveLength(2);
+		const labelled = (lines: string[]) =>
+			lines.filter((l) => l.startsWith("claude-"));
+		const sent = (calls: typeof next.calls) =>
+			calls.map((c) => c.messages[1]).sort();
+		expect(labelled(next.lines)).toHaveLength(3);
+		expect(sent(last.calls)).toEqual(sent(failed.calls));
+	});
+
+	it.each([
+		[
+			"the excerpt turn read too much",
+			{
+				answer: () => [
+					init(),
+					result("ready", {
+						usage: { ...result("").usage, input_tokens: 9_000 },
+					}),
+				],
+			},
+			"not labelled, isolation",
+			"stopped: an excerpt turn read more input tokens than its excerpt explains",
+		],
+		[
+			"the account limit is reached",
+			{
+				probe: [init(), result("", { is_error: true, api_error_status: 429 })],
+			},
+			"not labelled, account limit",
+			"stopped: the account has reached its limit",
+		],
+	] satisfies [string, Script, string, string][])(
+		"ends the run at once when %s",
+		async (_what, script, counted, said) => {
+			const { run } = labelHome(turns);
+
+			const { calls, lines } = await run(script);
+
+			// One for each of the two that run at once.
+			expect(calls).toHaveLength(2);
+			expect(lines).toContain(`${counted}: 2`);
+			expect(lines).toContain(said);
 		},
 	);
 
@@ -279,6 +379,38 @@ describe("history score with labels", () => {
 		expect(markdown).not.toContain(DONE);
 		expect(markdown).not.toContain(ASKS);
 		expect(before.markdown).not.toContain("Label source: model");
+	});
+
+	it("totals the tokens of both sides", async () => {
+		const { home, file, run, score } = labelHome(turns);
+		await run(answers);
+		const split = JSON.parse(readFileSync(file, "utf8"));
+		claude(home, uuid(50), [{ reply: "A tuning zebra is done." }]);
+		writeFileSync(
+			file,
+			JSON.stringify({
+				...split,
+				createdAt: new Date().toISOString(),
+				tuning: [`claude:${uuid(50)}`],
+			}),
+		);
+		await run(answers, 40, "tuning");
+
+		const { input } = await score();
+
+		expect(input.labellingTokens).toBe(10 * TURN_TOKENS);
+	});
+
+	it("counts damaged cache files and still scores", async () => {
+		const { cache, run, score } = labelHome(turns);
+		await run(answers);
+		writeFileSync(join(cache, `${"a".repeat(64)}.json`), "{");
+		writeFileSync(join(cache, "failures.json"), "{");
+
+		const { markdown, input } = await score();
+
+		expect(input.meta.counts["damaged cache files"]).toBe(2);
+		expect(markdown).not.toContain("NaN");
 	});
 
 	it("falls back to self-reports when the CLI is missing", async () => {

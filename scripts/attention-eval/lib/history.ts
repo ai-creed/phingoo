@@ -675,11 +675,9 @@ type Covered = Judged & { label: CachedLabel };
 /** The replies with a cached model label, and why each other one has none. */
 function modelLabels(cache: string, judged: readonly Judged[]) {
 	const labels = readCache(cache);
-	const failures = readFailures(cache);
+	const { failures } = readFailures(cache);
 	const covered: Covered[] = [];
 	const uncovered: Record<string, number> = {};
-	/** By excerpt, since replies that share one share its session. */
-	const spent = new Map<string, number>();
 	for (const one of judged) {
 		const { caseId, provider } = one.example;
 		if (provider !== "claude") {
@@ -690,15 +688,20 @@ function modelLabels(cache: string, judged: readonly Judged[]) {
 		const label = blinded.ok ? labels.find(blinded.excerpt) : undefined;
 		if (label) {
 			covered.push({ ...one, label });
-			spent.set(label.excerptHash, label.tokens);
 			continue;
 		}
-		const failed = failures[caseId];
-		count(uncovered, blinded.ok ? (failed?.reason ?? "not drawn") : "blinding");
-		spent.set(caseId, failed?.tokens ?? 0);
+		const reason = failures[caseId]?.reason ?? "not drawn";
+		count(uncovered, blinded.ok ? reason : "blinding");
 	}
-	const tokens = [...spent.values()].reduce((sum, n) => sum + n, 0);
-	return { covered, uncovered, tokens };
+	return { covered, uncovered };
+}
+
+/** Everything the cache says was spent, on either side of the split. */
+function cacheTotals(cache: string): { tokens: number; damaged: number } {
+	const labels = readCache(cache);
+	const { failures, damaged } = readFailures(cache);
+	const failed = Object.values(failures).reduce((n, f) => n + f.tokens, 0);
+	return { tokens: labels.tokens + failed, damaged: labels.damaged + damaged };
 }
 
 /** The same rows as for self-reports, over the replies a model labelled. */
@@ -767,6 +770,11 @@ export async function historyScore(o: {
 	const agreement: Record<string, string> = {};
 	const labellers = new Set<string>();
 	let labellingTokens = 0;
+	if (o.cache !== undefined) {
+		const totals = cacheTotals(o.cache);
+		labellingTokens = totals.tokens;
+		if (totals.damaged > 0) counts["damaged cache files"] = totals.damaged;
+	}
 
 	for (const provider of providers) {
 		const ids = idsOf(split.evaluation, provider);
@@ -790,9 +798,8 @@ export async function historyScore(o: {
 		if (judged.length > 0) rows.push(...scoreRows(provider, judged));
 
 		if (o.cache !== undefined && judged.length > 0) {
-			const { covered, uncovered, tokens } = modelLabels(o.cache, judged);
+			const { covered, uncovered } = modelLabels(o.cache, judged);
 			counts[`${provider} model labels`] = covered.length;
-			labellingTokens += tokens;
 			for (const one of covered) labellers.add(one.label.labellerVersion);
 			if (covered.length > 0) {
 				const missing = judged.length - covered.length;
@@ -960,6 +967,11 @@ export async function historyScore(o: {
 /** Sessions run at once, and failures in a row that end the run. */
 const LABELLERS = 2;
 const GIVE_UP_AFTER = 3;
+const STOPS = {
+	"account-limit": "stopped: the account has reached its limit",
+	"input-tokens":
+		"stopped: an excerpt turn read more input tokens than its excerpt explains",
+};
 
 /**
  * Labels up to `max` more Claude replies of one side. They are drawn in an
@@ -991,7 +1003,7 @@ export async function historyLabel(o: {
 	);
 
 	const cache = readCache(o.cache);
-	const failures = readFailures(o.cache);
+	const { failures, damaged } = readFailures(o.cache);
 	const notLabelled: Record<string, number> = {};
 	const waiting = new Map<string, HistoricalExample>();
 	let cached = 0;
@@ -1004,11 +1016,18 @@ export async function historyLabel(o: {
 		}
 	}
 
-	const queue = [...waiting].slice(0, o.max);
+	// Those that failed before come last, so they cannot hold back the rest.
+	const failedBefore = ([, e]: [string, HistoricalExample]) =>
+		Number(e.caseId in failures);
+	const queue = [...waiting]
+		.sort((a, b) => failedBefore(a) - failedBefore(b))
+		.slice(0, o.max);
 	const labels: string[] = [];
 	let tokens = 0;
 	let failedInARow = 0;
 	let stopped = false;
+	/** Why the run ended early, where one failure is enough. */
+	const stops = new Set<string>();
 	const label = async () => {
 		while (!stopped) {
 			const next = queue.shift();
@@ -1029,11 +1048,16 @@ export async function historyLabel(o: {
 				labels.push(`${caseId} ${outcome.label}`);
 				failedInARow = 0;
 			} else {
-				failures[caseId] = { reason: outcome.reason, tokens: spent };
-				count(notLabelled, outcome.reason);
+				const limited = outcome.detail === "account-limit";
+				const reason = limited ? "account limit" : outcome.reason;
+				failures[caseId] = { reason, tokens: spent };
+				count(notLabelled, reason);
 				failedInARow++;
+				if (outcome.detail) stops.add(STOPS[outcome.detail]);
 				stopped ||=
-					outcome.reason === "cli-missing" || failedInARow >= GIVE_UP_AFTER;
+					outcome.detail !== undefined ||
+					outcome.reason === "cli-missing" ||
+					failedInARow >= GIVE_UP_AFTER;
 			}
 			writeFailures(o.cache, failures);
 		}
@@ -1051,6 +1075,10 @@ export async function historyLabel(o: {
 		...Object.entries(notLabelled)
 			.sort()
 			.map(([reason, n]) => `not labelled, ${reason}: ${n}`),
+		...stops,
+		...(cache.damaged + damaged > 0
+			? [`damaged cache files: ${cache.damaged + damaged}`]
+			: []),
 		`labelling tokens: ${tokens}`,
 	];
 }

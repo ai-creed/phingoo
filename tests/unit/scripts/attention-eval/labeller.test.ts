@@ -103,8 +103,10 @@ describe("labelExample", () => {
 		]);
 		expect(call.cwdEntries).toEqual([]);
 		expect(existsSync(call.cwd)).toBe(false);
+		expect(call.env.CLAUDE_CODE_DISABLE_ATTACHMENTS).toBe("1");
 		expect(Object.keys(call.env).sort()).toEqual([
 			"ANTHROPIC_API_KEY",
+			"CLAUDE_CODE_DISABLE_ATTACHMENTS",
 			"HOME",
 			"LANG",
 			"PATH",
@@ -183,6 +185,16 @@ describe("labelExample", () => {
 		["an early exit", { exitEarly: true }],
 		["a probe timeout", { probe: null }, { timeouts: { probeMs: 20 } }],
 		["a managed-settings folder", {}, { managedSettings: [managed] }],
+		[
+			"a hook event behind the probe's result",
+			{ probe: [...turn("ok"), hook] },
+		],
+		["a hook event just after it", { late: [hook] }],
+		["a dirty init just after it", { late: [init({ tools: ["Read"] })] }],
+		[
+			"a second result of the probe",
+			{ probe: [...turn("ok"), result("ready")] },
+		],
 	];
 
 	it.each(faults)(
@@ -215,6 +227,70 @@ describe("labelExample", () => {
 		});
 		expect(calls[0].signals).not.toEqual([]);
 	});
+
+	it.each([
+		["no init of its own", [result("ready")]],
+		[
+			"the probe's result again",
+			[assistant("m", { type: "text" }), result("")],
+		],
+	])("takes no label from a turn with %s", async (_what, events) => {
+		const { outcome } = await label({ answer: () => events });
+
+		expect(outcome).toMatchObject({ ok: false, reason: "isolation" });
+	});
+
+	// The fake's probe turn reads 112 tokens.
+	const read = (input: number) => [
+		init(),
+		result("ready", {
+			usage: { ...result("").usage, input_tokens: input },
+		}),
+	];
+	const limit = 112 + 5 + Math.ceil(Buffer.byteLength(excerpt) / 2) + 500 - 110;
+
+	it("discards the label when the excerpt turn read more than the excerpt", async () => {
+		const within = await label({ answer: () => read(limit) });
+		const over = await label({ answer: () => read(limit + 1) });
+
+		expect(within.outcome).toMatchObject({ ok: true });
+		expect(over.outcome).toEqual({
+			ok: false,
+			reason: "isolation",
+			detail: "input-tokens",
+			tokens: expect.any(Number),
+		});
+	});
+
+	it("discards a label whose tokens cannot be checked", async () => {
+		const { outcome } = await label({
+			answer: () => [init(), result("ready", { usage: undefined })],
+		});
+
+		expect(outcome).toMatchObject({ ok: false, reason: "isolation" });
+	});
+
+	const rejected = {
+		type: "rate_limit_event",
+		rate_limit_info: { status: "rejected" },
+	};
+	const errored = (change: object = {}) =>
+		result("", { is_error: true, ...change });
+
+	it.each([
+		["a rejected limit", { probe: [init(), rejected, errored()] }],
+		[
+			"status 429",
+			{ answer: () => [init(), errored({ api_error_status: 429 })] },
+		],
+	] satisfies [string, Script][])(
+		"says that %s is the account limit",
+		async (_what, script) => {
+			const { outcome } = await label(script);
+
+			expect(outcome).toMatchObject({ ok: false, detail: "account-limit" });
+		},
+	);
 
 	it.each([
 		["an error result", [init(), result("", { is_error: true })]],
