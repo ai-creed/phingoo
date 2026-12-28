@@ -168,6 +168,11 @@ export async function removeExpiredCaptures(
 	}
 }
 
+/** The size of the files the store did not write, which it never removes. */
+function foreignBytes(files: EventFile[]): number {
+	return files.reduce((sum, f) => sum + (f.own ? 0 : f.size), 0);
+}
+
 function makePrivateDir(dir: string): void {
 	const missing: string[] = [];
 	for (let path = dir; !existsSync(path); path = dirname(path)) {
@@ -426,7 +431,10 @@ export class CaptureStore {
 	private async applyCapOnce(): Promise<void> {
 		if (this.capApplied) return;
 		this.capApplied = true;
-		await this.evict(await this.listFiles(), this.config.maxBytes);
+		const files = await this.listFiles();
+		// Nothing can be written beside them, so removing own files gains nothing.
+		if (foreignBytes(files) > this.config.maxBytes) return;
+		await this.evict(files, this.config.maxBytes);
 	}
 
 	/** Removes the oldest own files until the folder holds at most `limit`. */
@@ -455,9 +463,8 @@ export class CaptureStore {
 			await this.closeCurrent();
 		}
 
-		const kept = files.reduce((sum, f) => sum + (f.own ? 0 : f.size), 0);
 		// `stop()` may have come during any of the waits above and below.
-		if (this.stopped || kept + line.length > cap) return;
+		if (this.stopped || foreignBytes(files) + line.length > cap) return;
 		await this.evict(files, cap - line.length);
 
 		if (this.stopped) return;

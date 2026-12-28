@@ -158,7 +158,7 @@ export class AttentionShadowService {
 	noteInput(id: string, data: string): void {
 		this.safely(() => {
 			const line = ONE_LINE.exec(data)?.[1];
-			const program = line?.trim().split(/\s+/)[0];
+			const program = line && /^\s*(\S+)/.exec(line)?.[1];
 			if (program !== "claude" && program !== "codex") return;
 			if (!this.running(id)) return;
 			const terminal = this.terminal(id);

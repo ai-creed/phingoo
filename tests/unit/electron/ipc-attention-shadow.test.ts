@@ -144,18 +144,26 @@ async function session(
 	const { on, pty } = ptyDouble();
 	const h = register(shadow, { logger });
 	const returned: unknown[] = [];
+	// Recorded among the messages, so one that comes late lands after a marker.
+	let steps = 0;
+	const mark = () => h.send("step", (steps += 1));
 	const call = async (channel: string, payload: unknown) => {
 		returned.push(
 			await h
 				.invoke(channel, payload)
 				.catch((e: Error) => ({ rejected: e.message })),
 		);
+		mark();
 	};
 	await call("terminals:create", create);
 	const { id } = returned[0] as { id: string };
 	const emit = async (data: string) => {
 		on.data(data);
-		await pause(50);
+		// Just past the output batch of 16 ms. Timers fire in the order they
+		// are due, so this holds on a slow machine too.
+		await pause(17);
+		mark();
+		await pause(33);
 	};
 
 	await emit("$ ");
@@ -180,7 +188,9 @@ async function session(
 		},
 	);
 	const listed = h.ptyInspect.catalog.listPtys("wt");
+	mark();
 	on.exit({ exitCode: 0 });
+	mark();
 	await pause(100);
 	await call("terminals:list", { workspaceId: "ws" });
 	const after = h.ptyInspect.catalog.listPtys("wt");
@@ -201,7 +211,10 @@ async function session(
 describe("IPC with the attention shadow", () => {
 	it("renderer messages are identical with the shadow on or off", async () => {
 		const off = await session(undefined);
-		expect(off.sent.length).toBeGreaterThan(0);
+		// Each output is out before its step's marker, or a delay could hide.
+		const sent = off.sent as [string, unknown][];
+		const channels = sent.map(([channel]) => channel);
+		expect(channels[channels.indexOf("terminal/output") + 1]).toBe("step");
 
 		const dir = join(ROOT, "capture");
 		const shadow = startAttentionShadow({

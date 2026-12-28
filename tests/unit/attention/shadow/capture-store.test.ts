@@ -642,6 +642,15 @@ describe("CaptureStore", () => {
 			g.release();
 			await done;
 			expect(allText(dir)).not.toContain('"late"');
+			// A file already being made when stop comes is left, empty.
+			const old = "events-2026-03-09.1.jsonl";
+			expect(eventFiles(dir)).toEqual(
+				{
+					readdir: [old],
+					unlink: [],
+					open: [old, "events-2026-03-10.1.jsonl"],
+				}[call],
+			);
 			if (call === "readdir") expect(unlinked).not.toHaveBeenCalled();
 			expect(openStore(dir)).not.toBeNull();
 		},
@@ -705,6 +714,18 @@ describe("CaptureStore", () => {
 		}
 		await mustOpen(dir, 1500).flush();
 		expect(eventFiles(dir)).toEqual(["events-2026-03-09.1.jsonl"]);
+	});
+
+	it("removes none of its own files when the others alone exceed the cap", async () => {
+		const dir = folder();
+		mkdirSync(dir);
+		writeFileSync(join(dir, "events-mine"), "m".repeat(2000));
+		writeFileSync(join(dir, "events-2026-03-09.1.jsonl"), "o".repeat(100));
+		await mustOpen(dir, 1500).flush();
+		expect(eventFiles(dir)).toEqual([
+			"events-2026-03-09.1.jsonl",
+			"events-mine",
+		]);
 	});
 
 	it("closes a file whose mode cannot be set", async () => {
