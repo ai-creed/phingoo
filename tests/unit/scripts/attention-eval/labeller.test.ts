@@ -148,6 +148,25 @@ describe("labelExample", () => {
 
 	const managed = makeHome();
 	const hook = { type: "system", subtype: "hook_started", hook_name: "x" };
+	const rejected = {
+		type: "rate_limit_event",
+		rate_limit_info: { status: "rejected" },
+	};
+	const using = (change: object) => ({
+		usage: { ...result("").usage, ...change },
+	});
+	const uncounted: [string, object][] = [
+		["no usage", { usage: undefined }],
+		["no fresh count", using({ input_tokens: undefined })],
+		[
+			"a cache count somewhere else",
+			using({
+				cache_creation_input_tokens: undefined,
+				cache_creation: { ephemeral_5m_input_tokens: 90_000 },
+			}),
+		],
+		["a cache count as text", using({ cache_read_input_tokens: "90000" })],
+	];
 	const faults: [string, Script, Partial<Options>?][] = [
 		["a tool", { probe: turn("ok", { tools: ["Read"] }) }],
 		["no tool list", { probe: turn("ok", { tools: undefined }) }],
@@ -195,6 +214,19 @@ describe("labelExample", () => {
 			"a second result of the probe",
 			{ probe: [...turn("ok"), result("ready")] },
 		],
+		...uncounted.map(([what, change]): [string, Script] => [
+			`a probe turn with ${what}`,
+			{ probe: [init(), result("ok", change)] },
+		]),
+		[
+			"a probe answered past a rejected limit",
+			{ probe: [init(), rejected, result("ok")] },
+		],
+		["a rejected limit just after the probe", { late: [rejected] }],
+		[
+			"a probe answered with an API error",
+			{ probe: [init(), result("ok", { api_error_status: 500 })] },
+		],
 	];
 
 	it.each(faults)(
@@ -213,75 +245,111 @@ describe("labelExample", () => {
 		},
 	);
 
-	it.each([
-		["init", turn("ready", { tools: ["Read"] })],
-		["hook event", [hook, ...turn("ready")]],
-		["tool call", [init(), assistant("m", { type: "tool_use" }), result("")]],
-	])("discards the label if a later %s is not clean", async (_what, events) => {
-		const { outcome, calls } = await label({ answer: () => events });
-
-		expect(outcome).toEqual({
-			ok: false,
-			reason: "isolation",
-			tokens: expect.any(Number),
-		});
-		expect(calls[0].signals).not.toEqual([]);
-	});
-
-	it.each([
+	it.each<[string, object[]]>([
+		["an unclean init", turn("ready", { tools: ["Read"] })],
+		["a hook event", [hook, ...turn("ready")]],
+		["a tool call", [init(), assistant("m", { type: "tool_use" })]],
+		["a denied tool", [init(), result("ready", { permission_denials: [1] })]],
+		["an unknown event", [init(), { type: "surprise" }]],
 		["no init of its own", [result("ready")]],
 		[
 			"the probe's result again",
 			[assistant("m", { type: "text" }), result("")],
 		],
-	])("takes no label from a turn with %s", async (_what, events) => {
-		const { outcome } = await label({ answer: () => events });
+		["an unclean init behind a rejected limit", [rejected, init({ a: [1] })]],
+		["a hook event behind a rejected limit", [init(), rejected, hook]],
+		...uncounted.map(([what, change]): [string, object[]] => [
+			what,
+			[init(), result("ready", change)],
+		]),
+	])("breaks off after %s in the excerpt's turn", async (_what, events) => {
+		const halt = new AbortController();
 
-		expect(outcome).toMatchObject({ ok: false, reason: "isolation" });
+		const { outcome, calls } = await label({ answer: () => events }, { halt });
+
+		expect(outcome).toEqual({
+			ok: false,
+			reason: "isolation",
+			detail: "after-excerpt",
+			tokens: expect.any(Number),
+		});
+		expect(calls[0].signals).not.toEqual([]);
+		expect(halt.signal.aborted).toBe(true);
+	});
+
+	it.each<[string, Script, Partial<Options>?]>([
+		["a label", {}],
+		["isolation that fails before the excerpt", { exitEarly: true }],
+		[
+			"an error after it",
+			{ answer: () => [init(), result("", { is_error: true })] },
+		],
+		[
+			"silence after it",
+			{ answer: () => null },
+			{ timeouts: { answerMs: 20 } },
+		],
+		[
+			"the account limit after it",
+			{
+				answer: () => [
+					init(),
+					result("", { is_error: true, api_error_status: 429 }),
+				],
+			},
+		],
+	])("lets other sessions go on after %s", async (_what, script, options) => {
+		const halt = new AbortController();
+
+		await label(script, { ...options, halt });
+
+		expect(halt.signal.aborted).toBe(false);
 	});
 
 	// The fake's probe turn reads 112 tokens.
-	const read = (input: number) => [
+	const read = (input: number, change: object = {}) => [
 		init(),
-		result("ready", {
-			usage: { ...result("").usage, input_tokens: input },
-		}),
+		result("ready", { ...using({ input_tokens: input }), ...change }),
 	];
 	const limit = 112 + 5 + Math.ceil(Buffer.byteLength(excerpt) / 2) + 500 - 110;
 
 	it("discards the label when the excerpt turn read more than the excerpt", async () => {
 		const within = await label({ answer: () => read(limit) });
 		const over = await label({ answer: () => read(limit + 1) });
+		const failed = await label({
+			answer: () => read(limit + 1, { is_error: true }),
+		});
 
 		expect(within.outcome).toMatchObject({ ok: true });
-		expect(over.outcome).toEqual({
-			ok: false,
-			reason: "isolation",
-			detail: "input-tokens",
-			tokens: expect.any(Number),
-		});
+		for (const { outcome } of [over, failed]) {
+			expect(outcome).toEqual({
+				ok: false,
+				reason: "isolation",
+				detail: "input-tokens",
+				tokens: expect.any(Number),
+			});
+		}
 	});
 
-	it("discards a label whose tokens cannot be checked", async () => {
-		const { outcome } = await label({
-			answer: () => [init(), result("ready", { usage: undefined })],
-		});
-
-		expect(outcome).toMatchObject({ ok: false, reason: "isolation" });
-	});
-
-	const rejected = {
-		type: "rate_limit_event",
-		rate_limit_info: { status: "rejected" },
-	};
 	const errored = (change: object = {}) =>
 		result("", { is_error: true, ...change });
+	const said = (change: object = {}) =>
+		result("You have reached your limit.", change);
 
 	it.each([
 		["a rejected limit", { probe: [init(), rejected, errored()] }],
+		["a rejected limit just after the probe", { late: [rejected] }],
 		[
 			"status 429",
 			{ answer: () => [init(), errored({ api_error_status: 429 })] },
+		],
+		[
+			"status 429 on an answer",
+			{ answer: () => [init(), said({ api_error_status: 429 })] },
+		],
+		[
+			"an answer behind a rejected limit",
+			{ answer: () => [init(), rejected, said()] },
 		],
 	] satisfies [string, Script][])(
 		"says that %s is the account limit",
@@ -291,6 +359,26 @@ describe("labelExample", () => {
 			expect(outcome).toMatchObject({ ok: false, detail: "account-limit" });
 		},
 	);
+
+	it("takes no label from an answer with an API error", async () => {
+		const { outcome } = await label({
+			answer: () => [init(), said({ api_error_status: 500 })],
+		});
+
+		expect(outcome).toEqual({
+			ok: false,
+			reason: "error",
+			tokens: expect.any(Number),
+		});
+	});
+
+	it("takes a label from an answer whose API error is null", async () => {
+		const { outcome } = await label({
+			answer: () => [init(), result("ready", { api_error_status: null })],
+		});
+
+		expect(outcome).toMatchObject({ ok: true, label: "ready" });
+	});
 
 	it.each([
 		["an error result", [init(), result("", { is_error: true })]],

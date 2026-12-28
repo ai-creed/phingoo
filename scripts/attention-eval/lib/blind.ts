@@ -6,7 +6,17 @@ export const EXCERPT_OPEN = "<<<EXCERPT-DATA";
 export const EXCERPT_CLOSE = "EXCERPT-DATA>>>";
 export const MAX_EXCERPT_CHARS = 60_000;
 
+/** Why an example is refused; the first that applies counts. */
+export const REFUSAL_CAUSES = [
+	"length",
+	"status mention",
+	"state word",
+	"other",
+] as const;
+export type RefusalCause = (typeof REFUSAL_CAUSES)[number];
+
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+const FENCE_MARK = /`{3}|~{3}/;
 /** An object with no object inside it. */
 const OBJECT = /\{[^{}]*\}/g;
 const STATE_PAIR =
@@ -26,51 +36,71 @@ const MENTION = /(?<![A-Za-z0-9])@(?=\S)|@(?![A-Za-z0-9\s])/g;
 const traced = (text: string) =>
 	STATE_PAIR.test(text) || STATUS_MENTION.test(text);
 
-/** Drops each fenced block that holds a trace, to the end if it never closes. */
-function dropTracedBlocks(text: string): string {
+/**
+ * Drops each fenced block that holds a trace. Null if there is one and it is
+ * not sure where every block ends, as the reply's own words could go with it.
+ */
+function dropTracedBlocks(text: string): string | null {
 	const lines = text.split("\n");
 	const kept: string[] = [];
+	let cut = false;
+	// A mark inside a line, as in a list, can open or close a block unseen here.
+	let sure = !lines.some((line) => FENCE_MARK.test(line.replace(FENCE, "")));
 	for (let i = 0; i < lines.length; i++) {
 		const mark = FENCE.exec(lines[i])?.[1];
 		if (!mark) {
 			kept.push(lines[i]);
 			continue;
 		}
+		// The first line that could be the closing one has to be exactly that.
 		let end = i + 1;
-		while (end < lines.length && lines[end].trim() !== mark) end++;
+		while (
+			end < lines.length &&
+			!FENCE.exec(lines[end])?.[1].startsWith(mark)
+		) {
+			end++;
+		}
+		sure &&= lines[end]?.trim() === mark;
 		const block = lines.slice(i, end + 1).join("\n");
-		if (!traced(block)) kept.push(block);
+		if (traced(block)) cut = true;
+		else kept.push(block);
 		i = end;
 	}
-	return kept.join("\n");
+	return cut && !sure ? null : kept.join("\n");
 }
 
 /** Only whole blocks and our detector's own words are cut out. */
-const clean = (text: string) =>
-	dropTracedBlocks(text)
+function clean(text: string): string {
+	const kept = dropTracedBlocks(text);
+	// The trace still in it is what refuses it.
+	if (kept === null) return text;
+	return kept
 		.replace(OBJECT, (match) => (STATE_PAIR.test(match) ? "" : match))
 		.replace(DETECTOR_WORDS, "")
 		.replace(MENTION, "@ ")
 		.trim();
+}
+
+/** What is left of a status report is not cut to pieces: it refuses the text. */
+function causeIn(texts: readonly string[]): RefusalCause | null {
+	const any = (pattern: RegExp) => texts.some((text) => pattern.test(text));
+	if (any(STATUS_MENTION)) return "status mention";
+	if (any(STATE_PAIR) || any(STATE_WORD)) return "state word";
+	// The delimiters' own word could close the data block early.
+	if (any(SECTION_LINE) || any(/^$|EXCERPT-DATA/)) return "other";
+	return null;
+}
 
 export function blindExcerpt(
 	e: HistoricalExample,
-): { ok: true; excerpt: string } | { ok: false } {
+): { ok: true; excerpt: string } | { ok: false; cause: RefusalCause } {
 	// Refused before any pattern runs over it.
 	if (e.request.length + e.reply.length > MAX_EXCERPT_CHARS) {
-		return { ok: false };
+		return { ok: false, cause: "length" };
 	}
 	const [request, reply] = [clean(e.request), clean(e.reply)];
-	const unsafe = [request, reply].some(
-		(text) =>
-			text === "" ||
-			// What is left of a status report is not cut to pieces.
-			traced(text) ||
-			STATE_WORD.test(text) ||
-			SECTION_LINE.test(text) ||
-			// Text that could close the data block early.
-			text.includes("EXCERPT-DATA"),
-	);
+	const cause = causeIn([request, reply]);
+	if (cause) return { ok: false, cause };
 	const excerpt = [
 		EXCERPT_OPEN,
 		"[request]",
@@ -79,7 +109,7 @@ export function blindExcerpt(
 		reply,
 		EXCERPT_CLOSE,
 	].join("\n");
-	return unsafe || excerpt.length > MAX_EXCERPT_CHARS
-		? { ok: false }
+	return excerpt.length > MAX_EXCERPT_CHARS
+		? { ok: false, cause: "length" }
 		: { ok: true, excerpt };
 }

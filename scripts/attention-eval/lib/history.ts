@@ -27,7 +27,7 @@ import {
 	type TranscriptRecord,
 } from "../../../services/attention/transcript/types.js";
 import type { AttentionProvider } from "../../../services/attention/types.js";
-import { blindExcerpt } from "./blind.js";
+import { blindExcerpt, REFUSAL_CAUSES, type RefusalCause } from "./blind.js";
 import { sourceRevision } from "./evaluate.js";
 import {
 	type CachedLabel,
@@ -36,7 +36,12 @@ import {
 	writeFailures,
 	writeLabel,
 } from "./label-cache.js";
-import { labelExample, RUBRIC_VERSION, type SpawnFn } from "./labeller.js";
+import {
+	type FailureDetail,
+	labelExample,
+	RUBRIC_VERSION,
+	type SpawnFn,
+} from "./labeller.js";
 import type { PredictedEntry } from "./replay.js";
 import {
 	buildReport,
@@ -671,12 +676,14 @@ function combinedWaits(judged: readonly Judged[]) {
 export const CODEX_SKIPPED = "Codex cannot be run with its tools removed";
 
 type Covered = Judged & { label: CachedLabel };
+type Refused = Judged & { cause: RefusalCause };
 
 /** The replies with a cached model label, and why each other one has none. */
 function modelLabels(cache: string, judged: readonly Judged[]) {
 	const labels = readCache(cache);
 	const { failures } = readFailures(cache);
 	const covered: Covered[] = [];
+	const refused: Refused[] = [];
 	const uncovered: Record<string, number> = {};
 	for (const one of judged) {
 		const { caseId, provider } = one.example;
@@ -685,15 +692,52 @@ function modelLabels(cache: string, judged: readonly Judged[]) {
 			continue;
 		}
 		const blinded = blindExcerpt(one.example);
-		const label = blinded.ok ? labels.find(blinded.excerpt) : undefined;
-		if (label) {
-			covered.push({ ...one, label });
+		if (!blinded.ok) {
+			refused.push({ ...one, cause: blinded.cause });
+			count(uncovered, "blinding");
 			continue;
 		}
-		const reason = failures[caseId]?.reason ?? "not drawn";
-		count(uncovered, blinded.ok ? reason : "blinding");
+		const label = labels.find(blinded.excerpt);
+		if (label) covered.push({ ...one, label });
+		else count(uncovered, failures[caseId]?.reason ?? "not drawn");
 	}
-	return { covered, uncovered };
+	return { covered, refused, uncovered };
+}
+
+/** Whether the refused replies are of another kind than the labelled ones. */
+function refusalRows(
+	provider: AttentionProvider,
+	judged: readonly Judged[],
+	covered: readonly Covered[],
+	refused: readonly Refused[],
+): (string | number)[][] {
+	const groups: [string, string, (j: Judged) => boolean][] = [
+		["all", "all", () => true],
+		...[...STATES, null].map((state): (typeof groups)[number] => [
+			"self-report",
+			state ?? "no report",
+			(j) => j.example.selfReport === state,
+		]),
+		...(["waiting", "ready", "unknown"] as const).map(
+			(intent): (typeof groups)[number] => [
+				"verdict",
+				intent,
+				(j) => j.intent === intent,
+			],
+		),
+	];
+	return groups.flatMap(([by, value, within]) => {
+		const replies = judged.filter(within).length;
+		if (replies === 0) return [];
+		const out = refused.filter(within);
+		return [
+			[
+				...[provider, by, value, replies],
+				...[covered.filter(within).length, out.length],
+				...REFUSAL_CAUSES.map((c) => out.filter((r) => r.cause === c).length),
+			],
+		];
+	});
 }
 
 /** Everything the cache says was spent, on either side of the split. */
@@ -766,6 +810,7 @@ export async function historyScore(o: {
 	const leftOutRows: (string | number)[][] = [];
 	const missedWaits: (string | number)[][] = [];
 	const unlabelledRows: (string | number)[][] = [];
+	const refusedRows: (string | number)[][] = [];
 	const comparedRows: (string | number)[][] = [];
 	const agreement: Record<string, string> = {};
 	const labellers = new Set<string>();
@@ -798,8 +843,11 @@ export async function historyScore(o: {
 		if (judged.length > 0) rows.push(...scoreRows(provider, judged));
 
 		if (o.cache !== undefined && judged.length > 0) {
-			const { covered, uncovered } = modelLabels(o.cache, judged);
+			const { covered, refused, uncovered } = modelLabels(o.cache, judged);
 			counts[`${provider} model labels`] = covered.length;
+			if (provider === "claude") {
+				refusedRows.push(...refusalRows(provider, judged, covered, refused));
+			}
 			for (const one of covered) labellers.add(one.label.labellerVersion);
 			if (covered.length > 0) {
 				const missing = judged.length - covered.length;
@@ -900,6 +948,7 @@ export async function historyScore(o: {
 				: [
 						"Model labels are one model's reading of a request and its final reply, not verified truth. It sees no earlier turns.",
 						"Model labels and self-reports are scored apart and never merged.",
+						"Replies refused for naming a status or a state, or for their length or form, are never sent, so the model rows leave them out. What those rows cover is not a random part of the side: see Refused and labelled replies.",
 					]),
 		],
 		labellingTokens,
@@ -918,6 +967,16 @@ export async function historyScore(o: {
 							note: "These are covered by self-reports only, where there is one.",
 							columns: ["CLI", "Reason", "Replies"],
 							rows: unlabelledRows,
+						},
+						{
+							title: "Refused and labelled replies",
+							note: "Every reply of the side is counted, drawn or not: whether it is refused does not depend on the draw. Where the refused split differently from the labelled, the model rows do not speak for the whole side.",
+							columns: [
+								...["CLI", "Split by", "Value", "Replies", "Labelled"],
+								...["Refused", "Length", "Status mention", "State word"],
+								"Other",
+							],
+							rows: refusedRows,
 						},
 					]),
 			{
@@ -967,16 +1026,27 @@ export async function historyScore(o: {
 /** Sessions run at once, and failures in a row that end the run. */
 const LABELLERS = 2;
 const GIVE_UP_AFTER = 3;
-const STOPS = {
-	"account-limit": "stopped: the account has reached its limit",
-	"input-tokens":
-		"stopped: an excerpt turn read more input tokens than its excerpt explains",
+/** Failures that end the run: the reason stored, and what the run says. */
+const STOPS: Record<FailureDetail, { reason: string; said: string }> = {
+	"account-limit": {
+		reason: "account limit",
+		said: "stopped: the account has reached its limit",
+	},
+	"input-tokens": {
+		reason: "isolation (token check)",
+		said: "stopped: an excerpt turn read more input tokens than its excerpt explains",
+	},
+	"after-excerpt": {
+		reason: "isolation (after the excerpt)",
+		said: "stopped: isolation did not hold after an excerpt was sent",
+	},
 };
 
 /**
- * Labels up to `max` more Claude replies of one side. They are drawn in an
- * order set by the split's seed alone, so what is labelled so far is a random
- * sample of the side, whatever was reported or read from it.
+ * Labels up to `max` more Claude replies of one side, drawn in an order set by
+ * the split's seed alone. What is labelled so far is a random sample only of
+ * the replies that can be sent: refused ones never get a label, and those that
+ * failed before are left for last.
  */
 export async function historyLabel(o: {
 	home: string;
@@ -1028,8 +1098,10 @@ export async function historyLabel(o: {
 	let stopped = false;
 	/** Why the run ended early, where one failure is enough. */
 	const stops = new Set<string>();
+	/** Aborted from within a session, before that session's process has ended. */
+	const halt = new AbortController();
 	const label = async () => {
-		while (!stopped) {
+		while (!stopped && !halt.signal.aborted) {
 			const next = queue.shift();
 			if (!next) return;
 			const [excerpt, example] = next;
@@ -1038,6 +1110,7 @@ export async function historyLabel(o: {
 				spawn: o.spawn,
 				model: o.model,
 				managedSettings: o.managedSettings,
+				halt,
 			});
 			tokens += outcome.tokens ?? 0;
 			// An earlier attempt at this reply was paid for too.
@@ -1048,14 +1121,14 @@ export async function historyLabel(o: {
 				labels.push(`${caseId} ${outcome.label}`);
 				failedInARow = 0;
 			} else {
-				const limited = outcome.detail === "account-limit";
-				const reason = limited ? "account limit" : outcome.reason;
+				const stop = outcome.detail && STOPS[outcome.detail];
+				const reason = stop?.reason ?? outcome.reason;
 				failures[caseId] = { reason, tokens: spent };
 				count(notLabelled, reason);
 				failedInARow++;
-				if (outcome.detail) stops.add(STOPS[outcome.detail]);
+				if (stop) stops.add(stop.said);
 				stopped ||=
-					outcome.detail !== undefined ||
+					stop !== undefined ||
 					outcome.reason === "cli-missing" ||
 					failedInARow >= GIVE_UP_AFTER;
 			}

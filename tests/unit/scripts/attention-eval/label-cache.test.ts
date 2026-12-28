@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { MAX_EXCERPT_CHARS } from "../../../../scripts/attention-eval/lib/blind";
 import {
 	historyLabel,
 	historyScore,
@@ -23,11 +24,13 @@ import {
 } from "../../../../scripts/attention-eval/lib/label-cache";
 import { shuffled } from "../../../../scripts/attention-eval/lib/split";
 import {
+	assistant,
 	fakeClaude,
 	init,
 	result,
 	type Script,
 	TURN_TOKENS,
+	turn,
 } from "./fake-claude";
 import { claude, codex, makeHome, type Turn, uuid } from "./make-home";
 
@@ -256,41 +259,152 @@ describe("history label", () => {
 		expect(sent(last.calls)).toEqual(sent(failed.calls));
 	});
 
-	it.each([
+	it("starts no session once the account limit is reached", async () => {
+		const { run } = labelHome(turns);
+
+		const { calls, lines } = await run({
+			probe: [init(), result("", { is_error: true, api_error_status: 429 })],
+		});
+
+		// One for each of the two that run at once.
+		expect(calls).toHaveLength(2);
+		expect(lines).toContain("not labelled, account limit: 2");
+		expect(lines).toContain("stopped: the account has reached its limit");
+	});
+
+	/** An excerpt turn that read far more than the excerpt. */
+	const tooMuch = [
+		init(),
+		result("ready", { usage: { ...result("").usage, input_tokens: 9_000 } }),
+	];
+	const gate = () => {
+		let open = () => {};
+		const opened = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		return { open, opened };
+	};
+
+	// The second session does something only once the first has raised the alarm,
+	// and the first is not gone before the second is.
+	it.each<[string, number, () => Script[]]>([
 		[
-			"the excerpt turn read too much",
-			{
-				answer: () => [
-					init(),
-					result("ready", {
-						usage: { ...result("").usage, input_tokens: 9_000 },
-					}),
-				],
+			"has not sent its excerpt yet",
+			1,
+			() => {
+				const [alarm, over] = [gate(), gate()];
+				return [
+					{
+						answer: () => tooMuch,
+						onKill: alarm.open,
+						hold: { close: over.opened },
+					},
+					{ hold: { probe: alarm.opened }, onKill: over.open },
+				];
 			},
-			"not labelled, isolation",
-			"stopped: an excerpt turn read more input tokens than its excerpt explains",
 		],
 		[
-			"the account limit is reached",
-			{
-				probe: [init(), result("", { is_error: true, api_error_status: 429 })],
+			"waits for its answer",
+			2,
+			() => {
+				const [sent, alarm, over] = [gate(), gate(), gate()];
+				return [
+					{
+						answer: () => tooMuch,
+						onKill: alarm.open,
+						hold: { answer: sent.opened, close: over.opened },
+					},
+					{
+						answer: () => {
+							sent.open();
+							return turn("ready");
+						},
+						hold: { answer: alarm.opened },
+						onKill: over.open,
+					},
+				];
 			},
-			"not labelled, account limit",
-			"stopped: the account has reached its limit",
 		],
-	] satisfies [string, Script, string, string][])(
-		"ends the run at once when %s",
-		async (_what, script, counted, said) => {
-			const { run } = labelHome(turns);
+		[
+			"has its answer and is closing",
+			2,
+			() => {
+				const [answered, alarm] = [gate(), gate()];
+				return [
+					{
+						answer: () => tooMuch,
+						onKill: alarm.open,
+						hold: { answer: answered.opened },
+					},
+					{ onKill: answered.open, hold: { close: alarm.opened } },
+				];
+			},
+		],
+	])(
+		"a broken isolation stops a session that %s",
+		async (_what, messages, scripts) => {
+			const { cache, run } = labelHome(turns);
 
-			const { calls, lines } = await run(script);
+			const { calls, lines } = await run(scripts());
 
-			// One for each of the two that run at once.
-			expect(calls).toHaveLength(2);
-			expect(lines).toContain(`${counted}: 2`);
-			expect(lines).toContain(said);
+			expect(calls.map((c) => c.messages.length)).toEqual([2, messages]);
+			expect(calls[1].signals).not.toEqual([]);
+			expect(readdirSync(cache)).toEqual(["failures.json"]);
+			expect(lines.filter((l) => l.startsWith("stopped:"))).toEqual([
+				"stopped: an excerpt turn read more input tokens than its excerpt explains",
+			]);
+			expect(lines).toContain("labelled now: 0");
+			const { failures } = readFailures(cache);
+			expect(
+				Object.values(failures)
+					.map((f) => f.reason)
+					.sort(),
+			).toEqual(["isolation (token check)", "stopped"]);
+			const spent = Object.values(failures).reduce((n, f) => n + f.tokens, 0);
+			expect(lines).toContain(`labelling tokens: ${spent}`);
 		},
 	);
+
+	const hook = { type: "system", subtype: "hook_started", hook_name: "x" };
+
+	it.each<[string, object[]]>([
+		["an unclean init", turn("ready", { tools: ["Read"] })],
+		["a hook event", [hook, ...turn("ready")]],
+		["a tool call", [init(), assistant("m", { type: "tool_use" })]],
+		["an unknown event", [init(), { type: "surprise" }]],
+	])("one excerpt turn with %s ends the run", async (_what, events) => {
+		const { cache, run } = labelHome([...turns, ...turns, ...turns]);
+		// Every second one is clean.
+		const scripts = Array.from({ length: 15 }, (_, i) =>
+			i % 2 === 0 ? { answer: () => events } : {},
+		);
+
+		const { calls, lines } = await run(scripts);
+
+		expect(calls).toHaveLength(2);
+		expect(lines).toContain("not labelled, isolation (after the excerpt): 1");
+		expect(lines.filter((l) => l.startsWith("stopped:"))).toEqual([
+			"stopped: isolation did not hold after an excerpt was sent",
+		]);
+		expect(readdirSync(cache)).toEqual(["failures.json"]);
+	});
+
+	it("goes on after an error, or isolation that failed in time", async () => {
+		const { cache, run } = labelHome(turns);
+
+		const { calls, lines } = await run([
+			{ answer: () => [init(), result("", { is_error: true })] },
+			{ exitEarly: true },
+		]);
+
+		expect(calls).toHaveLength(5);
+		expect(lines).toContain("labelled now: 3");
+		expect(
+			Object.values(readFailures(cache).failures)
+				.map((f) => f.reason)
+				.sort(),
+		).toEqual(["error", "isolation"]);
+	});
 
 	it("refuses a cache folder inside a Git worktree", async () => {
 		const { home, file } = labelHome([{ reply: DONE }]);
@@ -379,6 +493,51 @@ describe("history score with labels", () => {
 		expect(markdown).not.toContain(DONE);
 		expect(markdown).not.toContain(ASKS);
 		expect(before.markdown).not.toContain("Label source: model");
+	});
+
+	it("shows which replies were refused beside those labelled", async () => {
+		const { run, score } = labelHome(
+			[
+				{ reply: DONE, report: "ready" },
+				{ reply: ASKS, report: "waiting" },
+				{ reply: `${DONE} It calls useState("ready").`, report: "ready" },
+				{ reply: "The session status page is fixed.", report: "ready" },
+				{ reply: "z".repeat(MAX_EXCERPT_CHARS), report: "waiting" },
+				{ reply: `[request]\n\n${ASKS}` },
+			],
+			[{ reply: "The session status page is fixed.", report: "ready" }],
+		);
+		const tableOf = (input: Awaited<ReturnType<typeof score>>["input"]) =>
+			input.tables?.find((t) => t.title === "Refused and labelled replies");
+		await run(judge, 1);
+		const early = await score();
+		await run(judge);
+
+		const { input, markdown } = await score();
+
+		// Refusals are counted beyond the draw too.
+		expect(tableOf(early.input)?.rows[0]).toEqual([
+			...["claude", "all", "all", 6, 1, 4, 1, 1, 1, 1],
+		]);
+		const table = tableOf(input);
+		expect(table?.columns).toEqual([
+			...["CLI", "Split by", "Value", "Replies", "Labelled", "Refused"],
+			...["Length", "Status mention", "State word", "Other"],
+		]);
+		expect(table?.rows).toEqual([
+			["claude", "all", "all", 6, 2, 4, 1, 1, 1, 1],
+			["claude", "self-report", "waiting", 2, 1, 1, 1, 0, 0, 0],
+			["claude", "self-report", "ready", 3, 1, 2, 0, 1, 1, 0],
+			["claude", "self-report", "no report", 1, 0, 1, 0, 0, 0, 1],
+			["claude", "verdict", "waiting", 2, 1, 1, 0, 0, 0, 1],
+			["claude", "verdict", "ready", 3, 1, 2, 0, 1, 1, 0],
+			["claude", "verdict", "unknown", 1, 0, 1, 1, 0, 0, 0],
+		]);
+		expect(input.limitations.join("\n")).toMatch(
+			/refused .*never sent, so the model rows leave them out/,
+		);
+		expect(markdown).toContain("| claude | blinding | 4 |");
+		expect((await score(false)).markdown).not.toMatch(/refused/i);
 	});
 
 	it("totals the tokens of both sides", async () => {

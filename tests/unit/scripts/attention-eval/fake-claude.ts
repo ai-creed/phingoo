@@ -29,6 +29,10 @@ export type Script = {
 	exitEarly?: boolean;
 	/** Fails to start, as a missing program does. */
 	missing?: boolean;
+	/** Holds the probe's events, the answer's or the closing until it resolves. */
+	hold?: Partial<Record<"probe" | "answer" | "close", Promise<void>>>;
+	/** Called at the first signal. */
+	onKill?: () => void;
 };
 
 export const init = (change: object = {}) => ({
@@ -94,17 +98,21 @@ export const turn = (text: string, change: object = {}) => [
 	result(text),
 ];
 
+/** A list gives each process its own script, and the rest the plain one. */
 export function fakeClaude(
-	script: Script | ((excerpt: string) => string) = {},
+	script: Script | Script[] | ((excerpt: string) => string) = {},
 ) {
 	const calls: Call[] = [];
 	const running = { now: 0, most: 0 };
-	const of: Script =
-		typeof script === "function"
-			? { answer: (excerpt) => turn(script(excerpt)) }
-			: script;
+	const scriptOf = (call: number): Script => {
+		if (typeof script === "function") {
+			return { answer: (excerpt) => turn(script(excerpt)) };
+		}
+		return Array.isArray(script) ? (script[call] ?? {}) : script;
+	};
 
 	const spawn: SpawnFn = (command, args, options) => {
+		const of = scriptOf(calls.length);
 		const call: Call = {
 			command,
 			args,
@@ -127,12 +135,21 @@ export function fakeClaude(
 			if (closed) return;
 			closed = true;
 			running.now--;
-			setImmediate(() => child.emit("close", 0));
+			after("close", () => child.emit("close", 0));
+		};
+		const after = (part: "probe" | "answer" | "close", run: () => void) => {
+			const held = of.hold?.[part];
+			if (held) void held.then(() => setImmediate(run));
+			else setImmediate(run);
 		};
 		const lines = (events: object[]) =>
 			events.map((event) => `${JSON.stringify(event)}\n`).join("");
-		const print = (events: object[], late?: object[]) =>
-			setImmediate(() => {
+		const print = (
+			part: "probe" | "answer",
+			events: object[],
+			late?: object[],
+		) =>
+			after(part, () => {
 				if (closed) return;
 				const text = lines(events);
 				// In two pieces, as a pipe may deliver it.
@@ -153,11 +170,11 @@ export function fakeClaude(
 				if (call.messages.length === 1) {
 					if (of.exitEarly) close();
 					else if (of.probe !== null) {
-						print(of.probe ?? turn("uncertain"), of.late);
+						print("probe", of.probe ?? turn("uncertain"), of.late);
 					}
 				} else {
 					const events = of.answer ? of.answer(text) : turn("ready");
-					if (events) print(events);
+					if (events) print("answer", events);
 				}
 			}
 		});
@@ -177,6 +194,7 @@ export function fakeClaude(
 			stderr,
 			kill(signal?: NodeJS.Signals) {
 				call.signals.push(signal ?? "SIGTERM");
+				if (call.signals.length === 1) of.onKill?.();
 				close();
 				return true;
 			},
