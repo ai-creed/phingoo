@@ -14,7 +14,13 @@ import type {
 	AttentionVerdict,
 	ScreenFrame,
 } from "../types.js";
-import type { AttentionEvalConfig } from "./config.js";
+import {
+	type AttentionEvalConfig,
+	captureFolder,
+	type CaptureFolderOptions,
+	RETENTION_DAYS,
+} from "./config.js";
+import { isInsideGitWorktree } from "./outside-git.js";
 
 export type ReportAttribution =
 	| {
@@ -110,6 +116,16 @@ type EventFile = {
 
 type OwnFile = EventFile & { own: NonNullable<EventFile["own"]> };
 
+type Line = {
+	bytes: Buffer;
+	/** It says how many records were dropped. */
+	isCount: boolean;
+};
+
+function toLine(record: CaptureRecord, isCount = false): Line {
+	return { bytes: Buffer.from(`${JSON.stringify(record)}\n`), isCount };
+}
+
 function errorCode(error: unknown): string {
 	const code = (error as { code?: unknown } | null)?.code;
 	return typeof code === "string" ? code : "unknown error";
@@ -117,6 +133,39 @@ function errorCode(error: unknown): string {
 
 function unlessMissing(error: unknown): void {
 	if (errorCode(error) !== "ENOENT") throw error;
+}
+
+function isExpired(date: string, now: number, retentionDays: number): boolean {
+	return now - Date.parse(date) > retentionDays * DAY;
+}
+
+/**
+ * Removes what an earlier run left and no store will expire, because capture is
+ * now off. It takes no lock: a file that goes under it is no error.
+ */
+export async function removeExpiredCaptures(
+	o: CaptureFolderOptions,
+	d: { now?: () => number; fs?: CaptureFs } = {},
+): Promise<void> {
+	try {
+		if (o.isPackaged) return;
+		const dir = captureFolder(o);
+		if (isInsideGitWorktree(dir)) return;
+		const fs = d.fs ?? nodeFs;
+		const now = (d.now ?? Date.now)();
+		for (const name of await fs.readdir(dir)) {
+			const date = FILE_NAME.exec(name)?.[1];
+			if (!date || !isExpired(date, now, RETENTION_DAYS)) continue;
+			try {
+				const path = join(dir, name);
+				if ((await fs.lstat(path)).isFile()) await fs.unlink(path);
+			} catch {
+				// The other files are still to be removed.
+			}
+		}
+	} catch {
+		// No folder, or one that cannot be read, holds nothing to remove.
+	}
 }
 
 function makePrivateDir(dir: string): void {
@@ -142,6 +191,8 @@ function lockFolder(dir: string): Database.Database {
 	// Closing any descriptor on this file drops a POSIX lock held by this
 	// process, so only SQLite may open it.
 	const existed = existsSync(path);
+	// SQLite opens such a file read-only, and then several writers get in.
+	if (existed) accessSync(path, constants.W_OK);
 	const db = new Database(path, { timeout: 0 });
 	try {
 		// A journal file would take its mode from the umask.
@@ -166,7 +217,13 @@ export class CaptureStore {
 			warn?: (message: string) => void;
 		} = {},
 	): CaptureStore | null {
-		const warn = d.warn ?? console.warn;
+		const warn = (message: string) => {
+			try {
+				(d.warn ?? console.warn)(message);
+			} catch {
+				// A warning is not worth losing the caller for.
+			}
+		};
 		try {
 			makePrivateDir(c.dir);
 			if (!statSync(c.dir).isDirectory()) {
@@ -192,8 +249,10 @@ export class CaptureStore {
 	}
 
 	/** Lines to write, and the callbacks of `flush()` between them. */
-	private queue: Array<Buffer | (() => void)> = [];
+	private queue: Array<Line | (() => void)> = [];
 	private queuedRecords = 0;
+	private capApplied = false;
+	private readonly hourly: NodeJS.Timeout;
 	private dropped = 0;
 	private stopped = false;
 	private draining = false;
@@ -210,6 +269,12 @@ export class CaptureStore {
 		private readonly fs: CaptureFs,
 		private readonly warn: (message: string) => void,
 	) {
+		// An idle store must not keep old files past their time.
+		this.hourly = setInterval(() => {
+			this.expiryCheckedAt = -Infinity;
+			this.schedule();
+		}, HOUR);
+		this.hourly.unref?.();
 		this.schedule();
 	}
 
@@ -220,16 +285,18 @@ export class CaptureStore {
 			return;
 		}
 		try {
-			this.enqueue(r);
+			this.queue.push(toLine(r));
 		} catch {
 			return;
 		}
+		this.queuedRecords++;
 		this.schedule();
 	}
 
 	stop(): void {
 		if (this.stopped) return;
 		this.stopped = true;
+		clearInterval(this.hourly);
 		this.queue = this.queue.filter((job) => typeof job === "function");
 		this.queuedRecords = 0;
 		// A write in flight frees the lock itself, so two writers never overlap.
@@ -241,13 +308,16 @@ export class CaptureStore {
 		return new Promise((done) => this.queue.push(done));
 	}
 
-	private enqueue(r: CaptureRecord): void {
-		const line = Buffer.from(`${JSON.stringify(r)}\n`);
-		// Ahead of trailing callbacks, so a waiting `flush()` covers the count of what was dropped.
-		let at = this.queue.length;
-		while (typeof this.queue[at - 1] === "function") at--;
-		this.queue.splice(at, 0, line);
+	/** Ahead of a waiting `flush()`, so that it covers the count too. */
+	private queueCount(): void {
+		const count = toLine(
+			{ type: "dropped", ts: this.now(), count: this.dropped },
+			true,
+		);
+		const waiting = this.queue.findIndex((job) => typeof job === "function");
+		this.queue.splice(waiting < 0 ? this.queue.length : waiting, 0, count);
 		this.queuedRecords++;
+		this.dropped = 0;
 	}
 
 	private schedule(): void {
@@ -258,7 +328,10 @@ export class CaptureStore {
 
 	private async drain(): Promise<void> {
 		// Also with nothing queued: opening the store expires old files.
-		await this.onDisk(() => this.expireIfDue());
+		await this.onDisk(async () => {
+			await this.expireIfDue();
+			await this.applyCapOnce();
+		});
 		while (this.queue.length > 0) {
 			const job = this.queue.shift()!;
 			if (typeof job === "function") {
@@ -266,13 +339,11 @@ export class CaptureStore {
 				continue;
 			}
 			this.queuedRecords--;
-			if (this.dropped > 0) {
-				this.enqueue({ type: "dropped", ts: this.now(), count: this.dropped });
-				this.dropped = 0;
-			}
+			// A count that asked for a count would hold a `flush()` for ever.
+			if (this.dropped > 0 && !job.isCount) this.queueCount();
 			await this.onDisk(async () => {
 				await this.expireIfDue();
-				await this.write(job);
+				await this.write(job.bytes);
 			});
 		}
 		if (this.stopped) this.release();
@@ -290,8 +361,9 @@ export class CaptureStore {
 			this.warn(
 				`attention capture stopped after a disk error (${errorCode(error)})`,
 			);
+		} finally {
+			this.writing = false;
 		}
-		this.writing = false;
 	}
 
 	private release(): void {
@@ -342,9 +414,28 @@ export class CaptureStore {
 		const now = this.now();
 		if (now - this.expiryCheckedAt < HOUR) return;
 		this.expiryCheckedAt = now;
-		const keep = this.config.retentionDays * DAY;
 		for (const file of this.ownFiles(await this.listFiles())) {
-			if (now - Date.parse(file.own.date) > keep) await this.remove(file.name);
+			if (this.stopped) return;
+			if (isExpired(file.own.date, now, this.config.retentionDays)) {
+				await this.remove(file.name);
+			}
+		}
+	}
+
+	/** The cap may be lower than the one the folder was filled under. */
+	private async applyCapOnce(): Promise<void> {
+		if (this.capApplied) return;
+		this.capApplied = true;
+		await this.evict(await this.listFiles(), this.config.maxBytes);
+	}
+
+	/** Removes the oldest own files until the folder holds at most `limit`. */
+	private async evict(files: EventFile[], limit: number): Promise<void> {
+		let total = files.reduce((sum, f) => sum + f.size, 0);
+		for (const file of this.ownFiles(files)) {
+			if (total <= limit || this.stopped) return;
+			await this.remove(file.name);
+			total -= file.size;
 		}
 	}
 
@@ -364,16 +455,14 @@ export class CaptureStore {
 			await this.closeCurrent();
 		}
 
-		let total = files.reduce((sum, f) => sum + f.size, 0);
-		const kept = total - own.reduce((sum, f) => sum + f.size, 0);
-		if (kept + line.length > cap) return;
-		for (const file of own) {
-			if (total + line.length <= cap) break;
-			await this.remove(file.name);
-			total -= file.size;
-		}
+		const kept = files.reduce((sum, f) => sum + (f.own ? 0 : f.size), 0);
+		// `stop()` may have come during any of the waits above and below.
+		if (this.stopped || kept + line.length > cap) return;
+		await this.evict(files, cap - line.length);
 
+		if (this.stopped) return;
 		this.current ??= await this.createFile(date, own);
+		if (this.stopped) return;
 		await this.current.file.writeFile(line);
 	}
 
@@ -386,7 +475,12 @@ export class CaptureStore {
 		const name = `events-${date}.${n}.jsonl`;
 		const file = await this.fs.open(join(this.config.dir, name), "ax", 0o600);
 		this.lastNumber = { date, n };
-		await file.chmod(0o600);
+		try {
+			await file.chmod(0o600);
+		} catch (error) {
+			await file.close().catch(() => {});
+			throw error;
+		}
 		return { name, date, file };
 	}
 }

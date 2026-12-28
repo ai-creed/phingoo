@@ -19,6 +19,7 @@ import {
 	type CaptureFs,
 	type CaptureRecord,
 	CaptureStore,
+	removeExpiredCaptures,
 } from "../../../../services/attention/shadow/capture-store";
 
 const native = vi.hoisted(() => ({ broken: false }));
@@ -111,6 +112,24 @@ const realFs: CaptureFs = {
 	unlink: (path) => unlink(path),
 	open: (path, flags, mode) => open(path, flags, mode),
 };
+
+/** Holds each call for which `holds` is true until `release` is called. */
+function gate(holds: () => boolean) {
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let started!: () => void;
+	const reached = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	const pass = async () => {
+		if (!holds()) return;
+		started();
+		await held;
+	};
+	return { pass, reached, release };
+}
 
 /** `realFs` with every file write replaced. */
 function fsWriting(
@@ -575,4 +594,252 @@ describe("CaptureStore", () => {
 			if (kind !== "a path that is a file") chmodSync(dir, 0o700);
 		}
 	});
+
+	it("refuses a folder whose lock file it cannot write", () => {
+		const dir = folder();
+		mkdirSync(dir);
+		writeFileSync(join(dir, "writer.lock"), "");
+		chmodSync(join(dir, "writer.lock"), 0o400);
+		const warn = vi.fn();
+		expect(openStore(dir, MIB, { warn })).toBeNull();
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn.mock.calls[0]?.[0]).toContain("EACCES");
+	});
+
+	it.each(["readdir", "unlink", "open"] as const)(
+		"writes nothing when stop arrives during %s",
+		async (call) => {
+			const dir = folder();
+			mkdirSync(dir);
+			writeFileSync(join(dir, "events-2026-03-09.1.jsonl"), "o".repeat(900));
+			let armed = false;
+			const g = gate(() => armed);
+			const unlinked = vi.fn();
+			const fs: CaptureFs = {
+				...realFs,
+				readdir: async (path) => {
+					if (call === "readdir") await g.pass();
+					return realFs.readdir(path);
+				},
+				unlink: async (path) => {
+					unlinked();
+					if (call === "unlink") await g.pass();
+					return realFs.unlink(path);
+				},
+				open: async (path, flags, mode) => {
+					if (call === "open") await g.pass();
+					return realFs.open(path, flags, mode);
+				},
+			};
+			// Room for the old file or the record, not both.
+			const store = mustOpen(dir, call === "open" ? MIB : 1000, { fs });
+			await store.flush();
+			armed = true;
+			store.append(record("late", 200));
+			await g.reached;
+			store.stop();
+			const done = store.flush();
+			g.release();
+			await done;
+			expect(allText(dir)).not.toContain('"late"');
+			if (call === "readdir") expect(unlinked).not.toHaveBeenCalled();
+			expect(openStore(dir)).not.toBeNull();
+		},
+	);
+
+	it("a warning that throws does not escape or keep the lock", async () => {
+		const dir = folder();
+		const warn = vi.fn(() => {
+			throw new Error("console is gone");
+		});
+		const fs = fsWriting(async () => {
+			throw Object.assign(new Error(), { code: "ENOSPC" });
+		});
+		const store = mustOpen(dir, MIB, { warn, fs });
+		store.append(record("a"));
+		await store.flush();
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(openStore(dir)).not.toBeNull();
+		expect(() => openStore(dir, MIB, { warn })).not.toThrow();
+	});
+
+	it("flush does not wait for records that arrive after it", async () => {
+		const dir = folder();
+		let late = 0;
+		const fs = fsWriting(async (data, real) => {
+			await real(data);
+			if (late < 20) store.append(record(`late${late++}`));
+		});
+		const store: CaptureStore = mustOpen(dir, MIB, { fs });
+		store.append(record("first"));
+		await store.flush();
+		expect(allText(dir).trimEnd().split("\n")).toHaveLength(1);
+	});
+
+	it("flush returns while the queue keeps overflowing", async () => {
+		const dir = folder();
+		let budget = 5000;
+		const fs = fsWriting(async (data, real) => {
+			await real(data);
+			for (let i = 0; i < 2 && budget > 0; i++, budget--) {
+				store.append(record("more"));
+			}
+		});
+		const store: CaptureStore = mustOpen(dir, 10 * MIB, { fs });
+		for (let i = 0; i < 1003; i++) store.append(record("first"));
+		await store.flush();
+		const lines = allText(dir).trimEnd().split("\n");
+		// Each record queued before the flush, and at most one count for each.
+		expect(lines.length).toBeLessThanOrEqual(2000);
+		expect(lines.some((line) => line.includes('"dropped"'))).toBe(true);
+	}, 30_000);
+
+	it("applies a lowered cap when it opens", async () => {
+		const dir = folder();
+		mkdirSync(dir);
+		for (const day of ["07", "08", "09"]) {
+			writeFileSync(
+				join(dir, `events-2026-03-${day}.1.jsonl`),
+				"o".repeat(999),
+			);
+		}
+		await mustOpen(dir, 1500).flush();
+		expect(eventFiles(dir)).toEqual(["events-2026-03-09.1.jsonl"]);
+	});
+
+	it("closes a file whose mode cannot be set", async () => {
+		const close = vi.fn(async () => {});
+		const fs: CaptureFs = {
+			...realFs,
+			open: async () => ({
+				chmod: async () => {
+					throw Object.assign(new Error(), { code: "EPERM" });
+				},
+				writeFile: async () => {},
+				close,
+			}),
+		};
+		const store = mustOpen(folder(), MIB, { fs });
+		store.append(record("a"));
+		await store.flush();
+		expect(close).toHaveBeenCalledTimes(1);
+	});
+
+	it("expires old files each hour with nothing appended, until stopped", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const dir = folder();
+			let now = START;
+			const store = mustOpen(dir, MIB, { now: () => now });
+			await store.flush();
+			const stale = join(dir, "events-2026-03-10.1.jsonl");
+			writeFileSync(stale, "old\n");
+			now += 8 * DAY;
+			vi.advanceTimersByTime(60 * 60 * 1000);
+			await store.flush();
+			expect(existsSync(stale)).toBe(false);
+			store.stop();
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("its hourly timer does not keep the process alive", () => {
+		const spy = vi.spyOn(globalThis, "setInterval");
+		try {
+			mustOpen(folder());
+			expect(spy).toHaveBeenCalledTimes(1);
+			const timer = spy.mock.results[0]?.value as NodeJS.Timeout;
+			expect(timer.hasRef()).toBe(false);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
+
+describe("removeExpiredCaptures", () => {
+	const OLD = "events-2026-03-03.1.jsonl";
+	const YOUNG = "events-2026-03-04.1.jsonl";
+	const OTHERS = ["notes.txt", "events-2020-01-01.1.jsonl.bak", "events-mine"];
+
+	/** A folder an earlier run left, with other people's files beside. */
+	function leftovers(): string {
+		const dir = folder();
+		mkdirSync(dir);
+		for (const name of [OLD, YOUNG, ...OTHERS]) {
+			writeFileSync(join(dir, name), "x");
+		}
+		mkdirSync(join(dir, "events-2020-01-01.2.jsonl"));
+		symlinkSync(join(dir, "notes.txt"), join(dir, "events-2020-01-01.3.jsonl"));
+		return dir;
+	}
+
+	const sweep = (
+		dir: string,
+		o: {
+			isPackaged?: boolean;
+			env?: Record<string, string>;
+			fs?: CaptureFs;
+		} = {},
+	) =>
+		removeExpiredCaptures(
+			{ env: o.env ?? {}, isPackaged: o.isPackaged ?? false, defaultDir: dir },
+			{ now: () => START, fs: o.fs },
+		);
+
+	const names = (dir: string) => readdirSync(dir).sort();
+
+	it("removes only the store's own expired files, taking no lock", async () => {
+		const dir = leftovers();
+		const before = names(dir);
+		await sweep(dir);
+		expect(names(dir)).toEqual(before.filter((name) => name !== OLD));
+	});
+
+	it("sweeps the folder the environment names, not the default one", async () => {
+		const chosen = leftovers();
+		const other = leftovers();
+		await sweep(other, { env: { PHINGOO_ATTENTION_EVAL_DIR: chosen } });
+		expect(existsSync(join(chosen, OLD))).toBe(false);
+		expect(existsSync(join(other, OLD))).toBe(true);
+	});
+
+	it("does nothing in a packaged build", async () => {
+		const dir = leftovers();
+		await sweep(dir, { isPackaged: true });
+		expect(existsSync(join(dir, OLD))).toBe(true);
+	});
+
+	it("does nothing in a folder inside Git", async () => {
+		const dir = leftovers();
+		mkdirSync(join(dir, ".git"));
+		await sweep(dir);
+		expect(existsSync(join(dir, OLD))).toBe(true);
+	});
+
+	it("never creates the folder", async () => {
+		const dir = folder();
+		await sweep(dir);
+		expect(existsSync(dir)).toBe(false);
+	});
+
+	it.each(["ENOENT", "EACCES"])(
+		"carries on past a file whose removal fails with %s",
+		async (code) => {
+			const dir = leftovers();
+			writeFileSync(join(dir, "events-2026-03-02.1.jsonl"), "x");
+			const fs: CaptureFs = {
+				...realFs,
+				unlink: async (path) => {
+					if (path.includes("03-02")) {
+						throw Object.assign(new Error(), { code });
+					}
+					return realFs.unlink(path);
+				},
+			};
+			await expect(sweep(dir, { fs })).resolves.toBeUndefined();
+			expect(existsSync(join(dir, OLD))).toBe(false);
+		},
+	);
 });

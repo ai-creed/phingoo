@@ -8,20 +8,29 @@ export type AttentionEvalConfig = {
 	retentionDays: 7;
 };
 
+export const RETENTION_DAYS = 7;
 const MIB = 1024 * 1024;
 const DEFAULT_MAX_MB = 200;
 
-/** `undefined` means nothing is captured. */
-export function resolveAttentionEvalConfig(o: {
+export type CaptureFolderOptions = {
 	env: Record<string, string | undefined>;
 	isPackaged: boolean;
 	defaultDir: string;
-	warn?: (message: string) => void;
-}): AttentionEvalConfig | undefined {
+};
+
+/** The folder a development build would capture into, whether or not it does. */
+export function captureFolder(o: CaptureFolderOptions): string {
+	return resolve(readEnv("ATTENTION_EVAL_DIR", o.env) || o.defaultDir);
+}
+
+/** `undefined` means nothing is captured. */
+export function resolveAttentionEvalConfig(
+	o: CaptureFolderOptions & { warn?: (message: string) => void },
+): AttentionEvalConfig | undefined {
 	if (o.isPackaged || readEnv("ATTENTION_EVAL", o.env) !== "1") {
 		return undefined;
 	}
-	const dir = resolve(readEnv("ATTENTION_EVAL_DIR", o.env) || o.defaultDir);
+	const dir = captureFolder(o);
 	if (isInsideGitWorktree(dir)) {
 		(o.warn ?? console.warn)(
 			"attention capture is off: its folder is inside a Git worktree; set PHINGOO_ATTENTION_EVAL_DIR to a folder outside one",
@@ -30,5 +39,9 @@ export function resolveAttentionEvalConfig(o: {
 	}
 	const mb = Number(readEnv("ATTENTION_EVAL_MAX_MB", o.env));
 	const maxMb = Number.isFinite(mb) && mb > 0 ? mb : DEFAULT_MAX_MB;
-	return { dir, maxBytes: Math.floor(maxMb * MIB), retentionDays: 7 };
+	return {
+		dir,
+		maxBytes: Math.floor(maxMb * MIB),
+		retentionDays: RETENTION_DAYS,
+	};
 }
