@@ -1591,6 +1591,10 @@ test.describe("auto-runs jump", () => {
 	test.beforeAll(async () => {
 		h = setUp();
 		await launch(h);
+		// A blurred app never starts its periodic refresh, whose reads of the git
+		// summary could fall in with the one that a test holds.
+		await expect(h.page.getByRole("button", { name: "Browse" })).toBeVisible();
+		await h.page.evaluate(() => window.dispatchEvent(new Event("blur")));
 		mainTerminal = await openRepo(h);
 		// Wide enough for a viewer to sit beside the terminals.
 		await setWorkAreaWidth(h.app!, h.page, WIDE_WORK_AREA);
