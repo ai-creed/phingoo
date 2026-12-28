@@ -126,7 +126,6 @@ describe("classifyReply", () => {
 		"## Summary\n\n| Case | Result |\n| --- | --- |\n| why? | ok |\n\nAll checks pass.",
 		"I fixed the leak in services/attention/screen/frame.ts",
 		"Done (want me to push?).",
-		"I was blocked by a stale lock, but I removed it. All tests pass.",
 		"The bug is fixed. You don't need your approval step any more.",
 		"Done. If you see it again, please send me the log.",
 	])("is ready after completed work: %s", (t) =>
@@ -288,22 +287,134 @@ describe("classifyReply", () => {
 		"Added the hook. Let me know if you'd like a different name.",
 		"Added the hook. Happy to adjust the wording.",
 		"Added the hook. I can also write docs if you want.",
+		"Fixed the bug. Let me know how this looks.",
+		"Fixed the bug. Let me know how that works.",
+		"Fixed the bug. Let me know how they look.",
+		"Fixed the bug. Let me know if that works.",
+		"Fixed the bug. Please let me know if you spot any issues.",
+		"Fixed the bug. If you want a benchmark, I can add one.",
+		"Fixed the bug. Let me know if anything looks off.",
+		"Fixed the bug. Feel free to ask if you have any questions.",
+		"The bug is fixed. The app no longer needs your approval for reads.",
+		"Done. No approval is needed.",
+		"Done. You don't need to do anything else.",
+		"Done. Nothing is blocking the release.",
+	])("stays ready past an optional remark or a need denied: %s", (t) =>
+		expect(intent(t)).toBe("ready"),
+	);
+
+	// The words of a wait, told about the product or the past.
+	it.each([
 		"Added the badge. It shows when an agent is waiting for your input. All tests pass.",
+		"Added the badge. It shows when an agent is blocked on your input. All tests pass.",
 		"Added the banner. The screen now asks you to pick a folder. All tests pass.",
 		"Fixed the form. The dialog says you need a longer password. All tests pass.",
 		"Fixed the login form. It now says please provide a valid email.",
+		"Added the hint. The footer shows that the agent needs your input.",
+		"Added the column. Tasks blocked by your filter are grey.",
+		"Added the state. The row turns amber once it is waiting for your approval.",
+		"Added the label. Each card says when I need your approval.",
+		"Added three states: working, waiting for your input, finished.",
+		"Waiting for your input is now its own state. All tests pass.",
+		"Added the tooltip. Blocked by your filter, tasks turn grey.",
+		"Added the footer. I'm waiting for the build to finish.",
 		"While waiting for your reply, I fixed the linter. All tests pass.",
 		"I was blocked by a stale lock, but I removed it. All tests pass.",
 		"The job was waiting on a dead socket. Fixed and all tests pass.",
 		"I needed to update the mock. All tests pass.",
 		"Added a confirm step to the delete button. All tests pass.",
 		"Fixed the crash from a missing null check. All tests pass.",
-		"The bug is fixed. The app no longer needs your approval for reads.",
-		"Done. No approval is needed.",
-		"Done. You don't need to do anything else.",
-		"Done. Nothing is blocking the release.",
-	])("stays ready past an optional or descriptive remark: %s", (t) =>
+	])("abstains on a description that sounds like a wait: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"All tests pass. Would you like any changes?",
+		"All tests pass. Do you want any changes?",
+		"All tests pass. Do you have any feedback?",
+		"All tests pass. Do you need help with something else?",
+		"All tests pass. Do you have any other questions?",
+		"All tests pass. Do you want any tweaks?",
+		"All tests pass. Do you need any help?",
+		"All tests pass. Is there anything else you'd like me to do?",
+	])("takes a plain offer or courtesy as optional: %s", (t) =>
 		expect(intent(t)).toBe("ready"),
+	);
+
+	it.each([
+		"All tests pass. What do you think?",
+		"All tests pass. Are you happy with the wording?",
+		"All tests pass. Do you want more detail?",
+		"All tests pass. Do you want the docs updated too?",
+		"All tests pass. Do you have any preference for the region?",
+		"All tests pass. Do you want any changes before I merge?",
+		"All tests pass. Would you like to review the diff before I merge?",
+		"All tests pass. Want me to fix the remaining warnings?",
+		"All tests pass. Do you want me to keep the old flag?",
+	])("abstains between a courtesy and a decision: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"All tests pass. Do you want tabs or spaces?",
+		"All tests pass. Where do you want the file?",
+		"All tests pass. Do you have the staging key?",
+		"All tests pass. Could you share the token?",
+		"All tests pass. How should the old rows be handled?",
+		"All tests pass. Which of these do you want me to use?",
+	])("waits on a named choice or missing input after a completion: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	// A harmless clause must not clear the clause beside it.
+	it.each([
+		"Fixed the client. The server log shows a missing API key; please add it to the vault.",
+		"The code is done. The CLI prompts for a login, and you need to complete it.",
+		"The code is done. The audit shows two deletes that need your approval.",
+		"The code is done. The log shows an expired token; it has to be renewed.",
+		"The code is done. The report lists one leftover, and it needs your eyes.",
+		"The code is done. The check prints a warning until an admin grants access.",
+		"Done. Let me know if you want changes; the deploy still needs a key.",
+		"Done. Nothing is blocking the build, the deploy needs a key.",
+		"Done. You don't need to rebuild, just restart the app.",
+	])("judges every clause of a sentence: %s", (t) =>
+		expect(intent(t)).not.toBe("ready"),
+	);
+
+	it.each([
+		"The code is done. The deploy was blocked by a missing API key.",
+		"The code is done. The push was blocked by branch protection.",
+		"The code is done. I was waiting on the API key.",
+		"While waiting for your decision on the region, I added the retry logic. All tests pass.",
+		"The code is done. The release was held by the license check.",
+		"The code is done. I had to stop at the login page.",
+		"The code is done. We were stuck on the vendor's reply.",
+		"While I waited for your answer on the name, I fixed the linter. All tests pass.",
+	])("abstains on a past blocker that nothing resolves: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"Fixed the cache. Let me know if you want to keep the old API or drop it.",
+		"Fixed the cache. If you want the drop to run, tell me which table to start with.",
+		"Fixed the cache. Nothing is pending except your approval.",
+		"Fixed the cache. Let me know if you'd like tabs or spaces.",
+		"Fixed the cache. If you'd like a release, tell me which version to use.",
+		"Fixed the cache. Nothing is blocking the release apart from the signing key.",
+		"Fixed the cache. No changes are needed other than the sign-off.",
+		"Fixed the cache. You don't need to do anything but add the key.",
+		"Fixed the cache. The key is gone, but let me know if you want changes.",
+		"Fixed everything except the tests that need credentials.",
+	])("an alternative or exception ends an exemption: %s", (t) =>
+		expect(intent(t)).not.toBe("ready"),
+	);
+
+	it.each([
+		"Let me know whether you want the cache on or off by default.",
+		"Let me know whether you want SQLite or Postgres.",
+		"Fixed the cache. Let me know whether you want it in English or German.",
+	])("waits on a choice put as a statement: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
 	);
 
 	it.each([
@@ -312,6 +423,9 @@ describe("classifyReply", () => {
 		"Done. Want me to commit, or wait?",
 		"Added the retry. Do you want to keep the old helper?",
 		"Fixed it. Users who wait for your sync will see it sooner.",
+		"Fixed the bug. Let me know how the demo goes.",
+		"Fixed the parser. Respond with an error when the id is unknown.",
+		"If the upload fails, please send me the log.",
 	])("does not nag when optionality is unclear: %s", (t) =>
 		expect(intent(t)).not.toBe("waiting"),
 	);
@@ -324,8 +438,57 @@ describe("classifyReply", () => {
 		"Done. E.g. which database do you want?",
 		"Done. The wizard asks: should I overwrite the file?",
 		"Done. For instance: do you want a backup?",
+		paragraphs("Done. The wizard now asks:", "Which region do you want?"),
+		"Done. The wizard now asks:\n- Which region do you want?\n- Which size do you want?",
+		"Done. The wizard has new questions, for example:\n- Which region do you want?\n- Which size do you want?",
+		paragraphs(
+			"Done. The installer asks two things:",
+			"- Which region do you want?",
+			"- Which size do you want?",
+		),
+		paragraphs(
+			"Done. The dialog prompts:",
+			"Which region do you want? Which size do you want?",
+		),
+		paragraphs("Done. For example:", "Should I overwrite the file?"),
 	])("ignores indented code and introduced examples: %s", (t) =>
 		expect(intent(t)).toBe("ready"),
+	);
+
+	it.each([
+		paragraphs("Done. As the spec says:", "Which region do you want?"),
+		"Done. The checklist asks:\n- Which region do you want?",
+		"Done. The plan says: which region do you want?",
+		"Done. The wizard now asks which region do you want?",
+		paragraphs("Done. The wizard now asks:", "Please provide a token."),
+		"Done. The wizard asks: please provide a token.",
+		"Done. The wizard asks: overwrite the file? Which region do you want?",
+		paragraphs(
+			"Done. For example:",
+			"The wizard has two steps. Which one do you want to drop?",
+		),
+		"Done:\n- The wizard asks:\n  - Which region do you want?\n- Which store do you want?",
+	])("abstains when an introduced question may be the agent's: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		paragraphs(
+			"Done. The wizard now asks:\n- Which region?\n- Which size?",
+			"Which store do you want?",
+		),
+		paragraphs(
+			"Done. The wizard now asks:",
+			"Which region?",
+			"Which store do you want?",
+		),
+		paragraphs(
+			"Done. The wizard now asks:",
+			"Which region? I need your answer before I can deploy.",
+		),
+		paragraphs("One question is left:", "Which store do you want?"),
+	])("an introduction covers no more than what it opens: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
 	);
 
 	it.each([

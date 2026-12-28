@@ -162,6 +162,8 @@ type Sentence = {
 	list: boolean;
 	/** A heading or bold line with its answer under it. */
 	intro: boolean;
+	/** Set when an earlier sentence introduced this one. */
+	cover?: Cover["kind"];
 };
 
 const isQuestion = (text: string) => /\?[)\]"'_]{0,3}$/.test(text);
@@ -209,132 +211,208 @@ function sentencesOf(block: string[], isLast: boolean): Sentence[] {
 	);
 }
 
-const REQUESTS = [
-	/(?:^|\b(?:and|so|then),? )(?:please )?(?:let me know|tell me) (?:which|whether(?! you(?:'d| would)? (?:like|want))|where|who|what(?! you think| else| you(?:'d| would)?(?: like| want)[^.?!]{0,40}\bnext\b)|how(?! it (?:goes|works|looks))|your (?:choice|preference|decision|answer))\b/,
-	/^(?:please )?let me know (?:if|when|once) you (?:approve|confirm|agree)\b/,
-	/^(?:please )?tell me (?:the|your)\b/,
-	/^(?:this|that|it)(?: still)? needs your (?:approval|input|decision|confirmation|answer|go-ahead|sign-off|choice|permission)\b/,
-	/\bi(?: still)? need (?:your\b|you to\b|to know\b)/,
-	/(?:^|[,;:] |\b(?:but|however|so|and),? )i(?:'ll| will)?(?: still)? need (?:a|an|the|some|permission|approval|access)\b/,
-	/\bi(?:'ll| will)?(?: still)? need\b[^.?!]{0,80}\b(?:before i can|to continue|to proceed|to finish|from you)\b/,
-	/\b(?:i'm|i am|we're|we are)(?: still| currently| now)? (?:blocked|stuck|waiting (?:on|for)|holding (?:off )?(?:on|for|until))\b/,
-	/^(?:still )?blocked(?: on| until| by|:| -| —)/,
-	/\bblocked (?:on|by|until) (?:your\b|you\b)/,
-	/(?:^|\bi(?:'ll| will|'m| am)?(?: still| now)? )(?:waiting|awaiting|wait|hold|holding|pausing)(?: for| on| until)? (?:your\b|you\b|confirmation\b|approval\b|the go-ahead\b)/,
-	/\bonce you(?: have|'ve)? (?:confirm|approve|choose|decide|provide|share|send|give|pick|tell)[^.?!]{0,80}\bi(?:'ll| will| can)\b/,
-	/\bi (?:won't|will not|can't|cannot) [\p{L}]+\b[^.?!]{0,60}\b(?:without|until) you/u,
-	/\bi(?:'ll| will) [^.?!]{0,60}\b(?:once|when|after|as soon as) you (?:confirm|approve|choose|decide|say|give)\b/,
-	/\bplease (?:review|check|approve|look)\b[^.?!]{0,60}\bbefore i\b/,
-	/\b(?:you|your)\b[^.?!]{0,80}\bbefore i can\b/,
-	/\b(?:tell me|let me know) when to (?:continue|proceed|start|go)\b/,
-	/^(?:please )?(?:reply|respond) (?:with|to (?:confirm|approve))\b/,
-	/^(?:please )?(?:confirm|choose|pick|say|approve)\b[^.?!]{0,60}\band i(?:'ll| will)\b/,
-];
-const PLEASE =
-	/(?:^|[,;:—] ?|\b(?:and|so|then) )please (?:provide|share|send|confirm|choose|pick|select|specify|tell me|paste|give me|decide|approve|clarify|answer|advise)\b/;
-const NEEDS_NOTHING =
-	/(?:\bno\b|\bnot\b|n't\b|\bnever\b|\bwithout\b)[^,;]{0,20}\bneed/;
+/**
+ * Where a clause starts. A pattern anchored here cannot match inside a
+ * description such as "it shows when an agent is blocked on your input".
+ */
+const CLAUSE =
+	/(?<=^(?:(?:now|also|still|next|question)[,:]? )?|[,;:—–(] ?| - |\b(?:and|but|so|or|then|however|because|although|though|since),? )/;
+const WORD = /\b/;
 
-function isRequest(sentence: string): boolean {
-	if (NEEDS_NOTHING.test(sentence)) return false;
-	return (
-		REQUESTS.some((r) => r.test(sentence)) ||
-		(PLEASE.test(sentence) && !sentence.startsWith("if "))
+const anyOf = (start: RegExp, patterns: RegExp[], flags = "u") =>
+	new RegExp(
+		`${start.source}(?:${patterns.map((p) => p.source).join("|")})\\b`,
+		flags,
 	);
+
+// The only patterns that make a statement read "waiting": the agent says what
+// it lacks, or a clause opens with a request to the user.
+const REQUESTS = anyOf(CLAUSE, [
+	/i(?:'ll| will)?(?: still| also| now)? need (?:your|you to|to know|an?|the|some|permission|approval|access)/,
+	/i(?:'ll| will)?(?: still)? need\b[^.?!]{0,80}\b(?:before i can|to (?:continue|proceed|finish)|from you)/,
+	/(?:i'm|i am|we're|we are)(?: still| currently| now)? (?:blocked|stuck|waiting (?:on|for)(?! (?:it|the (?:tests?|builds?|suite|ci|checks?|job))\b)|holding (?:off )?(?:on|for|until))/,
+	/i(?:'ll| will)? (?:wait|hold|pause)(?: for| on| until)? (?:your?|confirmation|approval|the go-ahead)/,
+	/i (?:won't|will not|can't|cannot) \p{L}+\b[^.?!]{0,60}\b(?:without|until) your?/u,
+	/i(?:'ll| will) [^.?!]{0,60}\b(?:once|when|after|as soon as) you (?:confirm|approve|choose|decide|say|give)/,
+	/once you(?: have|'ve)? (?:confirm|approve|choose|decide|provide|share|send|give|pick|tell)[^.?!]{0,80}\bi(?:'ll| will| can)/,
+	/you(?:'ll| will)?(?: still)? (?:need|have) to\b[^.?!]{0,80}\bbefore i can/,
+	/(?:please )?(?:let me know|tell me) (?:which|who|your|whether\b[^.?!]{0,80}\bor|(?:what|where|how|when|whether) (?:to|(?:i|we|it) should|you(?:'d| would)? (?:like|want|prefer)))/,
+	/(?:please )?let me know (?:if|when|once) you(?:'ve| have)? (?:approve|confirm|agree)d?/,
+	/(?:please )?tell me the/,
+	/(?:please )?(?:reply|respond) (?:with (?:your|yes|ok|go|_ or|(?:the|an?) (?:number|letter|option|choice|name))|to (?:confirm|approve))/,
+	/(?:please )?(?:confirm|choose|pick|say|approve)\b[^.?!]{0,60}\band i(?:'ll| will)/,
+	/please (?:review|check|look)\b[^.?!]{0,60}\bbefore i/,
+	/please (?:provide|share|send|confirm|choose|pick|select|specify|tell me|paste|give me|decide|approve|clarify|answer|advise)/,
+]);
+// Without "I", only a sentence that does not go on to describe the state.
+const OWN_STATE =
+	/^(?:still |now )?(?:blocked ?[:—–-]|(?:(?:waiting|awaiting|holding|pausing)(?: for| on| until)? (?:your?|confirmation|approval|the go-ahead)|blocked (?:on|until|by)|this(?: still)? needs your (?:approval|input|decision|confirmation|answer|go-ahead|sign-off|choice|permission))\b(?![^;:—–]{0,80}(?:,|\b(?:is|are|was|shows?|means)\b)))/;
+
+// The phrases a finished reply may hold. Only the phrase itself is taken out;
+// whatever stands beside it is still judged.
+const HARMLESS = anyOf(
+	WORD,
+	[
+		/(?:please )?let me know (?:if|whether) you(?:'d| would)? (?:like|want)/,
+		/(?:please )?let me know if you (?:have|see|hit|notice|spot|find|run into) (?:(?:any|other|more|further) ){0,2}(?:questions?|feedback|comments?|concerns?|thoughts|issues?|problems?|anything(?: else| odd| wrong)?)/,
+		/(?:please )?let me know (?:if|whether) (?:it|this|that|they|(?:any|every)thing) (?:works?|looks? (?:good|right|ok|okay|fine|off|wrong)|happens again|comes back|recurs|breaks)/,
+		/(?:please )?let me know (?:how (?:it|this|that|they|things|everything) (?:looks?|goes?|go|works?|feels?|reads?)|what you think)/,
+		/(?:please )?let me know what(?: else)? you(?:'d| would)? (?:like|want)(?: me)? to (?:do|see|build|tackle|change|work on|look at|focus on)(?: \p{L}+)? next/u,
+		/(?:i'm |i am )?(?:happy|glad) to/,
+		/feel free to (?:ask|reach out)(?: if you have (?:any )?questions)?/,
+		/if you(?:'d| would)? (?:like|want|prefer)(?=(?: [^.?!,]{1,60})?,? i (?:can|could)\b|(?: it| that| one)?[.!]?$)/,
+		/if (?:you (?:see|hit|notice|run into) (?:it|this|that|anything|another)(?: again)?|(?:it|this|that) (?:happens again|recurs|comes back)), (?:please )?(?:let me know|tell me|ping me|send me|share)/,
+		// A need denied, in a sentence of one clause.
+		/(?:no|nothing)(?: further| more| other| else| manual| extra)?(?: [\p{L}-]+){0,2}(?: is| are| was)? (?:needed|required|pending|blocking|blocked|outstanding)(?: from you)?(?=[^,;:—–]{0,60}$)/u,
+		/(?:you )?(?:don't|doesn't|do not|does not|no longer) (?:needs?|requires?)(?: your| an?| any| the)?(?: approval| input| confirmation| permission)?(?=[^,;:—–]{0,60}$)/,
+	],
+	"gu",
+);
+const ALTERNATIVE =
+	/\b(?:or|which|except|apart from|aside from|other than|besides|but|only)\b/;
+
+/** The text without its harmless phrases, or all of it beside an alternative. */
+function withoutHarmless(text: string): string {
+	const rest = text.replace(HARMLESS, " _ ");
+	return rest !== text && ALTERNATIVE.test(rest) ? text : rest;
 }
 
-// The broad test. Matching here never means "waiting"; it only keeps a reply
-// from reading "ready", so it errs towards catching too much.
-const CONCERN =
-	/\b(?:need(?:s|ed|ing)?|requir(?:e|es|ed|ing|ement)|block(?:s|ed|ing|er|ers)?|stuck|wait(?:s|ed|ing)?|await(?:s|ed|ing)?|hold(?:s|ing)?|held|paus(?:e|es|ed|ing)|pending|approv(?:e|es|ed|al|als)|permissions?|sign(?:s|ed)?[- ]off|go-ahead|green light|confirm(?:s|ed|ation)?|decid(?:e|es|ed|ing)|decisions?|choos(?:e|es|ing)|choices?|pick(?:s|ed)?|select|prefer(?:s|red|ence)?|you(?:r|rs|'ll|'re|'ve|'d)?|please|let me know|tell me|up to|can't|cannot|unless|until|depend(?:s|ing)?|missing|reply|respond|answer|send|paste|share|provide|clarif(?:y|ication)|input|feedback|second opinion|thumbs|question|unsure|unclear|not sure|assum(?:e|es|ed|ing|ption)|correct me|ping|lack(?:s|ed|ing)?|no access|expired|by hand|manual(?:ly)?|someone|a human|owner|admin|open (?:item|point)|(?:thing|step) left|yet|remain(?:s|ing)?|left (?:to|for)|standing by|stands? (?:by|in the way)|say (?:the word|when|so)|welcome|stopped (?:before|short)|i (?:did not|didn't|have not|haven't) (?:push(?:ed)?|merged?|commit(?:ted)?|deploy(?:ed)?|publish(?:ed)?|delete[d]?|drop(?:ped)?|tag(?:ged)?|release[d]?)|take a look|have a look|review (?:it|this|that|the)|(?:run|restart|reproduce|rotate|grant|log in|sign in)\b[^.?!]{0,60}\b(?:once|then|yourself|and))\b/;
-
-// Remarks that leave the next step to the user's choice and hold nothing back.
-const OPTIONAL_REMARK = [
-	/^(?:please )?let me know (?:if|whether) (?:you(?:'d| would)? (?:like|want)\b|you have (?:any )?(?:questions|feedback|concerns)\b|(?:this|that|it) (?:works|looks (?:good|right|ok|okay))\b)/,
-	/^(?:please )?let me know (?:how (?:it|this|that) (?:looks|goes|works)|what you think|what(?: else)? you(?:'d| would)? (?:like|want)[^.?!]{0,40}\bnext)\b/,
-	/^(?:i'm )?(?:happy|glad) to\b/,
-	/^(?:i can\b[^.?!]{0,120}\bif you(?:'d| would)? (?:like|want|prefer)\b|if you(?:'d| would)? (?:like|want|prefer)\b)/,
-	/^if (?:you (?:see|hit|notice|run into)|it (?:happens|recurs|comes back))\b/,
-];
-// A remark that also holds the next step is not optional.
-const GATE =
-	/\b(?:thumbs|before|until|once|when|so (?:that )?i\b|and i(?:'ll| will)|approv|confirm|proceed|continue|go ahead)/;
-
-// What the product shows or does, told in the third person.
-const PRODUCT =
-	/^(?:it|this|that|they|users?|(?:the|a|each) [\p{L}-]+(?: [\p{L}-]+)?)(?: now| also| still| only| then)? (?:shows?|says?|displays?|asks?|prompts?|warns?|reads?|tells?|returns?|logs?|prints?|lets?|no longer)\b/u;
-const SPEAKER = /\b(?:i|i'm|i'll|i've|i'd|me|my|we|us|our)\b/;
-
-const CLAUSE = /[;:—–]| - |,|\b(?:but|however|although|though|and|so|then)\b/;
-const NOT_NEEDED = [
-	/\b(?:don't|doesn't|do not|does not|no longer|without) (?:need|needs|needing|require|requires|requiring|waiting)\b/,
-	/^(?:\s*(?:no|nothing))\b[^.?!]{0,40}\b(?:needed|required|pending|blocking|blocked)\b/,
-];
-const PAST_WORK =
-	/^\s*(?:i(?:'ve| have)? )?(?:also )?(?:fixed|added|removed|renamed|implemented|updated|refactored|handled|wrote|created|resolved)\b/;
-const PAST_STATE =
-	/\b(?:was|were|had been) (?:[\p{L}]+ )?(?:blocked|waiting|blocking|missing|required|pending|held|stuck)\b|^\s*(?:i|we|it) (?:needed|had to|waited)\b/u;
-const MEANWHILE = /^\s*while (?:waiting|i waited)\b/;
-const STILL_OPEN = /\b(?:pending|until|awaiting|waiting|before|once|unless)\b/;
-const ADDRESSES_USER = /\b(?:you|your|yours|please)\b/;
+// Matching here never means "waiting"; it only keeps a reply from reading
+// "ready", so it errs towards catching too much.
+const CONCERN = anyOf(WORD, [
+	// The user, or someone else, has something to do.
+	/you(?:rs?|rself)?|please|let me|tell me|ping|reply|respond|answer|send|paste|share|provide|clarif(?:y|ication)|report back|thumbs|welcome|say (?:the word|when|so)|(?:take|have) a look|review (?:it|this|that|the)|someone|somebody|anyone|a human|owner|admin/,
+	// Something is needed or waited for.
+	/need(?:s|ed|ing)?|requir(?:e|es|ed|ing|ement)|must|should|ha(?:s|ve|d) to|block(?:s|ed|ing|ers?)?|stuck|wait(?:s|ed|ing)?|await(?:s|ed|ing)?|hold(?:s|ing)?|held|paus(?:e|es|ed|ing)|pending|outstanding|until|unless|once|before|depend(?:s|ing)?|standing by|stands? (?:by|in the way)/,
+	// Something is undecided.
+	/approv(?:e|es|ed|als?)|permissions?|sign(?:s|ed)?[- ]off|go-ahead|green light|confirm(?:s|ed|ation)?|decid(?:e|es|ed|ing)|decisions?|choos(?:e|es|ing)|choices?|pick(?:s|ed)?|select|prefer(?:s|red|ence)?|up to|input|feedback|second opinion|question|(?:two|three|some|few|open|my|the) questions|unsure|unclear|doubts?|conflicts?|hinges?|assum(?:e|es|ed|ing|ption)|correct me|whether|could|might|may/,
+	// Something is absent, failed or not done.
+	/missing|lack(?:s|ed|ing)?|expired|no(?! (?:longer|errors?|warnings?|failures?|regressions?|issues?|problems?)\b)|not|\p{L}{1,8}n't|cannot|unable|never|none|nothing|nobody|without|except|apart from|aside from|other than|(?:all|everything) but|skipped|failed|still|yet|remain(?:s|ing)?|left (?:to|for|open|out)|(?:is|are|was|were|steps?|things?|items?) left|open (?:item|point|issue)|later|placeholder|by hand|manual(?:ly)?|stopped|almost|nearly|part(?:ly|ially)|half|in progress|now running/u,
+	/(?:tests?|checks?|builds?|suite|lint|typecheck|ci)\b[^.?!,]{0,40}\b(?:fails?|failing|red|broken)/,
+	// The agent is not finished.
+	/(?:i|we)(?:'ll| will|'m going to|'re going to| am going to| are going to)|next,? i/,
+]);
+const INSTRUCTION = anyOf(CLAUSE, [
+	/(?:just |simply )?(?:use|run|rerun|restart|rebuild|reload|try|check|test|verify|install|enable|rotate|grant|merge|push|deploy|publish|open|add|set|copy|fill|delete|reproduce|log in|sign in) (?:the|it|this|that|an?|your|_|to|into)/,
+]);
 
 /** Whether a statement could still be asking, blocking or waiting. */
 function mayAsk(sentence: string): boolean {
-	// An offer that holds the step back is not optional.
-	if (OPTIONAL_REMARK.some((r) => r.test(sentence))) {
-		return GATE.test(sentence);
-	}
-	if (PRODUCT.test(sentence) && !SPEAKER.test(sentence)) return false;
-	return sentence.split(CLAUSE).some((clause) => {
-		if (!CONCERN.test(clause)) return false;
-		if (MEANWHILE.test(clause)) return false;
-		if (NOT_NEEDED.some((r) => r.test(clause.trim()))) return false;
-		const toUser = ADDRESSES_USER.test(clause);
-		if (!toUser && PAST_STATE.test(clause)) return false;
-		return toUser || !PAST_WORK.test(clause) || STILL_OPEN.test(clause);
-	});
+	const rest = withoutHarmless(sentence);
+	return CONCERN.test(rest) || INSTRUCTION.test(rest);
 }
 
-const PERMISSION =
-	/^(?:should i|shall i|shall we|can i|may i|ok(?:ay)? (?:to|if i)|is (?:that|this|it) (?:ok|okay|fine|alright)|(?:does )?(?:that|this) (?:sound|work)|sounds? good|ready (?:for me )?to (?:proceed|continue))\b/;
-const GO_AHEAD =
-	/\b(?:want|like) me to (?:proceed|continue|go ahead|start|do (?:that|this|it))\b/;
-// Statements that hold the next step for the user's word.
-const HELD =
-	/\band i(?:'ll| will) (?:start|proceed|continue|implement|merge|push|commit|begin|apply)\b|\byour call\b/;
-const OFFER =
-	/\b(?:want|like) me to\b|\bwould it help\b|\b(?:would you like|do you want) (?:to (?:commit|review|see|push|open|merge|try|run|check|look)\b|(?:a|an) (?:quick |short |brief )?(?:summary|walkthrough|overview|diff|pr|pull request|commit|changelog|report|explanation|rundown)\b)|^what(?:'s| is) next\b|^what (?:would you like|do you want|(?:else )?(?:should|can) (?:i|we))\b[^?]{0,40}\bnext\b|\banything else\b|^(?:do you have )?any (?:other )?questions\b/;
-// Could be a courtesy or a real decision.
-const UNCLEAR = /\b(?:would you like|do you want) (?:to|a|an|some)\b/;
-const ADDRESSED =
-	/\b(?:do|does|would|did|are|can|could|will|have|were|should) you\b|\byou(?:'d)? (?:want|prefer|like|need)\b|\b(?:should|shall|do|can) we\b/;
-const CHOICE =
-	/^which\b|^(?:what|where|how|who|when)\b.*\b(?:should|shall|to use)\b|\bor\b/;
-const OPENER = /^(?:(?:and|so|also|but|or|now|then|question)[,:]? )+/;
+/** What an introduction such as "the wizard asks:" still covers. */
+type Cover = { kind: "example" | "doubt"; span: "next" | "list" | "paragraph" };
 
+const EXAMPLE =
+	/(?:^|[;:—–] ?)(?:for example|for instance|eg)\b|\b(?:for example|for instance|eg):$|\b(?:wizard|dialog|prompt|form|screen|cli|app|installer|modal|banner|pop-?up|command|tool|page|menu|script|setup)(?: now| then| also| first)? (?:asks|prompts)\b[^.?!:]{0,40}:/;
+// Could be the agent's own words: "as the spec says: which region?"
+const REPORTED =
+	/\b(?:says|reads|shows|asks|prompts|states|prints|displays|reports|notes|is now|like this|such as|as follows)(?: \p{L}+){0,2}:|\basks (?:which|what|whether|if|should|do|how|where|who|when)\b/u;
+
+function introductionOf(text: string) {
+	const example = EXAMPLE.exec(text);
+	const match = example ?? REPORTED.exec(text);
+	const kind: Cover["kind"] = example ? "example" : "doubt";
+	return match && { kind, index: match.index };
+}
+
+/** Marks a sentence the cover reaches and returns the cover for the next one. */
+function introduce(cover: Cover | null, sentence: Sentence): Cover | null {
+	const { text, list, question } = sentence;
+	if (
+		cover &&
+		(cover.span === "next" || (cover.span === "list" ? list : question))
+	) {
+		sentence.cover = cover.kind;
+	}
+	const intro = introductionOf(text);
+	if (intro && text.endsWith(":")) {
+		// Nothing marks where a nested list ends.
+		return { kind: list ? "doubt" : intro.kind, span: "next" };
+	}
+	if (intro && question) return { kind: "doubt", span: "paragraph" };
+	if (!cover || (cover.span === "list" && !list)) return null;
+	if (list && cover.span !== "paragraph") return { ...cover, span: "list" };
+	// Past any prose, a paragraph may be back to the agent's questions.
+	return { kind: question ? cover.kind : "doubt", span: "paragraph" };
+}
+
+function isRequest({ text, cover }: Sentence): boolean {
+	if (cover || text.startsWith("if ")) return false;
+	const own = withoutHarmless(text.slice(0, introductionOf(text)?.index));
+	return REQUESTS.test(own) || OWN_STATE.test(own);
+}
+
+const GO_AHEAD = anyOf(CLAUSE, [
+	/(?:(?:do|would) you |(?:please )?(?:let me know|tell me) (?:if|whether) you(?:'d| would)? )?(?:want|like) me to (?:proceed|continue|go ahead|start|finish|complete|resume|retry|keep|leave|use|skip|drop|delete|remove|overwrite|do (?:that|this|it))/,
+]);
+const OFFERS = anyOf(
+	CLAUSE,
+	[
+		/(?:(?:would you|do you) )?(?:want|like) me to/,
+		/would it help(?: to| if i)?/,
+		/(?:would you like|do you want) to (?:commit|review|see|push|open|merge|try|run|check|look)/,
+		/(?:would you like|do you want) an? (?:quick |short |brief )?(?:summary|walkthrough|overview|diff|pr|pull request|commit|changelog|report|explanation|rundown)/,
+		/(?:(?:would you like|do you (?:want|need|have)|are there) )?any (?:(?:other|further|more) )?(?:changes?|tweaks?|adjustments?|edits?|questions|feedback|comments|concerns|thoughts|help)/,
+		/(?:do you (?:want|need)|would you like) (?:some |more )?help(?: with (?:any|some)thing(?: else)?)?/,
+		/(?:(?:can|could|may) i (?:help|assist)(?: you)? with |(?:can|could) i do |is there |do you (?:want|need) |would you like )?anything else(?: (?:that )?(?:you(?:'d| would)? (?:like|want|need)(?: me to (?:do|change|add|look at))?|i can (?:do|help with)(?: for you)?))?(?:,? or is (?:that|this|it) (?:all|it|everything))?/,
+		/what(?:'s| is) next/,
+		/what (?:would you like|do you want|(?:else )?(?:should|can) (?:i|we))(?: me)?(?: to)?(?: (?:do|tackle|build|see|work on|look at|focus on))? next/,
+	],
+	"gu",
+);
+// Names a choice, or asks the user for something the agent lacks.
+const DECISION = anyOf(CLAUSE, [
+	/(?:which|what|where|how|who|when)\b[^?]{0,200}\b(?:do|would) you (?:want|like|prefer)/,
+	/(?:do|would) you (?:want|like|prefer)\b[^?]{0,200}\bor(?! not)/,
+	/(?:do|would) you (?:want|like|prefer) (?:the|this|that|it|them|these|those|both)\b[^?]{0,60}\b(?:kept|left|on|off|enabled|disabled|to (?:stay|be|remain))/,
+	/do you prefer|should we/,
+	/(?:can|could|would|will) you (?:please |also |just )?(?:confirm|provide|share|send|give|tell|paste|specify|clarify|choose|pick|decide|approve)/,
+	/do you have (?:the|access to|an? (?:[\p{L}_-]+ ){0,2}(?:key|token|url|password|account|login|preference|name|value))/u,
+]);
+const PERMISSION = anyOf(CLAUSE, [
+	/should i|shall i|shall we|can i|may i|ok(?:ay)? (?:to|if i)|is (?:that|this|it) (?:ok|okay|fine|alright)|(?:does )?(?:that|this) (?:sound|work)|sounds? good|ready (?:for me )?to (?:proceed|continue)/,
+]);
+const CHOICE =
+	/(?:^(?:(?:and|so|also|but|or|now|then|question)[,:]? )?|[;:—–] ?)which\b|, which (?:one|option)\b|\bor\b(?! not)|\b(?:what|where|how|who|when)\b[^?]{0,200}\b(?:should|shall|to use)\b/;
+const ADDRESSED =
+	/\b(?:do|does|would|did|are|can|could|will|have|were|should) you\b|\byou(?:'d)? (?:want|prefer|like|need)\b|\b(?:do|can) we\b/;
+
+/** "permission" holds unfinished work back, but may be optional after it. */
 type Ask = "required" | "permission" | "offer" | "open" | "rhetorical";
 
-function askOf(sentence: string, answered: boolean): Ask {
-	const whole = sentence.replace(OPENER, "");
-	const cut = Math.max(
-		...[",", ";", ":", "—"].map((c) => whole.lastIndexOf(c)),
-	);
-	const tail = whole
-		.slice(cut + 1)
-		.trim()
-		.replace(OPENER, "");
-	const either = (r: RegExp) => r.test(whole) || r.test(tail);
-	const choice = /\bor\b/.test(whole);
-	if (either(GO_AHEAD)) return "permission";
-	if (either(OFFER)) {
-		// "anything else, or is that all?" offers no alternative to decide on.
-		return !choice || /\banything else\b/.test(whole) ? "offer" : "permission";
+function askOf(sentence: string, answered: boolean): Ask | null {
+	if (GO_AHEAD.test(sentence)) return "permission";
+	const rest = sentence.replace(OFFERS, " _ ");
+	if (rest !== sentence) {
+		return ALTERNATIVE.test(rest) || CONCERN.test(rest)
+			? "permission"
+			: "offer";
 	}
-	if (either(PERMISSION)) return "permission";
-	if (either(UNCLEAR) && !choice) return "permission";
-	if (either(ADDRESSED)) return "required";
-	if (either(CHOICE)) return answered ? "open" : "required";
-	return answered ? "rhetorical" : "open";
+	if (DECISION.test(sentence)) return "required";
+	if (PERMISSION.test(sentence)) return "permission";
+	if (CHOICE.test(sentence)) return answered ? "open" : "required";
+	if (ADDRESSED.test(sentence)) return answered ? "open" : "permission";
+	return null;
+}
+
+/** What a question asks of the user, or null for an example of one. */
+function questionAsk(
+	{ text, cover, intro: heading }: Sentence,
+	answered: boolean,
+): Ask | null {
+	const intro = introductionOf(text);
+	if (cover === "example") return null;
+	if (cover === "doubt" || intro?.kind === "doubt") return "open";
+	const own = text.slice(0, intro?.index);
+	const ask = askOf(own, answered || heading);
+	if (ask) return ask;
+	if (intro) return mayAsk(own) ? "open" : null;
+	// "What changed?" titles a section; "Keep the flag?" may not.
+	const title = !heading || /^(?:what|why|how)\b/.test(text);
+	return (answered || heading) && title ? "rhetorical" : "open";
 }
 
 const COMPLETIONS = [
@@ -368,21 +446,9 @@ function isCompletion(sentence: string): boolean {
 		});
 }
 
-const UNFINISHED = [
-	/\b(?:tests?|checks?|builds?|suite|lint|typecheck|ci)\b[^.?!,]{0,40}\b(?:fails?|failing|is red|are red|broken)\b/,
-	/\bstill (?:fail|fails|failing|broken|missing|need|needs|needed|pending|open|unfinished|to be|have to|has to)\b/,
-	/(?:\bnot|n't)(?: yet)?(?: been)? (?:run|ran|tested|verified|done|finish|finished|complete|completed|implement|implemented|ready|fixed|working|passing)\b/,
-	/\b(?:couldn't|could not|can't|cannot|unable to|failed to|wasn't able|was not able)\b/,
-	/\b(?:i'll|i will|i'm going to|i am going to|let me)(?: now| next| then)? (?:continue|run|fix|start|check|look|verify|add|update|implement|investigate|write|finish|commit|push)\b/,
-	/\b(?:next,? i|now running|in progress|(?:almost|nearly|partially|half) (?:done|finished|complete))\b/,
-];
-
-// An example of a question, not one being put to the user.
-const EXAMPLE =
-	/(?:^|[:;—] ?)(?:for example|for instance|eg)\b|\b(?:asks|says|prompts|reads|shows):/;
-
-const OPTIONAL =
-	/^(?:if\b|(?:please )?let me know\b|(?:happy|glad) to\b|i can\b.*\bif you\b)/;
+// Prose after a question that presses it rather than answers it.
+const NO_ANSWER =
+	/^(?:if|please|let me know|tell me|happy to|glad to|i can|i need)\b/;
 
 /**
  * What a finished turn's reply asks of the user. A wrong `ready` hides a
@@ -394,6 +460,7 @@ export function classifyReply(text: string): Verdict {
 
 	const paragraphs: Sentence[][] = [];
 	let english = false;
+	let cover: Cover | null = null;
 	for (const [i, block] of blocks.entries()) {
 		const sentences = sentencesOf(block, i === blocks.length - 1);
 		const found = wordsOf(sentences.map((s) => s.text).join(" "));
@@ -401,6 +468,8 @@ export function classifyReply(text: string): Verdict {
 		if (looksForeign(found)) return unknown("intent.language");
 		english ||= found.some((word) => ENGLISH.has(word));
 		if (!sentences.length) continue;
+		if (cover?.span === "paragraph") cover = null;
+		for (const sentence of sentences) cover = introduce(cover, sentence);
 		// A loose list belongs to the paragraph that introduces it.
 		const previous = paragraphs.at(-1);
 		if (previous && /^(?:[ \t]|[-*+] |\d{1,3}[.)] )/.test(block[0] ?? "")) {
@@ -411,49 +480,31 @@ export function classifyReply(text: string): Verdict {
 	}
 	if (!english) return unknown("intent.language");
 
-	const all = paragraphs.flat();
-	const statements = all.filter((s) => !s.question);
-	if (statements.some((s) => isRequest(s.text))) {
-		return waiting("intent.request");
-	}
+	const statements = paragraphs.flat().filter((s) => !s.question);
+	if (statements.some(isRequest)) return waiting("intent.request");
 
 	const asks = new Set<Ask>();
 	let askedEarlier = false;
 	for (const [i, paragraph] of paragraphs.entries()) {
 		const closing = i >= paragraphs.length - 2;
 		let answered = false;
-		for (let j = paragraph.length - 1; j >= 0; j--) {
-			const sentence = paragraph[j] as Sentence;
+		for (const sentence of [...paragraph].reverse()) {
 			if (!sentence.question) {
-				if (!sentence.list && !OPTIONAL.test(sentence.text)) answered = true;
+				if (!sentence.list && !NO_ANSWER.test(sentence.text)) answered = true;
 				continue;
 			}
-			const before = paragraph[j - 1]?.text ?? "";
-			if (
-				EXAMPLE.test(sentence.text) ||
-				/\b(?:asks|for example):$/.test(before)
-			) {
-				continue;
-			}
-			let ask = askOf(sentence.text, answered || sentence.intro);
-			// "What changed?" titles a section; "Keep the flag?" may not.
-			if (sentence.intro && !/^(?:what|why|how)\b/.test(sentence.text)) {
-				if (ask === "rhetorical") ask = "open";
-			}
+			const ask = questionAsk(sentence, answered);
+			if (!ask) continue;
 			if (closing) asks.add(ask);
 			// Too far up to nag about, but it may still be unanswered.
 			else if (ask !== "offer" && ask !== "rhetorical") askedEarlier = true;
 		}
 	}
 	// "Let me know if you want me to proceed" asks as much as a question does.
-	if (statements.some((s) => GO_AHEAD.test(s.text) || HELD.test(s.text))) {
-		asks.add("permission");
-	}
+	const own = statements.filter((s) => !s.cover);
+	if (own.some((s) => GO_AHEAD.test(s.text))) asks.add("permission");
 
-	const completed = statements.some((s) => isCompletion(s.text));
-	const unfinished = statements.some(
-		(s) => !OPTIONAL.test(s.text) && UNFINISHED.some((r) => r.test(s.text)),
-	);
+	const completed = own.some((s) => isCompletion(s.text));
 	if (asks.has("required")) return waiting("intent.question");
 	if (asks.has("permission")) {
 		return completed
@@ -461,7 +512,6 @@ export function classifyReply(text: string): Verdict {
 			: waiting("intent.permission");
 	}
 	if (asks.has("open")) return unknown("intent.open-question");
-	if (unfinished) return unknown("intent.unfinished");
 	if (!completed) return unknown("intent.no-completion");
 	// A completion is not enough: nothing else may look like it still asks.
 	if (askedEarlier || statements.some((s) => mayAsk(s.text))) {
