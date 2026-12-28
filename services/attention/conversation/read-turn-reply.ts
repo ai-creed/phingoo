@@ -221,13 +221,24 @@ export async function readTurnReply(o: {
 		: reply;
 }
 
-/** The `callId` of a status call in the conversation's current turn, made at or before `atMs`, with that state. */
+/**
+ * Between a transcript noting the call and the app receiving it: both clocks
+ * are this machine's, and the call takes well under a second unless the machine
+ * is loaded. A call held back longer, say for a permission, stays unmatched.
+ */
+export const CALL_TOLERANCE_MS = 5_000;
+
+/**
+ * The `callId` of a status call in the conversation's current turn with that
+ * state, made shortly before `atMs` and later than `after`.
+ */
 export async function findStatusCall(o: {
 	home: string;
 	ref: ConversationRef;
 	notBefore: number;
 	state: string;
 	atMs: number;
+	after?: number;
 	used: ReadonlySet<string>;
 }): Promise<string | null> {
 	const transcript = await readTranscript(o.home, o.ref);
@@ -242,6 +253,8 @@ export async function findStatusCall(o: {
 			r.turnId === start.turnId &&
 			r.state === o.state &&
 			r.at <= o.atMs &&
+			r.at >= o.atMs - CALL_TOLERANCE_MS &&
+			r.at > (o.after ?? -Infinity) &&
 			!o.used.has(r.callId)
 				? [r.callId]
 				: [],

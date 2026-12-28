@@ -287,10 +287,20 @@ describe("findStatusCall", () => {
 			ref: CLAUDE,
 			notBefore: ms(0),
 			state: "ready",
-			atMs: ms(9),
+			atMs: ms(6),
 			used: new Set(),
 			...extra,
 		});
+
+	it("takes only a call made shortly before the report and after its last one", async () => {
+		const home = makeHome();
+		write(claudeFile(home), claudeTurn());
+
+		expect(await find(home, { atMs: ms(7) })).toBe("call-1");
+		expect(await find(home, { atMs: ms(7) + 1 })).toBeNull();
+		expect(await find(home, { after: ms(2) - 1 })).toBe("call-1");
+		expect(await find(home, { after: ms(2) })).toBeNull();
+	});
 
 	it("finds a status call only in the current turn and only once", async () => {
 		const home = makeHome();

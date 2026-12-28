@@ -627,6 +627,16 @@ describe("CandidateTracker open turn", () => {
 	});
 });
 
+describe("CandidateTracker generation count", () => {
+	it("goes on from a given start", () => {
+		const h = harness("claude", 0, 4);
+		expect(h.tracker.current().generation).toBe(4);
+		expect(h.paint(WORKING.claude)).toMatchObject({ generation: 4, turn: 1 });
+		h.tracker.noteRebound();
+		expect(h.tracker.current().generation).toBe(5);
+	});
+});
+
 describe("CandidateTracker throwing dependencies", () => {
 	const boom = () => {
 		throw new Error("secret text");

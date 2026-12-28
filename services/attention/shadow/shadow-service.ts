@@ -59,6 +59,8 @@ type Terminal = {
 	published: AgentNotice | null;
 	agent: ShadowAgent | null;
 	hadAgent: boolean;
+	/** Counted on over the terminal's trackers, so no two turns share a name. */
+	generation: number;
 	lastExitAt: number | null;
 	/** A conversation named before its agent was published. */
 	waiting: ConversationRef | null;
@@ -82,6 +84,8 @@ export class AttentionShadowService {
 	private readonly store: Pick<CaptureStore, "append" | "stop">;
 	private readonly context: ShadowContext;
 	private readonly terminals = new Map<string, Terminal>();
+	/** The time of each worktree's last report of each state. */
+	private readonly lastReports = new Map<string, number>();
 	private source: TerminalSource | null = null;
 	private disposed = false;
 
@@ -101,6 +105,8 @@ export class AttentionShadowService {
 			},
 			random: d.random ?? Math.random,
 			bindings: new ConversationBindings(),
+			sharedUntil: new Map(),
+			usedCalls: new Set(),
 			mirrorOf: (id) => this.source?.getMirror(id),
 			append: (record) => this.append(record),
 		};
@@ -137,7 +143,7 @@ export class AttentionShadowService {
 			terminal.published = { ...n };
 			const provider = trackedProvider(n);
 			if ((terminal.agent?.provider ?? null) === provider) return;
-			terminal.agent?.dispose();
+			if (terminal.agent) terminal.generation = terminal.agent.close() + 1;
 			terminal.agent = null;
 			if (!provider) return;
 			this.track(terminal, listed, provider);
@@ -152,7 +158,7 @@ export class AttentionShadowService {
 			if (!this.running(id)) return;
 			const terminal = this.terminal(id);
 			// Typed to a running agent, it is a message and not a command.
-			if (terminal.agent && !terminal.agent.exited) return;
+			if (terminal.agent?.running) return;
 			const ref = parseResumeForm(line as string);
 			if (ref) {
 				this.offer(terminal, ref);
@@ -189,7 +195,10 @@ export class AttentionShadowService {
 				});
 			} else if (e.type === "mcp") {
 				const { ts, worktreeId, state } = e;
-				void this.attribute(worktreeId, state, ts).then(
+				const key = JSON.stringify([worktreeId, state]);
+				const after = this.lastReports.get(key);
+				this.lastReports.set(key, ts);
+				void this.attribute(worktreeId, state, ts, after).then(
 					(attribution) =>
 						this.append({
 							type: "report",
@@ -241,6 +250,7 @@ export class AttentionShadowService {
 				published: null,
 				agent: null,
 				hadAgent: false,
+				generation: 1,
 				lastExitAt: null,
 				waiting: null,
 			};
@@ -262,6 +272,7 @@ export class AttentionShadowService {
 			startedAt: terminal.hadAgent
 				? (terminal.lastExitAt ?? this.context.clock.now())
 				: terminal.createdAt,
+			generation: terminal.generation,
 			onExit: (since) => {
 				terminal.lastExitAt = since;
 				terminal.waiting = null;
@@ -299,6 +310,7 @@ export class AttentionShadowService {
 		worktreeId: string,
 		state: string,
 		atMs: number,
+		after: number | undefined,
 	): Promise<ReportAttribution> {
 		const agents: Terminal[] = [];
 		let unpublished = false;
@@ -319,7 +331,7 @@ export class AttentionShadowService {
 			return { kind: "ambiguous", reason: "unpublished-terminal" };
 		}
 		return only.agent
-			? only.agent.attribute(state, atMs)
+			? only.agent.attribute(state, atMs, after)
 			: { kind: "ambiguous", reason: "unbound" };
 	}
 }

@@ -49,6 +49,8 @@ export type TrackerDeps = {
 	readFrame: () => ScreenFrame | null;
 	clock: AttentionClock;
 	startedAt: number;
+	/** Where the count starts, for a tracker that replaces another. */
+	generation?: number;
 	readReply: (window: TurnWindow) => Promise<ReplyEvidence>;
 	onVerdict: (v: AttentionVerdict) => void;
 	onSample?: (s: SampleInfo) => void;
@@ -83,7 +85,7 @@ type ReadToken = {
 export class CandidateTracker {
 	private stabilizer: ScreenStabilizer;
 	private verdict: AttentionVerdict;
-	private generation = 1;
+	private generation: number;
 	private turn = 0;
 	private turnOpen = false;
 	// The agent has been at rest (idle, at start-up too, or failed), so a later
@@ -114,6 +116,7 @@ export class CandidateTracker {
 	private carriedTurn = false;
 
 	constructor(private readonly deps: TrackerDeps) {
+		this.generation = deps.generation ?? 1;
 		this.replyFloor = deps.startedAt;
 		this.turnNotBefore = deps.startedAt;
 		this.turnStartedAt = deps.startedAt;

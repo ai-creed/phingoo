@@ -30,6 +30,13 @@ export type ShadowContext = {
 	clock: AttentionClock;
 	random: () => number;
 	bindings: ConversationBindings;
+	/**
+	 * By conversation id, when two terminals last stopped claiming it. A turn
+	 * begun by then may be either's, so it is neither's.
+	 */
+	sharedUntil: Map<string, number>;
+	/** Status calls that have confirmed a report. */
+	usedCalls: Set<string>;
 	mirrorOf: (terminalSessionId: string) => ShadowMirror | undefined;
 	append: (record: CaptureRecord) => void;
 };
@@ -40,6 +47,7 @@ export type ShadowAgentIdentity = {
 	terminalSessionId: string;
 	provider: AttentionProvider;
 	startedAt: number;
+	generation: number;
 	/** The agent was seen to leave, at `since`. */
 	onExit: (since: number) => void;
 };
@@ -54,7 +62,7 @@ export class ShadowAgent {
 	private readonly tracker: CandidateTracker;
 	private readonly lookups: StatusCallLookups;
 	private disposed = false;
-	private generation = 1;
+	private generation: number;
 	private awaitingMirror = false;
 	private moreOutput = false;
 	private hasNewOutput = false;
@@ -73,7 +81,12 @@ export class ShadowAgent {
 		private readonly identity: ShadowAgentIdentity,
 	) {
 		this.provider = identity.provider;
-		this.lookups = new StatusCallLookups(context.home, context.clock);
+		this.generation = identity.generation;
+		this.lookups = new StatusCallLookups(
+			context.home,
+			context.clock,
+			context.usedCalls,
+		);
 		this.nextRandomAt = context.clock.now() + this.randomInterval();
 		this.tracker = new CandidateTracker({
 			reader: readerFor(identity.provider),
@@ -83,6 +96,7 @@ export class ShadowAgent {
 			},
 			clock: context.clock,
 			startedAt: identity.startedAt,
+			generation: identity.generation,
 			readReply: (window) => this.readReply(window),
 			onVerdict: (verdict) => this.onVerdict(verdict),
 			onSample: (sample) => this.onSample(sample),
@@ -117,16 +131,26 @@ export class ShadowAgent {
 		void parsed().then(sample, sample);
 	}
 
+	/**
+	 * Whether the screen has shown an agent that is still there. A terminal can
+	 * be published as an agent's while it holds a bare shell.
+	 */
+	get running(): boolean {
+		return !this.exited && this.tracker.current().rule !== "none";
+	}
+
 	/** Claims `ref` for this agent; another one while it runs is a rebinding. */
 	claim(ref: ConversationRef): boolean {
 		if (this.ref?.conversationId === ref.conversationId) return false;
-		if (this.ref && !this.exited) this.tracker.noteRebound();
+		this.noteShared();
+		if (this.ref && this.running) this.tracker.noteRebound();
 		this.ref = ref;
 		this.context.bindings.claim(this.instance(), ref);
 		return true;
 	}
 
 	unclaim(): void {
+		this.noteShared();
 		this.ref = null;
 		this.context.bindings.release(this.identity.terminalSessionId);
 	}
@@ -143,7 +167,11 @@ export class ShadowAgent {
 	}
 
 	/** Fixes the turn at once; the transcript may take a while to show the call. */
-	async attribute(state: string, atMs: number): Promise<ReportAttribution> {
+	async attribute(
+		state: string,
+		atMs: number,
+		after: number | undefined,
+	): Promise<ReportAttribution> {
 		const instance = this.instance();
 		const bound = this.context.bindings.resolve(instance);
 		if (!bound.ok) return { kind: "ambiguous", reason: "unbound" };
@@ -152,11 +180,13 @@ export class ShadowAgent {
 		const { ref } = bound;
 		const result = await this.lookups.find({
 			ref,
-			notBefore: open.notBefore,
+			notBefore: this.ownFrom(ref, open.notBefore),
 			state,
 			atMs,
+			after,
 			stillBound: () => {
 				if (this.disposed) return false;
+				if (this.ownFrom(ref, open.startedAt) > open.startedAt) return false;
 				if (this.tracker.current().generation !== open.generation) return false;
 				const now = this.context.bindings.resolve(instance);
 				return now.ok && now.ref.conversationId === ref.conversationId;
@@ -185,6 +215,22 @@ export class ShadowAgent {
 		};
 	}
 
+	/** Stops watching a terminal that lives on; returns the last generation. */
+	close(): number {
+		const { generation, turn } = this.tracker.current();
+		const now = this.context.clock.now();
+		this.record({
+			state: "unknown",
+			rule: "tracking.ended",
+			since: now,
+			emittedAt: now,
+			generation,
+			turn,
+		});
+		this.dispose();
+		return generation;
+	}
+
 	/** The PTY is gone. */
 	end(): void {
 		this.tracker.noteExit();
@@ -210,6 +256,20 @@ export class ShadowAgent {
 		};
 	}
 
+	/** When this terminal's own turns of `ref` can begin, no earlier than `from`. */
+	private ownFrom(ref: ConversationRef, from: number): number {
+		const until = this.context.sharedUntil.get(ref.conversationId);
+		return until === undefined ? from : Math.max(from, until + 1);
+	}
+
+	/** Called before a claim goes, while the other one can still be counted. */
+	private noteShared(): void {
+		const { bindings, clock, sharedUntil } = this.context;
+		if (this.ref && bindings.claimants(this.ref).length > 1) {
+			sharedUntil.set(this.ref.conversationId, clock.now());
+		}
+	}
+
 	private async readReply(window: TurnWindow): Promise<ReplyEvidence> {
 		const instance = this.instance(window.generation);
 		const unusable = (reason: "none" | "duplicate-claim"): ReplyEvidence => ({
@@ -218,11 +278,21 @@ export class ShadowAgent {
 		});
 		const before = this.context.bindings.resolve(instance);
 		if (!before.ok) return unusable(before.reason);
-		const reply = await readTurnReply({
-			home: this.context.home,
-			ref: before.ref,
-			window,
-		});
+		const read = (notBefore: number) =>
+			readTurnReply({
+				home: this.context.home,
+				ref: before.ref,
+				window: { ...window, notBefore },
+			});
+		let reply = await read(window.notBefore);
+		const from = this.ownFrom(before.ref, window.notBefore);
+		if (
+			from > window.notBefore &&
+			(reply.kind === "completed" || reply.kind === "failed") &&
+			(await read(from)).kind !== reply.kind
+		) {
+			reply = unusable("duplicate-claim");
+		}
 		const after = this.context.bindings.resolve(instance);
 		if (!after.ok) return unusable(after.reason);
 		return after.ref.conversationId === before.ref.conversationId
@@ -230,7 +300,7 @@ export class ShadowAgent {
 			: unusable("none");
 	}
 
-	private onVerdict(verdict: AttentionVerdict): void {
+	private record(verdict: AttentionVerdict): void {
 		const { terminalSessionId, worktreeId, provider } = this.identity;
 		this.context.append({
 			type: "candidate",
@@ -240,6 +310,10 @@ export class ShadowAgent {
 			provider,
 			...verdict,
 		});
+	}
+
+	private onVerdict(verdict: AttentionVerdict): void {
+		this.record(verdict);
 		const rebound = verdict.rule === "conversation.rebound";
 		const left = !rebound && verdict.generation > this.generation;
 		this.generation = verdict.generation;

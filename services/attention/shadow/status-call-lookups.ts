@@ -9,6 +9,8 @@ export type StatusCallQuery = {
 	notBefore: number;
 	state: string;
 	atMs: number;
+	/** A call made by then belongs to an earlier report. */
+	after?: number;
 	/** False once the answer could no longer be this terminal's. */
 	stillBound: () => boolean;
 };
@@ -20,7 +22,6 @@ export type StatusCallResult = "found" | "not-found" | "unbound";
  * report at a time, so that each call in it answers for one report only.
  */
 export class StatusCallLookups {
-	private readonly used = new Set<string>();
 	private last: Promise<unknown> = Promise.resolve();
 	/** Ends each wait in progress, by its timer. */
 	private readonly waits = new Map<unknown, () => void>();
@@ -28,6 +29,8 @@ export class StatusCallLookups {
 	constructor(
 		private readonly home: string,
 		private readonly clock: AttentionClock,
+		/** Shared by every terminal: a conversation can move between them. */
+		private readonly used: Set<string>,
 	) {}
 
 	find(query: StatusCallQuery): Promise<StatusCallResult> {

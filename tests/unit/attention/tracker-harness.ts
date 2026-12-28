@@ -76,7 +76,11 @@ export function below(before: ScreenFrame, next: ScreenFrame): ScreenFrame {
 	};
 }
 
-export function harness(provider: AttentionProvider, startedAt: number = 0) {
+export function harness(
+	provider: AttentionProvider,
+	startedAt: number = 0,
+	generation?: number,
+) {
 	const clock = virtualClock(startedAt);
 	const verdicts: AttentionVerdict[] = [];
 	const samples: SampleInfo[] = [];
@@ -105,6 +109,7 @@ export function harness(provider: AttentionProvider, startedAt: number = 0) {
 		},
 		clock,
 		startedAt,
+		generation,
 		readReply: (window) =>
 			new Promise((resolve, reject) => {
 				reads.push({ window, at: clock.now(), resolve, reject });

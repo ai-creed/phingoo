@@ -191,14 +191,21 @@ export function shadow(o: { random?: () => number } = {}) {
 				timestamp: iso(at),
 			});
 		},
-		reply(prompt: string, text: string) {
+		reply(prompt: string, text: string, extra: object = {}) {
 			append(claudeFile, {
-				...claudeReply(`${prompt}-end`, prompt, 0, "end_turn", {
-					type: "text",
-					text,
-				}),
+				...claudeReply(
+					`${prompt}-end`,
+					prompt,
+					0,
+					"end_turn",
+					{ type: "text", text },
+					extra,
+				),
 				timestamp: iso(clock.now()),
 			});
+		},
+		apiError(prompt: string) {
+			claude.reply(prompt, "API Error", { isApiErrorMessage: true });
 		},
 	};
 
@@ -228,11 +235,11 @@ export function shadow(o: { random?: () => number } = {}) {
 		of("snapshot").filter((r) => r.reason === reason);
 
 	/** Sends an agent's self-report and waits out the lookup. */
-	async function report(state: string) {
+	async function report(state: string, worktreeId: string = WORKTREE) {
 		service.noteReportedEvent({
 			type: "mcp",
 			ts: clock.now(),
-			worktreeId: WORKTREE,
+			worktreeId,
 			state,
 		});
 		await advance(2_500);

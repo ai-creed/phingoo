@@ -1,4 +1,5 @@
 // Which turn a stored self-report came from, when only one can have made it.
+import { CALL_TOLERANCE_MS } from "../../../services/attention/conversation/read-turn-reply.js";
 
 export type TurnRange = {
 	conversationId: string;
@@ -7,13 +8,6 @@ export type TurnRange = {
 	endMs: number;
 	statusCalls: readonly { state: string; atMs: number }[];
 };
-
-/**
- * Between a transcript noting the call and the app receiving it: both clocks
- * are this machine's, and the call takes well under a second unless the machine
- * is loaded. A call held back longer, say for a permission, stays unmatched.
- */
-const CALL_TOLERANCE_MS = 5_000;
 
 export function associateReport(
 	r: { state: string; atMs: number },

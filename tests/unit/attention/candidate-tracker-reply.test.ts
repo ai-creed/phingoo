@@ -600,6 +600,17 @@ describe("CandidateTracker reply windows", () => {
 		});
 	});
 
+	it("a second rebinding after a settled end keeps the original end", () => {
+		const { h, read } = turnEnd();
+		h.tracker.noteRebound();
+		settleIdle(h);
+		h.tracker.noteRebound();
+		expect(settleIdle(h).window).toMatchObject({
+			generation: 3,
+			endedAt: read.window.endedAt,
+		});
+	});
+
 	it("a rebinding while the composer settles keeps the turn end", () => {
 		const h = harness("claude");
 		h.paint(WORKING.claude);
