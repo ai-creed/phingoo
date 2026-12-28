@@ -1,4 +1,4 @@
-export const INTENT_RULES_VERSION = 1;
+export const INTENT_RULES_VERSION = 2;
 
 type Verdict = { intent: "waiting" | "ready" | "unknown"; rule: string };
 
@@ -268,7 +268,9 @@ const anyOf = (start: RegExp, patterns: (RegExp | string)[]) => {
 const REQUESTS = anyOf(CLAUSE, [
 	/i(?:'ll| will)?(?: still| also| now)? need (?:your|you to|to know|an?|the|some|permission|approval|access)/,
 	/i(?:'ll| will)?(?: still)? need\b[^.?!]{0,80}\b(?:before i can|to (?:continue|proceed|finish)|from you)/,
-	/(?:i'm|i am|we're|we are)(?: still| currently| now)? (?:blocked|stuck|waiting (?:on|for)(?! (?:it|the (?:tests?|builds?|suite|ci|checks?|job))\b)|holding (?:off )?(?:on|for|until))/,
+	// Agents also wait for their helpers, a test run or a release.
+	/(?:i'm|i am|we're|we are)(?: still| currently| now)? (?:blocked|stuck|holding (?:off )?(?:on|for|until)|waiting (?:on|for) (?:your?|(?:(?:the|an?|some) )?(?:\p{L}+ )?(?:keys?|tokens?|credentials|password|secret|access|permission|approval|confirmation|go-ahead|sign-off|answer|decision)))/u,
+	/(?:here(?:'s| is) )?what i(?: still)? need from you(?!:? (?:is )?(?:no|nothing)\b)/,
 	/i(?:'ll| will)? (?:wait|hold|pause)(?: for| on| until)? (?:your?|confirmation|approval|the go-ahead)/,
 	/i (?:won't|will not|can't|cannot) \p{L}+\b[^.?!]{0,60}\b(?:without|until) your?/u,
 	/i(?:'ll| will) [^.?!]{0,60}\b(?:once|when|after|as soon as) you (?:confirm|approve|choose|decide|say|give)/,
@@ -278,7 +280,8 @@ const REQUESTS = anyOf(CLAUSE, [
 	/(?:please )?let me know (?:if|when|once) you(?:'ve| have)? (?:approve|confirm|agree)d?/,
 	/(?:please )?tell me (?:the|when to)/,
 	/(?:please )?(?:reply|respond) (?:with (?:your|yes|ok|go|_ or|(?:the|an?) (?:number|letter|option|choice|name))|to (?:confirm|approve))/,
-	/(?:please )?(?:confirm|choose|pick|say|approve)\b[^.?!]{0,60}\band i(?:'ll| will)/,
+	// "Say the word and I'll …" offers something the work can do without.
+	/(?:please )?(?:confirm|choose|pick|say(?! (?:the word|so)\b)|approve)\b[^.?!]{0,60}\band i(?:'ll| will)/,
 	/please (?:review|check|look)\b[^.?!]{0,60}\bbefore i/,
 	/please (?:provide|share|send|confirm|choose|pick|select|specify|tell me|paste|give me|decide|approve|clarify|answer|advise)(?! (?:me )?(?:any|(?:your )?(?:thoughts|feedback))\b)/,
 ]);
@@ -371,7 +374,12 @@ const CONCERN = anyOf(WORD, [
 	/missing|lack(?:s|ed|ing)?|expired|no(?! (?:longer|errors?|warnings?|failures?|regressions?|issues?|problems?)\b)|not|\p{L}{1,8}n't|cannot|unable|never|none|nothing|nobody|without|except|apart from|aside from|other than|(?:all|everything) but|skipped|failed|still|yet|remain(?:s|ing)?|left (?:to|for|open|out)|(?:is|are|was|were|steps?|things?|items?) left|open (?:item|point|issue)|later|placeholder|by hand|manual(?:ly)?|stopped|almost|nearly|part(?:ly|ially)|half|in progress|now running/u,
 	/(?:tests?|checks?|builds?|suite|lint|typecheck|ci)\b[^.?!,]{0,40}\b(?:fails?|failing|red|broken)/,
 	// The agent is not finished.
-	/(?:i|we)(?:'ll| will|'m going to|'re going to| am going to| are going to)|next,? i/,
+	/(?:i|we)(?:'m going to|'re going to| am going to| are going to)|will|'ll|next,? i/,
+	// Something else is at work, or its turn comes: a finished step is then not
+	// the end. Only after a pronoun is "'s" a verb, as in "it's", not "lexer's".
+	/(?:is|are|am|(?:it|that|there|here)'s|(?:they|we|you)'re|i'm) (?:(?:now|still|also|already|currently|just|all|both|being|back|\p{L}{1,20}ly) ){0,3}(?!(?:(?:any|every|some|no)thing|passing|working(?! (?:on|through)))\b)(?:\p{L}{2,20}ing|on (?:it|them|(?:its|their|the) (?:first|second|third|fourth|fifth|next|last|final))|with (?:its|their|the|an?|another|one) (?:\p{L}{1,20} ){0,2}(?:(?:sub-?)?agents?|implementers?|reviewers?|fixers?|builders?|workers?|helpers?|testers?))/u,
+	/under (?:\p{L}{1,20} )?review|under ?way|in (?:the background|flight|the works)|so far/u,
+	/(?:has|have|just|now) (?:started|begun)|(?:comes?|goes|runs?|is|are|up) next|next, |(?<!as )follows?(?=[ .,;!]{0,3}$)/,
 ]);
 const INSTRUCTION = anyOf(CLAUSE, [
 	/(?:just |simply )?(?:use|run|rerun|restart|rebuild|reload|try|check|test|verify|install|enable|rotate|grant|merge|push|deploy|publish|open|add|set|copy|fill|delete|reproduce|log in|sign in) (?:the|it|this|that|an?|your|_|to|into)/,
@@ -539,7 +547,7 @@ const DECISION = anyOf(CLAUSE, [
 	// "Tabs or spaces" asks; "tests or docs too" offers more.
 	String.raw`(?:whether )?${WISH} (?:to (?:keep|leave|use|drop|delete|remove|replace|store|split|call|name|go with|stick with)|(?!(?:me|us|to|an?|any|some|more|help|another|further|additional|anything|something|other|extra)\b)\S+)\b[^?]{0,200}\bor\b(?! not\b)(?![^?]{0,200}\b(?:too|as well|also|next)\b)`,
 	String.raw`(?:whether )?${WISH} (?:the|this|that|it|them|these|those|both)\b[^?]{0,60}\b(?:kept|left|enabled|disabled|to (?:stay|be|remain)|(?:on|off)(?= by default|[ .?!]{0,3}$))`,
-	/do you prefer|should we (?:drop|delete|remove|keep|use|replace|support|allow|store)/,
+	/do you (?:prefer|approve(?! of\b))|should we (?:drop|delete|remove|keep|use|replace|support|allow|store)/,
 	/whether (?:to|(?:i|we|it) should)\b[^?]{0,200}\bor\b(?! not\b)/,
 	/(?:can|could|would|will) you (?:please |also |just )?(?:(?:provide|share|send|give me|tell me|paste|specify|clarify|choose|pick|decide|approve)(?: me| us)? (?:the|your|an?|which|what|where|who|how|whether|one|it|them|access|credentials|permission|_)|confirm (?:the|your|which|what|where|who|how|whether)\b(?![^?]{0,200}\b(?:works?|is|are|looks?|runs?|pass(?:es)?)\b))/,
 	/do you have (?:the|access to|an? (?:[\p{L}_-]+ ){0,2}(?:key|token|url|password|account|login|preference|name|value))/u,

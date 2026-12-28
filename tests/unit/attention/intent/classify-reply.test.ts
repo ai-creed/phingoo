@@ -152,6 +152,110 @@ describe("classifyReply", () => {
 		"The bug is fixed. You don't need your approval step any more.",
 	])("abstains when unsure: %s", (t) => expect(intent(t)).toBe("unknown"));
 
+	// A finished step while something else is still being worked on.
+	it.each([
+		"The lexer is committed; its check is running.",
+		"The lexer is built and all tests pass. A second agent is now reading it.",
+		"The lexer is done. The grammar is being written.",
+		"The lexer is done. It's rebuilding the index.",
+		"The lexer is done. Two helpers are still comparing the output.",
+		"The lexer is committed and under review.",
+		"The lexer is committed and under independent review.",
+		"The lexer is done; the grammar is underway.",
+		"The lexer is done. The rebuild goes on in the background.",
+		"The lexer is done. The grammar is with another agent.",
+		"The lexer is done, and the helper is now on the second pass.",
+		"The lexer is done. It's on the last file.",
+		"The lexer is done. The grammar comes next.",
+		"The lexer is done. Next, the grammar moves over.",
+		"The lexer is done; the grammar follows.",
+		"The lexer is done. A rebuild has started.",
+		"The lexer is done. No errors so far.",
+		"The lexer is done. The last check will run at noon.",
+		"The lexer is done. Next I rename the bindings.",
+		"The lexer is done. That'll run tonight.",
+		"The lexer is done. A helper is working on the grammar.",
+	])("abstains while work goes on: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"Fixed the lexer's handling of blank lines.",
+		"Added a setting for the heading. It's new.",
+		"Renamed the binding. The code follows the style of its file.",
+		"Fixed the string warning. That is everything.",
+		"Added the getting started page.",
+		"The job was hanging on a dead socket. Fixed and all tests pass.",
+		"Fixed the lexer. All tests are passing.",
+		"Fixed the lexer. The checks are now all passing again.",
+		"Fixed the lexer. Everything is working as expected.",
+		"Fixed the lexer. The change is on the feature branch.",
+		"Added the flag. It's on the settings page.",
+		"Added a test. It is with the other parser tests.",
+		"Fixed the crash. The app started cleanly.",
+		"Fixed the timer. The job is started by the clock.",
+	])("does not take other words for work that goes on: %s", (t) =>
+		expect(intent(t)).toBe("ready"),
+	);
+
+	it.each([
+		"I'm waiting for the second crawl.",
+		"I'm still waiting on the other two crawlers.",
+		"I'm waiting on the crawler before I count the pages.",
+		"The map is drawn; I'm waiting for the helper's legend before I print it.",
+		"I'm now waiting for the font to load on the mirror.",
+		"Fixed the lexer. We're waiting on the nightly job.",
+	])("does not nag about a wait for other work: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"I'm waiting for you to pick a name.",
+		"I'm still waiting on your answer.",
+		"Fixed the client. I'm waiting for the signing key.",
+		"We're waiting for a decision on the region.",
+		"I'm now waiting for access to the bucket.",
+	])("waits for what only a person can give: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	it.each([
+		"The spare fonts are in a second folder; say the word and I'll sort them.",
+		"The legend has no colours. Say the word and I will paint it.",
+		"The map would look better with a compass; say so and I'll draw one.",
+		"Added the compass. Say so and I'll add one to the other map too.",
+	])("does not nag with an offer that waits for a word: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"I have not started the import; say go and I'll run it.",
+		'The plan is above. Say "go" and I\'ll write the first part.',
+		"The import stopped. What I need from you: the export file.",
+		paragraphs(
+			"The import stopped.",
+			"**What I need from you**",
+			"Shake the tray by hand. The scale then shows the weight.",
+		),
+		paragraphs(
+			"Fixed the import.",
+			"## What I still need from you",
+			"1. The weight of the crate.\n2. The colour of the lid.",
+		),
+		"The legend is written. Do you approve it?",
+		"I've added the legend. Do you approve the colours, or is one too dark?",
+	])("waits on a go-ahead or a need put in other words: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	it.each([
+		"Fixed the import. What I need from you: nothing.",
+		"Fixed the import. What I need from you is nothing more.",
+		"Added the page. It lists what I need from you.",
+	])("does not nag when nothing is needed: %s", (t) =>
+		expect(intent(t)).not.toBe("waiting"),
+	);
+
 	// Completed work followed by something that may still need the user.
 	it.each([
 		"The schema is done. To continue, I need the API key.",
@@ -970,7 +1074,7 @@ describe("classifyReply", () => {
 			expect(classifyReply(text).rule).toMatch(/^intent\.[a-z-]+$/);
 			expect(classifyReply(text).rule).not.toContain("zebra");
 		}
-		expect(INTENT_RULES_VERSION).toBe(1);
+		expect(INTENT_RULES_VERSION).toBe(2);
 	});
 
 	it.each([
