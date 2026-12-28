@@ -579,3 +579,112 @@ describe("CandidateTracker callbacks", () => {
 		});
 	});
 });
+
+describe("CandidateTracker open turn", () => {
+	it("has none before work, at a start-up idle or at a start-up dialog", () => {
+		const h = harness("claude");
+		expect(h.tracker.openTurn()).toBeNull();
+		h.paint(IDLE.claude);
+		expect(h.tracker.openTurn()).toBeNull();
+		const dialog = harness("claude");
+		dialog.paint(APPROVAL.claude);
+		expect(dialog.tracker.openTurn()).toBeNull();
+	});
+
+	it("starts at the turn's first settled state and keeps it", () => {
+		const h = harness("claude", 500);
+		const working = h.paint(WORKING.claude);
+		const open = {
+			generation: 1,
+			turn: 1,
+			startedAt: working.since,
+			notBefore: 500,
+		};
+		expect(h.tracker.openTurn()).toEqual(open);
+		h.paint(APPROVAL.claude);
+		h.paint(WORKING.claude);
+		expect(h.tracker.openTurn()).toEqual(open);
+	});
+
+	it.each([
+		["an end", IDLE.claude],
+		["a failure", FAILED.claude],
+		["an exit", EXITED.claude],
+	])("has none after %s", (_, screen) => {
+		const h = harness("claude");
+		h.paint(WORKING.claude);
+		h.paint(screen);
+		expect(h.tracker.openTurn()).toBeNull();
+	});
+
+	it("has none after a rebinding until work is seen again", () => {
+		const h = harness("claude");
+		h.paint(WORKING.claude);
+		h.tracker.noteRebound();
+		expect(h.tracker.openTurn()).toBeNull();
+		h.paint(WORKING.claude);
+		expect(h.tracker.openTurn()).toMatchObject({ generation: 2, turn: 1 });
+	});
+});
+
+describe("CandidateTracker throwing dependencies", () => {
+	const boom = () => {
+		throw new Error("secret text");
+	};
+
+	it.each(["onReadFrame", "onJudge", "onSample"] as const)(
+		"%s throwing costs no later sample",
+		(hook) => {
+			const h = harness("claude");
+			h.hooks[hook] = boom;
+			h.show(WORKING.claude);
+			h.tracker.noteOutput();
+			expect(() => h.clock.advanceTo(100)).not.toThrow();
+			h.hooks[hook] = undefined;
+			h.clock.advanceTo(2_000);
+			expect(h.tracker.current().state).toBe("working");
+		},
+	);
+
+	it("a frame that cannot be read by throwing counts as unreadable", () => {
+		const h = harness("claude");
+		h.hooks.onReadFrame = boom;
+		h.tracker.noteOutput();
+		h.clock.advanceTo(1_100);
+		expect(h.samples.map((s) => [s.at, s.frame])).toEqual([
+			[100, null],
+			[1_100, null],
+		]);
+		expect(h.clock.pendingTimers()).toBe(1);
+	});
+
+	it("a throwing verdict listener stops neither sampling nor any call", () => {
+		const h = harness("claude");
+		h.hooks.onVerdict = boom;
+		expect(() => h.paint(WORKING.claude)).not.toThrow();
+		expect(() => h.paint(APPROVAL.claude)).not.toThrow();
+		expect(h.tracker.current().state).toBe("explicit-waiting");
+		expect(() => h.paint(IDLE.claude)).not.toThrow();
+		expect(h.reads).toHaveLength(1);
+		expect(() => h.tracker.noteRebound()).not.toThrow();
+		expect(() => h.tracker.noteExit()).not.toThrow();
+	});
+
+	it.each(["onReadFrame", "onJudge"] as const)(
+		"%s throwing when a reply arrives leaves the end to be read again",
+		async (hook) => {
+			const h = harness("claude");
+			h.paint(WORKING.claude);
+			h.show(IDLE.claude);
+			h.tracker.noteOutput();
+			h.clock.advanceTo(h.clock.now() + 1_000);
+			h.hooks[hook] = boom;
+			h.reads[0].resolve({ kind: "failed" });
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(h.tracker.current().rule).toBe("turn-end.unverified");
+			h.hooks[hook] = undefined;
+			h.clock.advanceTo(h.clock.now() + 2_000);
+			expect(h.reads).toHaveLength(2);
+		},
+	);
+});

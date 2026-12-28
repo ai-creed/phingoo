@@ -117,7 +117,13 @@ export async function replaySession(
 		onVerdict: (v) => {
 			// Recordings come with no transcript, so this verdict only says that,
 			// and it would end the turn-end claim before it.
-			if (v.rule === `reply.${NO_TRANSCRIPT}`) return;
+			// A clock jump can also reach the read's time limit before the answer.
+			if (
+				v.rule === `reply.${NO_TRANSCRIPT}` ||
+				v.rule === "reply.read-timeout"
+			) {
+				return;
+			}
 			entries.push({
 				sessionId: s.id,
 				turn: v.turn,

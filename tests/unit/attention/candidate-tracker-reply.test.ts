@@ -185,7 +185,7 @@ describe("CandidateTracker reply retries", () => {
 
 	it("uses a result that arrives late from a read started in time", async () => {
 		const { h, read } = turnEnd();
-		await advance(h, 60_000);
+		await advance(h, 2_200);
 		expect(h.reads).toHaveLength(1);
 		await answer(read, DONE);
 		expect(h.tracker.current().state).toBe("ready");
@@ -193,21 +193,56 @@ describe("CandidateTracker reply retries", () => {
 
 	it("gives up on a late result that is still pending", async () => {
 		const { h, read } = turnEnd();
-		await advance(h, 3_000);
+		await advance(h, 2_100);
 		await answer(read, NOT_YET);
 		await advance(h, 3_000);
 		expect(h.reads).toHaveLength(1);
 		expect(h.tracker.current().rule).toBe("reply.no-end");
 	});
 
-	it("a timer woken after the limit starts no read", async () => {
+	it("a scheduled read runs however late its timer fires", async () => {
 		const { h, read } = turnEnd();
 		await answer(read, NOT_YET);
 		h.clock.jumpTo(read.at + 60_000);
 		await flush();
-		expect(h.reads).toHaveLength(1);
+		expect(h.reads).toHaveLength(2);
+		await answer(h.reads[1], NOT_YET);
 		expect(h.tracker.current().rule).toBe("reply.no-end");
 		expect(h.clock.pendingTimers()).toBe(0);
+	});
+
+	it.each([
+		["the first read", 0],
+		["a later read", 1],
+	])("gives up when %s never settles", async (_, answered) => {
+		const { h, read } = turnEnd();
+		if (answered) {
+			await answer(read, NOT_YET);
+			await advance(h, REPLY_RETRY_MS);
+		}
+		const hanging = h.reads[answered];
+		const limit = read.at + REPLY_RETRY_LIMIT_MS + REPLY_RETRY_MS;
+		await advance(h, limit - 10 - h.clock.now());
+		expect(h.tracker.current().rule).toBe("turn-end.unverified");
+		await advance(h, 10);
+		expect(h.tracker.current()).toMatchObject({
+			state: "unknown",
+			rule: "reply.read-timeout",
+		});
+		expect(h.clock.pendingTimers()).toBe(0);
+		await answer(hanging, DONE);
+		expect(h.tracker.current().rule).toBe("reply.read-timeout");
+		expect(h.reads).toHaveLength(answered + 1);
+	});
+
+	it("a read started late has one retry interval to answer", async () => {
+		const { h, read } = turnEnd();
+		await answer(read, NOT_YET);
+		h.clock.jumpTo(read.at + 60_000);
+		await advance(h, REPLY_RETRY_MS - 10);
+		expect(h.tracker.current().rule).toBe("turn-end.unverified");
+		await advance(h, 10);
+		expect(h.tracker.current().rule).toBe("reply.read-timeout");
 	});
 
 	it.each([
@@ -473,6 +508,22 @@ describe("CandidateTracker reply windows", () => {
 		});
 	});
 
+	it("starts no earlier than a start-up idle", () => {
+		const h = harness("claude");
+		const idle = h.paint(IDLE.claude);
+		h.paint(WORKING.claude);
+		expect(idle.since).toBeGreaterThan(0);
+		expect(settleIdle(h).window.notBefore).toBe(idle.since);
+	});
+
+	it("starts no earlier than the failure of a carried turn", () => {
+		const { h } = turnEnd();
+		h.tracker.noteRebound();
+		const failed = h.paint(FAILED.claude);
+		h.paint(WORKING.claude);
+		expect(settleIdle(h).window.notBefore).toBe(failed.since);
+	});
+
 	it("starts no earlier than the last agent exit", () => {
 		const { h } = turnEnd();
 		const exited = h.paint(EXITED.claude);
@@ -524,11 +575,12 @@ describe("CandidateTracker reply windows", () => {
 			if (answered) await answer(read, QUESTION);
 			h.tracker.noteRebound();
 			const again = settleIdle(h);
+			expect(h.tracker.current().since).toBeGreaterThan(read.window.endedAt);
 			expect(again.window).toEqual({
 				generation: 2,
 				turn: 1,
 				notBefore: read.window.notBefore,
-				endedAt: h.tracker.current().since,
+				endedAt: read.window.endedAt,
 			});
 			await answer(again, DONE);
 			expect(h.tracker.current()).toMatchObject({
@@ -537,6 +589,16 @@ describe("CandidateTracker reply windows", () => {
 			});
 		},
 	);
+
+	it("a second rebinding keeps the original end", () => {
+		const { h, read } = turnEnd();
+		h.tracker.noteRebound();
+		h.tracker.noteRebound();
+		expect(settleIdle(h).window).toMatchObject({
+			generation: 3,
+			endedAt: read.window.endedAt,
+		});
+	});
 
 	it("a rebinding while the composer settles keeps the turn end", () => {
 		const h = harness("claude");

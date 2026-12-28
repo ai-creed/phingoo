@@ -75,9 +75,12 @@ async function driveTrackerByHand(
 		readFrame: () => frameFromMirror(mirror),
 		clock,
 		startedAt: 0,
-		// A read that never answers leaves only what the screen said.
+		// A read that never answers leaves only what the screen said, and its
+		// time limit running out.
 		readReply: () => new Promise(() => {}),
-		onVerdict: (v) => verdicts.push(v),
+		onVerdict: (v) => {
+			if (v.rule !== "reply.read-timeout") verdicts.push(v);
+		},
 	});
 	const exitAt = s.events[0].ts - s.startedAtMs;
 	for (const [t, kind, data] of s.cast) {
@@ -172,6 +175,26 @@ describe("replaySession", () => {
 		expect(await replaySession(s)).toContainEqual(
 			entry("session-1", 2, "explicit-waiting", 9_350, "claude.dialog"),
 		);
+	});
+
+	it("a long silence after a turn end adds no reply entry", async () => {
+		const s = session({
+			cols: 200,
+			rows: 55,
+			endMs: 20_000,
+			cast: [
+				[
+					1,
+					"o",
+					paint(screen("claude", "2-1-352-working-hook-userpromptsubmit")),
+				],
+				[3, "o", paint(screen("claude", "2-1-352-done-hook-stop"))],
+			],
+		});
+		expect((await replaySession(s)).map((e) => e.rule)).toEqual([
+			"claude.spinner",
+			"turn-end.unverified",
+		]);
 	});
 
 	it("reports an idle start as nothing scoreable", async () => {

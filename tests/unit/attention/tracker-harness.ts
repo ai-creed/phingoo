@@ -85,12 +85,24 @@ export function harness(provider: AttentionProvider, startedAt: number = 0) {
 		onSample?: () => void;
 		onVerdict?: (v: AttentionVerdict) => void;
 		onRead?: (read: ReplyRead) => void;
+		onReadFrame?: () => void;
+		onJudge?: () => void;
 	} = {};
 	/** Every reply read so far, each waiting for the test to answer it. */
 	const reads: ReplyRead[] = [];
+	const reader = readerFor(provider);
 	const tracker = new CandidateTracker({
-		reader: readerFor(provider),
-		readFrame: () => frame,
+		reader: {
+			...reader,
+			read: (f) => {
+				hooks.onJudge?.();
+				return reader.read(f);
+			},
+		},
+		readFrame: () => {
+			hooks.onReadFrame?.();
+			return frame;
+		},
 		clock,
 		startedAt,
 		readReply: (window) =>
