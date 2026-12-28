@@ -1,0 +1,188 @@
+// @vitest-environment node
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CaptureStore } from "../../../../services/attention/shadow/capture-store";
+import {
+	disposeOnQuit,
+	noteRegistrations,
+	reportObserver,
+	startAttentionShadow,
+} from "../../../../services/attention/shadow/start-shadow";
+
+const ON = { PHINGOO_ATTENTION_EVAL: "1" };
+const STALE = "events-2020-01-01.1.jsonl";
+
+const stops: Array<() => void> = [];
+afterEach(() => {
+	for (const stop of stops.splice(0)) stop();
+	vi.restoreAllMocks();
+});
+
+function start(
+	env: Record<string, string>,
+	o: { isPackaged?: boolean; dir?: string } = {},
+) {
+	const root = mkdtempSync(join(tmpdir(), "st-"));
+	const dir = o.dir ?? join(root, "c");
+	const shadow = startAttentionShadow({
+		env,
+		isPackaged: o.isPackaged ?? false,
+		defaultDir: dir,
+		home: root,
+	});
+	if (shadow) stops.push(() => shadow.dispose());
+	return { shadow, dir };
+}
+
+function leftover(): string {
+	const dir = join(mkdtempSync(join(tmpdir(), "st-")), "c");
+	mkdirSync(dir);
+	writeFileSync(join(dir, STALE), "old\n");
+	return dir;
+}
+
+const registration = {
+	worktreeId: "wt-1",
+	terminalSessionId: "term-1",
+	provider: "claude",
+	resumeCommand: "claude --resume x",
+	reportedAt: 1234,
+};
+
+describe("startAttentionShadow", () => {
+	it.each([
+		["the variable is not set", {}, false],
+		["the build is packaged", ON, true],
+	])(
+		"builds no store, folder, timer or observer when %s",
+		(_, env, packaged) => {
+			const open = vi.spyOn(CaptureStore, "open");
+			const timers = vi.spyOn(globalThis, "setInterval");
+			const { shadow, dir } = start(env, { isPackaged: packaged });
+			expect(shadow).toBeUndefined();
+			expect(open).not.toHaveBeenCalled();
+			expect(timers).not.toHaveBeenCalled();
+			expect(existsSync(dir)).toBe(false);
+			expect(reportObserver(shadow)).toBeUndefined();
+			const bridge = { report: vi.fn() };
+			expect(noteRegistrations(bridge, shadow)).toBe(bridge);
+			const app = { on: vi.fn() };
+			disposeOnQuit(app, shadow);
+			expect(app.on).not.toHaveBeenCalled();
+		},
+	);
+
+	it("removes what an earlier run left when capture is off", async () => {
+		const dir = leftover();
+		start({}, { dir });
+		await vi.waitFor(() => expect(readdirSync(dir)).toEqual([]));
+	});
+
+	it("builds a service over a store when opted in", () => {
+		const { shadow, dir } = start(ON);
+		expect(shadow).toBeDefined();
+		expect(readdirSync(dir)).toEqual(["writer.lock"]);
+	});
+
+	it("gives nothing, and still expires, when the folder has a writer", async () => {
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+		const first = start(ON);
+		writeFileSync(join(first.dir, STALE), "old\n");
+		const second = start(ON, { dir: first.dir });
+		expect(second.shadow).toBeUndefined();
+		await vi.waitFor(() =>
+			expect(existsSync(join(first.dir, STALE))).toBe(false),
+		);
+	});
+
+	it("never throws", () => {
+		const env = new Proxy(
+			{},
+			{
+				get: () => {
+					throw new Error("no environment");
+				},
+			},
+		);
+		expect(() => start(env)).not.toThrow();
+	});
+});
+
+describe("noteRegistrations", () => {
+	function wrapped(sent: Promise<void>) {
+		const noteRegistration = vi.fn();
+		const bridge = { report: vi.fn(() => sent) };
+		return {
+			noteRegistration,
+			bridge,
+			observed: noteRegistrations(bridge, { noteRegistration } as never),
+		};
+	}
+
+	it("forwards a registration only once the app has taken it", async () => {
+		let taken!: () => void;
+		const sent = new Promise<void>((resolve) => {
+			taken = resolve;
+		});
+		const { observed, bridge, noteRegistration } = wrapped(sent);
+		const result = observed.report(registration);
+		expect(result).toBe(sent);
+		expect(bridge.report).toHaveBeenCalledWith(registration);
+		await Promise.resolve();
+		expect(noteRegistration).not.toHaveBeenCalled();
+		taken();
+		await result;
+		expect(noteRegistration.mock.calls).toEqual([
+			[
+				{
+					worktreeId: "wt-1",
+					terminalSessionId: "term-1",
+					resumeCommand: "claude --resume x",
+					reportedAt: 1234,
+				},
+			],
+		]);
+	});
+
+	it("forwards nothing the app refused, and keeps the refusal", async () => {
+		const refusal = new Error("renderer not ready");
+		const { observed, noteRegistration } = wrapped(Promise.reject(refusal));
+		await expect(observed.report(registration)).rejects.toBe(refusal);
+		expect(noteRegistration).not.toHaveBeenCalled();
+	});
+
+	it("keeps a throwing shadow from the caller", async () => {
+		const { observed, noteRegistration } = wrapped(Promise.resolve());
+		noteRegistration.mockImplementation(() => {
+			throw new Error("boom");
+		});
+		await expect(observed.report(registration)).resolves.toBeUndefined();
+	});
+});
+
+describe("reportObserver and disposeOnQuit", () => {
+	it("hands events to the shadow", () => {
+		const noteReportedEvent = vi.fn();
+		const event = { type: "lifecycle" as const };
+		reportObserver({ noteReportedEvent } as never)?.(event);
+		expect(noteReportedEvent).toHaveBeenCalledWith(event);
+	});
+
+	it("disposes when the app will quit, not before", () => {
+		const dispose = vi.fn();
+		const app = { on: vi.fn() };
+		disposeOnQuit(app, { dispose } as never);
+		expect(app.on.mock.calls.map(([event]) => event)).toEqual(["will-quit"]);
+		expect(dispose).not.toHaveBeenCalled();
+		app.on.mock.calls[0]?.[1]();
+		expect(dispose).toHaveBeenCalledTimes(1);
+	});
+});

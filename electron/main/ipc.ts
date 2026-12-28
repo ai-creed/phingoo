@@ -106,6 +106,7 @@ import { WorktreeService } from "../../services/worktrees/worktree-service.js";
 import { TerminalService } from "../../services/terminals/terminal-service.js";
 import { resolvePtyCaptureDir } from "../../services/terminals/pty-capture-tee.js";
 import type { PtyInspectService } from "../../services/pty-inspect/pty-inspect-service.js";
+import type { AttentionShadowService } from "../../services/attention/shadow/shadow-service.js";
 import { FileService } from "../../services/files/file-service.js";
 import { TerminalLinkResolver } from "../../services/files/terminal-link-resolver.js";
 import { GitService } from "../../services/git/git-service.js";
@@ -176,6 +177,7 @@ export function registerIpcHandlers(
 		getCortexEnabled,
 		resolveCortexBinary,
 		ptyInspect,
+		attentionShadow,
 	}: {
 		workspacePersistence: WorkspacePersistenceService;
 		settingsService: SettingsService;
@@ -224,6 +226,16 @@ export function registerIpcHandlers(
 			import("../../services/plugins/binary-resolver.js").ResolvedBinary | null
 		>;
 		ptyInspect?: PtyInspectService;
+		/** Watches the terminals in an opted-in development run; else absent. */
+		attentionShadow?: Pick<
+			AttentionShadowService,
+			| "attachTerminals"
+			| "noteTerminalCreated"
+			| "noteActivity"
+			| "noteTerminalExit"
+			| "noteAgent"
+			| "noteInput"
+		>;
 	},
 ): {
 	dispose: () => void;
@@ -278,6 +290,18 @@ export function registerIpcHandlers(
 		},
 	};
 
+	/** The shadow only watches, so no failure of it may change what follows. */
+	const tellShadow = (
+		tell: (shadow: NonNullable<typeof attentionShadow>) => void,
+	) => {
+		if (!attentionShadow) return;
+		try {
+			tell(attentionShadow);
+		} catch {
+			// Not logged: an error may quote a screen.
+		}
+	};
+
 	// shellEventLog is intentionally NOT threaded into TerminalService here:
 	// production previously constructed it without one, so passing it now would
 	// silently enable a large new stream of shell-event-log records. Only the
@@ -289,9 +313,16 @@ export function registerIpcHandlers(
 		{
 			// Adoption (via catalog.upsert -> takeMirror) is service-internal and
 			// driven by the renderer's agentPtys:upsert publish, not by this
-			// creation hook — nothing to do here.
-			onCreate: () => {},
-			onExit: (id) => void ptyInspect?.catalog.handleTerminalExit(id),
+			// creation hook, which only tells the shadow when the terminal began.
+			onCreate: (id) => tellShadow((shadow) => shadow.noteTerminalCreated(id)),
+			onExit: (id) => {
+				tellShadow((shadow) => shadow.noteTerminalExit(id));
+				void ptyInspect?.catalog.handleTerminalExit(id);
+			},
+			...(attentionShadow && {
+				onActivity: (id: string) =>
+					tellShadow((shadow) => shadow.noteActivity(id)),
+			}),
 		},
 		resolvePtyCaptureDir({ env: process.env, isPackaged: app.isPackaged }),
 	);
@@ -299,6 +330,7 @@ export function registerIpcHandlers(
 	// (electron/main/index.ts builds the XBP host, and PtyInspectService with
 	// it, earlier at startup) — attach now so catalog upserts can adopt mirrors.
 	ptyInspect?.attachTerminalService(terminalService);
+	tellShadow((shadow) => shadow.attachTerminals(terminalService));
 
 	const toWatchStatePayload = (
 		ev: import("../../services/pty-inspect/pty-subscription-registry.js").WatchStateEvent,
@@ -449,6 +481,8 @@ export function registerIpcHandlers(
 
 	ipcMain.handle("terminals:sendInput", (_event, raw: unknown) => {
 		const { sessionId, data } = SendTerminalInputSchema.parse(raw);
+		// First: a launch line must be known before the agent's first output.
+		tellShadow((shadow) => shadow.noteInput(sessionId, data));
 		terminalService.sendInput(sessionId, data);
 		// Viewer policy (resize-on-watch §4): this handler is only reachable from
 		// renderer user-input paths (typing/paste/drop/launch) — a real desktop
@@ -487,6 +521,7 @@ export function registerIpcHandlers(
 
 	ipcMain.handle("agentPtys:upsert", (_event, raw: unknown) => {
 		ptyInspect?.catalog.upsert(AgentPtyUpsertSchema.parse(raw));
+		tellShadow((shadow) => shadow.noteAgent(AgentPtyUpsertSchema.parse(raw)));
 	});
 	ipcMain.handle("agentPtys:remove", (_event, raw: unknown) => {
 		const { worktreeId, agentId } = AgentPtyRefSchema.parse(raw);

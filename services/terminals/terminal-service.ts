@@ -36,6 +36,8 @@ export type AgentAttentionLoggerLike = Pick<AgentAttentionLogger, "append">;
 export type TerminalMirrorsHook = {
 	onCreate(terminalSessionId: string, mirror: PtyMirror): void;
 	onExit(terminalSessionId: string): void;
+	/** The mirror was given output or a new size. What this throws is ignored. */
+	onActivity?(terminalSessionId: string): void;
 };
 
 const OUTPUT_BATCH_WINDOW_MS = Number(readEnv("TERMINAL_BATCH_MS") ?? 16);
@@ -136,6 +138,14 @@ export class TerminalService {
 				exitCode,
 			})
 			.catch(() => {});
+	}
+
+	private noteActivity(terminalSessionId: string): void {
+		try {
+			this.mirrorsOpt?.onActivity?.(terminalSessionId);
+		} catch {
+			// An observer must not cost the terminal its output.
+		}
 	}
 
 	// -----------------------------------------------------------------------
@@ -282,6 +292,7 @@ export class TerminalService {
 			this.mirrorsBySession.get(id)?.write(data);
 			capture?.push(data);
 			batcher.push(data);
+			this.noteActivity(id);
 		});
 
 		// Handle PTY exit
@@ -446,6 +457,7 @@ export class TerminalService {
 		if (gated) return;
 		session.pty.resize(cols, rows);
 		this.mirrorsBySession.get(sessionId)?.resize(cols, rows);
+		this.noteActivity(sessionId);
 	}
 
 	// -----------------------------------------------------------------------
@@ -480,6 +492,7 @@ export class TerminalService {
 		});
 		session.pty.resize(cols, rows);
 		this.mirrorsBySession.get(sessionId)?.resize(cols, rows);
+		this.noteActivity(sessionId);
 	}
 
 	/** Restore (resize-on-watch §3): clears the phone-owned gate and re-applies

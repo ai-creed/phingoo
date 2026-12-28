@@ -415,6 +415,74 @@ describe("TerminalService", () => {
 		expect(created[0].mirror.snapshotLineText(0)).toBe("early output");
 	});
 
+	describe("activity hook", () => {
+		function makeService(onActivity: (id: string) => void) {
+			const pty = createPtyDouble();
+			spawnMock.mockReturnValue(pty);
+			const handlers = {
+				onOutput: vi.fn(),
+				onExit: vi.fn(),
+				onState: vi.fn(),
+				onError: vi.fn(),
+			};
+			const service = new TerminalService(handlers, undefined, undefined, {
+				onCreate: vi.fn(),
+				onExit: vi.fn(),
+				onActivity,
+			});
+			const { id } = service.create("ws-1", "wt-1", "/repo");
+			const emit = (pty.onData as unknown as ReturnType<typeof vi.fn>).mock
+				.calls[0]?.[0] as (data: string) => void;
+			return { pty, service, handlers, id, emit };
+		}
+
+		it("reports activity after output and after both resize paths", () => {
+			const onActivity = vi.fn();
+			const { service, id, emit } = makeService(onActivity);
+			const mirror = service.getMirror(id) as PtyMirror;
+			const write = vi.spyOn(mirror, "write");
+			const resize = vi.spyOn(mirror, "resize");
+
+			emit("hello");
+			expect(onActivity.mock.calls).toEqual([[id]]);
+			expect(write).toHaveBeenCalledBefore(onActivity);
+
+			service.resize(id, 120, 40);
+			expect(onActivity).toHaveBeenCalledTimes(2);
+			expect(resize.mock.invocationCallOrder[0]).toBeLessThan(
+				onActivity.mock.invocationCallOrder[1] as number,
+			);
+
+			service.applyWatchResize(id, 46, 58);
+			expect(onActivity).toHaveBeenCalledTimes(3);
+			expect(resize).toHaveBeenCalledTimes(2);
+
+			// Phone-owned: the desktop's resize is recorded, not applied.
+			service.setPhoneOwned(id, true);
+			service.resize(id, 100, 30);
+			expect(onActivity).toHaveBeenCalledTimes(3);
+			service.restoreDesktopGeometry(id);
+			expect(onActivity).toHaveBeenCalledTimes(4);
+		});
+
+		it("a throwing hook does not stop output", async () => {
+			const onActivity = vi.fn(() => {
+				throw new Error("boom");
+			});
+			const { pty, service, handlers, id, emit } = makeService(onActivity);
+
+			expect(() => emit("still here")).not.toThrow();
+			expect(() => service.resize(id, 120, 40)).not.toThrow();
+			expect(() => service.applyWatchResize(id, 46, 58)).not.toThrow();
+
+			expect(onActivity).toHaveBeenCalledTimes(3);
+			expect(pty.resize).toHaveBeenLastCalledWith(46, 58);
+			await vi.waitFor(() =>
+				expect(handlers.onOutput).toHaveBeenCalledWith(id, "still here"),
+			);
+		});
+	});
+
 	describe("agent-attention lifecycle emits", () => {
 		function makeService(appendMock: ReturnType<typeof vi.fn>) {
 			return new TerminalService(

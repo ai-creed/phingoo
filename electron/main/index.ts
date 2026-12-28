@@ -115,6 +115,12 @@ import { createXbpPtyInputExecutor } from "../../services/xbp/xbp-pty-input-exec
 import { PtyInputAuditLogger } from "../../services/diagnostics/pty-input-audit-logger.js";
 import { userDataOverride } from "./e2e-user-data.js";
 import { readEnv } from "../../shared/env/read-env.js";
+import {
+	disposeOnQuit,
+	noteRegistrations,
+	reportObserver,
+	startAttentionShadow,
+} from "../../services/attention/shadow/start-shadow.js";
 import { PRODUCT_NAME } from "../../shared/constants/brand.js";
 import {
 	migrateLegacyDataAtStartup,
@@ -197,9 +203,19 @@ app.whenReady().then(async () => {
 			: agentAttentionEnv === "sampled" || agentAttentionEnv === "1"
 				? "sampled"
 				: "off";
+	// Development comparison of a candidate attention detector, opted into with
+	// PHINGOO_ATTENTION_EVAL=1. It only watches.
+	const attentionShadow = startAttentionShadow({
+		env: process.env,
+		isPackaged: app.isPackaged,
+		defaultDir: join(app.getPath("userData"), "attention-eval"),
+		home: homedir(),
+	});
+	disposeOnQuit(app, attentionShadow);
 	const agentAttentionLogger = new AgentAttentionLogger({
 		logsDir: app.getPath("logs"),
 		mode: agentAttentionLogMode,
+		observer: reportObserver(attentionShadow),
 	});
 	shellEventLog.log({
 		source: "main",
@@ -927,7 +943,7 @@ app.whenReady().then(async () => {
 			worktreePathResolver,
 			sessionNoteBridge,
 			agentAttentionBridge,
-			agentResumeBridge,
+			noteRegistrations(agentResumeBridge, attentionShadow),
 			{ port: desiredPort, host: "127.0.0.1" },
 			agentAttentionLogger,
 		);
@@ -1037,6 +1053,7 @@ app.whenReady().then(async () => {
 		getCortexEnabled: () => pluginConfig.get("cortex").enabled,
 		resolveCortexBinary: getCortexBinary,
 		ptyInspect: ptyInspectService,
+		attentionShadow,
 	});
 	// Memory sampler: needs terminalService (mirror sources), so it is built after
 	// registerIpcHandlers. The composite collector and the startup consent gate

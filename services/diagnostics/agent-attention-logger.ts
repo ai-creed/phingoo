@@ -249,6 +249,8 @@ export type AgentAttentionLoggerOptions = {
 	mode: AgentAttentionLogMode;
 	now?: () => Date;
 	fileCapBytes?: number;
+	/** Given every event unredacted, whatever the mode. What it throws is ignored. */
+	observer?: (event: AttentionLogEvent) => void;
 };
 
 export class AgentAttentionLogger {
@@ -257,6 +259,7 @@ export class AgentAttentionLogger {
 	private readonly now: () => Date;
 	private readonly fileCapBytes: number;
 	private readonly maxTotalBytes: number;
+	private readonly observer?: (event: AttentionLogEvent) => void;
 	private disabled = false;
 
 	constructor(options: AgentAttentionLoggerOptions) {
@@ -265,6 +268,7 @@ export class AgentAttentionLogger {
 		this.now = options.now ?? (() => new Date());
 		this.fileCapBytes = options.fileCapBytes ?? DEFAULT_FILE_CAP_BYTES;
 		this.maxTotalBytes = this.fileCapBytes * MAX_TOTAL_BYTES_FACTOR;
+		this.observer = options.observer;
 
 		if (this.mode === "off") return;
 
@@ -311,6 +315,11 @@ export class AgentAttentionLogger {
 	}
 
 	async append(event: AttentionLogEvent): Promise<void> {
+		try {
+			this.observer?.(event);
+		} catch {
+			// Not logged: the event may hold terminal output.
+		}
 		if (this.mode === "off" || this.disabled) return;
 
 		const record = this.mode === "sampled" ? this.redact(event) : event;
