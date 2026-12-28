@@ -1,13 +1,23 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import { flushSync } from "react-dom";
 import type { ReviewComment } from "../../../../shared/models/review-comment";
+import { commentEdits } from "../logic/comment-edits";
 import type { ThreadActions } from "../logic/inline-thread-mount";
+import { watchThreadFocus } from "../logic/thread-focus";
 
 type Props = {
 	comment: ReviewComment;
 	onSave: (body: string) => Promise<boolean>;
 	onToggleAddressed: () => void;
 	onDelete: () => void;
-	onCancelEdit: () => void;
+	onEditEnd: () => void;
 	onMeasureChange: () => void;
 	onRegisterActions?: (actions: ThreadActions | null) => void;
 };
@@ -17,22 +27,44 @@ export function InlineCommentThread({
 	onSave,
 	onToggleAddressed,
 	onDelete,
-	onCancelEdit,
+	onEditEnd,
 	onMeasureChange,
 	onRegisterActions,
 }: Props) {
-	const [editing, setEditing] = useState(false);
-	const [expanded, setExpanded] = useState(comment.status === "open");
-	const [draft, setDraft] = useState(comment.body);
+	const draft = useSyncExternalStore(commentEdits.subscribe, () =>
+		commentEdits.get(comment.id),
+	);
+	const editing = draft !== null;
+	const [expanded, setExpanded] = useState(
+		comment.status === "open" || editing,
+	);
 	const [saving, setSaving] = useState(false);
 	const rootRef = useRef<HTMLDivElement>(null);
+	const fieldRef = useRef<HTMLTextAreaElement>(null);
+	const [editPresses, setEditPresses] = useState(0);
+	const pressEdit = useCallback(() => {
+		if (commentEdits.get(comment.id) === null) {
+			commentEdits.set(comment, comment.body);
+		}
+		setEditPresses((count) => count + 1);
+	}, [comment]);
+
+	// Only then: an edit that comes back with its thread finds the operator, or a
+	// jump, somewhere else.
+	useLayoutEffect(() => {
+		if (editPresses > 0) fieldRef.current?.focus();
+	}, [editPresses]);
 
 	const save = async () => {
-		if (saving || draft.trim().length === 0) return;
+		if (saving || !draft?.trim()) return;
 		setSaving(true);
+		const endIfSaved = commentEdits.whenSaved(comment.id);
+		const mayMoveFocus = watchThreadFocus();
 		try {
-			const ok = await onSave(draft.trim());
-			if (ok) setEditing(false);
+			if (!(await onSave(draft.trim()))) return;
+			// At once, so that the focus is not found in a field about to go away.
+			const hasEnded = flushSync(endIfSaved);
+			if (hasEnded && mayMoveFocus()) onEditEnd();
 		} finally {
 			setSaving(false);
 		}
@@ -49,11 +81,11 @@ export function InlineCommentThread({
 	useEffect(() => {
 		onRegisterActions?.({
 			openEdit: () => {
-				if (comment.status === "open") setEditing(true);
+				if (comment.status === "open") pressEdit();
 			},
 		});
 		return () => onRegisterActions?.(null);
-	}, [comment.id, comment.status, onRegisterActions]);
+	}, [comment.status, pressEdit, onRegisterActions]);
 
 	if (comment.status === "addressed" && !expanded) {
 		return (
@@ -93,10 +125,10 @@ export function InlineCommentThread({
 		return (
 			<div ref={rootRef} className="shell-inline-thread" data-state="editing">
 				<textarea
+					ref={fieldRef}
 					className="shell-inline-thread__textarea"
 					value={draft}
-					autoFocus
-					onChange={(e) => setDraft(e.target.value)}
+					onChange={(e) => commentEdits.set(comment, e.target.value)}
 					onKeyDown={(e) => {
 						if (e.key === "Enter" && !e.shiftKey) {
 							e.preventDefault();
@@ -107,9 +139,8 @@ export function InlineCommentThread({
 								draft === comment.body ||
 								window.confirm("Discard changes to this comment?")
 							) {
-								setEditing(false);
-								setDraft(comment.body);
-								onCancelEdit();
+								commentEdits.end(comment.id);
+								onEditEnd();
 							}
 						}
 					}}
@@ -118,9 +149,8 @@ export function InlineCommentThread({
 					<button
 						type="button"
 						onClick={() => {
-							setEditing(false);
-							setDraft(comment.body);
-							onCancelEdit();
+							commentEdits.end(comment.id);
+							onEditEnd();
 						}}
 					>
 						Cancel
@@ -169,11 +199,7 @@ export function InlineCommentThread({
 				>
 					{isAddressed ? "↺ Reopen" : "✓ Address"}
 				</button>
-				<button
-					type="button"
-					aria-label="Edit comment"
-					onClick={() => setEditing(true)}
-				>
+				<button type="button" aria-label="Edit comment" onClick={pressEdit}>
 					Edit
 				</button>
 				<button type="button" aria-label="Delete comment" onClick={onDelete}>

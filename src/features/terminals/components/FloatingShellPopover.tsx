@@ -42,6 +42,8 @@ type Props = {
 	initialSize?: Size | null;
 	/** Persist the resized size (null when reset back to the default). */
 	onSizeChange?: (size: Size | null) => void;
+	focusRequest?: { terminalSessionId: string } | null;
+	onFocusRequestDone?: () => void;
 };
 
 // While dragging, keep at least this much of the popover within the viewport so
@@ -73,6 +75,8 @@ export function FloatingShellPopover({
 	onPositionChange,
 	initialSize = null,
 	onSizeChange,
+	focusRequest,
+	onFocusRequestDone,
 }: Props) {
 	const exited = process.status === "exited" || process.status === "error";
 	const rootRef = useRef<HTMLDivElement>(null);
@@ -313,6 +317,8 @@ export function FloatingShellPopover({
 						focused
 						theme={theme}
 						onTitleChange={onTitleChange}
+						focusRequest={focusRequest}
+						onFocusRequestDone={onFocusRequestDone}
 					/>
 				)}
 			</div>

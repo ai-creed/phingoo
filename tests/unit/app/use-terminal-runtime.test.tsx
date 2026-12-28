@@ -5,7 +5,6 @@ import {
 	createWorkspaceState,
 	workspaceReducer,
 	type WorkspaceAction,
-	type WorkspaceState,
 } from "../../../src/features/workspace/logic/workspace-state";
 import type { AppWorkspacesState } from "../../../src/features/workspace/logic/app-workspaces-state";
 import type { AppWorkspace } from "../../../shared/models/app-workspace";
@@ -120,14 +119,9 @@ function renderRuntime() {
 	};
 
 	const dispatch = vi.fn();
-	const dispatchAppWorkspaces = vi.fn();
 	const options = {
 		appWorkspacesRef,
-		inactiveWorkspaceStatesRef: {
-			current: new Map<string, WorkspaceState>(),
-		},
-		dispatch,
-		dispatchAppWorkspaces: dispatchAppWorkspaces as never,
+		createScopedWorkspaceDispatch: () => dispatch,
 		getVisibleProcessIds: () => [] as readonly string[],
 		getActiveWorktreeId: () => null,
 	};

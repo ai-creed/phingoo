@@ -6,8 +6,12 @@ import {
 	renderHook,
 	screen,
 } from "@testing-library/react";
-import { ToastProvider } from "../../../../src/features/ui/toast/ToastProvider";
+import {
+	notifyToast,
+	ToastProvider,
+} from "../../../../src/features/ui/toast/ToastProvider";
 import { useToast } from "../../../../src/features/ui/toast/use-toast";
+import { ConfirmCloseDialog } from "../../../../src/features/viewer/components/ConfirmCloseDialog";
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
 	<ToastProvider>{children}</ToastProvider>
@@ -28,6 +32,32 @@ describe("useToast", () => {
 			screen.getByRole("button", { name: /post/i }).click();
 		});
 		expect(screen.getByText("hello")).toBeInTheDocument();
+	});
+
+	it("leaves an open dialog open when a toast is dismissed", async () => {
+		const onCancel = vi.fn();
+		render(
+			<ToastProvider>
+				<ConfirmCloseDialog
+					open
+					onSave={() => {}}
+					onDiscard={() => {}}
+					onCancel={onCancel}
+				/>
+			</ToastProvider>,
+		);
+		act(() => void notifyToast("hello"));
+		const dismiss = screen.getByRole("button", { name: /dismiss/i });
+		// The dialog listens for clicks outside it from the next task on.
+		await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+		fireEvent.pointerDown(dismiss);
+		fireEvent.click(dismiss);
+
+		expect(screen.queryByText("hello")).toBeNull();
+		expect(onCancel).not.toHaveBeenCalled();
+		fireEvent.pointerDown(document.body);
+		expect(onCancel).toHaveBeenCalledOnce();
 	});
 
 	it("dismisses on the user clicking dismiss", () => {

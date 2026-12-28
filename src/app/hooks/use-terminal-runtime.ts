@@ -1,14 +1,6 @@
 import { useCallback, useMemo, useRef } from "react";
-import type { Dispatch, MutableRefObject } from "react";
-import {
-	workspaceReducer,
-	type WorkspaceAction,
-	type WorkspaceState,
-} from "../../features/workspace/logic/workspace-state";
-import type {
-	AppWorkspacesState,
-	AppWorkspacesAction,
-} from "../../features/workspace/logic/app-workspaces-state";
+import type { WorkspaceAction } from "../../features/workspace/logic/workspace-state";
+import type { UseActiveWorkspace } from "./use-active-workspace";
 import type { ProcessSession } from "../../../shared/models/process-session";
 import {
 	useTerminalSession,
@@ -22,11 +14,10 @@ import { classifyOutput } from "../../features/terminals/logic/agent-attention";
 import { diagnostics } from "../../lib/desktop-client";
 import type { AgentAttentionReason } from "../../../shared/models/agent-attention";
 
-type Options = {
-	appWorkspacesRef: MutableRefObject<AppWorkspacesState>;
-	inactiveWorkspaceStatesRef: MutableRefObject<Map<string, WorkspaceState>>;
-	dispatch: (action: WorkspaceAction) => void;
-	dispatchAppWorkspaces: Dispatch<AppWorkspacesAction>;
+type Options = Pick<
+	UseActiveWorkspace,
+	"appWorkspacesRef" | "createScopedWorkspaceDispatch"
+> & {
 	getVisibleProcessIds: () => readonly string[];
 	getActiveWorktreeId: () => string | null | undefined;
 };
@@ -36,9 +27,6 @@ type Options = {
  * events, routes them to the owning workspace's reducer (active or inactive),
  * tracks an in-memory output preview buffer, and emits binding-change logs
  * for diagnostics.
- *
- * The handlers read shared refs at call time so burst events from background
- * workspaces accumulate correctly without waiting for React re-renders.
  */
 export type UseTerminalRuntime = UseTerminalSessionResult & {
 	findProcessByTerminalSessionId: (
@@ -49,16 +37,13 @@ export type UseTerminalRuntime = UseTerminalSessionResult & {
 export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 	const {
 		appWorkspacesRef,
-		inactiveWorkspaceStatesRef,
-		dispatch,
-		dispatchAppWorkspaces,
+		createScopedWorkspaceDispatch,
 		getVisibleProcessIds,
 		getActiveWorktreeId,
 	} = options;
 
 	const outputPreviewBuffersRef = useRef<Map<string, string>>(new Map());
-	// Tracks the last classified agent reason per terminal session ID synchronously,
-	// so onExit can read it without depending on React dispatch having flushed.
+	// The last classified agent reason per terminal session ID, for onExit.
 	const lastAgentReasonBySessionRef = useRef<Map<string, AgentAttentionReason>>(
 		new Map(),
 	);
@@ -77,35 +62,6 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 			return null;
 		},
 		[appWorkspacesRef],
-	);
-
-	const applyActionForOwner = useCallback(
-		(ownerWsId: string, action: WorkspaceAction) => {
-			if (ownerWsId === appWorkspacesRef.current.activeWorkspaceId) {
-				dispatch(action);
-				return;
-			}
-			// Route to the inactive workspace. Read from the per-workspace shadow
-			// map first so rapid burst events accumulate correctly instead of both
-			// reads seeing the same pre-render snapshot.
-			const baseState =
-				inactiveWorkspaceStatesRef.current.get(ownerWsId) ??
-				appWorkspacesRef.current.workspacesById[ownerWsId]?.workspaceState;
-			if (!baseState) return;
-			const nextState = workspaceReducer(baseState, action);
-			inactiveWorkspaceStatesRef.current.set(ownerWsId, nextState);
-			dispatchAppWorkspaces({
-				type: "workspace/updateWorkspaceState",
-				workspaceId: ownerWsId,
-				workspaceState: nextState,
-			});
-		},
-		[
-			appWorkspacesRef,
-			inactiveWorkspaceStatesRef,
-			dispatch,
-			dispatchAppWorkspaces,
-		],
 	);
 
 	const handlers = useMemo(
@@ -193,17 +149,12 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 						process.worktreeId === getActiveWorktreeId(),
 					lastOutputPreview: previewUpdate.preview,
 					agentReason,
-					// Pin the output to its originating session, mirroring the
-					// exit/error/lifecycle guards below. `findProcessByTerminalSessionId`
-					// resolves ownership from a ref that can lag a concurrent restart's
-					// rebind, so `process` may already point at a NEW session. The
-					// reducer drops this action when the process's current
-					// terminalSessionId no longer matches, so a delayed chunk of OLD
-					// session output cannot mark the rebound process
-					// active/action-required.
+					// Pin the output to its originating session, like the exit, error
+					// and lifecycle actions below: a restart gives the process a new
+					// one, which late events of the old one must not mark.
 					onlyIfTerminalSessionId: event.sessionId,
 				};
-				applyActionForOwner(ownerWsId, action);
+				createScopedWorkspaceDispatch(ownerWsId)(action);
 			},
 			onExit: (event: { sessionId: string; exitCode: number | null }) => {
 				const found = findProcessByTerminalSessionId(event.sessionId);
@@ -213,27 +164,22 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 					lastAgentReasonBySessionRef.current.get(event.sessionId) ?? null;
 				lastAgentReasonBySessionRef.current.delete(event.sessionId);
 				const { process, workspaceId: ownerWsId } = found;
-				const action: WorkspaceAction = {
+				const dispatch = createScopedWorkspaceDispatch(ownerWsId);
+				dispatch({
 					type: "session/updateProcessStatus",
 					processId: process.id,
 					status: "exited",
 					exitCode: event.exitCode ?? null,
 					at: Date.now(),
-					// Pin the exit to its originating session. `findProcessByTerminalSessionId`
-					// resolves ownership from a ref that can lag a concurrent restart's
-					// rebind, so `process` may already point at a NEW session. The reducer
-					// drops this action when the process's current terminalSessionId no
-					// longer matches, keeping the restarted shell "running" (restart race).
 					onlyIfTerminalSessionId: event.sessionId,
-				};
-				applyActionForOwner(ownerWsId, action);
-				// `process` is a snapshot captured before applyActionForOwner ran,
+				});
+				// `process` is a snapshot captured before that dispatch ran,
 				// so agentDetected here still reflects the pre-exit state. The
 				// reducer resets agentDetected on the status transition, but the
 				// lifecycle reason emitted below is keyed off pre-exit detection.
 				if (process.agentDetected) {
 					if (event.exitCode != null && event.exitCode !== 0) {
-						const lifecycleAction: WorkspaceAction = {
+						dispatch({
 							type: "session/reportProcessAgentAttention",
 							worktreeId: process.worktreeId,
 							processId: process.id,
@@ -244,20 +190,14 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 								nextAction: null,
 								reportedAt: Date.now(),
 							},
-							// Pin the lifecycle report to its originating session, mirroring
-							// the status guard above. A stale exit resolved against a lagging
-							// ref must not mark a newly-restarted, rebound agent as failed.
 							onlyIfTerminalSessionId: event.sessionId,
-						};
-						applyActionForOwner(ownerWsId, lifecycleAction);
+						});
 					} else if (
 						event.exitCode === 0 &&
 						lastAgentReason?.state === "ready"
 					) {
 						// Promote terminal ready to lifecycle so it persists after exit.
-						// Uses lastAgentReasonBySessionRef (set synchronously in onOutput) to
-						// avoid the race where React dispatch hasn't flushed appWorkspacesRef yet.
-						const lifecycleAction: WorkspaceAction = {
+						dispatch({
 							type: "session/reportProcessAgentAttention",
 							worktreeId: process.worktreeId,
 							processId: process.id,
@@ -268,12 +208,8 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 								nextAction: null,
 								reportedAt: Date.now(),
 							},
-							// Pin the ready promotion to its originating session (see the
-							// failed branch): a stale clean exit for a rebound-away session
-							// must not promote a ready reason onto the live agent.
 							onlyIfTerminalSessionId: event.sessionId,
-						};
-						applyActionForOwner(ownerWsId, lifecycleAction);
+						});
 					}
 				}
 				void logRendererShellEvent({
@@ -300,22 +236,17 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 				outputPreviewBuffersRef.current.delete(event.sessionId);
 				lastAgentReasonBySessionRef.current.delete(event.sessionId);
 				const { process, workspaceId: ownerWsId } = found;
-				const action: WorkspaceAction = {
+				const dispatch = createScopedWorkspaceDispatch(ownerWsId);
+				dispatch({
 					type: "session/updateProcessStatus",
 					processId: process.id,
 					status: "error",
 					exitCode: null,
 					at: Date.now(),
-					// Pin the error to its originating session, mirroring the exit guard (onExit).
-					// `findProcessByTerminalSessionId` resolves ownership from a ref that can lag
-					// a concurrent restart's rebind, so stale error events for a restarted-away
-					// session must be dropped to keep the rebound process "running" and not
-					// bypass the terminal confirm gate (restart race, stale-event twin of exit).
 					onlyIfTerminalSessionId: event.sessionId,
-				};
-				applyActionForOwner(ownerWsId, action);
+				});
 				if (process.agentDetected) {
-					const lifecycleAction: WorkspaceAction = {
+					dispatch({
 						type: "session/reportProcessAgentAttention",
 						worktreeId: process.worktreeId,
 						processId: process.id,
@@ -326,19 +257,15 @@ export function useTerminalRuntime(options: Options): UseTerminalRuntime {
 							nextAction: null,
 							reportedAt: Date.now(),
 						},
-						// Pin the lifecycle report to its originating session, mirroring
-						// the status guard above (stale-event twin of the exit branch): a
-						// stale error must not mark a rebound, running agent as failed.
 						onlyIfTerminalSessionId: event.sessionId,
-					};
-					applyActionForOwner(ownerWsId, lifecycleAction);
+					});
 				}
 			},
 		}),
 		[
 			appWorkspacesRef,
 			findProcessByTerminalSessionId,
-			applyActionForOwner,
+			createScopedWorkspaceDispatch,
 			getVisibleProcessIds,
 			getActiveWorktreeId,
 		],

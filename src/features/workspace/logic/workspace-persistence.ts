@@ -1,22 +1,18 @@
-import type { WorkspaceState } from "./workspace-state";
+import type { AppWorkspace } from "../../../../shared/models/app-workspace";
+import type { Repository } from "../../../../shared/models/repository";
+import type { Worktree } from "../../../../shared/models/worktree";
+import type { WorktreeSession } from "../../../../shared/models/worktree-session";
+import {
+	pendingSessionOf,
+	workspaceReducer,
+	type WorkspaceState,
+} from "./workspace-state";
 import type {
 	PersistedProcessSession,
 	PersistedSavedWorkspace,
 	PersistedWorktreeSession,
 	WorkspaceSnapshot,
 } from "../../../../shared/models/persisted-workspace-state";
-
-/**
- * A pending worktree-session restore, tagged with the id of the workspace that
- * owns it. The renderer keeps ALL unvisited (and missing-worktree) sessions in a
- * single pending map keyed by worktreeId; the tag lets the persist path route
- * each pending session back into its owning workspace's snapshot (spec §4.4),
- * even for non-active workspaces hydrated in the background.
- */
-export type PendingRestoreEntry = {
-	workspaceId: string;
-	session: PersistedWorktreeSession;
-};
 
 /**
  * Returns true when the loaded repo likely corresponds to the saved snapshot,
@@ -34,166 +30,329 @@ export function shouldReattachSnapshot(
 	return savedName !== undefined && savedName === repo.name;
 }
 
-/**
- * Replaces the old repository path prefix with the new one in all path-based
- * worktree IDs (selectedWorktreeId and worktreeSessions[*].worktreeId).
- * Returns the snapshot unchanged (same reference) when prefixes are equal.
- */
-export function rebaseSnapshotPaths(
-	snapshot: WorkspaceSnapshot,
-	oldPrefix: string,
-	newPrefix: string,
-): WorkspaceSnapshot {
-	if (oldPrefix === newPrefix) return snapshot;
+type ListedWorktree = Pick<Worktree, "id" | "isMain">;
 
-	const rebase = (id: string | null): string | null => {
-		if (!id) return id;
-		if (id === oldPrefix) return newPrefix;
-		if (id.startsWith(oldPrefix + "/"))
-			return newPrefix + id.slice(oldPrefix.length);
-		return id;
+/** The worktrees that a workspace has sessions for, in git's order. */
+const sessionIdsOf = ({ worktreeSessions }: WorkspaceSnapshot) =>
+	worktreeSessions.map(({ worktreeId }) => worktreeId);
+const openedIdsOf = (state: WorkspaceState) => [
+	...new Set([
+		...Object.keys(state.sessionsByWorktreeId),
+		...state.pendingRestoreSessions.map(({ worktreeId }) => worktreeId),
+	]),
+];
+
+/** The folder that a repository was opened at, by the name that git has for it. */
+export const folderOf = ({
+	realPath,
+	rootPath,
+}: Pick<Repository, "realPath" | "rootPath">) => realPath ?? rootPath;
+
+/**
+ * The main worktree of a listing if the `ids` of the listing before, or of the
+ * sessions, do not have it: the root opens another folder than it did then.
+ */
+export function movedMainId(
+	ids: string[],
+	worktrees: ListedWorktree[],
+): string | undefined {
+	if (ids.length === 0) return undefined;
+	return worktrees.find(({ id, isMain }) => isMain && !ids.includes(id))?.id;
+}
+
+/** What a workspace knows of its repository. */
+export type KnownRepository = {
+	repoId: string | null;
+	/**
+	 * Where it can be opened, in this order: at the root, and in its main folder.
+	 * The folder of a linked worktree can move by itself, and in the main folder
+	 * its session would end. So for a workspace that was opened at one, that folder
+	 * is the second one.
+	 */
+	folders: string[];
+	isLinked: boolean;
+	/** The worktrees that it has sessions for, the main one first. */
+	ids: string[];
+};
+
+const isLinked = (ids: string[], folder: string) => ids.indexOf(folder) > 0;
+
+const known = (
+	repoId: string | null | undefined,
+	ids: string[],
+	rootPath: string,
+	openedAt = rootPath,
+): KnownRepository => {
+	const isAtLinked = isLinked(ids, openedAt);
+	const second = isAtLinked ? openedAt : ids[0];
+	return {
+		repoId: repoId ?? null,
+		folders: second ? [...new Set([rootPath, second])] : [rootPath],
+		isLinked: isAtLinked,
+		ids,
 	};
+};
+
+export function knownRepository({
+	repository,
+	sessionsRoot,
+	workspaceState,
+	persistedSnapshot,
+}: AppWorkspace): KnownRepository {
+	const saved = persistedSnapshot
+		? sessionIdsOf(persistedSnapshot.snapshot)
+		: [];
+	return known(
+		repository.repoId,
+		workspaceState ? openedIdsOf(workspaceState) : saved,
+		repository.rootPath,
+		sessionsRoot ?? folderOf(repository),
+	);
+}
+
+export const savedRepository = (saved: WorkspaceSnapshot): KnownRepository =>
+	known(saved.repoId, sessionIdsOf(saved), saved.repositoryPath);
+
+/**
+ * Whether a folder of a known repository opens another one now. One that was
+ * cloned again at the path of the former has another id too, and takes over its
+ * sessions.
+ */
+export function leadsElsewhere(
+	{ repoId, ids }: KnownRepository,
+	opened: Repository,
+): boolean {
+	return (
+		!!repoId &&
+		!!opened.repoId &&
+		repoId !== opened.repoId &&
+		ids.length > 0 &&
+		!ids.includes(folderOf(opened))
+	);
+}
+
+/**
+ * Whether a workspace keeps a root that still opens when `addedPath`, another
+ * folder of it, is added. The main one replaces it, and any one does if git no
+ * longer lists the root as a worktree. None does before the sessions have
+ * followed to the root: it tells where their worktree is.
+ */
+export function keepsRoot(
+	entry: AppWorkspace,
+	addedPath: string,
+	worktrees: ListedWorktree[],
+): boolean {
+	const { rootPath } = entry.repository;
+	if (addedPath === rootPath) return false;
+	if (entry.sessionsRoot) return true;
+	const wasListed = knownRepository(entry).ids.includes(rootPath);
+	return (
+		!worktrees.some(({ id, isMain }) => isMain && id === addedPath) &&
+		(!wasListed || worktrees.some(({ id }) => id === rootPath))
+	);
+}
+
+/**
+ * Where the worktrees of a workspace are now that it is opened at `folder`: the
+ * new id of each that has moved. `ids` are those it has sessions for, in git's
+ * order, the main worktree first. If that is elsewhere now, the ids, which are
+ * paths, move along. An id that git still lists stays: after a move git can go
+ * on naming a linked worktree by its old path. So does one whose new id another
+ * session has.
+ *
+ * A linked worktree also moves without the main one, and takes along those
+ * inside its folder. Nothing but the folder that is opened tells where to, so
+ * only the one that the workspace was opened at before is followed. Git may not
+ * list it there yet.
+ */
+export function movedWorktreeIds(
+	was: { openedAt: string; ids: string[]; selectedId: string | null },
+	folder: string,
+	worktrees: ListedWorktree[],
+): Record<string, string> {
+	const movedIds: Record<string, string> = {};
+	const currentId = (id: string) => movedIds[id] ?? id;
+	const isListed = (id: string) => worktrees.some((entry) => entry.id === id);
+	const hasSession = (id: string) => was.ids.map(currentId).includes(id);
+	const moveFolder = (from: string, to: string) => {
+		for (const oldId of new Set([was.selectedId, ...was.ids])) {
+			if (!oldId) continue;
+			const id = currentId(oldId);
+			if (isListed(id)) continue;
+			if (id !== from && !id.startsWith(`${from}/`)) continue;
+			const movedId = to + id.slice(from.length);
+			if (!hasSession(movedId)) movedIds[oldId] = movedId;
+		}
+	};
+
+	const mainId = movedMainId(was.ids, worktrees);
+	if (mainId) moveFolder(was.ids[0], mainId);
+	const openedAt = currentId(was.openedAt);
+	const isMain = worktrees.some((each) => each.isMain && each.id === folder);
+	if (
+		isLinked(was.ids, was.openedAt) &&
+		!isMain &&
+		!isListed(openedAt) &&
+		!hasSession(folder)
+	) {
+		moveFolder(openedAt, folder);
+	}
+	return movedIds;
+}
+
+/**
+ * A saved workspace as it is now that `repository` is opened. Behind a link that
+ * can be another one, whose folders are not those of the sessions. Without the
+ * ids of both, `isSameWorkspace` tells, or a root that was a worktree itself.
+ */
+export function relocateSnapshot(
+	saved: WorkspaceSnapshot,
+	repository: Pick<Repository, "rootPath" | "realPath" | "repoId">,
+	worktrees: ListedWorktree[],
+	isSameWorkspace: boolean,
+): { snapshot: WorkspaceSnapshot; movedIds: Record<string, string> } {
+	const { rootPath, repoId } = repository;
+	const ids = sessionIdsOf(saved);
+	const isSameRepository =
+		saved.repoId && repoId
+			? saved.repoId === repoId
+			: isSameWorkspace || ids.includes(saved.repositoryPath);
+	const movedIds = isSameRepository
+		? movedWorktreeIds(
+				{
+					openedAt: saved.repositoryPath,
+					ids,
+					selectedId: saved.selectedWorktreeId,
+				},
+				folderOf(repository),
+				worktrees,
+			)
+		: {};
+	const currentId = (id: string) => movedIds[id] ?? id;
 
 	return {
-		...snapshot,
-		selectedWorktreeId: rebase(snapshot.selectedWorktreeId),
-		worktreeSessions: snapshot.worktreeSessions.map((session) => ({
-			...session,
-			worktreeId: rebase(session.worktreeId) ?? session.worktreeId,
+		snapshot: {
+			...saved,
+			repositoryPath: rootPath,
+			selectedWorktreeId:
+				saved.selectedWorktreeId && currentId(saved.selectedWorktreeId),
+			worktreeSessions: saved.worktreeSessions.map((session) => ({
+				...session,
+				worktreeId: currentId(session.worktreeId),
+			})),
+		},
+		movedIds,
+	};
+}
+
+const persistedSession = (
+	session: WorktreeSession,
+	state: WorkspaceState,
+): PersistedWorktreeSession => ({
+	worktreeId: session.worktreeId,
+	title: session.title,
+	note: session.note,
+	reviewMode: session.reviewMode,
+	viewerOpen: session.viewerOpen,
+	viewerFull: session.viewerFull,
+	filesPaneMode: session.filesPaneMode,
+	viewerMode: session.viewerMode,
+	selectedFilePath: session.selectedFilePath,
+	selectedChangedFilePath: session.selectedChangedFilePath,
+	selectedCommitSha: session.selectedCommitSha,
+	selectedCommitFilePath: session.selectedCommitFilePath,
+	activeProcessSessionId: session.activeProcessSessionId,
+	terminalLayoutId: session.terminalLayoutId,
+	slotProcessIds: session.slotProcessIds,
+	reviewSidebarWidth: session.reviewSidebarWidth,
+	reviewedFiles: session.reviewedFiles,
+	reviewOverviewExpanded: session.reviewOverviewExpanded,
+	nextAdHocNumber: state.nextAdHocNumberByWorktreeId[session.worktreeId] ?? 1,
+	processSessions: session.processSessionIds
+		.map((id) => state.processSessionsById[id])
+		.filter((process): process is NonNullable<typeof process> => !!process)
+		.map<PersistedProcessSession>((process) => ({
+			id: process.id,
+			origin: process.origin,
+			presetId: process.presetId,
+			label: process.label,
+			command: process.command,
+			pinned: process.pinned,
+			terminalSessionId: process.terminalSessionId,
+			resumeCommand: process.resumeCommand,
 		})),
-	};
-}
+});
 
-export function buildWorktreeIdRebaseMapping(
-	originalSnapshot: WorkspaceSnapshot,
-	oldPrefix: string,
-	newPrefix: string,
-): Record<string, string> {
-	if (oldPrefix === newPrefix) return {};
-	const map: Record<string, string> = {};
-	const consider = (id: string | null) => {
-		if (!id) return;
-		if (map[id]) return;
-		let next: string | null = null;
-		if (id === oldPrefix) next = newPrefix;
-		else if (id.startsWith(oldPrefix + "/"))
-			next = newPrefix + id.slice(oldPrefix.length);
-		if (next && next !== id) map[id] = next;
-	};
-	consider(originalSnapshot.selectedWorktreeId);
-	for (const s of originalSnapshot.worktreeSessions) {
-		consider(s.worktreeId);
-	}
-	return map;
-}
+/**
+ * What to save of a session. One that is not opened yet is saved as it was,
+ * since the one in its place is still empty.
+ */
+const savedSession = (
+	session: WorktreeSession,
+	state: WorkspaceState,
+): PersistedWorktreeSession =>
+	pendingSessionOf(state, session.worktreeId) ??
+	persistedSession(session, state);
 
+/**
+ * What to save of a workspace. A session whose worktree is missing is saved as
+ * it was (restore spec §4.4).
+ */
 export function buildWorkspaceSnapshot(
 	repositoryPath: string,
 	repoId: string | null,
 	state: WorkspaceState,
 ): WorkspaceSnapshot {
+	const { sessionsByWorktreeId, pendingRestoreSessions } = state;
 	return {
 		repositoryPath,
 		repoId,
 		selectedWorktreeId: state.selectedWorktreeId,
 		commandPresets: state.commandPresets,
-		worktreeSessions: Object.values(state.sessionsByWorktreeId).map(
-			(session) => ({
-				worktreeId: session.worktreeId,
-				title: session.title,
-				note: session.note,
-				reviewMode: session.reviewMode,
-				viewerOpen: session.viewerOpen,
-				viewerFull: session.viewerFull,
-				filesPaneMode: session.filesPaneMode,
-				viewerMode: session.viewerMode,
-				selectedFilePath: session.selectedFilePath,
-				selectedChangedFilePath: session.selectedChangedFilePath,
-				selectedCommitSha: session.selectedCommitSha,
-				selectedCommitFilePath: session.selectedCommitFilePath,
-				activeProcessSessionId: session.activeProcessSessionId,
-				terminalLayoutId: session.terminalLayoutId,
-				slotProcessIds: session.slotProcessIds,
-				reviewSidebarWidth: session.reviewSidebarWidth,
-				reviewedFiles: session.reviewedFiles,
-				reviewOverviewExpanded: session.reviewOverviewExpanded,
-				nextAdHocNumber:
-					state.nextAdHocNumberByWorktreeId[session.worktreeId] ?? 1,
-				processSessions: session.processSessionIds
-					.map((id) => state.processSessionsById[id])
-					.filter(
-						(process): process is NonNullable<typeof process> => !!process,
-					)
-					.map<PersistedProcessSession>((process) => ({
-						id: process.id,
-						origin: process.origin,
-						presetId: process.presetId,
-						label: process.label,
-						command: process.command,
-						pinned: process.pinned,
-						terminalSessionId: process.terminalSessionId,
-						resumeCommand: process.resumeCommand,
-					})),
-			}),
-		),
+		worktreeSessions: [
+			...Object.values(sessionsByWorktreeId).map((session) =>
+				savedSession(session, state),
+			),
+			...pendingRestoreSessions.filter(
+				({ worktreeId }) => !sessionsByWorktreeId[worktreeId],
+			),
+		],
 	};
 }
 
 /**
- * After a repository rename, `git worktree list` may still report linked
- * worktrees at their old paths (stale gitdir back-references). This function
- * reconciles the rebased snapshot so that any session whose rebased worktreeId
- * is not present in `wts` but whose original worktreeId IS present is mapped
- * back to the original id — allowing the reducer to find and restore it.
- *
- * The same fallback is applied to `selectedWorktreeId`.
- *
- * Returns `rebasedSnapshot` unchanged when no reconciliation is needed.
+ * A loaded workspace after its worktrees have moved, with `worktrees` as those
+ * it has now. As after a load, a session that is not among them waits for its
+ * worktree (restore spec §4.4). Its terminals are being stopped, and the main
+ * process lists them until they have ended, so it names none to take over.
  */
-export function reconcileSnapshotToWorktrees(
-	rebasedSnapshot: WorkspaceSnapshot,
-	originalSnapshot: WorkspaceSnapshot,
-	wts: { id: string }[],
-): WorkspaceSnapshot {
-	const wtsIds = new Set(wts.map((w) => w.id));
-
-	const reconcileId = (
-		rebasedId: string | null,
-		originalId: string | null,
-	): string | null => {
-		if (!rebasedId || wtsIds.has(rebasedId)) return rebasedId;
-		if (originalId && wtsIds.has(originalId)) return originalId;
-		return rebasedId;
-	};
-
-	const reconciledSelectedId = reconcileId(
-		rebasedSnapshot.selectedWorktreeId,
-		originalSnapshot.selectedWorktreeId,
-	);
-
-	const reconciledSessions = rebasedSnapshot.worktreeSessions.map(
-		(session, i) => {
-			const originalId =
-				originalSnapshot.worktreeSessions[i]?.worktreeId ?? null;
-			const reconciledId = reconcileId(session.worktreeId, originalId);
-			if (reconciledId === session.worktreeId) return session;
-			return { ...session, worktreeId: reconciledId ?? session.worktreeId };
-		},
-	);
-
-	if (
-		reconciledSelectedId === rebasedSnapshot.selectedWorktreeId &&
-		reconciledSessions.every(
-			(s, i) => s === rebasedSnapshot.worktreeSessions[i],
-		)
-	) {
-		return rebasedSnapshot;
-	}
-
+export function relocateState(
+	state: WorkspaceState,
+	movedIds: Record<string, string>,
+	worktrees: Worktree[],
+): WorkspaceState {
+	const moved = workspaceReducer(state, {
+		type: "workspace/moveWorktrees",
+		movedIds,
+	});
+	const left = workspaceReducer(moved, {
+		type: "workspace/reconcileWorktrees",
+		worktrees,
+		namedIds: moved.awayWorktreeIds,
+	});
+	const waiting = Object.values(moved.sessionsByWorktreeId)
+		.filter(({ worktreeId }) => !left.sessionsByWorktreeId[worktreeId])
+		.map((session) => savedSession(session, moved))
+		.map((session) => ({
+			...session,
+			processSessions: session.processSessions.map((process) => ({
+				...process,
+				terminalSessionId: null,
+			})),
+		}));
 	return {
-		...rebasedSnapshot,
-		selectedWorktreeId: reconciledSelectedId,
-		worktreeSessions: reconciledSessions,
+		...left,
+		pendingRestoreSessions: [...left.pendingRestoreSessions, ...waiting],
 	};
 }
 
@@ -211,70 +370,10 @@ export function buildSavedWorkspace(
 	};
 }
 
-/**
- * Spec §4.4: a pending (unvisited, or missing-worktree) session must survive
- * EVERY persist write, for non-active workspaces too. `workspace/restoreSnapshot`
- * only ever materialises the SELECTED worktree into live state — every other
- * worktree's session in `saved` is a present-but-empty placeholder produced by
- * `buildWorkspaceSnapshot`. A pending entry means "the live copy is an
- * unmaterialized placeholder", so pending sessions are replacement-wins: for
- * each pending session, replace the saved snapshot's session with the same
- * `worktreeId` (or append it when no such session exists). Returns the SAME
- * `saved` reference only when `pending` is empty, so callers avoid needless
- * re-serialisation churn.
- */
-export function mergePendingIntoSaved(
-	saved: PersistedSavedWorkspace,
-	pending: PersistedWorktreeSession[],
-): PersistedSavedWorkspace {
-	if (pending.length === 0) return saved;
-
-	const pendingByWorktreeId = new Map(
-		pending.map((session) => [session.worktreeId, session]),
-	);
-	const existingIds = new Set(
-		saved.snapshot.worktreeSessions.map((session) => session.worktreeId),
-	);
-	const merged = saved.snapshot.worktreeSessions.map(
-		(session) => pendingByWorktreeId.get(session.worktreeId) ?? session,
-	);
-	for (const session of pendingByWorktreeId.values()) {
-		if (!existingIds.has(session.worktreeId)) {
-			merged.push(session);
-		}
-	}
-
-	return {
-		...saved,
-		snapshot: {
-			...saved.snapshot,
-			worktreeSessions: merged,
-		},
-	};
-}
-
 export function findSavedWorkspaceMatch(
 	saved: PersistedSavedWorkspace,
 	repo: { repoId: string | null; rootPath: string; name: string },
 ): boolean {
 	if (saved.repoId || repo.repoId) return saved.repoId === repo.repoId;
 	return saved.repositoryPath === repo.rootPath;
-}
-
-export function splitPendingRestores(snapshot: WorkspaceSnapshot): {
-	selectedSession: PersistedWorktreeSession | null;
-	pendingByWorktreeId: Record<string, PersistedWorktreeSession>;
-} {
-	const pendingByWorktreeId: Record<string, PersistedWorktreeSession> = {};
-	let selectedSession: PersistedWorktreeSession | null = null;
-
-	for (const session of snapshot.worktreeSessions) {
-		if (session.worktreeId === snapshot.selectedWorktreeId) {
-			selectedSession = session;
-		} else {
-			pendingByWorktreeId[session.worktreeId] = session;
-		}
-	}
-
-	return { selectedSession, pendingByWorktreeId };
 }

@@ -112,6 +112,44 @@ describe("useTerminalSession.adoptSession", () => {
 	});
 });
 
+describe("useTerminalSession.listRunning", () => {
+	it("leaves out what exits before the list arrives and after it", async () => {
+		const { terminals } = await import("../../../src/lib/desktop-client");
+		let exits: Parameters<typeof terminals.onExit>[0];
+		vi.mocked(terminals.onExit).mockImplementation((listener) => {
+			exits = listener;
+			return vi.fn();
+		});
+		const listed = ["before", "after", "stays"].map(
+			(id): TerminalSession => ({
+				id,
+				workspaceId: "ws-a",
+				worktreeId: "wt1",
+				cwd: "/repo",
+				status: "running",
+				exitCode: null,
+			}),
+		);
+		let arrive!: (sessions: TerminalSession[]) => void;
+		vi.mocked(terminals.list).mockReturnValue(
+			new Promise((resolve) => (arrive = resolve)),
+		);
+		const { result } = renderHook(() => useTerminalSession());
+		const exit = (sessionId: string) =>
+			act(() => exits({ sessionId, exitCode: 0 }));
+
+		const listing = result.current.listRunning("ws-a");
+		exit("before");
+		arrive(listed);
+		const running = await listing;
+
+		expect(terminals.list).toHaveBeenCalledWith("ws-a");
+		expect(running().map(({ id }) => id)).toEqual(["after", "stays"]);
+		exit("after");
+		expect(running().map(({ id }) => id)).toEqual(["stays"]);
+	});
+});
+
 describe("useTerminalSession registry wiring", () => {
 	it("start() is called before terminals.onOutput is subscribed", async () => {
 		const { terminals } = await import("../../../src/lib/desktop-client");

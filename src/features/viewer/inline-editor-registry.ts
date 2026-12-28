@@ -6,6 +6,7 @@
 export type InlineEditorEntry = {
 	requestSwitch: () => Promise<"proceed" | "cancel">;
 	isDirty: () => boolean;
+	followWorktree?: (movedIds: Record<string, string>) => void;
 };
 
 const entries = new Map<string, InlineEditorEntry>();
@@ -49,6 +50,13 @@ export function hasDirtyInlineEditors(): boolean {
 		if (editor.isDirty()) return true;
 	}
 	return false;
+}
+
+// Tells every mounted editor the new id of each worktree whose folder has moved,
+// right before the ids change. An editor cannot see it from the id alone: another
+// worktree can have a file at the same relative path.
+export function announceMovedWorktrees(movedIds: Record<string, string>): void {
+	for (const editor of entries.values()) editor.followWorktree?.(movedIds);
 }
 
 // Shared dirty-switch gate. Iterates every mounted InlineEditor and awaits its

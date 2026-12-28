@@ -50,6 +50,7 @@ function makeOptions(overrides?: {
 		terminalSessionId: TERM_ID,
 		agentDetected: overrides?.agentDetected ?? false,
 	};
+	const dispatch = vi.fn();
 	return {
 		appWorkspacesRef: {
 			current: {
@@ -79,9 +80,7 @@ function makeOptions(overrides?: {
 				},
 			},
 		},
-		inactiveWorkspaceStatesRef: { current: new Map() },
-		dispatch: vi.fn(),
-		dispatchAppWorkspaces: vi.fn(),
+		createScopedWorkspaceDispatch: () => dispatch,
 		getVisibleProcessIds: () => [],
 		getActiveWorktreeId: () => "wt1",
 	} as unknown as Options;
@@ -112,13 +111,12 @@ async function captureHandlers(overrides?: {
 }
 
 // Extracts the `session/recordProcessOutput` action dispatched by the onOutput
-// handler. The harness's owner workspace ("ws1") equals `activeWorkspaceId`, so
-// `applyActionForOwner` calls `dispatch(action)` directly.
+// handler.
 function recordedOutputAction(
 	options: Options,
 ): { attentionState: string; agentReason: unknown } | undefined {
 	return vi
-		.mocked(options.dispatch)
+		.mocked(options.createScopedWorkspaceDispatch("ws1"))
 		.mock.calls.map((c) => c[0])
 		.find(
 			(a) => (a as { type?: string })?.type === "session/recordProcessOutput",

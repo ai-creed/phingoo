@@ -1,19 +1,27 @@
 import { useCallback } from "react";
-import type { MutableRefObject } from "react";
 import type {
 	CreateWorktreePreview,
 	RemoveWorktreePreview,
 } from "../../../shared/models/worktree-lifecycle";
-import { repository as repositoryClient } from "../../lib/desktop-client";
 import {
-	worktreeTerminalProcessIds,
-	type WorkspaceAction,
-	type WorkspaceState,
-} from "../../features/workspace/logic/workspace-state";
+	discardPanes,
+	discardTerminal,
+} from "../../features/terminals/logic/discard-terminal";
+import { terminalsWithoutPane } from "../../features/workspace/logic/terminal-places";
+import { worktreeTerminalProcessIds } from "../../features/workspace/logic/workspace-state";
+import {
+	repository as repositoryClient,
+	terminals,
+} from "../../lib/desktop-client";
+import { watchJumps } from "../../lib/last-jump";
+import type { UseActiveWorkspace } from "./use-active-workspace";
+import type { RefreshWorktreeInventory } from "./use-worktree-inventory";
 
-type Options = {
+type Options = Pick<
+	UseActiveWorkspace,
+	"getWorkspaceStateById" | "createScopedWorkspaceDispatch"
+> & {
 	workspaceId: string | null;
-	workspaceStateRef: MutableRefObject<WorkspaceState>;
 
 	// Create-worktree state + setters
 	createPreview: CreateWorktreePreview | null;
@@ -36,14 +44,10 @@ type Options = {
 	setRemoveError: (next: string | null) => void;
 
 	// Dependencies on other action surfaces
-	dispatch: (action: WorkspaceAction) => void;
 	stopSession: (sessionId: string) => Promise<void>;
 	removeSession: (sessionId: string) => void;
 	forgetDefaultShellEnsuredForWorktree: (worktreeId: string) => void;
-	refreshWorktreeInventory: (options?: {
-		preferredSelectedWorktreeId?: string | null;
-		skipRuntimeCleanupWorktreeIds?: string[];
-	}) => Promise<void>;
+	refreshWorktreeInventory: RefreshWorktreeInventory;
 };
 
 export type UseWorktreeActions = {
@@ -55,11 +59,15 @@ export type UseWorktreeActions = {
 /**
  * Bundle of worktree-lifecycle handlers (create + remove + child-process
  * cleanup). Drives both dialogs end-to-end including state reset on success.
+ *
+ * The operator can select another workspace meanwhile, so every step names the
+ * workspace it began with.
  */
 export function useWorktreeActions(options: Options): UseWorktreeActions {
 	const {
 		workspaceId,
-		workspaceStateRef,
+		getWorkspaceStateById,
+		createScopedWorkspaceDispatch,
 		createPreview,
 		createName,
 		createBaseBranch,
@@ -76,7 +84,6 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 		setRemoveTargetId,
 		setRemovePreview,
 		setRemoveError,
-		dispatch,
 		stopSession,
 		removeSession,
 		forgetDefaultShellEnsuredForWorktree,
@@ -85,34 +92,34 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 
 	const closeProcessesForWorktree = useCallback(
 		async (worktreeId: string) => {
-			const session =
-				workspaceStateRef.current.sessionsByWorktreeId[worktreeId];
-			if (!session) return;
-			for (const processId of worktreeTerminalProcessIds(session)) {
-				const process =
-					workspaceStateRef.current.processSessionsById[processId];
-				if (process?.terminalSessionId) {
-					try {
-						await stopSession(process.terminalSessionId);
-					} catch {
-						// Removal is already confirmed; continue clearing renderer state.
-					}
-					removeSession(process.terminalSessionId);
-				}
+			if (!workspaceId) return;
+			const state = getWorkspaceStateById(workspaceId);
+			const session = state?.sessionsByWorktreeId[worktreeId];
+			if (!state || !session) return;
+			const dispatch = createScopedWorkspaceDispatch(workspaceId);
+			const processIds = worktreeTerminalProcessIds(session);
+			for (const processId of processIds) {
 				dispatch(
 					session.floatingShellIds.includes(processId)
 						? { type: "session/closeFloatingShell", worktreeId, processId }
 						: { type: "session/closeProcess", worktreeId, processId },
 				);
 			}
+			// Git can still refuse the removal, so a session that is not opened yet
+			// keeps the terminals it names; the refresh after a removal stops them.
+			await discardPanes(
+				{ stopSession, removeSession },
+				processIds.flatMap((id) => state.processSessionsById[id] ?? []),
+			);
 			// Clear the guard so a future worktree reusing the same id (same path)
 			// gets a fresh default shell instead of being skipped because the id
 			// is still in the Set from the removed worktree's first visit.
 			forgetDefaultShellEnsuredForWorktree(worktreeId);
 		},
 		[
-			workspaceStateRef,
-			dispatch,
+			workspaceId,
+			getWorkspaceStateById,
+			createScopedWorkspaceDispatch,
 			stopSession,
 			removeSession,
 			forgetDefaultShellEnsuredForWorktree,
@@ -121,6 +128,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 
 	const handleConfirmCreateWorktree = useCallback(async () => {
 		if (!createPreview || !workspaceId) return;
+		const hasJumped = watchJumps();
 		setCreateBusy(true);
 		try {
 			const created = await repositoryClient.createWorktree(
@@ -133,9 +141,10 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 			// silently drops the user's typed title.
 			await refreshWorktreeInventory({
 				preferredSelectedWorktreeId: created.id,
+				hasJumped,
 			});
 			if (createSessionTitle.trim()) {
-				dispatch({
+				createScopedWorkspaceDispatch(workspaceId)({
 					type: "session/setTitle",
 					worktreeId: created.id,
 					title: createSessionTitle,
@@ -157,7 +166,7 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 		createName,
 		createBaseBranch,
 		createSessionTitle,
-		dispatch,
+		createScopedWorkspaceDispatch,
 		refreshWorktreeInventory,
 		setCreateBusy,
 		setCreateDialogOpen,
@@ -169,28 +178,42 @@ export function useWorktreeActions(options: Options): UseWorktreeActions {
 
 	const handleConfirmRemoveWorktree = useCallback(async () => {
 		if (!removePreview || !workspaceId) return;
+		const { worktreeId } = removePreview;
+		const endTerminalsWithoutPane = async () => {
+			const listed = await terminals.list(workspaceId).catch(() => null);
+			const workspaceState = getWorkspaceStateById(workspaceId);
+			await Promise.all(
+				terminalsWithoutPane({ workspaceState }, listed)
+					.filter((terminal) => terminal.worktreeId === worktreeId)
+					.map(({ id }) => discardTerminal({ stopSession, removeSession }, id)),
+			);
+		};
 		setRemoveBusy(true);
 		try {
-			await closeProcessesForWorktree(removePreview.worktreeId);
-			await repositoryClient.removeWorktree(
-				workspaceId,
-				removePreview.worktreeId,
-			);
-			await refreshWorktreeInventory({
-				skipRuntimeCleanupWorktreeIds: [removePreview.worktreeId],
-			});
+			await closeProcessesForWorktree(worktreeId);
+			await repositoryClient.removeWorktree(workspaceId, worktreeId);
+			await endTerminalsWithoutPane();
+			await refreshWorktreeInventory();
 			setRemoveDialogOpen(false);
 			setRemoveTargetId(null);
 			setRemovePreview(null);
 		} catch (err) {
 			setRemoveError(err instanceof Error ? err.message : String(err));
 			await refreshWorktreeInventory();
+			// The branch is deleted last, so this can fail with the folder gone.
+			const state = getWorkspaceStateById(workspaceId);
+			if (state && !state.sessionsByWorktreeId[worktreeId]) {
+				await endTerminalsWithoutPane();
+			}
 		} finally {
 			setRemoveBusy(false);
 		}
 	}, [
 		removePreview,
 		workspaceId,
+		getWorkspaceStateById,
+		stopSession,
+		removeSession,
 		closeProcessesForWorktree,
 		refreshWorktreeInventory,
 		setRemoveBusy,

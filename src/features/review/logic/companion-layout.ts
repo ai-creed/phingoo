@@ -23,6 +23,10 @@ export function ratioFromPointer(
 	);
 }
 
+/** Then a view covers the terminals. `null` means not measured yet. */
+export const isTooNarrowToSplit = (workAreaWidth: number | null): boolean =>
+	workAreaWidth !== null && workAreaWidth < COMPANION_MIN_SPLIT_WIDTH;
+
 /** `workAreaWidth: null` means not measured yet and never forces Full. */
 export function resolveViewerPresentation(input: {
 	open: boolean;
@@ -32,10 +36,7 @@ export function resolveViewerPresentation(input: {
 	if (!input.open) {
 		return "closed";
 	}
-	if (
-		input.workAreaWidth !== null &&
-		input.workAreaWidth < COMPANION_MIN_SPLIT_WIDTH
-	) {
+	if (isTooNarrowToSplit(input.workAreaWidth)) {
 		return "forced-full";
 	}
 	return input.full ? "full" : "split";

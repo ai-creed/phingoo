@@ -1,0 +1,131 @@
+/* Auto-runs sidebar module: the sidebar row of an auto-run's worktree, its
+ * mark, run card and signal. Component rules in app.components; per-theme
+ * structural overrides in app.themes. Theme COLOR variance belongs in
+ * tokens.css, not here. */
+@layer app.components {
+	.shell-sidebar__auto-mark {
+		flex: 0 0 auto;
+		color: var(--muted-foreground);
+		font-size: 13px;
+	}
+	/* Weaker than the sidebar's attention rules, so a title that needs you keeps
+	 * its colour. */
+	.shell-sidebar__auto-mark + strong {
+		color: var(--text-secondary);
+	}
+
+	/* The sidebar's needs-you signal, but still: in auto-runs only the cursor of
+	 * a "reading…" line blinks. Nor may a terminal's dot in the row. */
+	.shell-sidebar__row[data-auto-run],
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__process-indicator {
+		animation: none;
+	}
+	.shell-sidebar__row[data-auto-run]::before {
+		animation: none;
+		opacity: 1;
+	}
+	/* The bare token is under 4.5:1 on the needs-you tint in warm. */
+	.shell-sidebar__row[data-auto-run][data-attention="actionRequired"] {
+		--attention-color: color-mix(in srgb, var(--danger) 80%, var(--foreground));
+	}
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__needs-you {
+		background: var(--attention-color);
+	}
+	/* The providers' own colours are under 4.5:1 on their tints. */
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__provider-badge {
+		color: var(--text-primary);
+	}
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__process-resume {
+		background: var(--primary);
+		color: var(--primary-foreground);
+	}
+
+	/* On the collapsed rail, where a selected row has no ring in tui. Lies in the
+	 * marker's corner like the ready dot. */
+	.shell-sidebar__row-action-dot {
+		position: absolute;
+		top: 2px;
+		right: 2px;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--danger);
+	}
+
+	.run-card {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+		/* Indented no further than the row's text: its lines have little room. */
+		margin: 0 var(--space-1) var(--space-2) var(--space-3);
+		padding: 0 0 0 var(--space-2);
+		border: none;
+		border-left: 2px solid var(--rail);
+		background: transparent;
+		color: var(--text-muted);
+		font: inherit;
+		font-size: 11px;
+		text-align: left;
+		cursor: pointer;
+	}
+	.run-card:hover {
+		background: var(--muted);
+	}
+	/* Wraps: an ellipsis would cut off the task number first. */
+	.run-card__position {
+		overflow-wrap: anywhere;
+		color: var(--text-secondary);
+	}
+	.run-card .hw {
+		white-space: normal;
+		overflow-wrap: anywhere;
+		min-width: 0;
+		flex-wrap: wrap;
+	}
+
+	/* The browser's own ring can be under 3:1. */
+	.shell-sidebar__row[data-auto-run] button:focus-visible {
+		outline: 1px solid var(--ring);
+		outline-offset: 1px;
+	}
+	/* Inset: the row clips whatever is drawn outside it. */
+	.shell-sidebar__row[data-auto-run] .run-card:focus-visible {
+		outline-offset: -1px;
+	}
+	/* Further in: the needs-you signal covers the outer 2px, and on the rail a
+	 * selected item has a border of up to 2px there. */
+	.shell-sidebar__row[data-auto-run] .shell-sidebar__item:focus-visible {
+		outline-offset: -4px;
+	}
+}
+
+@layer app.themes {
+	/* A selected row keeps the selection's border. */
+	[data-theme="tui"]
+		.shell-sidebar__row[data-auto-run][data-selected="false"][data-attention="actionRequired"] {
+		border-color: var(--attention-color);
+		animation: none;
+	}
+	[data-theme="tui"]
+		.shell-sidebar__row[data-auto-run]
+		.shell-sidebar__process-indicator {
+		animation: none;
+	}
+	/* Dimmed like another row that is not selected, its text falls under 4.5:1.
+	 * It recedes by colour instead. */
+	[data-theme="tui"]
+		.shell-sidebar__row[data-auto-run]
+		:is(
+			.shell-sidebar__item,
+			.shell-sidebar__card-task,
+			.shell-sidebar__processes
+		) {
+		opacity: 1;
+	}
+	[data-theme="tui"]
+		.shell-sidebar__row[data-auto-run][data-selected="false"]
+		:is(.shell-sidebar__marker, .shell-sidebar__process-label) {
+		color: var(--text-secondary);
+	}
+}

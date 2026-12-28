@@ -32,6 +32,7 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 			.mockResolvedValue({ branches: [], defaultBranch: "origin/main" }),
 	},
 	terminals: {
+		list: vi.fn(async () => []),
 		create: vi.fn((workspaceId: string, worktreeId: string, cwd: string) =>
 			Promise.resolve({
 				id: `terminal-${worktreeId}-${Date.now()}`,

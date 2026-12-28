@@ -27,9 +27,9 @@ type Props = {
 	) => Promise<void>;
 	handleRemoveWorkspace: (workspaceId: string) => Promise<void>;
 	onOpenWorkflowDetail: (workspaceId: string, worktreeId: string) => void;
+	onOpenAutoRun?: (runId: string) => void;
 	dispatch: (
 		action:
-			| { type: "session/setTitle"; worktreeId: string; title: string }
 			| {
 					type: "session/clearProcessAgentAttention";
 					worktreeId: string;
@@ -42,6 +42,11 @@ type Props = {
 					processId: string;
 					resumePending: boolean;
 			  },
+	) => void;
+	renameSession: (
+		workspaceId: string,
+		worktreeId: string,
+		title: string,
 	) => void;
 	collapsedWorkspaceIds: string[];
 	onToggleWorkspaceCollapsed: (workspaceId: string) => void;
@@ -74,7 +79,9 @@ export function SidebarPanel(props: Props): React.ReactElement {
 		handleSelectSidebarWorktree,
 		handleRemoveWorkspace,
 		onOpenWorkflowDetail,
+		onOpenAutoRun,
 		dispatch,
+		renameSession,
 		collapsedWorkspaceIds,
 		onToggleWorkspaceCollapsed,
 		palette,
@@ -117,8 +124,7 @@ export function SidebarPanel(props: Props): React.ReactElement {
 					void handleRemoveWorkspace(workspaceId);
 				}}
 				onRenameSession={(workspaceId, worktreeId, title) => {
-					if (workspaceId !== activeWorkspaceId) return;
-					dispatch({ type: "session/setTitle", worktreeId, title });
+					renameSession(workspaceId, worktreeId, title);
 					setPendingRename(null);
 				}}
 				onClearFailedReason={(workspaceId, worktreeId, processId) => {
@@ -147,6 +153,7 @@ export function SidebarPanel(props: Props): React.ReactElement {
 					setPendingRename({ workspaceId, worktreeId });
 				}}
 				onOpenWorkflowDetail={onOpenWorkflowDetail}
+				onOpenAutoRun={onOpenAutoRun}
 				pendingRename={pendingRename}
 				collapsedWorkspaceIds={collapsedWorkspaceIds}
 				onToggleWorkspaceCollapsed={onToggleWorkspaceCollapsed}

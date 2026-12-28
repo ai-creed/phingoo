@@ -216,6 +216,13 @@ describe("WorktreeService", () => {
 					false,
 				);
 				expect(after.length).toBe(before.length - 1);
+				// Git goes on naming it until it is pruned.
+				const ids = before.map(({ id }) => id);
+				expect(await service.listWorktreeIds(repo)).toEqual(ids);
+				execSync("git worktree prune", { cwd: tmpDir, stdio: "ignore" });
+				expect(await service.listWorktreeIds(repo)).toEqual(
+					after.map(({ id }) => id),
+				);
 			} finally {
 				rmSync(tmpDir, { recursive: true, force: true });
 			}

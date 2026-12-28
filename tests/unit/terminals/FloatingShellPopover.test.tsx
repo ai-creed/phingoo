@@ -118,6 +118,32 @@ describe("FloatingShellPopover", () => {
 	});
 });
 
+describe("FloatingShellPopover focus requests", () => {
+	it("hands a focus request and its completion to its pane", () => {
+		paneProps.length = 0;
+		const focusRequest = { terminalSessionId: "t-p1" };
+		const onFocusRequestDone = vi.fn();
+		render(
+			<FloatingShellPopover
+				process={proc("running")}
+				session={session}
+				theme={{} as never}
+				pinDisabled={false}
+				onMinimize={() => {}}
+				onPin={() => {}}
+				onClose={() => {}}
+				onTitleChange={() => {}}
+				focusRequest={focusRequest}
+				onFocusRequestDone={onFocusRequestDone}
+			/>,
+		);
+		expect(paneProps.at(-1)).toMatchObject({
+			focusRequest,
+			onFocusRequestDone,
+		});
+	});
+});
+
 describe("FloatingShellPopover dragging", () => {
 	const base = {
 		process: proc("running"),

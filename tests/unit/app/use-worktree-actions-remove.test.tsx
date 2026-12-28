@@ -10,21 +10,20 @@ function makeOptions() {
 	const stopSession = vi.fn().mockResolvedValue(undefined);
 	const dispatch = vi.fn();
 	const options = {
-		workspaceStateRef: {
-			current: {
-				sessionsByWorktreeId: {
-					wt1: {
-						processSessionIds: ["slotted"],
-						floatingShellIds: ["floating"],
-					},
-				},
-				processSessionsById: {
-					slotted: { terminalSessionId: "term-slotted", status: "exited" },
-					floating: { terminalSessionId: "term-floating", status: "exited" },
+		workspaceId: "ws1",
+		getWorkspaceStateById: () => ({
+			sessionsByWorktreeId: {
+				wt1: {
+					processSessionIds: ["slotted"],
+					floatingShellIds: ["floating"],
 				},
 			},
-		},
-		dispatch,
+			processSessionsById: {
+				slotted: { terminalSessionId: "term-slotted", status: "exited" },
+				floating: { terminalSessionId: "term-floating", status: "exited" },
+			},
+		}),
+		createScopedWorkspaceDispatch: () => dispatch,
 		stopSession,
 		removeSession,
 		forgetDefaultShellEnsuredForWorktree: vi.fn(),

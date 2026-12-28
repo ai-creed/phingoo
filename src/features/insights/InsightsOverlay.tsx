@@ -9,6 +9,7 @@
 import type React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { InsightsShowView } from "../../../shared/contracts/auto-runs";
 import { InsightsDashboard } from "./InsightsDashboard.js";
 import type { WorkspaceIndex } from "./workspaceRows.js";
 
@@ -30,7 +31,8 @@ function noopReattach(): void {}
 export interface InsightsOverlayProps {
 	mainColRef: React.RefObject<HTMLElement | null>;
 	workspaces: WorkspaceIndex;
-	initialView?: "memory";
+	initialView?: InsightsShowView;
+	onOpenPlugins?: () => void;
 	processLabels?: Record<string, string>;
 	onClose: () => void;
 	onDetach: () => void;
@@ -52,6 +54,7 @@ export function InsightsOverlay({
 	onClose,
 	onDetach,
 	onOpenSettings,
+	onOpenPlugins,
 }: InsightsOverlayProps): React.ReactElement {
 	const portalRef = useRef<HTMLDivElement>(null);
 	const [rect, setRect] = useState<PortalRect>(ZERO_RECT);
@@ -108,7 +111,8 @@ export function InsightsOverlay({
 	// point into the overlay's own tab order (tabIndex=-1 makes the div
 	// programmatically focusable without adding it to the Tab sequence).
 	useEffect(() => {
-		portalRef.current?.focus();
+		const portal = portalRef.current;
+		if (!portal?.contains(document.activeElement)) portal?.focus();
 	}, []);
 
 	useEffect(() => {
@@ -155,6 +159,7 @@ export function InsightsOverlay({
 				onDetach={onDetach}
 				onReattach={noopReattach}
 				onOpenSettings={onOpenSettings}
+				onOpenPlugins={onOpenPlugins}
 			/>
 		</div>
 	);

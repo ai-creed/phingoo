@@ -6,7 +6,10 @@ import {
 	type ObservationInput,
 } from "../../../../services/insights/store/observations.js";
 import { markCoverage } from "../../../../services/insights/store/coverage.js";
-import { getWhisperRuns } from "../../../../services/insights/store/views.js";
+import {
+	countCompletedWhisperRuns,
+	getWhisperRuns,
+} from "../../../../services/insights/store/views.js";
 
 const fresh = () => {
 	const db = new Database(":memory:");
@@ -208,5 +211,62 @@ describe("getWhisperRuns / whisper_runs view", () => {
 		expect(
 			getWhisperRuns(db, { fromMs: 0, toMs: 86_400_000 }).completeness,
 		).toBe("unknown");
+	});
+});
+
+describe("countCompletedWhisperRuns", () => {
+	const DAY = 86_400_000;
+	const NOW = 100 * DAY;
+	const week = { fromMs: NOW - 7 * DAY, toMs: NOW };
+
+	function run(
+		db: Database.Database,
+		id: string,
+		status: string,
+		occurredStart: number,
+		occurredEnd: number | null,
+	) {
+		insertObservation(
+			db,
+			wf({
+				eventId: `${id}-${status}`,
+				subjectId: id,
+				eventTs: occurredEnd ?? occurredStart,
+				occurredStart,
+				occurredEnd,
+				payload: {
+					collab_id: "c1",
+					workflow_type: "sdd",
+					status,
+					halt_reason: null,
+					workspace_label: "wt",
+				},
+			}),
+		);
+	}
+
+	it("counts done runs by end time only", () => {
+		const db = fresh();
+		run(db, "old-start", "done", NOW - 9 * DAY, NOW - 7 * DAY + 3_600_000);
+		run(db, "too-old", "done", NOW - 8 * DAY, NOW - 7 * DAY - 1);
+		run(db, "halted", "halted", NOW - DAY, NOW - 1000);
+		run(db, "canceled", "canceled", NOW - DAY, NOW - 1000);
+		run(db, "no-end", "done", NOW - DAY, null);
+		expect(countCompletedWhisperRuns(db, week)).toBe(1);
+	});
+
+	it("includes an end at fromMs and excludes one at toMs", () => {
+		const db = fresh();
+		run(db, "at-from", "done", NOW - 8 * DAY, week.fromMs);
+		expect(countCompletedWhisperRuns(db, week)).toBe(1);
+		run(db, "at-to", "done", NOW - DAY, week.toMs);
+		expect(countCompletedWhisperRuns(db, week)).toBe(1);
+	});
+
+	it("counts a run once, by its latest status", () => {
+		const db = fresh();
+		run(db, "resumed", "halted", NOW - DAY, NOW - 2000);
+		run(db, "resumed", "done", NOW - DAY, NOW - 1000);
+		expect(countCompletedWhisperRuns(db, week)).toBe(1);
 	});
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+	act,
 	render,
 	screen,
 	fireEvent,
@@ -164,7 +165,10 @@ vi.mock("../../../src/lib/desktop-client", () => ({
 import { App } from "../../../src/app/App";
 import { CommandRegistryProvider } from "../../../src/features/command-palette/components/CommandRegistryProvider";
 import { DEFAULT_PERSISTED_SETTINGS } from "../../../shared/models/persisted-settings";
+import type { AutoRunJump } from "../../../shared/contracts/auto-runs";
 import type { RestorePreference } from "../../../shared/models/persisted-workspace-state";
+import { plugins } from "../../../src/lib/desktop-client";
+import { repo, savedWithTerminals, worktree } from "../helpers/saved-workspace";
 
 // The settings store (Task 4), not the legacy workspace-state file, now
 // decides startup restore behavior — `useStartupRestore` reads
@@ -935,7 +939,7 @@ describe("App — Phase 5 restore flow", () => {
 	});
 
 	it("silently reattaches a preserved snapshot when the same repo is reopened manually", async () => {
-		// Snapshot uses old paths — rebaseSnapshotPaths must rewrite them to match
+		// Snapshot uses old paths — relocateSnapshot must rewrite them to match
 		// the new worktree IDs returned by listWorktrees.
 		readRestoreStateMock.mockResolvedValue({
 			version: 2,
@@ -953,6 +957,8 @@ describe("App — Phase 5 restore flow", () => {
 						selectedWorktreeId: "/old-repo/.worktrees/feature-a",
 						commandPresets: [],
 						worktreeSessions: [
+							...savedWithTerminals("", "/old-repo", ["/old-repo"], null)
+								.snapshot.worktreeSessions,
 							{
 								worktreeId: "/old-repo/.worktrees/feature-a",
 								note: "resume here",
@@ -982,6 +988,7 @@ describe("App — Phase 5 restore flow", () => {
 			},
 		});
 		listWorktreesMock.mockResolvedValue([
+			worktree("/new-repo", true),
 			{
 				id: "/new-repo/.worktrees/feature-a",
 				repositoryId: "repo-1",
@@ -1332,6 +1339,8 @@ describe("App — Phase 5 restore flow", () => {
 						selectedWorktreeId: "missing-worktree",
 						commandPresets: [],
 						worktreeSessions: [
+							...savedWithTerminals("", "/old-repo", ["/old-repo"], null)
+								.snapshot.worktreeSessions,
 							{
 								worktreeId: "missing-worktree",
 								note: "saved note for missing worktree",
@@ -1360,16 +1369,7 @@ describe("App — Phase 5 restore flow", () => {
 				repoId: "repo-id-123",
 			},
 		});
-		listWorktreesMock.mockResolvedValue([
-			{
-				id: "main",
-				repositoryId: "repo-1",
-				branchName: "main",
-				path: "/new-repo",
-				label: "main",
-				isMain: true,
-			},
-		]);
+		listWorktreesMock.mockResolvedValue([worktree("/new-repo", true)]);
 
 		render(<App />, { wrapper: CommandRegistryProvider });
 		// Navigate past RestorePrompt (restorePreference: "prompt")
@@ -1675,6 +1675,108 @@ describe("App — Phase 5 restore flow", () => {
 
 		await userEvent.click(screen.getByRole("button", { name: "repo-b" }));
 		expect(openRepositoryMock).toHaveBeenCalledWith("/repo-b");
+	});
+
+	it.each<[string, RestorePreference, () => Promise<unknown>]>([
+		[
+			"while it asks what to restore",
+			"prompt",
+			() => screen.findByRole("button", { name: "Start clean" }),
+		],
+		[
+			"after a clean start",
+			"prompt",
+			async () => {
+				await userEvent.click(
+					await screen.findByRole("button", { name: "Start clean" }),
+				);
+				await screen.findByLabelText("Repository path");
+			},
+		],
+		[
+			"with a workspace open",
+			"alwaysRestore",
+			() => screen.findByTestId("terminal-pane-terminal-/repo-a-/repo-a"),
+		],
+	])(
+		"says that a jump from the board cannot be carried out %s",
+		async (_, restorePreference, untilReady) => {
+			vi.spyOn(console, "warn").mockImplementation(() => {});
+			readRestoreStateMock.mockResolvedValue({
+				version: 2,
+				restorePreference,
+				activeWorkspaceId: "ws-a",
+				workspaceOrder: ["ws-a"],
+				workspaces: [
+					savedWithTerminals("ws-a", "/repo-a", ["/repo-a"], "/repo-a"),
+				],
+			});
+			openRepositoryMock.mockResolvedValue({
+				workspaceId: "ws-a",
+				repository: repo("/repo-a"),
+			});
+			listWorktreesMock.mockResolvedValue([worktree("/repo-a", true)]);
+			installSettingsBridge(restorePreference);
+			let jump = (_target: AutoRunJump) => {};
+			Object.assign(window.phingoo, {
+				autoRuns: {
+					onState: () => () => {},
+					getState: async () => ({ kind: "loading" }),
+					onJump: (listener: typeof jump) => {
+						jump = listener;
+						return () => {};
+					},
+				},
+			});
+			render(<App />, { wrapper: CommandRegistryProvider });
+			await untilReady();
+
+			await act(async () =>
+				jump({ kind: "workspace", workspaceId: "fallback-elsewhere" }),
+			);
+
+			expect(
+				screen.getByText(/Could not go to the session\. Its workspace is not/),
+			).toBeInTheDocument();
+		},
+	);
+
+	it("starts only the saved terminal of a session that a voice request brings on the screen", async () => {
+		const workspaces = [
+			savedWithTerminals("ws-a", "/repo-a", ["/repo-a"], "/repo-a"),
+			savedWithTerminals("ws-b", "/repo-b", ["/repo-b", "/b-x"], "/repo-b"),
+		];
+		readRestoreStateMock.mockResolvedValue({
+			version: 2,
+			restorePreference: "alwaysRestore",
+			activeWorkspaceId: "ws-a",
+			workspaceOrder: ["ws-a", "ws-b"],
+			workspaces,
+		});
+		openRepositoryMock.mockImplementation(async (path: string) => ({
+			workspaceId: path === "/repo-a" ? "ws-a" : "ws-b",
+			repository: repo(path),
+		}));
+		listWorktreesMock.mockImplementation(async (workspaceId: string) =>
+			workspaceId === "ws-a"
+				? [worktree("/repo-a", true)]
+				: [worktree("/repo-b", true), worktree("/b-x", false)],
+		);
+		installSettingsBridge("alwaysRestore");
+		render(<App />, { wrapper: CommandRegistryProvider });
+		const created = () =>
+			createMock.mock.calls.map(([, worktreeId]) => worktreeId);
+		await screen.findByRole("button", { name: /b-x/ });
+		await waitFor(() => expect(created()).toEqual(["/repo-a"]));
+
+		const [focusWorktree] = vi.mocked(plugins.onSamanthaFocusWorktree).mock
+			.lastCall!;
+		await act(async () => focusWorktree({ worktreeId: "/b-x" }));
+
+		expect(
+			await screen.findByTestId("terminal-pane-terminal-/b-x-/b-x"),
+		).toBeVisible();
+		expect(created()).toEqual(["/repo-a", "/b-x"]);
 	});
 
 	it("registers non-active saved workspaces as dormant sidebar groups after user confirms restore", async () => {

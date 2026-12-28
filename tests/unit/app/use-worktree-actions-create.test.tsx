@@ -40,7 +40,8 @@ function makeOptions(overrides?: { createSessionTitle?: string }) {
 
 	const options = {
 		workspaceId: "ws1",
-		workspaceStateRef: { current: { sessionsByWorktreeId: {} } } as never,
+		getWorkspaceStateById: () => null,
+		createScopedWorkspaceDispatch: () => dispatch,
 		createPreview: CREATE_PREVIEW as never,
 		createName: "feature-x",
 		createBaseBranch: "origin/devel",
@@ -57,7 +58,6 @@ function makeOptions(overrides?: { createSessionTitle?: string }) {
 		setRemoveTargetId: vi.fn(),
 		setRemovePreview: vi.fn(),
 		setRemoveError: vi.fn(),
-		dispatch,
 		stopSession: vi.fn(),
 		removeSession: vi.fn(),
 		forgetDefaultShellEnsuredForWorktree: vi.fn(),

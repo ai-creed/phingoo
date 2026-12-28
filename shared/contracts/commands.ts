@@ -53,6 +53,7 @@ import type {
 	AgentResumeBridgeRequest,
 } from "./agent-resume-bridge.js";
 import type { PluginsApi } from "./plugins.js";
+import type { AutoRunsApi, InsightsShowView } from "./auto-runs.js";
 
 // --- Zod schemas for command payloads ---
 
@@ -623,6 +624,8 @@ export type PhingooDesktopApi = {
 	repository: {
 		pickRoot(): Promise<string | null>;
 		listWorktrees(workspaceId: string): Promise<Worktree[]>;
+		/** Of all that git names, also of those whose folder is missing. */
+		listWorktreeIds(workspaceId: string): Promise<string[]>;
 		previewCreateWorktree(
 			workspaceId: string,
 			name: string,
@@ -832,6 +835,9 @@ export type PhingooDesktopApi = {
 		// dashboard can honestly render. Mirrors query's envelope/timeout
 		// semantics.
 		coverageAnchors(): Promise<InsightsReadResult<InsightsCoverageAnchors>>;
+		// Workflow runs that completed in the last 7 days. `null` means unknown
+		// (capture off or the read failed), which is not the same as 0.
+		completedRunCount(): Promise<number | null>;
 		onNotice(listener: () => void): () => void;
 		// Pull-on-mount recovery for the one-time first-capture notice: the
 		// boot-time `insights:notice` push fires before InsightsNotice mounts (the
@@ -855,7 +861,7 @@ export type PhingooDesktopApi = {
 		// and the sender is a known app window.
 		reportRendererMemory(report: RendererMemoryReport): Promise<void>;
 		openMemory(): Promise<{ target: "overlay" | "window" }>;
-		onShowView(listener: (view: "memory") => void): () => void;
+		onShowView(listener: (view: InsightsShowView) => void): () => void;
 		// Memory insights reads (`insights:memory*`). Inputs are validated in main;
 		// a bad runId/range/hours resolves { ok: false, reason: "bad-request" }.
 		memory: {
@@ -987,6 +993,7 @@ export type PhingooDesktopApi = {
 		sendGoodbye(): void;
 	};
 	plugins: PluginsApi;
+	autoRuns: AutoRunsApi;
 	events: {
 		onOpenInstallModal(handler: () => void): () => void;
 		onSetTheme(

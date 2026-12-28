@@ -3,6 +3,7 @@ import type { MutableRefObject } from "react";
 import type { ProcessSession } from "../../../shared/models/process-session";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
 import type { Worktree } from "../../../shared/models/worktree";
+import { discardTerminal } from "../../features/terminals/logic/discard-terminal";
 import { notifyToast } from "../../features/ui/toast/ToastProvider";
 import { commandSubmitKey } from "../../lib/command-submit-key";
 import {
@@ -18,10 +19,10 @@ type Options = {
 	workspaceStateRef: MutableRefObject<WorkspaceState>;
 	outputPreviewBuffersRef: MutableRefObject<Map<string, string>>;
 	/**
-	 * Synchronous shadow lookup — returns the state the reducer will actually
-	 * see (and, after a scoped dispatch, the state the reducer produced). Used
-	 * to read the cap and to verify a registration was accepted, since
-	 * workspaceStateRef lags dispatches (assigned during render).
+	 * Synchronous lookup — returns the state the reducer will actually see (and,
+	 * after a scoped dispatch, the state the reducer produced). Used to read the
+	 * cap and to verify a registration was accepted, since workspaceStateRef lags
+	 * dispatches (assigned during render).
 	 */
 	getWorkspaceStateById: (workspaceId: string) => WorkspaceState | null;
 	createScopedWorkspaceDispatch: (
@@ -106,15 +107,9 @@ export function useFloatingShellActions(
 	const teardownOrphan = useCallback(
 		async (terminalSessionId: string | null) => {
 			if (!terminalSessionId) return;
-			try {
-				await stopSession(terminalSessionId);
-			} catch {
-				// best effort
-			}
-			outputPreviewBuffersRef.current.delete(terminalSessionId);
-			removeSession(terminalSessionId);
+			await discardTerminal({ stopSession, removeSession }, terminalSessionId);
 		},
-		[stopSession, removeSession, outputPreviewBuffersRef],
+		[stopSession, removeSession],
 	);
 
 	const handleAddFloatingShell = useCallback(async () => {
@@ -139,11 +134,9 @@ export function useFloatingShellActions(
 			worktreeId,
 			process,
 		});
-		// Defensive post-dispatch verify: the reducer enforces the cap against the
-		// synchronous shadow, which can reject after a race even when the recheck
-		// above passed (the recheck reads a possibly-lagged view). If the new
-		// process did not land in floatingShellIds, the reducer rejected it — tear
-		// the PTY down so it is not orphaned.
+		// Defensive post-dispatch verify: the worktree or its workspace can be gone
+		// by now. If the new process did not land in floatingShellIds, the reducer
+		// rejected it — tear the PTY down so it is not orphaned.
 		const after = getWorkspaceStateById(workspaceId);
 		const accepted =
 			after?.sessionsByWorktreeId[worktreeId]?.floatingShellIds.includes(

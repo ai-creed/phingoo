@@ -8,6 +8,12 @@ export type WorkspaceHydrationState = "dormant" | "active" | "inactiveLive";
 export type AppWorkspace = {
 	workspaceId: string;
 	repository: Repository;
+	/**
+	 * The folder that was opened before that of `repository`, while the sessions
+	 * have not followed from there yet: their worktree ids, which are paths, are
+	 * still the old ones.
+	 */
+	sessionsRoot?: string;
 	worktrees: Worktree[];
 	workspaceState: WorkspaceState | null;
 	persistedSnapshot: PersistedSavedWorkspace | null;

@@ -37,7 +37,10 @@ import electronUpdater from "electron-updater";
 import { startUpdateService } from "./services/update-service.js";
 import { UsageHost, USAGE_SNAPSHOT_CHANNEL } from "./services/usage-host.js";
 import { createUsageSettingsBridge } from "./services/usage-settings-bridge.js";
-import { InsightsHost } from "./services/insights-host.js";
+import {
+	INSIGHTS_MEMORY_STATUS_CHANNEL,
+	InsightsHost,
+} from "./services/insights-host.js";
 import { createInsightsWindowService } from "./services/insights-window.js";
 import {
 	AppFocusCollector,
@@ -88,6 +91,18 @@ import { WhisperStoreReader } from "../../services/plugins/whisper/whisper-store
 import { createWhisperCollabWatcher } from "../../services/plugins/whisper/whisper-collab-watcher.js";
 import type { WorktreeIdentity } from "../../services/plugins/samantha/observe-types.js";
 import { createWhisperCommandRunner } from "../../services/plugins/whisper/whisper-command-runner.js";
+import { createAutoRunCli } from "../../services/plugins/whisper/auto-runs/auto-run-cli.js";
+import { createAutoRunsSources } from "../../services/plugins/whisper/auto-runs/app-sources.js";
+import { registerAutoRunsIpc } from "../../services/plugins/whisper/auto-runs/auto-runs-ipc.js";
+import {
+	createAutoRunsService,
+	type AutoRunsService,
+} from "../../services/plugins/whisper/auto-runs/auto-runs-service.js";
+import {
+	appStateRoot,
+	rootToName,
+} from "../../services/plugins/whisper/auto-runs/state-root.js";
+import { followWhisperStatus } from "../../services/plugins/whisper/auto-runs/whisper-status.js";
 import { PluginCommandLogger } from "../../services/diagnostics/plugin-command-logger.js";
 import { ActingAuditLogger } from "../../services/diagnostics/acting-audit-logger.js";
 import { PtyInspectService } from "../../services/pty-inspect/pty-inspect-service.js";
@@ -209,6 +224,9 @@ app.whenReady().then(async () => {
 	});
 
 	const mainWindow = createMainWindow(shellEventLog);
+	// The plugins outlive the window during a quit, and a destroyed window throws.
+	const mainContents = () =>
+		mainWindow.isDestroyed() ? null : mainWindow.webContents;
 	void showMigrationNotices({
 		notices: migration.notices,
 		appData: migration.appData,
@@ -369,8 +387,11 @@ app.whenReady().then(async () => {
 		},
 	});
 
-	const whisperStateRoot =
-		readEnv("WHISPER_STATE_ROOT") ?? join(homedir(), ".ai-whisper");
+	const whisperStateRoot = appStateRoot({
+		configured: readEnv("WHISPER_STATE_ROOT"),
+		cwd: process.cwd(),
+		home: homedir(),
+	});
 	const whisperPollMsEnv = readEnv("WHISPER_POLL_MS");
 
 	// Insights capture (spec §7): a gated utilityProcess that mines whisper run
@@ -387,6 +408,9 @@ app.whenReady().then(async () => {
 		send: (channel, payload) => {
 			if (!mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
 				mainWindow.webContents.send(channel, payload);
+			}
+			if (channel === INSIGHTS_MEMORY_STATUS_CHANNEL) {
+				insightsWindows.webContents()?.send(channel, payload);
 			}
 		},
 		// Read fresh each poll (public, synchronous) so a noticeAck persisted via
@@ -437,6 +461,9 @@ app.whenReady().then(async () => {
 		audit: pluginCommandLogger,
 	});
 
+	// Late-bound: it needs TerminalService, and the first probe runs before that.
+	let autoRunsService: AutoRunsService | null = null;
+
 	const whisperDriver = createWhisperDriver({
 		getStateRoot: () => whisperStateRoot,
 		getBinary: getWhisperBinary,
@@ -444,14 +471,17 @@ app.whenReady().then(async () => {
 			// Routed through the capability probe service so registry re-probes hit
 			// the cache instead of spawning a fresh child process every time.
 			capabilityProbes.probePlugin("whisper", async () => {
-				const binary = await getWhisperBinary();
-				if (binary === null) return { kind: "not-installed" };
-				return probeWhisper(binary);
+				try {
+					const binary = await getWhisperBinary();
+					if (binary === null) return { kind: "not-installed" };
+					return await probeWhisper(binary);
+				} finally {
+					autoRunsService?.pluginProbed();
+				}
 			}),
 		resolveWorktreeId: (workspaceRoot) =>
 			worktreePathResolver.resolve(workspaceRoot),
-		pushState: (states) =>
-			pushWhisperState(() => mainWindow.webContents, states),
+		pushState: (states) => pushWhisperState(mainContents, states),
 		// E2e seam: the live-socket scenario sets this to 60s so a fast UI update
 		// can only have come from the event-socket path, not from polling.
 		// NaN/empty guard: a malformed value must fall back to the driver
@@ -525,8 +555,7 @@ app.whenReady().then(async () => {
 	}
 
 	const samanthaFocusWorktree = createFocusWorktreeEffect({
-		send: (payload) =>
-			pushSamanthaFocusWorktree(() => mainWindow.webContents, payload),
+		send: (payload) => pushSamanthaFocusWorktree(mainContents, payload),
 		raiseWindow: () => {
 			if (!mainWindow.isDestroyed()) {
 				mainWindow.show();
@@ -626,8 +655,7 @@ app.whenReady().then(async () => {
 		sliceSource: samanthaSliceSource,
 		subscribeReviews: (cb) => reviewCommentService.onChange(() => cb()),
 		subscribeWorktrees: (cb) => workspaceRegistry.onChange(cb),
-		pushHealth: (health) =>
-			pushSamanthaHealth(() => mainWindow.webContents, health),
+		pushHealth: (health) => pushSamanthaHealth(mainContents, health),
 		focusWorktree: samanthaFocusWorktree,
 		webSocketImpl: globalThis.WebSocket as unknown as WebSocketCtor,
 		log: (message, error) => console.error(message, error),
@@ -847,7 +875,7 @@ app.whenReady().then(async () => {
 			agentClis: () => capabilityProbes.probeAgentClis(),
 			invalidate: () => capabilityProbes.invalidate(),
 		},
-		getWebContents: () => mainWindow.webContents,
+		getWebContents: mainContents,
 		ingestSamanthaSessionSlice: (slice) =>
 			samanthaDriver.ingestSessionSlice(slice),
 		reconnectSamantha: () => samanthaDriver.reconnectNow(),
@@ -1088,6 +1116,49 @@ app.whenReady().then(async () => {
 	ptyInputWriteIfLive = (terminalSessionId, data) =>
 		terminalService.writeIfLive(terminalSessionId, data);
 
+	// Auto-runs board: a read-only view of whisper's background runs.
+	const autoRunsSources = createAutoRunsSources({
+		readState: () => workspacePersistence.readState(),
+		openWorkspaces: () => workspaceRegistry.listEntries(),
+		listWorktrees: (repository) => worktreeService.listWorktrees(repository),
+		terminals: terminalService,
+		agentOf: (id) => ptyInspectService.catalog.providerForTerminal(id),
+	});
+	const autoRuns = createAutoRunsService({
+		cli: createAutoRunCli({
+			getBinary: getWhisperBinary,
+			stateRoot: whisperStateRoot,
+			audit: pluginCommandLogger,
+		}),
+		buildRows: autoRunsSources.buildRows,
+		origins: autoRunsSources.origins,
+		shownRoot: () =>
+			rootToName({
+				stateRoot: whisperStateRoot,
+				env: process.env,
+				home: homedir(),
+			}),
+		stateRoot: whisperStateRoot,
+	});
+	autoRunsService = autoRuns;
+	const autoRunsIpc = registerAutoRunsIpc({
+		ipcMain,
+		service: autoRuns,
+		mainWindow: mainContents,
+		insightsWindow: () => insightsWindows.webContents(),
+		raiseMainWindow: () => {
+			if (mainWindow.isDestroyed()) return;
+			if (mainWindow.isMinimized()) mainWindow.restore();
+			mainWindow.show();
+			mainWindow.focus();
+		},
+		showInInsightsWindow: (view) => insightsWindows.open(view),
+	});
+	const offWhisperStatus = followWhisperStatus(pluginRegistry, autoRuns);
+	const offWorkspaceWrites = workspacePersistence.onWrite(() =>
+		autoRuns.workspacesChanged(),
+	);
+
 	if (process.env.ELECTRON_RENDERER_URL) {
 		mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
 	} else {
@@ -1106,8 +1177,16 @@ app.whenReady().then(async () => {
 		agentAttentionBridge.dispose();
 		agentResumeBridge.dispose();
 		usageHost.stop();
-		pluginIpc.dispose();
 		xbpIpc.dispose();
+	});
+	// Not at before-quit: the close gate can still cancel the quit, and the
+	// plugins and the runs board have to work on then.
+	app.on("will-quit", () => {
+		offWorkspaceWrites();
+		offWhisperStatus();
+		autoRunsIpc.dispose();
+		autoRuns.stop();
+		pluginIpc.dispose();
 		void pluginRegistry.stopAll();
 		pluginConfig.dispose();
 	});

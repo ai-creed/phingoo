@@ -12,8 +12,10 @@ specificity or import order.
 
 1. **Where styles go:** the feature module that owns the selector, under
    `src/styles/modules/` (sidebar, terminals, review, files, viewer, dialogs,
-   usage, plugins, md-preview, primitives) or `base.css` for fonts/resets/app
-   frame. Never a new catch-all file; never a CSS import in `main.tsx`.
+   usage, plugins, auto-runs: the insights runs tab and the run view,
+   auto-runs-sidebar: the mark, card and signal of an auto-run's sidebar row,
+   md-preview, primitives) or `base.css` for fonts/resets/app frame. Never a new
+   catch-all file; never a CSS import in `main.tsx`.
 2. **Module anatomy:** every module wraps ALL rules in top-level
    `@layer app.components { … }` (or `app.base`) with per-theme structural
    overrides in a trailing sibling `@layer app.themes { … }`. Modules are

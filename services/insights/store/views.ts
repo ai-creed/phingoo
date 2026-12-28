@@ -62,3 +62,15 @@ export function getWhisperRuns(
 	);
 	return { runs, completeness };
 }
+
+export function countCompletedWhisperRuns(
+	db: Database.Database,
+	range: { fromMs: number; toMs: number },
+): number {
+	return db
+		.prepare(
+			"SELECT COUNT(*) FROM whisper_runs WHERE status = 'done' AND ended_at >= ? AND ended_at < ?",
+		)
+		.pluck()
+		.get(range.fromMs, range.toMs) as number;
+}

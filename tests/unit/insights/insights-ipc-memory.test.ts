@@ -39,6 +39,7 @@ function setup() {
 		queryAppTime: vi.fn(),
 		queryAppTimeSeries: vi.fn(),
 		coverageAnchors: vi.fn(),
+		completedRunCount: vi.fn(),
 		memoryQuery: vi.fn().mockResolvedValue(ok),
 		memoryAck: vi.fn().mockResolvedValue({ ok: true }),
 		getMemoryStatus: vi.fn().mockReturnValue({ captureOn: true, status: null }),
@@ -54,6 +55,7 @@ function setup() {
 			| "queryAppTime"
 			| "queryAppTimeSeries"
 			| "coverageAnchors"
+			| "completedRunCount"
 			| "memoryQuery"
 			| "memoryAck"
 			| "getMemoryStatus"

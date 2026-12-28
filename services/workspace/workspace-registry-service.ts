@@ -1,15 +1,24 @@
 import type { Repository } from "../../shared/models/repository.js";
 
+/**
+ * A path can lead to another repository by now. One with a new id in the same
+ * folder was cloned again there, and goes on as the same workspace.
+ */
+function isSameWorkspace(was: Repository, is: Repository): boolean {
+	if (was.repoId && was.repoId === is.repoId) return true;
+	return (
+		was.rootPath === is.rootPath &&
+		(!was.repoId || !is.repoId || was.realPath === is.realPath)
+	);
+}
+
 export class WorkspaceRegistryService {
 	private readonly byWorkspaceId = new Map<string, Repository>();
 	private readonly listeners = new Set<() => void>();
 
 	register(entry: { workspaceId: string; repository: Repository }) {
 		for (const [workspaceId, repository] of this.byWorkspaceId) {
-			if (
-				(repository.repoId && repository.repoId === entry.repository.repoId) ||
-				repository.rootPath === entry.repository.rootPath
-			) {
+			if (isSameWorkspace(repository, entry.repository)) {
 				// Update the stored entry so the backend reflects the latest path/metadata.
 				this.byWorkspaceId.set(workspaceId, entry.repository);
 				this.emit();

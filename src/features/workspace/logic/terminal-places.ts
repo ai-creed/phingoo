@@ -1,0 +1,77 @@
+import type { AppWorkspace } from "../../../../shared/models/app-workspace";
+import type { ProcessSession } from "../../../../shared/models/process-session";
+import type { TerminalSession } from "../../../../shared/models/terminal-session";
+
+type Pane = Pick<
+	ProcessSession,
+	"id" | "worktreeId" | "terminalSessionId" | "label"
+> &
+	Partial<Pick<ProcessSession, "status">>;
+
+type Panes = Pick<AppWorkspace, "workspaceState"> &
+	Partial<Pick<AppWorkspace, "persistedSnapshot">>;
+
+/**
+ * Every pane of a workspace, floating shells included. Those of a session that
+ * is not opened yet are only named by the saved one, without a status.
+ */
+export function panesIn({ workspaceState, persistedSnapshot }: Panes): Pane[] {
+	const unopened =
+		workspaceState?.pendingRestoreSessions ??
+		persistedSnapshot?.snapshot.worktreeSessions ??
+		[];
+	return [
+		...Object.values(workspaceState?.processSessionsById ?? {}),
+		...unopened.flatMap(({ worktreeId, processSessions }) =>
+			processSessions.map((process) => ({ ...process, worktreeId })),
+		),
+	];
+}
+
+/** Of those that run, the ones without a pane: a floating shell after a reload. */
+export function terminalsWithoutPane(
+	workspace: Panes,
+	listed: TerminalSession[] | null,
+): TerminalSession[] {
+	const named = new Set(
+		panesIn(workspace).map(({ terminalSessionId }) => terminalSessionId),
+	);
+	return (listed ?? []).filter(({ id }) => !named.has(id));
+}
+
+/**
+ * What runs in a workspace, for a question before it is stopped. The main
+ * process has `listed` its terminals. If it could not, every one counts that a
+ * pane names and that is not known to have ended.
+ */
+export function runningTerminals(
+	workspace: Panes,
+	listed: TerminalSession[] | null,
+): Pick<Pane, "worktreeId" | "label">[] {
+	const isRunning = ({ terminalSessionId, status }: Pane) =>
+		!!terminalSessionId &&
+		status !== "exited" &&
+		(status === "running" ||
+			!listed ||
+			listed.some(({ id }) => id === terminalSessionId));
+	return [
+		...panesIn(workspace).filter(isRunning),
+		...terminalsWithoutPane(workspace, listed).map(({ worktreeId }) => ({
+			worktreeId,
+			label: "terminal",
+		})),
+	];
+}
+
+/**
+ * The pane that shows a terminal. Only it tells the session: the main process
+ * knows the path a terminal was started in, and panes move along with a folder.
+ */
+export function paneOfTerminal(
+	workspace: Panes,
+	terminalSessionId: string,
+): Pane | undefined {
+	return panesIn(workspace).find(
+		(pane) => pane.terminalSessionId === terminalSessionId,
+	);
+}

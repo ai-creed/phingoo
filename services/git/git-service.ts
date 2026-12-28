@@ -270,6 +270,15 @@ async function readRepoIdKey(
 }
 
 export class GitService {
+	/** The id that a repository has. Unlike `readOrCreateRepoId`, writes nothing. */
+	async readRepoId(worktreePath: string): Promise<string | null> {
+		for (const key of ["phingoo.repoId", "ai14all.repoId"]) {
+			const read = await readRepoIdKey(worktreePath, key);
+			if (read.kind === "found") return read.value;
+		}
+		return null;
+	}
+
 	async readOrCreateRepoId(worktreePath: string): Promise<string | null> {
 		const current = await readRepoIdKey(worktreePath, "phingoo.repoId");
 		if (current.kind === "error") return null;

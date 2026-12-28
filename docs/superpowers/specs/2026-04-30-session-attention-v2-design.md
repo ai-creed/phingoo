@@ -286,6 +286,8 @@ The renderer derives:
 
 Reasons are not persisted in v1. Both `workspace/restoreSnapshot` and `session/restoreSnapshot` reset `agentAttentionReasons = {}` and `agentAttentionClearedAt = null` on every restored process and worktree session. Add a reducer test for this.
 
+Amended 2026-12-27, here and wherever this document names the reset: `session/restoreSnapshot` keeps both fields of the worktree session. A saved session now opens as soon as it is on the screen, after a load in which it can already have received reports; dropping them lost signals that nobody had acted on. Its processes are still reset.
+
 ## Architecture
 
 ### Pure classifier module

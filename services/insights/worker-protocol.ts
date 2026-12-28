@@ -59,6 +59,7 @@ export type InsightsQuery =
 	| { name: "appTime"; range: { fromMs: number; toMs: number } }
 	| { name: "appTimeSeries"; bucketEdgesMs: number[] }
 	| { name: "coverageAnchors" }
+	| { name: "completedRunCount"; range: { fromMs: number; toMs: number } }
 	| { name: "memoryRuns"; liveRunId?: string }
 	| {
 			name: "memorySeries";
@@ -99,6 +100,7 @@ export type InsightsWorkerToMain =
 	| { kind: "appTimeResult"; requestId: string; result: AppTimeResult }
 	| { kind: "seriesResult"; requestId: string; result: AppTimeSeriesResult }
 	| { kind: "anchorsResult"; requestId: string; result: CoverageAnchorsResult }
+	| { kind: "countResult"; requestId: string; result: number }
 	| { kind: "memoryStatus"; status: MemoryStatus }
 	| { kind: "memoryResult"; requestId: string; result: unknown }
 	| { kind: "ack"; eventId: string }

@@ -347,12 +347,20 @@ export async function restartCompanionApp(
 	return next;
 }
 
-export const sessionNav = (page: Page) =>
-	page.getByRole("navigation", { name: "Worktree sessions" });
-export const mainSessionButton = (page: Page) =>
-	sessionNav(page).getByRole("button", { name: / main$/i });
-export const featureSessionButton = (page: Page) =>
-	sessionNav(page).getByRole("button", { name: /feature-a/i });
+/** An open dialog hides the rows from a query by role without `includeHidden`. */
+type RowOptions = { includeHidden?: boolean };
+export const sessionNav = (page: Page, options?: RowOptions) =>
+	page.getByRole("navigation", { name: "Worktree sessions", ...options });
+export const mainSessionButton = (page: Page, options?: RowOptions) =>
+	sessionNav(page, options).getByRole("button", {
+		name: / main$/i,
+		...options,
+	});
+export const featureSessionButton = (page: Page, options?: RowOptions) =>
+	sessionNav(page, options).getByRole("button", {
+		name: /feature-a/i,
+		...options,
+	});
 
 export async function selectSession(
 	page: Page,
@@ -362,6 +370,19 @@ export async function selectSession(
 	await expect(button).toHaveAttribute("data-selected", "true", {
 		timeout: 10_000,
 	});
+}
+
+export async function addWorkspaceByPath(
+	page: Page,
+	repoPath: string,
+): Promise<void> {
+	await page
+		.getByRole("button", { name: "Load workspace", exact: true })
+		.click();
+	const path = page.locator("#load-workspace-path");
+	await path.fill(repoPath);
+	await page.getByRole("button", { name: "Load", exact: true }).click();
+	await expect(path).toHaveCount(0);
 }
 
 const activePanel = (page: Page) => page.locator('[data-active="true"]');

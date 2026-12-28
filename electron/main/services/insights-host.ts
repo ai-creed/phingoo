@@ -228,6 +228,7 @@ export class InsightsHost {
 		string,
 		(r: InsightsReadResult<CoverageAnchorsResult>) => void
 	>();
+	private pendingCounts = new Map<string, (r: number | null) => void>();
 	// Held as a field, not read from opts, because the collector is constructed
 	// AFTER the host in electron/main/index.ts (it needs the BrowserWindow).
 	private collector: InsightsCollector | null = null;
@@ -362,7 +363,11 @@ export class InsightsHost {
 			// Capture-time consent: the flag flips FIRST, synchronously, so no
 			// engagement can be produced at or after this instant (spec §6/AC5).
 			this.enabled = enabled;
-			if (!enabled) this.memoryStatus = null;
+			if (!enabled) {
+				this.memoryStatus = null;
+				// A draining worker still answers what it was asked before.
+				for (const settle of this.pendingCounts.values()) settle(null);
+			}
 			this.pushMemoryStatus();
 			if (enabled) {
 				// A prior drain closed that worker's store, so it can never write
@@ -608,6 +613,10 @@ export class InsightsHost {
 			this.pendingAnchors.get(msg.requestId)?.({ ok: true, data: msg.result });
 			return;
 		}
+		if (msg.kind === "countResult") {
+			this.pendingCounts.get(msg.requestId)?.(msg.result);
+			return;
+		}
 		if (msg.kind === "queryError") {
 			// A correlated query failure (spec §4.1): try each pending map — the
 			// requestId prefix already picks out at most one, and every settler
@@ -621,6 +630,7 @@ export class InsightsHost {
 			this.pendingSeries.get(msg.requestId)?.(failure);
 			this.pendingAnchors.get(msg.requestId)?.(failure);
 			this.pendingMemory.get(msg.requestId)?.(failure);
+			this.pendingCounts.get(msg.requestId)?.(null);
 			return;
 		}
 	}
@@ -847,6 +857,32 @@ export class InsightsHost {
 				kind: "query",
 				requestId,
 				query: { name: "appTime", range },
+			});
+		});
+	}
+
+	// Unlike the reads above, no-worker is not an empty result: an unknown count
+	// must stay distinct from a count of zero, so every failure is `null`.
+	completedRunCount(range: {
+		fromMs: number;
+		toMs: number;
+	}): Promise<number | null> {
+		// A disable keeps the worker alive while it drains; capture is already off.
+		if (this.wiping || !this.enabled || !this.proc)
+			return Promise.resolve(null);
+		const requestId = `n-${++this.querySeq}`;
+		return new Promise<number | null>((resolve) => {
+			const settle = (result: number | null): void => {
+				if (!this.pendingCounts.delete(requestId)) return;
+				clearTimeout(timer);
+				resolve(result);
+			};
+			this.pendingCounts.set(requestId, settle);
+			const timer = setTimeout(() => settle(null), QUERY_TIMEOUT_MS);
+			this.post({
+				kind: "query",
+				requestId,
+				query: { name: "completedRunCount", range },
 			});
 		});
 	}

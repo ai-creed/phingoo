@@ -80,7 +80,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 	return (
 		<ToastCtx.Provider value={ctx}>
 			{children}
-			<div className="shell-toast-stack" role="log" aria-live="polite">
+			<div
+				className="shell-toast-stack"
+				role="log"
+				aria-live="polite"
+				// To an open dialog this is a click outside, which would close it.
+				onPointerDown={(event) => event.stopPropagation()}
+			>
 				{items.map((t) => (
 					<div key={t.id} className="shell-toast">
 						<span>{t.message}</span>

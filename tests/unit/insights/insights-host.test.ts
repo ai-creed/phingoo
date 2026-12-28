@@ -755,6 +755,109 @@ describe("InsightsHost — producer outbox and lifecycle", () => {
 		);
 	});
 
+	it("capture off is null, not zero", async () => {
+		const range = { fromMs: 0, toMs: 1 };
+		const off = new InsightsHost(
+			baseOpts({ forkWorker: () => asProc(fakeProc()) }),
+		);
+		off.setEnabled(false);
+		await off.whenIdle();
+		await expect(off.completedRunCount(range)).resolves.toBeNull();
+
+		const proc = fakeProc();
+		const host = new InsightsHost(baseOpts({ forkWorker: () => asProc(proc) }));
+		host.setEnabled(true);
+		proc.emit("spawn");
+		const counts = (): Array<{ requestId: string }> =>
+			sent(proc).filter(
+				(m) => m.kind === "query" && m.query.name === "completedRunCount",
+			) as Array<{ requestId: string }>;
+
+		const empty = host.completedRunCount(range);
+		expect(counts()[0]).toEqual({
+			kind: "query",
+			requestId: "n-1",
+			query: { name: "completedRunCount", range },
+		});
+		proc.emit("message", {
+			kind: "countResult",
+			requestId: "n-1",
+			result: 0,
+		} satisfies InsightsWorkerToMain);
+		await expect(empty).resolves.toBe(0);
+
+		const failed = host.completedRunCount(range);
+		proc.emit("message", {
+			kind: "queryError",
+			requestId: counts()[1].requestId,
+			message: "boom",
+		} satisfies InsightsWorkerToMain);
+		await expect(failed).resolves.toBeNull();
+
+		vi.useFakeTimers();
+		try {
+			const late = host.completedRunCount(range);
+			vi.advanceTimersByTime(2001);
+			await expect(late).resolves.toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+
+		const wipe = host.deleteAll();
+		await expect(host.completedRunCount(range)).resolves.toBeNull();
+		expect(counts()).toHaveLength(3);
+		proc.emit("message", { kind: "storeClosed", requestId: "delete-all" });
+		await wipe;
+	});
+
+	it("completedRunCount is null while a disable is still draining the worker", async () => {
+		const proc = fakeProc();
+		const host = new InsightsHost(
+			baseOpts({
+				forkWorker: () => asProc(proc),
+				collector: fakeCollector(),
+			}),
+		);
+		host.setEnabled(true);
+		proc.emit("spawn");
+
+		host.setEnabled(false);
+		await expect(
+			host.completedRunCount({ fromMs: 0, toMs: 1 }),
+		).resolves.toBeNull();
+		expect(sent(proc).some((m) => m.kind === "query")).toBe(false);
+		proc.emit("message", { kind: "storeClosed", requestId: "disable-drain" });
+		await host.whenIdle();
+	});
+
+	it("a count asked for before capture went off is null, also when the draining worker still answers", async () => {
+		const proc = fakeProc();
+		const host = new InsightsHost(
+			baseOpts({
+				forkWorker: () => asProc(proc),
+				collector: fakeCollector(),
+			}),
+		);
+		host.setEnabled(true);
+		proc.emit("spawn");
+		const counts = [
+			host.completedRunCount({ fromMs: 0, toMs: 1 }),
+			host.completedRunCount({ fromMs: 0, toMs: 2 }),
+		];
+
+		host.setEnabled(false);
+		for (const requestId of ["n-1", "n-2"]) {
+			proc.emit("message", {
+				kind: "countResult",
+				requestId,
+				result: 42,
+			} satisfies InsightsWorkerToMain);
+		}
+		await expect(Promise.all(counts)).resolves.toEqual([null, null]);
+		proc.emit("message", { kind: "storeClosed", requestId: "disable-drain" });
+		await host.whenIdle();
+	});
+
 	it("a failed wipe REJECTS deleteAll, still restarts capture, and leaves the transition queue usable", async () => {
 		const procs: FakeProc[] = [];
 		const fork = vi.fn(() => {

@@ -7,6 +7,7 @@
 // preferences to their current storage keys before any other module is
 // evaluated or reads them.
 import "./lib/run-legacy-storage-migration";
+import type { InsightsShowView } from "../shared/contracts/auto-runs";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { InsightsDashboard } from "./features/insights/InsightsDashboard";
@@ -14,6 +15,7 @@ import { useMemoryStatus } from "./features/insights/memory/hooks/use-memory-sta
 import { useRendererMemoryReporter } from "./features/insights/memory/hooks/use-renderer-memory-reporter";
 import { loadWorkspaceIndex } from "./features/insights/workspaceIndex";
 import type { WorkspaceIndex } from "./features/insights/workspaceRows";
+import { ToastProvider } from "./features/ui/toast/ToastProvider";
 import { useTheme } from "./lib/use-theme";
 // All app CSS flows through the single cascade authority (src/main.tsx does
 // the same import) — see src/styles/index.css and
@@ -23,12 +25,14 @@ import "./styles/index.css";
 // Subscribed at module top level so a view pushed on did-finish-load (before
 // React mounts) is buffered instead of dropped; DashboardRoot seeds from it.
 interface ViewRequest {
-	view: "memory" | undefined;
+	view: InsightsShowView | undefined;
 	seq: number;
 }
 let bufferedRequest: ViewRequest = { view: undefined, seq: 0 };
 const viewListeners = new Set<(request: ViewRequest) => void>();
 window.phingoo?.insights?.onShowView((view) => {
+	// A view this window cannot show must not remount the dashboard.
+	if (view !== "memory" && view?.view !== "runs") return;
 	// seq increments on every event so a repeat request for the same view
 	// still remounts the dashboard (key={seq}).
 	bufferedRequest = { view, seq: bufferedRequest.seq + 1 };
@@ -94,4 +98,8 @@ function DashboardRoot() {
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element not found");
-createRoot(rootEl).render(<DashboardRoot />);
+createRoot(rootEl).render(
+	<ToastProvider>
+		<DashboardRoot />
+	</ToastProvider>,
+);

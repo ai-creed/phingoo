@@ -2,15 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
 	PersistedSavedWorkspace,
 	PersistedWorkspaceStateV2,
-	PersistedWorktreeSession,
 	RestorePreference,
 	WorkspaceSnapshot,
 } from "../../shared/models/persisted-workspace-state";
-import {
-	buildSavedWorkspace,
-	mergePendingIntoSaved,
-	type PendingRestoreEntry,
-} from "../features/workspace/logic/workspace-persistence";
+import { buildSavedWorkspace } from "../features/workspace/logic/workspace-persistence";
 import { RepositoryInput } from "../features/repository/RepositoryInput";
 import { RestorePrompt } from "../features/repository/RestorePrompt";
 import { type SessionSidebarWorkspace } from "../features/workspace/components/SessionSidebar";
@@ -18,14 +13,14 @@ import { sortSidebarWorkspaces } from "../features/workspace/logic/sort-sidebar-
 import { useCollapsedWorkspaces } from "../features/workspace/logic/use-collapsed-workspaces";
 import { useExpandedProcesses } from "../features/workspace/logic/use-expanded-processes";
 import {
-	workspaceReducer,
-	worktreeTerminalProcessIds,
 	MAX_FLOATING_SHELLS,
+	pendingSessionOf,
 } from "../features/workspace/logic/workspace-state";
 import { PresetManager } from "../features/terminals/components/PresetManager";
 import { CompanionViewer } from "../features/review/components/CompanionViewer";
 import { CompanionDivider } from "../features/review/components/CompanionDivider";
 import {
+	isTooNarrowToSplit,
 	resolveViewerPresentation,
 	VIEWER_RATIO_DEFAULT,
 } from "../features/review/logic/companion-layout";
@@ -51,7 +46,6 @@ import type { WorktreeSession } from "../../shared/models/worktree-session";
 import type { GitSummary } from "../../shared/models/git-summary";
 import { viewerSubjectKey } from "../features/workspace/logic/viewer-subject-key";
 import { createSamanthaSliceBuilder } from "../features/workspace/logic/samantha-slice-builder";
-import { findWorkspaceForWorktree } from "../features/workspace/logic/focus-target";
 import { useNoteBridgeReceiver } from "../features/workspace/hooks/use-note-bridge-receiver";
 import { attachAgentAttentionBridge } from "../features/terminals/logic/agent-attention-renderer-bridge";
 import { useAgentResumeBridge } from "./hooks/use-agent-resume-bridge";
@@ -60,7 +54,6 @@ import type {
 	GitChangeStatus,
 } from "../../shared/models/git-change";
 import {
-	repository as repositoryClient,
 	files,
 	system,
 	noteBridge,
@@ -72,12 +65,10 @@ import {
 	git as gitClient,
 } from "../lib/desktop-client";
 import type { TerminalLinkTarget } from "../features/terminals/logic/terminal-link-provider";
-import {
-	hasInlineEditorsRegistered,
-	runInlineEditorDirtyGate,
-} from "../features/viewer/inline-editor-registry";
+import { runInlineEditorDirtyGate } from "../features/viewer/inline-editor-registry";
 import { countOpenCommentsInFiles } from "../features/git/logic/commit-list-badge";
 import { commandSubmitKey } from "../lib/command-submit-key";
+import { isFocusAtJump, watchJumps } from "../lib/last-jump";
 import { useTheme } from "../lib/use-theme";
 import { terminalThemeFor } from "../features/terminals/logic/terminal-themes";
 import { detectPlatform } from "./shortcut-registry";
@@ -87,6 +78,17 @@ import { useWorkspaceLifecycle } from "./hooks/use-workspace-lifecycle";
 import { useBackgroundHydration } from "./hooks/use-background-hydration";
 import { useWorkspaceRemoval } from "./hooks/use-workspace-removal";
 import { useWorktreeSelection } from "./hooks/use-worktree-selection";
+import {
+	skipAutoRunReports,
+	useAutoRunNavigation,
+	useTerminalFocusRequest,
+} from "./hooks/use-auto-run-navigation";
+import { useAutoRunsState } from "../features/auto-runs/hooks/use-auto-runs-state";
+import {
+	applyAutoRuns,
+	describeAutoRunRows,
+	sidebarRunsOf,
+} from "../features/auto-runs/logic/sidebar-runs";
 import { usePaneResizers } from "./hooks/use-pane-resizers";
 import { useChangesRefreshLoop } from "./hooks/use-changes-refresh-loop";
 import { useTickingNow } from "./hooks/use-ticking-now";
@@ -107,6 +109,7 @@ import { useGitActions } from "./hooks/use-git-actions";
 import { useProcessActions } from "./hooks/use-process-actions";
 import { useAgentPtyPublisher } from "./hooks/use-agent-pty-publisher";
 import { useWorktreeActions } from "./hooks/use-worktree-actions";
+import { useWorktreeInventory } from "./hooks/use-worktree-inventory";
 import { useStartupRestore } from "./hooks/use-startup-restore";
 import { SettingsProvider, useSettings } from "./hooks/use-settings";
 import { useGitSummaryLoader } from "./hooks/use-git-summary-loader";
@@ -150,10 +153,7 @@ import {
 import { terminalRegistry } from "../features/terminals/logic/terminal-registry.js";
 import type { WorkspaceIndex } from "../features/insights/workspaceRows.js";
 import { SettingsDialog } from "../features/settings/components/SettingsDialog";
-import {
-	useWhisperState,
-	type WhisperAttentionDispatch,
-} from "../features/workflows/hooks/use-whisper-state";
+import { useWhisperState } from "../features/workflows/hooks/use-whisper-state";
 import type { AgentCliProbes } from "../../shared/models/ecosystem-plugin";
 import { WorkflowDetail } from "../features/workflows/components/WorkflowDetail";
 import { toWorkflowRow } from "../features/workflows/logic/workflow-lens";
@@ -213,6 +213,7 @@ function AppContent() {
 		viewRequest: insightsViewRequest,
 		openDashboard: openInsightsDashboard,
 		openMemoryView: openInsightsMemoryView,
+		openRun: openRunInInsights,
 		close: closeInsights,
 	} = useInsightsOverlayState();
 	const chipBarRef = useRef<HTMLDivElement>(null);
@@ -252,7 +253,7 @@ function AppContent() {
 	const downloadingBannerInfo =
 		updateInfo && !downloadedBannerInfo ? updateInfo : null;
 
-	// Multi-workspace registry + shadow state
+	// Multi-workspace registry
 	const {
 		appWorkspaces,
 		dispatchAppWorkspaces,
@@ -265,8 +266,6 @@ function AppContent() {
 		getWorkspaceStateById,
 		appWorkspacesRef,
 		activeWorkspaceStateRef,
-		inactiveWorkspaceStatesRef,
-		prevActiveWorkspaceIdRef,
 		worktreesRef,
 		workspaceStateRef,
 	} = useActiveWorkspace();
@@ -375,16 +374,12 @@ function AppContent() {
 			insightsOpen
 				? processLabelIndex(
 						collectLiveProcessSessions(
-							Object.keys(appWorkspacesRef.current.workspacesById),
-							getWorkspaceStateById,
+							Object.keys(appWorkspaces.workspacesById),
+							(id) => appWorkspaces.workspacesById[id].workspaceState,
 						),
 					)
 				: {},
-		// Active workspace updates change `workspaceState`; inactive ones live in a
-		// shadow ref and surface via `appWorkspaces` identity (switch/register), so
-		// their labels refresh on those changes or a new view request.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[insightsOpen, insightsViewRequest, appWorkspaces, workspaceState],
+		[insightsOpen, appWorkspaces],
 	);
 
 	const samanthaSliceBuilder = useRef(createSamanthaSliceBuilder());
@@ -504,16 +499,24 @@ function AppContent() {
 	// worktreeId across ALL workspaces, so its attention dispatch must route to
 	// the workspace that owns the worktree — the same routing the agent-attention
 	// bridge uses above. Worktrees we don't own (no matching session) are dropped.
-	const dispatchWhisperAttention = useCallback<WhisperAttentionDispatch>(
-		(action) => {
-			for (const wsId of appWorkspacesRef.current.workspaceOrder) {
-				const ws = appWorkspacesRef.current.workspacesById[wsId];
-				if (ws?.workspaceState?.sessionsByWorktreeId[action.worktreeId]) {
-					createScopedWorkspaceDispatch(wsId)(action);
-					return;
-				}
-			}
-		},
+	// A ref: useWhisperState subscribes once, long before the run list arrives.
+	const isAutoRunWorktreeRef = useRef<(worktreeId: string) => boolean>(
+		() => false,
+	);
+	const dispatchWhisperAttention = useMemo(
+		() =>
+			skipAutoRunReports(
+				(action) => {
+					for (const wsId of appWorkspacesRef.current.workspaceOrder) {
+						const ws = appWorkspacesRef.current.workspacesById[wsId];
+						if (ws?.workspaceState?.sessionsByWorktreeId[action.worktreeId]) {
+							createScopedWorkspaceDispatch(wsId)(action);
+							return;
+						}
+					}
+				},
+				(worktreeId) => isAutoRunWorktreeRef.current(worktreeId),
+			),
 		[appWorkspacesRef, createScopedWorkspaceDispatch],
 	);
 	const whisperStates = useWhisperState({
@@ -561,12 +564,6 @@ function AppContent() {
 
 	const [startupError, setStartupError] = useState<string | null>(null);
 	const [restoreWarning, setRestoreWarning] = useState<string | null>(null);
-	// Tagged pending-restore map: worktreeId -> { workspaceId, session }. The tag
-	// lets the persist path re-serialise each pending session into its OWNING
-	// workspace snapshot, including background-hydrated (inactiveLive) workspaces.
-	const [pendingRestoreSessions, setPendingRestoreSessions] = useState<
-		Record<string, PendingRestoreEntry>
-	>({});
 
 	// ---------------------------------------------------------------------------
 	// Startup / restore effect
@@ -869,12 +866,11 @@ function AppContent() {
 		stopSession,
 		removeSession,
 		adoptSession,
+		listRunning,
 		findProcessByTerminalSessionId,
 	} = useTerminalRuntime({
 		appWorkspacesRef,
-		inactiveWorkspaceStatesRef,
-		dispatch,
-		dispatchAppWorkspaces,
+		createScopedWorkspaceDispatch,
 		getVisibleProcessIds: () => visibleProcessIds,
 		getActiveWorktreeId: () => activeWorktree?.id,
 	});
@@ -914,39 +910,24 @@ function AppContent() {
 	// ---------------------------------------------------------------------------
 
 	const persistableStateV2: PersistedWorkspaceStateV2 = useMemo(() => {
-		// Group pending sessions by their OWNING workspace id so each workspace's
-		// snapshot re-serialises only its own pending (unvisited / missing-worktree)
-		// sessions — spec §4.4, applied to non-active workspaces too, not just the
-		// active one as the previous active-only orphan merge did.
-		const pendingByWorkspaceId = new Map<string, PersistedWorktreeSession[]>();
-		for (const entry of Object.values(pendingRestoreSessions)) {
-			const list = pendingByWorkspaceId.get(entry.workspaceId);
-			if (list) list.push(entry.session);
-			else pendingByWorkspaceId.set(entry.workspaceId, [entry.session]);
-		}
-
 		const workspaces = appWorkspaces.workspaceOrder.flatMap((wsId) => {
 			const ws = appWorkspaces.workspacesById[wsId];
 			if (!ws) return [];
 
-			const pendingForWs = pendingByWorkspaceId.get(ws.workspaceId) ?? [];
-
-			// Dormant workspaces: preserve the original persisted snapshot, but still
-			// re-serialise any of its pending sessions whose worktree is missing.
-			if (!ws.workspaceState && ws.persistedSnapshot) {
-				return [mergePendingIntoSaved(ws.persistedSnapshot, pendingForWs)];
+			// Dormant workspaces: preserve the original persisted snapshot.
+			if (!ws.workspaceState) {
+				return ws.persistedSnapshot ? [ws.persistedSnapshot] : [];
 			}
-			if (!ws.workspaceState) return [];
 
-			// Live workspaces (active or background-hydrated inactiveLive): build from
-			// runtime state, then re-serialise pending sessions absent from it.
-			const base = buildSavedWorkspace(
-				ws.workspaceId,
-				ws.repository.rootPath,
-				ws.repository.repoId ?? null,
-				ws.workspaceState,
-			);
-			return [mergePendingIntoSaved(base, pendingForWs)];
+			// Live workspaces (active or background-hydrated inactiveLive).
+			return [
+				buildSavedWorkspace(
+					ws.workspaceId,
+					ws.repository.rootPath,
+					ws.repository.repoId ?? null,
+					ws.workspaceState,
+				),
+			];
 		});
 
 		// When no workspaces are loaded but we have a saved snapshot (e.g. after
@@ -971,7 +952,7 @@ function AppContent() {
 			workspaceOrder: appWorkspaces.workspaceOrder,
 			workspaces: effectiveWorkspaces,
 		};
-	}, [appWorkspaces, restorePreference, pendingRestoreSessions, savedSnapshot]);
+	}, [appWorkspaces, restorePreference, savedSnapshot]);
 
 	const persistableStateJson = useMemo(
 		() => JSON.stringify(persistableStateV2),
@@ -986,7 +967,9 @@ function AppContent() {
 
 	const {
 		handleAddAdHoc,
+		handleStartShellInSlot,
 		spawnAdHocProcess,
+		placeProcess,
 		handleCloseProcess,
 		handleLaunchPreset,
 		handleRestartProcess,
@@ -994,7 +977,6 @@ function AppContent() {
 		workspaceId: activeWorkspaceId,
 		worktree: activeWorktree,
 		workspaceState,
-		workspaceStateRef,
 		outputPreviewBuffersRef,
 		getWorkspaceStateById,
 		createScopedWorkspaceDispatch,
@@ -1085,11 +1067,26 @@ function AppContent() {
 	const [phoneBridgeDialogOpen, setPhoneBridgeDialogOpen] = useState(false);
 	const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
 
+	const [latePaneId, setLatePaneId] = useState<string | null>(null);
+	/**
+	 * For a process that was ordered before a jump and has started after it: while
+	 * the operator is in the terminal of the jump, its pane takes neither the
+	 * selection nor the focus.
+	 */
+	const placeLateProcess = useCallback(
+		(process: ProcessSession, slotIndex?: number) => {
+			const isAtJump = isFocusAtJump();
+			if (isAtJump) setLatePaneId(process.id);
+			return placeProcess(process, slotIndex, isAtJump);
+		},
+		[placeProcess],
+	);
+
 	// Launches a single command in a new pinned terminal for the collab flow.
 	// Spawns a session, registers it as a process, and sends the command; uses a
 	// "collab: <agent>" label so the terminals are identifiable.
 	const launchCollabTerminal = useCallback(
-		async (command: string, slotIndex?: number) => {
+		async (command: string, slotIndex?: number, hasJumped?: () => boolean) => {
 			if (!activeWorktree || !activeWorkspaceId) return;
 			const targetWorkspaceId = activeWorkspaceId;
 			const targetWorktree = activeWorktree;
@@ -1130,30 +1127,17 @@ function AppContent() {
 			};
 			// An empty-slot launcher passes a slotIndex to land in THAT slot; the
 			// chrome bar omits it and auto-places (fill first empty, else promote).
-			createScopedWorkspaceDispatch(targetWorkspaceId)(
-				slotIndex === undefined
-					? {
-							type: "session/registerProcess",
-							worktreeId: targetWorktree.id,
-							process,
-						}
-					: {
-							type: "session/placeProcessInNewSlot",
-							worktreeId: targetWorktree.id,
-							process,
-							layoutId: activeSession?.terminalLayoutId ?? "1",
-							slotIndex,
-						},
-			);
+			const place = hasJumped?.() ? placeLateProcess : placeProcess;
+			if (!(await place(process, slotIndex))) return;
 			await sendInput(terminal.id, `${command}${commandSubmitKey()}`);
 		},
 		[
 			activeWorktree,
 			activeWorkspaceId,
-			activeSession,
 			createSession,
 			sendInput,
-			createScopedWorkspaceDispatch,
+			placeProcess,
+			placeLateProcess,
 		],
 	);
 
@@ -1169,15 +1153,24 @@ function AppContent() {
 	// Single-slot deferred-mount queue: a rapid second click on an empty collab is
 	// parked here while the first mount settles, then auto-mounted once a real slot
 	// frees up — or vendor-launched if the collab never becomes ready in time.
+	const hasJumpedSinceDeferRef = useRef(watchJumps());
 	const deferredMount = useDeferredMount({
 		whisperState: activeWhisperState,
 		mountInFlight: mountGuard.mountPending,
 		onReady: (provider, slot) => {
-			void launchCollabTerminal(`whisper collab mount ${provider}`, slot);
+			void launchCollabTerminal(
+				`whisper collab mount ${provider}`,
+				slot,
+				hasJumpedSinceDeferRef.current,
+			);
 			mountGuard.beginMount();
 		},
 		onTimeout: (provider, slot) => {
-			void launchCollabTerminal(providerDef(provider).binary, slot);
+			void launchCollabTerminal(
+				providerDef(provider).binary,
+				slot,
+				hasJumpedSinceDeferRef.current,
+			);
 			notifyToast("Collab init timed out — launched without collab");
 		},
 	});
@@ -1199,6 +1192,7 @@ function AppContent() {
 				deferredOccupied: deferredMount.deferredOccupied,
 			});
 			if (decision.kind === "defer") {
+				hasJumpedSinceDeferRef.current = watchJumps();
 				deferredMount.enqueue(provider, slot);
 				return;
 			}
@@ -1235,22 +1229,6 @@ function AppContent() {
 		[activeWorktree, dispatch],
 	);
 
-	const handleStartShellInSlot = useCallback(
-		async (slotIndex: number) => {
-			if (!activeWorktree || !activeSession) return;
-			const process = await spawnAdHocProcess();
-			if (!process) return; // spawn failed -> toast shown, no orphan
-			dispatch({
-				type: "session/placeProcessInNewSlot",
-				worktreeId: activeWorktree.id,
-				process,
-				layoutId: activeSession.terminalLayoutId,
-				slotIndex,
-			});
-		},
-		[activeWorktree, activeSession, spawnAdHocProcess, dispatch],
-	);
-
 	const handleSelectLayout = useCallback(
 		(layoutId: LayoutId) => {
 			if (!activeWorktree) return;
@@ -1264,6 +1242,7 @@ function AppContent() {
 		[activeWorktree, dispatch],
 	);
 
+	const terminalFocus = useTerminalFocusRequest();
 	const {
 		resetAll: resetDefaultShellEnsured,
 		forgetWorktree: forgetDefaultShellEnsuredForWorktree,
@@ -1271,33 +1250,45 @@ function AppContent() {
 		startupMode,
 		activeWorktreeId: activeWorktree?.id,
 		activeSessionProcessCount: activeSession?.processSessionIds.length ?? 0,
-		hasActiveSession: !!activeSession,
+		// One that is not opened yet has its saved terminals still to come.
+		hasActiveSession:
+			!!activeSession &&
+			!pendingSessionOf(workspaceState, activeSession.worktreeId),
 		// null while the agent-CLI probe is still loading, so the hook defers
 		// rather than racing a default shell in before detection resolves.
 		agentsAvailable:
 			agentClis === null ? null : visibleProviders(agentClis).length > 0,
-		createDefaultShell: handleAddAdHoc,
+		createDefaultShell: async () => {
+			// Then a jump has shown the session, to a floating shell of it.
+			const isJump = terminalFocus.request !== null;
+			const hasJumped = watchJumps();
+			const process = await spawnAdHocProcess();
+			if (!process) return;
+			const place = isJump || hasJumped() ? placeLateProcess : placeProcess;
+			await place(process);
+		},
 	});
 
 	const {
+		beginRequest,
 		activateWorkspace,
 		hydrateWorkspace,
 		handleLoadPath,
+		readWorktrees,
 		restoreWorkspace,
 		handleRestoreDecision,
-		recreatePersistedProcesses,
+		openSavedSession,
+		sessionsOpened,
 	} = useWorkspaceLifecycle({
 		appWorkspaces,
 		appWorkspacesRef,
-		prevActiveWorkspaceIdRef,
-		activeWorkspaceStateRef,
 		dispatchAppWorkspaces,
-		dispatch,
+		createScopedWorkspaceDispatch,
+		getWorkspaceStateById,
 		savedSnapshot,
 		savedDormantWorkspaces,
 		setSavedSnapshot,
 		setRestorePreference,
-		setPendingRestoreSessions,
 		persistRestorePreference: (preference) => {
 			void updateSettings({ restorePreference: preference });
 		},
@@ -1309,6 +1300,8 @@ function AppContent() {
 		createSession,
 		sendInput,
 		adoptSession,
+		stopSession,
+		removeSession,
 		resetDefaultShellEnsured,
 		agentResume: settings.agentResume,
 	});
@@ -1362,6 +1355,7 @@ function AppContent() {
 
 	const {
 		preview: removePreview,
+		runningLabels: removeRunningLabels,
 		error: removeError,
 		setPreview: setRemovePreview,
 		setError: setRemoveError,
@@ -1369,74 +1363,19 @@ function AppContent() {
 		open: removeDialogOpen,
 		worktreeId: removeTargetId,
 		workspaceId: activeWorkspaceId,
+		workspaceState,
 	});
 
-	async function refreshWorktreeInventory(options?: {
-		preferredSelectedWorktreeId?: string | null;
-		skipRuntimeCleanupWorktreeIds?: string[];
-	}) {
-		if (!repository || !activeWorkspaceId) return;
-		const latest = await repositoryClient.listWorktrees(activeWorkspaceId);
-		const latestIds = new Set(latest.map((worktree) => worktree.id));
-		const skipCleanupIds = new Set(
-			options?.skipRuntimeCleanupWorktreeIds ?? [],
-		);
-		const removedWorktreeIds = worktreesRef.current
-			.filter((worktree) => !latestIds.has(worktree.id))
-			.filter((worktree) => !skipCleanupIds.has(worktree.id))
-			.map((worktree) => worktree.id);
-
-		for (const removedWorktreeId of removedWorktreeIds) {
-			const removedSession =
-				workspaceStateRef.current.sessionsByWorktreeId[removedWorktreeId];
-			if (!removedSession) continue;
-			for (const processId of worktreeTerminalProcessIds(removedSession)) {
-				const process =
-					workspaceStateRef.current.processSessionsById[processId];
-				if (!process?.terminalSessionId) continue;
-				try {
-					await stopSession(process.terminalSessionId);
-				} catch {
-					// External worktree removal already invalidated the cwd; still
-					// clear the renderer's runtime copy so stale terminals disappear.
-				}
-				removeSession(process.terminalSessionId);
-			}
-		}
-
-		// Update the active workspace's worktrees list in appWorkspaces
-		if (appWorkspaces.activeWorkspaceId) {
-			const currentWs =
-				appWorkspaces.workspacesById[appWorkspaces.activeWorkspaceId];
-			if (currentWs) {
-				const reconciled = workspaceReducer(workspaceStateRef.current, {
-					type: "workspace/reconcileWorktrees",
-					worktrees: latest,
-				});
-				dispatchAppWorkspaces({
-					type: "workspace/register",
-					workspace: {
-						...currentWs,
-						worktrees: latest,
-						workspaceState: reconciled,
-					},
-				});
-				// Sync the shadow ref so subsequent dispatch() calls in this function
-				// see the reconciled state rather than the pre-reconcile snapshot.
-				activeWorkspaceStateRef.current = reconciled;
-			}
-		}
-
-		if (
-			options?.preferredSelectedWorktreeId &&
-			latestIds.has(options.preferredSelectedWorktreeId)
-		) {
-			dispatch({
-				type: "session/selectWorktree",
-				worktreeId: options.preferredSelectedWorktreeId,
-			});
-		}
-	}
+	const refreshWorktreeInventory = useWorktreeInventory({
+		activeWorkspaceId,
+		dispatchAppWorkspaces,
+		dispatch,
+		appWorkspacesRef,
+		getWorkspaceStateById,
+		readWorktrees,
+		stopSession,
+		removeSession,
+	});
 
 	const { handleRefreshChanges, handleDiscardChange, handlePushBranch } =
 		useGitActions({
@@ -1461,25 +1400,58 @@ function AppContent() {
 		onRefresh: handleRefreshChanges,
 	});
 
-	const { handleSelectSidebarWorktree, handleSelectWorktree } =
-		useWorktreeSelection({
-			activeWorkspaceId,
-			worktrees,
-			workspaceState,
-			appWorkspacesRef,
-			activeWorkspaceStateRef,
-			pendingRestoreSessions,
-			setPendingRestoreSessions,
-			dispatch,
-			activateWorkspace,
-			recreatePersistedProcesses,
-			agentResume: settings.agentResume,
-		});
+	const {
+		handleFocusWorktree,
+		handleSelectSidebarWorktree,
+		handleSelectWorktree,
+		handleSelectMainWorktree,
+		handleSelectTerminal,
+	} = useWorktreeSelection({
+		activeWorkspaceId,
+		appWorkspacesRef,
+		dispatchAppWorkspaces,
+		activeWorkspaceStateRef,
+		getWorkspaceStateById,
+		createScopedWorkspaceDispatch,
+		beginRequest,
+		activateWorkspace,
+		openSavedSession,
+		sessionsOpened,
+		listRunning,
+	});
+
+	const autoRunRows = sidebarRunsOf(useAutoRunsState());
+	const autoRunNavigation = useAutoRunNavigation({
+		rows: autoRunRows,
+		whisperStates,
+		getWorkspaceStateById,
+		selectWorktree: handleSelectSidebarWorktree,
+		selectMainWorktree: handleSelectMainWorktree,
+		selectTerminal: handleSelectTerminal,
+		dispatchTo: createScopedWorkspaceDispatch,
+		workAreaWidth,
+		requestTerminalFocus: terminalFocus.requestTerminalFocus,
+		openRunInOverlay: openRunInInsights,
+		closeInsights: () => {
+			// The sheet would show the note of the session gone to, and its focus
+			// trap would keep the focus.
+			setNoteSheetOpen(false);
+			// One that did not get to its workspace would begin now.
+			setPendingRename(null);
+			closeInsights();
+		},
+		showError: (message) => {
+			// The screens before a workspace is open have no toasts.
+			if (!notifyToast(message)) setError(message);
+		},
+	});
+	isAutoRunWorktreeRef.current = autoRunNavigation.isAutoRunWorktree;
 
 	const { handleConfirmCreateWorktree, handleConfirmRemoveWorktree } =
 		useWorktreeActions({
 			workspaceId: activeWorkspaceId,
-			workspaceStateRef,
+			getWorkspaceStateById,
+			createScopedWorkspaceDispatch,
 			createPreview,
 			createName,
 			createBaseBranch: selectedBaseBranch,
@@ -1496,7 +1468,6 @@ function AppContent() {
 			setRemoveTargetId,
 			setRemovePreview,
 			setRemoveError,
-			dispatch,
 			stopSession,
 			removeSession,
 			forgetDefaultShellEnsuredForWorktree,
@@ -1600,13 +1571,6 @@ function AppContent() {
 	const refreshChanges = useCallback(() => {
 		if (activeWorktree) setRefreshKey((k) => k + 1);
 	}, [activeWorktree?.id]);
-	// handleSelectWorktree's identity churns each render while no workspace is
-	// active (worktrees defaults to a fresh []), so read it from a ref to keep
-	// selectAdjacentWorktree — and thus the cycle command memo — referentially
-	// stable. Otherwise useRegisterCommands' setVersion would re-fire every
-	// render and spin into an infinite update loop.
-	const handleSelectWorktreeRef = useRef(handleSelectWorktree);
-	handleSelectWorktreeRef.current = handleSelectWorktree;
 	const selectAdjacentWorktree = useCallback(
 		(direction: "next" | "prev"): boolean => {
 			const wts = worktreesRef.current;
@@ -1620,10 +1584,10 @@ function AppContent() {
 					: (idx - 1 + wts.length) % wts.length;
 			const nextId = wts[nextIdx]?.id;
 			if (!nextId) return false;
-			void handleSelectWorktreeRef.current(nextId);
+			void handleSelectWorktree(nextId);
 			return true;
 		},
-		[],
+		[handleSelectWorktree],
 	);
 	const selectAdjacentWorkspace = useCallback(
 		(direction: "next" | "prev"): boolean => {
@@ -1638,18 +1602,10 @@ function AppContent() {
 					: (idx - 1 + order.length) % order.length;
 			const nextId = order[nextIdx];
 			if (!nextId) return false;
-			if (!hasInlineEditorsRegistered()) {
-				void activateWorkspace(nextId);
-				return true;
-			}
-			void (async () => {
-				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return;
-				void activateWorkspace(nextId);
-			})();
+			void activateWorkspace(nextId);
 			return true;
 		},
-		[],
+		[appWorkspacesRef, activateWorkspace],
 	);
 	const selectAdjacentTerminal = useCallback(
 		(direction: "next" | "prev"): boolean => {
@@ -2206,6 +2162,8 @@ function AppContent() {
 	// open in Changes, and the diff loader reads the same cached list.
 	const activeWorkspaceIdRef = useRef(activeWorkspaceId);
 	activeWorkspaceIdRef.current = activeWorkspaceId;
+	const workAreaWidthRef = useRef(workAreaWidth);
+	workAreaWidthRef.current = workAreaWidth;
 	const terminalLinkSeqRef = useRef(0);
 	const handleOpenTerminalLink = useCallback(
 		async (target: TerminalLinkTarget) => {
@@ -2213,11 +2171,16 @@ function AppContent() {
 			const worktreeId = workspaceStateRef.current.selectedWorktreeId;
 			if (!workspaceId || !worktreeId) return;
 			const seq = ++terminalLinkSeqRef.current;
+			const hasJumped = watchJumps();
 			const subjectNow = () =>
 				viewerSubjectKey(
 					workspaceStateRef.current.sessionsByWorktreeId[worktreeId],
 				);
 			const subjectAtClick = subjectNow();
+			const wouldCoverJump = () =>
+				isTooNarrowToSplit(workAreaWidthRef.current) &&
+				hasJumped() &&
+				isFocusAtJump();
 			let changedFiles: GitChange[];
 			let summary: GitSummary | null = null;
 			try {
@@ -2229,11 +2192,13 @@ function AppContent() {
 						?.changedFiles ?? [];
 			}
 			// A newer click, another selection or a worktree switch made during
-			// the read wins over this one.
+			// the read wins over this one, and so does a jump whose terminal the
+			// view would cover.
 			const superseded =
 				seq !== terminalLinkSeqRef.current ||
 				workspaceStateRef.current.selectedWorktreeId !== worktreeId ||
-				subjectNow() !== subjectAtClick;
+				subjectNow() !== subjectAtClick ||
+				wouldCoverJump();
 			if (summary) {
 				dispatch({
 					type: "session/cacheGitSummarySuccess",
@@ -2245,7 +2210,7 @@ function AppContent() {
 			// The gate runs after the read so the open follows its answer with no
 			// wait in between: text typed during the read is still asked about.
 			await guardSubjectChange(() => {
-				if (seq !== terminalLinkSeqRef.current) return;
+				if (seq !== terminalLinkSeqRef.current || wouldCoverJump()) return;
 				dispatch({
 					type: "session/openTerminalLink",
 					worktreeId,
@@ -2260,7 +2225,7 @@ function AppContent() {
 	);
 
 	const { handleRemoveWorkspace } = useWorkspaceRemoval({
-		appWorkspaces,
+		appWorkspacesRef,
 		dispatchAppWorkspaces,
 		stopSession,
 		removeSession,
@@ -2399,6 +2364,9 @@ function AppContent() {
 			})),
 	);
 
+	const markedWorkspaces = applyAutoRuns(sidebarWorkspaces, autoRunRows);
+	describeAutoRunRows(displayedAttentionSnapshot, markedWorkspaces);
+
 	// Stable identity for the freshly-rebuilt displayed-attention snapshot so
 	// the resolution effect only runs when the displayed values actually move,
 	// not on every unrelated re-render.
@@ -2435,9 +2403,8 @@ function AppContent() {
 				session: WorktreeSession;
 				processSessionsById: Record<string, ProcessSession>;
 			}[] = [];
-			for (const wsId of appWorkspacesRef.current.workspaceOrder) {
-				const state =
-					appWorkspacesRef.current.workspacesById[wsId]?.workspaceState;
+			for (const wsId of appWorkspaces.workspaceOrder) {
+				const state = appWorkspaces.workspacesById[wsId]?.workspaceState;
 				if (!state) continue;
 				for (const [worktreeId, session] of Object.entries(
 					state.sessionsByWorktreeId,
@@ -2461,28 +2428,23 @@ function AppContent() {
 		// Republish on: real attention movement (the existing `displayedAttentionKey`
 		// content hash), app readiness (`startupMode`), AND focus change
 		// (`focusedWorktreeId`) — the focus marker / summary must follow the selected
-		// worktree even when no attention value moved.
+		// worktree even when no attention value moved. A marked row's displayed
+		// value hides a dropped workflow reason, hence `clearedReasons`.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [displayedAttentionKey, startupMode, focusedWorktreeId]);
+	}, [
+		displayedAttentionKey,
+		startupMode,
+		focusedWorktreeId,
+		autoRunNavigation.clearedReasons,
+	]);
 
-	useEffect(() => {
-		return pluginsClient.onSamanthaFocusWorktree(({ worktreeId }) => {
-			const wsId = findWorkspaceForWorktree(
-				appWorkspacesRef.current,
-				worktreeId,
-			);
-			if (!wsId) return; // not a worktree we own — best-effort no-op
-			if (wsId !== appWorkspacesRef.current.activeWorkspaceId) {
-				dispatchAppWorkspaces({ type: "workspace/select", workspaceId: wsId });
-			}
-			createScopedWorkspaceDispatch(wsId)({
-				type: "session/selectWorktree",
-				worktreeId,
-			});
-		});
-		// Stable refs; subscribe once.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
+	useEffect(
+		() =>
+			pluginsClient.onSamanthaFocusWorktree(({ worktreeId }) =>
+				handleFocusWorktree(worktreeId),
+			),
+		[handleFocusWorktree],
+	);
 
 	const onboarding = useOnboarding({
 		sessionViewMounted: startupMode === "ready" && Boolean(repository),
@@ -2494,6 +2456,7 @@ function AppContent() {
 				<section className="shell-panel shell-setup-panel">
 					<h1 className="shell-setup-title">{PRODUCT_NAME}</h1>
 					<p className="shell-empty-state">Loading workspace…</p>
+					{error && <p className="shell-error">Error: {error}</p>}
 				</section>
 			</main>
 		);
@@ -2506,6 +2469,7 @@ function AppContent() {
 					repositoryPath={savedSnapshot.repositoryPath}
 					onDecide={handleRestoreDecision}
 				/>
+				{error && <p className="shell-error">Error: {error}</p>}
 			</main>
 		);
 	}
@@ -2548,7 +2512,8 @@ function AppContent() {
 						}}
 					>
 						<SidebarPanel
-							sidebarWorkspaces={sidebarWorkspaces}
+							sidebarWorkspaces={markedWorkspaces}
+							onOpenAutoRun={autoRunNavigation.openRun}
 							sidebarCollapsed={sidebarCollapsed}
 							setSidebarCollapsed={setSidebarCollapsed}
 							handleSidebarResizeStart={handleSidebarResizeStart}
@@ -2563,12 +2528,20 @@ function AppContent() {
 								setRemoveDialogOpen(true);
 							}}
 							activateWorkspace={activateWorkspace}
-							handleSelectSidebarWorktree={handleSelectSidebarWorktree}
+							handleSelectSidebarWorktree={autoRunNavigation.selectRow}
 							handleRemoveWorkspace={handleRemoveWorkspace}
 							onOpenWorkflowDetail={(workspaceId, worktreeId) =>
 								setWorkflowDetailTarget({ workspaceId, worktreeId })
 							}
 							dispatch={dispatch}
+							// A jump can leave the workspace while the title is typed.
+							renameSession={(workspaceId, worktreeId, title) =>
+								createScopedWorkspaceDispatch(workspaceId)({
+									type: "session/setTitle",
+									worktreeId,
+									title,
+								})
+							}
 							collapsedWorkspaceIds={collapsedWorkspaceIds}
 							onToggleWorkspaceCollapsed={toggleWorkspaceCollapsed}
 							palette={palette}
@@ -2689,6 +2662,8 @@ function AppContent() {
 												onMinimize={handleMinimizeFloatingShell}
 												onPin={handlePinFloatingShell}
 												onClose={handleCloseFloatingShell}
+												focusRequest={terminalFocus.request}
+												onFocusRequestDone={terminalFocus.done}
 												onTitleChange={(title) => {
 													const nextLabel = normalizeTerminalTitle(title);
 													if (!nextLabel) return;
@@ -2802,6 +2777,9 @@ function AppContent() {
 															}
 															slotProcessIds={wsSlotProcessIds}
 															terminalFocusSignal={terminalFocusSignal}
+															latePaneId={latePaneId}
+															focusRequest={terminalFocus.request}
+															onFocusRequestDone={terminalFocus.done}
 															whisperState={
 																wsActiveWorktree
 																	? whisperStates.get(wsActiveWorktree.id)
@@ -3008,6 +2986,7 @@ function AppContent() {
 									onClose={closeInsights}
 									onDetach={handleInsightsDetach}
 									onOpenSettings={() => setSettingsDialogOpen(true)}
+									onOpenPlugins={openPlugins}
 								/>
 							)}
 						</section>
@@ -3050,13 +3029,12 @@ function AppContent() {
 						removeDialogOpen={removeDialogOpen}
 						setRemoveDialogOpen={setRemoveDialogOpen}
 						removePreview={removePreview}
+						removeRunningLabels={removeRunningLabels}
 						removeError={removeError}
 						removeBusy={removeBusy}
-						removeTargetId={removeTargetId}
 						setRemoveTargetId={setRemoveTargetId}
 						confirmedDirtyRemoval={confirmedDirtyRemoval}
 						setConfirmedDirtyRemoval={setConfirmedDirtyRemoval}
-						workspaceState={workspaceState}
 						handleConfirmRemoveWorktree={handleConfirmRemoveWorktree}
 						discardPath={discardPath}
 						setDiscardPath={setDiscardPath}

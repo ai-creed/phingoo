@@ -16,6 +16,7 @@ import type { RemoteStatus } from "../../../../shared/models/git-remote-status.j
 import { MarkdownPreviewModal } from "../../viewer/components/MarkdownPreviewModal";
 import { ForcePushDialog } from "../components/ForcePushDialog";
 import { git } from "../../../lib/desktop-client";
+import { watchJumps } from "../../../lib/last-jump";
 
 type Props = {
 	workspaceId: string;
@@ -213,6 +214,12 @@ export function CommitList({
 														if (!activeDetail) return;
 														// Lazy-fetch the modified blob at the commit for
 														// the preview override.
+														const hasJumped = watchJumps();
+														const show = (content: string) => {
+															// It would cover what the jump has gone to.
+															if (hasJumped()) return;
+															setPreviewState({ path: file.path, content });
+														};
 														void git
 															.readCommitFileDiff(
 																workspaceId,
@@ -220,18 +227,8 @@ export function CommitList({
 																activeDetail.sha,
 																file,
 															)
-															.then((diff) => {
-																setPreviewState({
-																	path: file.path,
-																	content: diff.modifiedContent,
-																});
-															})
-															.catch(() => {
-																setPreviewState({
-																	path: file.path,
-																	content: "",
-																});
-															});
+															.then((diff) => show(diff.modifiedContent))
+															.catch(() => show(""));
 													}}
 												>
 													Preview

@@ -28,6 +28,7 @@ import {
 	ensureReviewOverlayOpen,
 	ensureReviewRailOpen,
 } from "./helpers/review-overlay";
+import { ensureViewerClosed } from "./helpers/companion";
 import type { ReviewComment } from "../../shared/models/review-comment";
 
 let app: ElectronApplication | undefined;
@@ -825,5 +826,26 @@ test.describe.serial("Review comments — inline UX", () => {
 				timeout: 10_000,
 			})
 			.not.toBe(before);
+	});
+
+	test("the unsaved edit of a comment is still there after the viewer was closed", async () => {
+		test.setTimeout(120_000);
+		await openIndexTsDiff();
+		await focusAnOpenThread();
+		await page.keyboard.press("e");
+		const field = page.locator(
+			'.shell-inline-thread[data-state="editing"]:not([data-draft="true"]) .shell-inline-thread__textarea',
+		);
+		await expect(field).toBeFocused();
+		const saved = await field.inputValue();
+		await field.fill(`${saved}, reworded`);
+
+		await ensureViewerClosed(page);
+		await openIndexTsDiff();
+
+		await expect(field).toHaveValue(`${saved}, reworded`);
+		await field.fill(saved);
+		await page.keyboard.press("Escape");
+		await expect(field).toHaveCount(0);
 	});
 });

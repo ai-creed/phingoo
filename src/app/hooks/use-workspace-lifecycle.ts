@@ -1,6 +1,14 @@
-import { useCallback } from "react";
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import type { Dispatch, SetStateAction } from "react";
+import type { AppWorkspace } from "../../../shared/models/app-workspace";
 import type {
+	PersistedProcessSession,
 	PersistedSavedWorkspace,
 	PersistedWorkspaceStateV2,
 	PersistedWorktreeSession,
@@ -17,58 +25,66 @@ import {
 	workspace,
 } from "../../lib/desktop-client";
 import {
-	buildWorktreeIdRebaseMapping,
-	rebaseSnapshotPaths,
-	reconcileSnapshotToWorktrees,
+	folderOf,
+	keepsRoot,
+	knownRepository,
+	leadsElsewhere,
+	movedMainId,
+	movedWorktreeIds,
+	relocateSnapshot,
+	savedRepository,
 	shouldReattachSnapshot,
-	splitPendingRestores,
-	type PendingRestoreEntry,
 } from "../../features/workspace/logic/workspace-persistence";
 import {
+	createWorkspaceRoots,
+	type RegisteredRepository,
+} from "../../features/workspace/logic/workspace-roots";
+import {
 	createWorkspaceState,
+	panesOf,
+	pendingSessionOf,
+	unopenedWithoutWorktree,
 	workspaceReducer,
-	type WorkspaceAction,
 	type WorkspaceState,
 } from "../../features/workspace/logic/workspace-state";
-import type {
-	AppWorkspacesAction,
-	AppWorkspacesState,
-} from "../../features/workspace/logic/app-workspaces-state";
 import { commandSubmitKey } from "../../lib/command-submit-key";
+import { watchJumps } from "../../lib/last-jump";
 import { describeRepositoryLoadError } from "../../features/repository/describe-repository-load-error";
+import {
+	discardPanes,
+	discardTerminal,
+} from "../../features/terminals/logic/discard-terminal";
+import { claimPane } from "../../features/terminals/logic/pane-claims";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
+import {
+	announceMovedWorktrees,
+	hasDirtyInlineEditors,
+	hasInlineEditorsRegistered,
+	runInlineEditorDirtyGate,
+} from "../../features/viewer/inline-editor-registry";
 import { logBindingChange } from "../logging/log-binding-change";
 import type { AgentResumeMode } from "../../../shared/models/persisted-settings";
 import {
 	AGENT_BINARIES,
 	validateResumeCommand,
 } from "../../../shared/models/resume-command";
+import type { UseActiveWorkspace } from "./use-active-workspace";
 
 type StartupMode = "loading" | "prompt" | "ready";
 
-type ActivationResult = {
-	workspaceId: string;
-	worktrees: Worktree[];
-	workspaceState: WorkspaceState;
-};
-
-type Options = {
-	// Workspace registry + shadow refs
-	appWorkspaces: AppWorkspacesState;
-	appWorkspacesRef: MutableRefObject<AppWorkspacesState>;
-	prevActiveWorkspaceIdRef: MutableRefObject<string | null>;
-	activeWorkspaceStateRef: MutableRefObject<WorkspaceState>;
-	dispatchAppWorkspaces: (action: AppWorkspacesAction) => void;
-	dispatch: (action: WorkspaceAction) => void;
-
+type Options = Pick<
+	UseActiveWorkspace,
+	| "appWorkspaces"
+	| "appWorkspacesRef"
+	| "dispatchAppWorkspaces"
+	| "createScopedWorkspaceDispatch"
+	| "getWorkspaceStateById"
+> & {
 	// Saved-snapshot / restore state
 	savedSnapshot: WorkspaceSnapshot | null;
 	savedDormantWorkspaces: PersistedSavedWorkspace[];
 	setSavedSnapshot: Dispatch<SetStateAction<WorkspaceSnapshot | null>>;
 	setRestorePreference: Dispatch<SetStateAction<RestorePreference>>;
-	setPendingRestoreSessions: Dispatch<
-		SetStateAction<Record<string, PendingRestoreEntry>>
-	>;
 	// Settings-store write-through (Task 4): called whenever the user makes a
 	// new restore-preference decision, alongside the existing legacy
 	// workspace-state write, so the settings store stays authoritative for the
@@ -90,30 +106,64 @@ type Options = {
 	) => Promise<TerminalSession>;
 	sendInput: (terminalSessionId: string, data: string) => Promise<void>;
 	adoptSession: (session: TerminalSession) => void;
+	stopSession: (terminalSessionId: string) => Promise<void>;
+	removeSession: (terminalSessionId: string) => void;
 
 	// Default-shell housekeeping (from useDefaultShellOnEmptyWorktree)
 	resetDefaultShellEnsured: () => void;
 
-	// Task 13: agent-resume setting, read once via useSettings() and threaded
-	// through so every internal recreatePersistedProcesses call site (activate,
-	// load-path, restore) shares the same current value without each needing
-	// its own useSettings() call.
+	// Task 13: agent-resume setting, for every saved terminal that is reopened.
 	agentResume: AgentResumeMode;
 };
 
+/**
+ * Finds what to select in a loaded workspace, and returns the step that selects
+ * it as the workspace is shown. Throws if it is not there. It is also asked
+ * before the operator is: a question about edits needs somewhere to go.
+ */
+type SelectStep = (workspaceId: string) => () => void;
+
 export type UseWorkspaceLifecycle = {
-	activateWorkspace: (workspaceId: string) => Promise<ActivationResult | null>;
+	/**
+	 * Begins a request of the operator to see something, which ends any earlier
+	 * one that still waits for its workspace to load. The result tells whether it
+	 * is still the latest. Nothing else ends a request, also not a change of the
+	 * screen: a creation, a removal or a refresh is not a choice.
+	 */
+	beginRequest: () => () => boolean;
+	/**
+	 * The way to a workspace: loads it if need be, asks about unsaved edits and
+	 * shows it. Resolves to the id it is registered under by then, or to null when
+	 * it is not shown: the operator canceled or asked for something else
+	 * meanwhile, or it is gone. What `select` has to know by then is looked up in
+	 * `prepare`, once the workspace is loaded and before the operator is asked.
+	 */
+	activateWorkspace: (
+		workspaceId: string,
+		select?: SelectStep,
+		prepare?: (workspaceId: string) => Promise<void>,
+	) => Promise<string | null>;
 	/**
 	 * Hydrate a dormant workspace in the background WITHOUT selecting it: opens
 	 * the repository, restores its snapshot into a fresh workspace state, and
 	 * registers it with `hydrationState: "inactiveLive"`. Every saved worktree
-	 * session (including the snapshot's selected one) is added to the pending
-	 * restore map so terminals stay lazy until the user first visits a worktree.
+	 * session (including the snapshot's selected one) stays pending, so terminals
+	 * stay lazy until the user first visits a worktree.
 	 * Resolves `true` when the workspace ends hydrated (or already was), `false`
 	 * on load error (the target is re-registered `dormant` with a `loadError`).
 	 */
 	hydrateWorkspace: (workspaceId: string) => Promise<boolean>;
 	handleLoadPath: (path: string) => Promise<void>;
+	/**
+	 * What git lists for a workspace, to bring a loaded one in line with. If its
+	 * repository is not where its sessions are, they go along first: applied to
+	 * the old ones, the list would end them. Otherwise this opens nothing.
+	 */
+	readWorktrees: (workspaceId: string) => Promise<{
+		worktrees: Worktree[];
+		/** All that git names, if a session depends on it, else none. */
+		namedIds: string[];
+	}>;
 	restoreWorkspace: (
 		snapshot: WorkspaceSnapshot,
 		nextPreference: RestorePreference,
@@ -123,49 +173,89 @@ export type UseWorkspaceLifecycle = {
 		shouldRestore: boolean;
 		rememberChoice: boolean;
 	}) => Promise<void>;
-	recreatePersistedProcesses: (
-		worktree: Worktree,
-		sessionSnapshot: PersistedWorktreeSession,
-		targetWorkspaceId: string,
-		agentResume: AgentResumeMode,
-		dispatchFn?: (action: WorkspaceAction) => void,
+	/**
+	 * Opens a saved session if that is still to be done: its content at once, its
+	 * terminals by the time this resolves. A session on the screen is opened by
+	 * itself; this is for those who cannot wait for the render. A caller that
+	 * knows what runs there passes it: `running` is taken over at once, without
+	 * another look-up.
+	 */
+	openSavedSession: (
+		workspaceId: string,
+		worktreeId: string,
+		running?: TerminalSession[],
 	) => Promise<void>;
+	/**
+	 * Waits until the sessions that are being opened, if any, have taken over what
+	 * runs in them. The shells that they start anew can take much longer.
+	 */
+	sessionsOpened: (workspaceId: string) => Promise<void>;
 };
 
-/**
- * Tags a `worktreeId -> session` restore map with the id of the owning
- * workspace, so the persist path can route each pending session back into the
- * correct workspace snapshot (spec §4.4) — even for non-active workspaces.
- */
-function tagPendingEntries(
-	workspaceId: string,
-	byWorktreeId: Record<string, PersistedWorktreeSession>,
-): Record<string, PendingRestoreEntry> {
-	const tagged: Record<string, PendingRestoreEntry> = {};
-	for (const [worktreeId, session] of Object.entries(byWorktreeId)) {
-		tagged[worktreeId] = { workspaceId, session };
+type ClaimedPane = {
+	process: PersistedProcessSession;
+	/** Not any more once the operator has closed or restarted it. */
+	isMine: () => boolean;
+};
+
+type OpenedRepository = RegisteredRepository & { worktrees: Worktree[] };
+
+/** What was restored, if anything was saved. Undefined: nothing was registered. */
+type Restored = WorkspaceSnapshot | null | undefined;
+type Loaded = { workspaceId: string; restored: Restored };
+
+async function rebaseReviewComments(movedIds: Record<string, string>) {
+	if (Object.keys(movedIds).length === 0) return;
+	try {
+		await reviewComments.rebaseWorktreeIds(movedIds);
+	} catch (err) {
+		console.warn("[review] rebase IPC failed", err);
 	}
-	return tagged;
 }
 
-/**
- * Drops every pending entry owned by `workspaceId`, preserving entries
- * belonging to other workspaces untouched. A (re)load of one workspace must
- * only ever replace THAT workspace's slice of the pending map — the map is
- * shared across the whole registry (background hydration populates entries
- * for workspaces other than the one currently loading), so a full
- * replace/clear here would silently drop other workspaces' unvisited
- * sessions, and their next persist write would serialize placeholder state.
- */
-function prunePendingForWorkspace(
-	prev: Record<string, PendingRestoreEntry>,
-	workspaceId: string,
-): Record<string, PendingRestoreEntry> {
-	const pruned: Record<string, PendingRestoreEntry> = {};
-	for (const [worktreeId, entry] of Object.entries(prev)) {
-		if (entry.workspaceId !== workspaceId) pruned[worktreeId] = entry;
+/** What was saved of a repository, moved to the folder it is opened in now. */
+async function restoreInto(
+	{ workspaceId, repository, worktrees }: OpenedRepository,
+	original: WorkspaceSnapshot | null | undefined,
+	isSameWorkspace: boolean,
+): Promise<{ snapshot: WorkspaceSnapshot | null; state: WorkspaceState }> {
+	const fresh = createWorkspaceState(worktrees);
+	if (!original) return { snapshot: null, state: fresh };
+
+	const { snapshot: relocated, movedIds } = relocateSnapshot(
+		original,
+		repository,
+		worktrees,
+		isSameWorkspace,
+	);
+	const snapshot = { ...relocated, repoId: repository.repoId };
+	await rebaseReviewComments(movedIds);
+	const state = workspaceReducer(fresh, {
+		type: "workspace/restoreSnapshot",
+		worktrees,
+		snapshot,
+		workspaceId,
+	});
+	return { snapshot, state };
+}
+
+/** What to say about a workspace that was found again by its new path. */
+function recoveryWarning(
+	{ repository, worktrees }: OpenedRepository,
+	{ selectedWorktreeId, worktreeSessions }: WorkspaceSnapshot,
+): string | null {
+	if (!selectedWorktreeId) return null;
+	const degradedNote = !repository.repoId
+		? " Repository identity could not be verified — future recovery will rely on folder name matching."
+		: "";
+	if (!worktrees.some(({ id }) => id === selectedWorktreeId)) {
+		return `Recovered the previous workspace, but the selected worktree is no longer available.${degradedNote}`;
 	}
-	return pruned;
+	return worktreeSessions.some(
+		({ worktreeId }) => worktreeId === selectedWorktreeId,
+	)
+		? `Recovered your previous workspace after the repository path changed.${degradedNote}`
+		: null;
 }
 
 /**
@@ -181,15 +271,13 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	const {
 		appWorkspaces,
 		appWorkspacesRef,
-		prevActiveWorkspaceIdRef,
-		activeWorkspaceStateRef,
 		dispatchAppWorkspaces,
-		dispatch,
+		createScopedWorkspaceDispatch,
+		getWorkspaceStateById,
 		savedSnapshot,
 		savedDormantWorkspaces,
 		setSavedSnapshot,
 		setRestorePreference,
-		setPendingRestoreSessions,
 		persistRestorePreference,
 		setStartupMode,
 		setStartupError,
@@ -199,158 +287,204 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 		createSession,
 		sendInput,
 		adoptSession,
+		stopSession,
+		removeSession,
 		resetDefaultShellEnsured,
-		agentResume: agentResumeSetting,
+		agentResume,
 	} = options;
 
-	const recreatePersistedProcesses = useCallback(
+	/** Resolves to the panes whose terminal does not run any more. */
+	const takeOverTerminals = useCallback(
 		async (
-			worktree: Worktree,
 			sessionSnapshot: PersistedWorktreeSession,
 			targetWorkspaceId: string,
-			agentResume: AgentResumeMode,
-			dispatchFn: (action: WorkspaceAction) => void = dispatch,
-		) => {
-			let liveSessions: Map<string, TerminalSession> = new Map();
-			try {
-				void logRendererShellEvent({
-					event: "renderer-reconnect-list-start",
-					windowId: null,
-					data: { targetWorkspaceId },
+			running?: TerminalSession[],
+		): Promise<ClaimedPane[]> => {
+			// Not the selected workspace's: the operator can leave meanwhile.
+			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
+			const hasPane = ({ id }: PersistedProcessSession) =>
+				!!getWorkspaceStateById(targetWorkspaceId)?.processSessionsById[id];
+			// The operator can close or restart a pane at any time.
+			const panes = sessionSnapshot.processSessions
+				.filter(hasPane)
+				.map((process) => {
+					const isClaimed = claimPane(process.id);
+					return { process, isMine: () => isClaimed() && hasPane(process) };
 				});
-				const list = await terminals.list(targetWorkspaceId);
-				liveSessions = new Map(list.map((session) => [session.id, session]));
+			let listed = running ?? [];
+			if (!running) {
+				try {
+					void logRendererShellEvent({
+						event: "renderer-reconnect-list-start",
+						windowId: null,
+						data: { targetWorkspaceId },
+					});
+					listed = await terminals.list(targetWorkspaceId);
+					void logRendererShellEvent({
+						event: "renderer-reconnect-list-success",
+						windowId: null,
+						data: {
+							targetWorkspaceId,
+							liveBackendSessionIds: listed.map((s) => s.id),
+						},
+					});
+				} catch {
+					// Fall back to fresh creation when the backend cannot enumerate sessions.
+				}
+			}
+			const liveSessions = new Map(
+				listed.map((session) => [session.id, session]),
+			);
+			const liveSessionOf = ({ terminalSessionId }: PersistedProcessSession) =>
+				terminalSessionId ? liveSessions.get(terminalSessionId) : undefined;
+
+			// All of them before anything else is waited for: an exit that is reported
+			// meanwhile only reaches a terminal that a pane names.
+			for (const { process, isMine } of panes) {
+				const liveSession = liveSessionOf(process);
+				if (!liveSession) continue;
+				if (!isMine()) {
+					void discardTerminal({ stopSession, removeSession }, liveSession.id);
+					continue;
+				}
 				void logRendererShellEvent({
-					event: "renderer-reconnect-list-success",
+					event: "renderer-reconnect-adopt",
 					windowId: null,
+					reasonKind: "system_reconnect",
+					reason: "renderer_reload",
 					data: {
-						targetWorkspaceId,
-						liveBackendSessionIds: list.map((s) => s.id),
+						terminalSessionId: liveSession.id,
+						processId: process.id,
 					},
 				});
-			} catch {
-				// Fall back to fresh creation when the backend cannot enumerate sessions.
+				void logBindingChange({
+					reasonKind: "system_reconnect",
+					reason: "renderer_reload",
+					isExpected: true,
+					expectedBecause: "renderer_reload_reconnect",
+					previousBinding: null,
+					nextBinding: {
+						terminalSessionId: liveSession.id,
+						processId: process.id,
+						targetWorkspaceId,
+					},
+				});
+				adoptSession(liveSession);
+				dispatch({
+					type: "session/replaceProcessTerminal",
+					processId: process.id,
+					terminalSessionId: liveSession.id,
+				});
+				const processStatus =
+					liveSession.status === "error"
+						? "error"
+						: liveSession.status === "exited"
+							? "exited"
+							: "running";
+				// `at` intentionally omitted: reducer falls back to lastActivityAt.
+				// Passing Date.now() here would over-retire reasons from the disconnect gap.
+				dispatch({
+					type: "session/updateProcessStatus",
+					processId: process.id,
+					status: processStatus,
+					exitCode: liveSession.exitCode,
+				});
 			}
 
-			for (const process of sessionSnapshot.processSessions) {
+			return panes.filter(({ process }) => !liveSessionOf(process));
+		},
+		[
+			createScopedWorkspaceDispatch,
+			getWorkspaceStateById,
+			adoptSession,
+			stopSession,
+			removeSession,
+		],
+	);
+
+	const startTerminals = useCallback(
+		async (
+			worktree: Worktree,
+			panes: ClaimedPane[],
+			targetWorkspaceId: string,
+		) => {
+			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
+			for (const { process, isMine } of panes) {
+				if (!isMine()) continue;
 				try {
-					const liveSession = process.terminalSessionId
-						? liveSessions.get(process.terminalSessionId)
-						: undefined;
+					void logRendererShellEvent({
+						event: "renderer-reconnect-fallback-create",
+						windowId: null,
+						reasonKind: "system_reconnect",
+						reason: "renderer_reload",
+						data: { processId: process.id, worktreeId: worktree.id },
+					});
+					const terminal = await createSession(
+						targetWorkspaceId,
+						worktree.id,
+						worktree.path,
+					);
+					if (!isMine()) {
+						await discardTerminal({ stopSession, removeSession }, terminal.id);
+						continue;
+					}
+					dispatch({
+						type: "session/replaceProcessTerminal",
+						processId: process.id,
+						terminalSessionId: terminal.id,
+					});
+					dispatch({
+						type: "session/updateProcessStatus",
+						processId: process.id,
+						status: "running",
+						exitCode: null,
+					});
 
-					if (liveSession) {
-						void logRendererShellEvent({
-							event: "renderer-reconnect-adopt",
-							windowId: null,
-							reasonKind: "system_reconnect",
-							reason: "renderer_reload",
-							data: {
-								terminalSessionId: liveSession.id,
-								processId: process.id,
-							},
-						});
-						void logBindingChange({
-							reasonKind: "system_reconnect",
-							reason: "renderer_reload",
-							isExpected: true,
-							expectedBecause: "renderer_reload_reconnect",
-							previousBinding: null,
-							nextBinding: {
-								terminalSessionId: liveSession.id,
-								processId: process.id,
-								targetWorkspaceId,
-							},
-						});
-						adoptSession(liveSession);
-						dispatchFn({
-							type: "session/replaceProcessTerminal",
-							processId: process.id,
-							terminalSessionId: liveSession.id,
-						});
-						const processStatus =
-							liveSession.status === "error"
-								? "error"
-								: liveSession.status === "exited"
-									? "exited"
-									: "running";
-						// `at` intentionally omitted: reducer falls back to lastActivityAt.
-						// Passing Date.now() here would over-retire reasons from the disconnect gap.
-						dispatchFn({
-							type: "session/updateProcessStatus",
-							processId: process.id,
-							status: processStatus,
-							exitCode: liveSession.exitCode,
-						});
-					} else {
-						void logRendererShellEvent({
-							event: "renderer-reconnect-fallback-create",
-							windowId: null,
-							reasonKind: "system_reconnect",
-							reason: "renderer_reload",
-							data: { processId: process.id, worktreeId: worktree.id },
-						});
-						const terminal = await createSession(
-							targetWorkspaceId,
-							worktree.id,
-							worktree.path,
+					// Spec §5.5: re-validate at EVERY replay point, never trust a
+					// stored handle — it may predate a validation-rule change or have
+					// been hand-edited on disk. This is one of two mandatory
+					// re-validation points; the other is the manual affordance's
+					// onClick in SessionSidebar.
+					const validatedResume =
+						process.resumeCommand &&
+						validateResumeCommand(process.resumeCommand, AGENT_BINARIES).ok
+							? process.resumeCommand
+							: null;
+
+					if (validatedResume && agentResume === "auto") {
+						// `\r` on Windows, `\n` elsewhere — see commandSubmitKey.
+						await sendInput(
+							terminal.id,
+							`${validatedResume}${commandSubmitKey()}`,
 						);
-						dispatchFn({
-							type: "session/replaceProcessTerminal",
+					} else if (validatedResume && agentResume === "manual") {
+						// Manual mode must NOT auto-launch process.command either — that
+						// would start a NEW agent conversation, and the affordance's
+						// later --resume would no longer target the pane's visible
+						// state. The shell stays bare; the affordance types the resume
+						// command on click.
+						dispatch({
+							type: "session/setResumePending",
 							processId: process.id,
-							terminalSessionId: terminal.id,
+							resumePending: true,
 						});
-						dispatchFn({
-							type: "session/updateProcessStatus",
-							processId: process.id,
-							status: "running",
-							exitCode: null,
-						});
-
-						// Spec §5.5: re-validate at EVERY replay point, never trust a
-						// stored handle — it may predate a validation-rule change or have
-						// been hand-edited on disk. This is one of two mandatory
-						// re-validation points; the other is the manual affordance's
-						// onClick in SessionSidebar.
-						const validatedResume =
-							process.resumeCommand &&
-							validateResumeCommand(process.resumeCommand, AGENT_BINARIES).ok
-								? process.resumeCommand
-								: null;
-
-						if (validatedResume && agentResume === "auto") {
-							// `\r` on Windows, `\n` elsewhere — see commandSubmitKey.
-							await sendInput(
-								terminal.id,
-								`${validatedResume}${commandSubmitKey()}`,
-							);
-						} else if (validatedResume && agentResume === "manual") {
-							// Manual mode must NOT auto-launch process.command either — that
-							// would start a NEW agent conversation, and the affordance's
-							// later --resume would no longer target the pane's visible
-							// state. The shell stays bare; the affordance types the resume
-							// command on click.
-							dispatchFn({
-								type: "session/setResumePending",
-								processId: process.id,
-								resumePending: true,
-							});
-						} else if (
-							process.command &&
-							!isRetiredLaunchCommand(process.command)
-						) {
-							// `off`, or `auto`/`manual` with no validated resume handle —
-							// today's behavior: replay the original launch command, except
-							// one saved for the removed agent, which reopens as a bare shell.
-							await sendInput(
-								terminal.id,
-								`${process.command}${commandSubmitKey()}`,
-							);
-						}
+					} else if (
+						process.command &&
+						!isRetiredLaunchCommand(process.command)
+					) {
+						// `off`, or `auto`/`manual` with no validated resume handle —
+						// today's behavior: replay the original launch command, except
+						// one saved for the removed agent, which reopens as a bare shell.
+						await sendInput(
+							terminal.id,
+							`${process.command}${commandSubmitKey()}`,
+						);
 					}
 				} catch {
+					if (!isMine()) continue;
 					// `at` intentionally omitted: reducer falls back to lastActivityAt.
 					// Passing Date.now() here would over-retire reasons from the disconnect gap.
-					dispatchFn({
+					dispatch({
 						type: "session/updateProcessStatus",
 						processId: process.id,
 						status: "error",
@@ -359,262 +493,301 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				}
 			}
 		},
-		[dispatch, adoptSession, createSession, sendInput],
+		[
+			createScopedWorkspaceDispatch,
+			createSession,
+			sendInput,
+			stopSession,
+			removeSession,
+			agentResume,
+		],
 	);
 
-	const activateWorkspace = useCallback(
-		async (workspaceId: string): Promise<ActivationResult | null> => {
-			const target = appWorkspacesRef.current.workspacesById[workspaceId];
-			if (!target) return null;
+	// The sessions that still take over their terminals, by workspace and worktree.
+	const openingsRef = useRef(new Map<string, Promise<unknown>>());
 
-			if (target.workspaceState) {
-				prevActiveWorkspaceIdRef.current = workspaceId;
-				activeWorkspaceStateRef.current = target.workspaceState;
-				dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
-				return {
-					workspaceId,
-					worktrees: target.worktrees,
-					workspaceState: target.workspaceState,
-				};
-			}
+	const openSavedSession = useCallback(
+		async (
+			workspaceId: string,
+			worktreeId: string,
+			running?: TerminalSession[],
+		) => {
+			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+			const worktree = entry?.worktrees.find(({ id }) => id === worktreeId);
+			const snapshot =
+				entry?.workspaceState &&
+				pendingSessionOf(entry.workspaceState, worktreeId);
+			const openings = openingsRef.current;
+			const key = JSON.stringify([workspaceId, worktreeId]);
+			if (!worktree || !snapshot) return;
 
-			// Dormant — hydrate it
-			const { workspaceId: openedId, repository } =
-				await workspace.openRepository(target.repository.rootPath);
-			const newWorktrees = await repositoryClient.listWorktrees(openedId);
+			createScopedWorkspaceDispatch(workspaceId)({
+				type: "session/restoreSnapshot",
+				workspaceId,
+				snapshot,
+			});
+			const opening = takeOverTerminals(snapshot, workspaceId, running);
+			openings.set(key, opening);
+			const ended = await opening;
+			if (openings.get(key) === opening) openings.delete(key);
+			await startTerminals(worktree, ended, workspaceId);
+		},
+		[
+			appWorkspacesRef,
+			createScopedWorkspaceDispatch,
+			takeOverTerminals,
+			startTerminals,
+		],
+	);
 
-			const snapshot = target.persistedSnapshot?.snapshot;
-			let nextWorkspaceState = createWorkspaceState(newWorktrees);
-			let reconciledSnapshot: WorkspaceSnapshot | null = null;
-			if (snapshot) {
-				const rebasedSnapshot = rebaseSnapshotPaths(
-					snapshot,
-					snapshot.repositoryPath,
-					repository.rootPath,
-				);
-				reconciledSnapshot = reconcileSnapshotToWorktrees(
-					rebasedSnapshot,
-					snapshot,
-					newWorktrees,
-				);
-				nextWorkspaceState = workspaceReducer(
-					createWorkspaceState(newWorktrees),
-					{
-						type: "workspace/restoreSnapshot",
-						worktrees: newWorktrees,
-						snapshot: reconciledSnapshot,
-						workspaceId: openedId,
-					},
-				);
-				const rebaseMapping = buildWorktreeIdRebaseMapping(
-					snapshot,
-					snapshot.repositoryPath,
-					repository.rootPath,
-				);
-				if (Object.keys(rebaseMapping).length > 0) {
-					try {
-						await reviewComments.rebaseWorktreeIds(rebaseMapping);
-					} catch (err) {
-						console.warn("[review] rebase IPC failed", err);
-					}
-				}
-			}
+	const sessionsOpened = useCallback(async (workspaceId: string) => {
+		await Promise.allSettled(
+			[...openingsRef.current].map(
+				([key, opening]) => JSON.parse(key)[0] === workspaceId && opening,
+			),
+		);
+	}, []);
+
+	// Whichever way a session comes on the screen. Before the paint: opening it
+	// replaces its content, so nothing may be typed into it until then.
+	useLayoutEffect(() => {
+		const { activeWorkspaceId, workspacesById } = appWorkspaces;
+		if (!activeWorkspaceId) return;
+		const state = workspacesById[activeWorkspaceId]?.workspaceState;
+		const shownId = state?.selectedWorktreeId;
+		if (shownId && pendingSessionOf(state, shownId)) {
+			void openSavedSession(activeWorkspaceId, shownId);
+		}
+	}, [appWorkspaces, openSavedSession]);
+
+	/**
+	 * Registers the workspace of an opened repository without showing it, with
+	 * its sessions as they were saved in `original`, and resolves to what it has
+	 * restored. All of them stay pending: a terminal starts when its session
+	 * comes on the screen. `entry` is its place in the sidebar, if it has one.
+	 */
+	const registerOpened = useCallback(
+		async (
+			opened: OpenedRepository,
+			original: WorkspaceSnapshot | null | undefined,
+			entry: AppWorkspace | undefined,
+		): Promise<Restored> => {
+			const { workspaceId, repository, worktrees } = opened;
+			const { state, snapshot } = await restoreInto(
+				opened,
+				original && {
+					...original,
+					// If the root has gone ahead, the ids are still those of this folder.
+					repositoryPath: entry?.sessionsRoot ?? original.repositoryPath,
+				},
+				!entry || entry.workspaceId === workspaceId,
+			);
+
+			// Loaded by other means during the awaits up to here: it may have been
+			// used since, and the saved snapshot would undo that.
+			if (getWorkspaceStateById(workspaceId)) return undefined;
+			const { workspacesById } = appWorkspacesRef.current;
+			if (entry && !workspacesById[entry.workspaceId]) return undefined;
 
 			dispatchAppWorkspaces({
 				type: "workspace/register",
 				workspace: {
-					workspaceId: openedId,
+					workspaceId,
 					repository,
-					worktrees: newWorktrees,
-					workspaceState: nextWorkspaceState,
-					persistedSnapshot: target.persistedSnapshot,
-					hydrationState: "active",
+					worktrees,
+					workspaceState: state,
+					persistedSnapshot: entry?.persistedSnapshot ?? null,
+					hydrationState: "inactiveLive",
 					loadError: null,
 				},
 			});
-			dispatchAppWorkspaces({
-				type: "workspace/select",
-				workspaceId: openedId,
-			});
-			if (openedId !== workspaceId) {
-				dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
-			}
-
-			// Prime the shadow ref so async dispatch calls during recreatePersistedProcesses
-			// see the correct initial state rather than a stale pre-render snapshot.
-			prevActiveWorkspaceIdRef.current = openedId;
-			activeWorkspaceStateRef.current = nextWorkspaceState;
-
-			if (reconciledSnapshot) {
-				const { selectedSession, pendingByWorktreeId } =
-					splitPendingRestores(reconciledSnapshot);
-				setPendingRestoreSessions((prev) => ({
-					...prunePendingForWorkspace(prev, openedId),
-					...tagPendingEntries(openedId, pendingByWorktreeId),
-				}));
-				setSavedSnapshot(reconciledSnapshot);
-				const selectedWorktree = reconciledSnapshot.selectedWorktreeId
-					? (newWorktrees.find(
-							(wt) => wt.id === reconciledSnapshot!.selectedWorktreeId,
-						) ?? null)
-					: null;
-				if (selectedWorktree && selectedSession) {
-					// Build a scoped dispatch pinned to openedId. If the user switches
-					// workspace before recreatePersistedProcesses finishes, the global
-					// dispatch() would follow prevActiveWorkspaceIdRef.current (now pointing
-					// at the new active workspace). The scoped dispatch bypasses that ref so
-					// late loop iterations still write to the workspace being hydrated.
-					const capturedId = openedId;
-					const localShadow = { current: nextWorkspaceState };
-					const scopedDispatch = (action: WorkspaceAction) => {
-						localShadow.current = workspaceReducer(localShadow.current, action);
-						dispatchAppWorkspaces({
-							type: "workspace/updateWorkspaceState",
-							workspaceId: capturedId,
-							workspaceState: localShadow.current,
-						});
-					};
-					await recreatePersistedProcesses(
-						selectedWorktree,
-						selectedSession,
-						openedId,
-						agentResumeSetting,
-						scopedDispatch,
-					);
+			if (entry && entry.workspaceId !== workspaceId) {
+				// Removing the selected one would show a third workspace instead.
+				if (appWorkspacesRef.current.activeWorkspaceId === entry.workspaceId) {
+					dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
 				}
+				dispatchAppWorkspaces({
+					type: "workspace/remove",
+					workspaceId: entry.workspaceId,
+				});
 			}
-
-			return {
-				workspaceId: openedId,
-				worktrees: newWorktrees,
-				workspaceState: nextWorkspaceState,
-			};
+			return snapshot;
 		},
-		[
-			appWorkspacesRef,
-			prevActiveWorkspaceIdRef,
-			activeWorkspaceStateRef,
-			dispatchAppWorkspaces,
-			setPendingRestoreSessions,
-			setSavedSnapshot,
-			recreatePersistedProcesses,
-			agentResumeSetting,
-		],
+		[appWorkspacesRef, dispatchAppWorkspaces, getWorkspaceStateById],
+	);
+
+	// Every opening goes through here.
+	const [roots] = useState(() =>
+		createWorkspaceRoots({
+			openRepository: (path) => workspace.openRepository(path),
+			entryOf: (id) => appWorkspacesRef.current.workspacesById[id],
+			setRoot: (workspaceId, repository) =>
+				dispatchAppWorkspaces({
+					type: "workspace/setRoot",
+					workspaceId,
+					repository,
+				}),
+		}),
+	);
+
+	// Why a workspace cannot follow its folder at present. This lasts, so it is
+	// said once and not with every refresh.
+	const blockedRef = useRef(new Map<string, string>());
+
+	const block = useCallback(
+		(workspaceId: string, message: string) => {
+			if (blockedRef.current.get(workspaceId) !== message) {
+				blockedRef.current.set(workspaceId, message);
+				setRestoreWarning(message);
+			}
+			return new Error(message);
+		},
+		[setRestoreWarning],
+	);
+
+	const unblock = useCallback(
+		(workspaceId: string) => {
+			const message = blockedRef.current.get(workspaceId);
+			if (!message) return;
+			blockedRef.current.delete(workspaceId);
+			setRestoreWarning((shown) => (shown === message ? null : shown));
+		},
+		[setRestoreWarning],
+	);
+
+	useEffect(() => {
+		for (const workspaceId of [...blockedRef.current.keys()]) {
+			if (!appWorkspaces.workspacesById[workspaceId]) unblock(workspaceId);
+		}
+	}, [appWorkspaces, unblock]);
+
+	const blockElsewhere = useCallback(
+		({ workspaceId, repository }: AppWorkspace) =>
+			block(
+				workspaceId,
+				`"${repository.rootPath}" now leads to another repository, so the sessions of the former one wait. Lead it back there, or add the folder of the former one itself.`,
+			),
+		[block],
+	);
+
+	// The loads that are running, by the workspace they were asked for. Each
+	// restores the saved sessions, so whoever comes second waits for the first.
+	const loadsRef = useRef(new Map<string, Promise<Loaded>>());
+
+	const loadWorkspace = useCallback(
+		(target: AppWorkspace): Promise<Loaded> => {
+			const { workspaceId } = target;
+			const running = loadsRef.current.get(workspaceId);
+			if (running) return running;
+			const known = knownRepository(target);
+			const load = roots.openSaved(known, async (opened) => {
+				if (leadsElsewhere(known, opened.repository)) {
+					throw blockElsewhere(target);
+				}
+				const worktrees = await repositoryClient.listWorktrees(
+					opened.workspaceId,
+				);
+				const restored = await registerOpened(
+					{ ...opened, worktrees },
+					target.persistedSnapshot?.snapshot,
+					target,
+				);
+				unblock(workspaceId);
+				return { workspaceId: opened.workspaceId, restored };
+			});
+			const loading = load.finally(() => loadsRef.current.delete(workspaceId));
+			loadsRef.current.set(workspaceId, loading);
+			return loading;
+		},
+		[roots, registerOpened, blockElsewhere, unblock],
+	);
+
+	/** After something that the operator has loaded, not the background. */
+	const noteLoaded = useCallback(
+		(restored: Restored) => {
+			if (restored) setSavedSnapshot(restored);
+			else if (restored === null) resetDefaultShellEnsured();
+		},
+		[setSavedSnapshot, resetDefaultShellEnsured],
+	);
+
+	const requestRef = useRef(0);
+
+	const beginRequest = useCallback(() => {
+		const request = ++requestRef.current;
+		return () => request === requestRef.current;
+	}, []);
+
+	/**
+	 * Shows a loaded workspace, once it is settled what happens to unsaved edits
+	 * in what it replaces. Nothing is waited for after the answer, and `select`
+	 * runs in the same step, so no other session of it comes on the screen.
+	 */
+	const showWorkspace = useCallback(
+		async (workspaceId: string, select?: SelectStep): Promise<boolean> => {
+			if (!appWorkspacesRef.current.workspacesById[workspaceId]) return false;
+			select?.(workspaceId);
+			const isShown =
+				workspaceId === appWorkspacesRef.current.activeWorkspaceId;
+			// Only awaited with an editor mounted: otherwise the click's updates
+			// would no longer be rendered in one go.
+			if ((select || !isShown) && hasInlineEditorsRegistered()) {
+				const gate = await runInlineEditorDirtyGate();
+				if (gate === "cancel") return false;
+			}
+			if (!appWorkspacesRef.current.workspacesById[workspaceId]) return false;
+			select?.(workspaceId)();
+			dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
+			return true;
+		},
+		[appWorkspacesRef, dispatchAppWorkspaces],
+	);
+
+	const activateWorkspace = useCallback(
+		async (
+			workspaceId: string,
+			select?: SelectStep,
+			prepare?: (workspaceId: string) => Promise<void>,
+		): Promise<string | null> => {
+			const isWanted = beginRequest();
+			const target = appWorkspacesRef.current.workspacesById[workspaceId];
+			if (!target) return null;
+			let shownId = workspaceId;
+			if (!target.workspaceState) {
+				const loaded = await loadWorkspace(target);
+				noteLoaded(loaded.restored);
+				if (!isWanted()) return null;
+				shownId = loaded.workspaceId;
+			}
+			if (prepare) {
+				await prepare(shownId);
+				if (!isWanted()) return null;
+			}
+			return (await showWorkspace(shownId, select)) ? shownId : null;
+		},
+		[appWorkspacesRef, beginRequest, loadWorkspace, noteLoaded, showWorkspace],
 	);
 
 	const hydrateWorkspace = useCallback(
 		async (workspaceId: string): Promise<boolean> => {
-			const target = appWorkspacesRef.current.workspacesById[workspaceId];
+			const entry = () => appWorkspacesRef.current.workspacesById[workspaceId];
+			// A failure of a load that the operator has asked for is theirs to see.
+			await loadsRef.current.get(workspaceId)?.catch(() => {});
+			const target = entry();
 			if (!target) return false;
-			// Already live (active or previously-hydrated inactiveLive) — nothing to do.
 			if (target.workspaceState) return true;
 
 			try {
-				const { workspaceId: openedId, repository } =
-					await workspace.openRepository(target.repository.rootPath);
-				const newWorktrees = await repositoryClient.listWorktrees(openedId);
-
-				const snapshot = target.persistedSnapshot?.snapshot;
-				let nextWorkspaceState = createWorkspaceState(newWorktrees);
-				let reconciledSnapshot: WorkspaceSnapshot | null = null;
-				if (snapshot) {
-					const rebasedSnapshot = rebaseSnapshotPaths(
-						snapshot,
-						snapshot.repositoryPath,
-						repository.rootPath,
-					);
-					reconciledSnapshot = reconcileSnapshotToWorktrees(
-						rebasedSnapshot,
-						snapshot,
-						newWorktrees,
-					);
-					nextWorkspaceState = workspaceReducer(
-						createWorkspaceState(newWorktrees),
-						{
-							type: "workspace/restoreSnapshot",
-							worktrees: newWorktrees,
-							snapshot: reconciledSnapshot,
-							workspaceId: openedId,
-						},
-					);
-					const rebaseMapping = buildWorktreeIdRebaseMapping(
-						snapshot,
-						snapshot.repositoryPath,
-						repository.rootPath,
-					);
-					if (Object.keys(rebaseMapping).length > 0) {
-						try {
-							await reviewComments.rebaseWorktreeIds(rebaseMapping);
-						} catch (err) {
-							console.warn("[review] rebase IPC failed", err);
-						}
-					}
-				}
-
-				// Race hardening: between the awaits above, a user click can run
-				// activateWorkspace on this same workspace (matched either by the
-				// original `workspaceId` or the possibly-drifted `openedId`). If it
-				// already registered live state, registering here as inactiveLive
-				// would downgrade the now-active workspace and clobber its state.
-				// Bail out without registering, removing, or touching the pending
-				// map — activateWorkspace owns this workspace now.
-				const liveNow =
-					appWorkspacesRef.current.workspacesById[workspaceId]
-						?.workspaceState ??
-					appWorkspacesRef.current.workspacesById[openedId]?.workspaceState;
-				if (liveNow) return true;
-
-				// Register as inactiveLive — deliberately NO workspace/select and NO
-				// ref priming: this workspace is hydrated in the background and must
-				// not become active or steal the selected-workspace refs.
-				dispatchAppWorkspaces({
-					type: "workspace/register",
-					workspace: {
-						workspaceId: openedId,
-						repository,
-						worktrees: newWorktrees,
-						workspaceState: nextWorkspaceState,
-						persistedSnapshot: target.persistedSnapshot,
-						hydrationState: "inactiveLive",
-						loadError: null,
-					},
-				});
-				// Canonical-id drift: the reopened workspace resolved to a different
-				// id than the dormant stub — drop the stale entry (mirrors
-				// activateWorkspace's `openedId !== workspaceId` handling).
-				if (openedId !== workspaceId) {
-					dispatchAppWorkspaces({ type: "workspace/remove", workspaceId });
-				}
-
-				// Terminals are lazy: EVERY saved session — including the snapshot's
-				// own selected worktree — becomes pending, so nothing spawns until the
-				// user first visits a worktree. Entries are tagged with the owning
-				// workspace id so persist writes re-serialise them into the right
-				// snapshot even while this workspace is not active (spec §4.4).
-				if (reconciledSnapshot) {
-					const pending: Record<string, PendingRestoreEntry> = {};
-					for (const session of reconciledSnapshot.worktreeSessions) {
-						pending[session.worktreeId] = { workspaceId: openedId, session };
-					}
-					setPendingRestoreSessions((prev) => ({ ...prev, ...pending }));
-				}
-				return true;
+				const loaded = await loadWorkspace(target);
+				return !!getWorkspaceStateById(loaded.workspaceId);
 			} catch (err) {
-				// Race hardening (mirrors the success-path check above): a transient
-				// failure in THIS call (e.g. listWorktrees rejecting) can race a
-				// concurrent activateWorkspace that already won and registered the
-				// workspace live. Re-registering dormant+loadError here would
-				// downgrade that now-active workspace. Bail without touching the
-				// registry — activateWorkspace owns this workspace now.
-				if (
-					appWorkspacesRef.current.workspacesById[workspaceId]?.workspaceState
-				) {
-					return true;
-				}
+				const current = entry();
+				// Removed, or loaded by its path, meanwhile.
+				if (!current || current.workspaceState) return !!current;
 				dispatchAppWorkspaces({
 					type: "workspace/register",
 					workspace: {
-						...target,
+						...current,
 						loadError: String(err),
 						hydrationState: "dormant",
 					},
@@ -622,185 +795,256 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 				return false;
 			}
 		},
-		[appWorkspacesRef, dispatchAppWorkspaces, setPendingRestoreSessions],
+		[
+			appWorkspacesRef,
+			dispatchAppWorkspaces,
+			getWorkspaceStateById,
+			loadWorkspace,
+		],
+	);
+
+	/**
+	 * Takes a loaded workspace to the path that it is opened at now. The sessions
+	 * of worktrees that have moved go there as they are, in one step, with their
+	 * terminals running and with unsaved text in the open editor. One that git
+	 * does not list there waits instead, and its terminals end. With unsaved text
+	 * in it only the root goes: this throws, and the next refresh or add tries
+	 * again. That goes on until git lists the worktree or the text is discarded,
+	 * also if the folder has its former name again.
+	 */
+	const followTo = useCallback(
+		async ({ workspaceId, repository, worktrees }: OpenedRepository) => {
+			const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+			if (!entry?.workspaceState) return;
+			const was = entry.workspaceState;
+			const { selectedWorktreeId, sessionsByWorktreeId } = was;
+			const movedIds = movedWorktreeIds(
+				{
+					openedAt: entry.sessionsRoot ?? folderOf(entry.repository),
+					ids: knownRepository(entry).ids,
+					selectedId: selectedWorktreeId,
+				},
+				folderOf(repository),
+				worktrees,
+			);
+			const placeOf = (id: string) => movedIds[id] ?? id;
+			const isListed = (id: string) =>
+				worktrees.some((each) => each.id === placeOf(id));
+			const isWaiting = (id: string) => movedIds[id] && !isListed(id);
+			if (
+				appWorkspacesRef.current.activeWorkspaceId === workspaceId &&
+				selectedWorktreeId &&
+				(movedIds[selectedWorktreeId] || entry.sessionsRoot) &&
+				!isListed(selectedWorktreeId) &&
+				hasDirtyInlineEditors()
+			) {
+				const shown = entry.worktrees.find(
+					({ id }) => id === selectedWorktreeId,
+				);
+				const folder =
+					worktrees.find(({ isMain }) => isMain)?.path ?? repository.rootPath;
+				dispatchAppWorkspaces({
+					type: "workspace/setRoot",
+					workspaceId,
+					repository,
+				});
+				throw block(
+					workspaceId,
+					`"${shown?.label}" has unsaved text, and git does not find that worktree in "${folder}". Discard the edit or, if the worktree's folder still exists, run git worktree repair "${placeOf(selectedWorktreeId)}" in "${folder}", then add the folder again.`,
+				);
+			}
+			announceMovedWorktrees(movedIds);
+			dispatchAppWorkspaces({
+				type: "workspace/relocate",
+				workspaceId,
+				repository,
+				worktrees,
+				movedIds,
+			});
+			await Promise.all([
+				rebaseReviewComments(movedIds),
+				discardPanes(
+					{ stopSession, removeSession },
+					Object.keys(sessionsByWorktreeId)
+						.filter(isWaiting)
+						.flatMap((id) => panesOf(was, id)),
+				),
+			]);
+		},
+		[
+			appWorkspacesRef,
+			dispatchAppWorkspaces,
+			stopSession,
+			removeSession,
+			block,
+		],
+	);
+
+	/** Opens a workspace where its repository is now, and has it follow there. */
+	const goAlong = useCallback(
+		(entry: AppWorkspace) =>
+			roots.openAgain(entry, async (opened) => {
+				const { workspacesById } = appWorkspacesRef.current;
+				const now = workspacesById[entry.workspaceId];
+				// An add took it to another folder while this one was being opened.
+				if (now?.repository.rootPath !== entry.repository.rootPath) return;
+				const { workspaceId } = opened;
+				if (workspaceId !== entry.workspaceId) throw blockElsewhere(entry);
+				const worktrees = await repositoryClient.listWorktrees(workspaceId);
+				await followTo({ ...opened, worktrees });
+				unblock(workspaceId);
+			}),
+		[appWorkspacesRef, roots, followTo, blockElsewhere, unblock],
+	);
+
+	/**
+	 * Sends those to their own folder whose root leads to another repository, which
+	 * is added now. That does not wait for them: a folder may never answer. Those
+	 * that cannot go stay as they are, and the banner says why.
+	 */
+	const makeWay = useCallback(
+		({ workspaceId, repository }: RegisteredRepository) => {
+			const { workspacesById } = appWorkspacesRef.current;
+			for (const entry of Object.values(workspacesById)) {
+				if (
+					entry.workspaceId !== workspaceId &&
+					entry.repository.rootPath === repository.rootPath &&
+					leadsElsewhere(knownRepository(entry), repository)
+				) {
+					void goAlong(entry).catch(() => {});
+				}
+			}
+		},
+		[appWorkspacesRef, goAlong],
+	);
+
+	/** Loads, or takes along, the workspace of a folder. It is not shown yet. */
+	const takeIn = useCallback(
+		async ({ workspaceId, repository: added }: RegisteredRepository) => {
+			makeWay({ workspaceId, repository: added });
+			const worktrees = await repositoryClient.listWorktrees(workspaceId);
+			const entryNow = () =>
+				appWorkspacesRef.current.workspacesById[workspaceId];
+			// A linked folder can go at any time, and the workspace would not open
+			// any more. So only the main one replaces a root that still works.
+			const was = entryNow();
+			const kept =
+				was && keepsRoot(was, added.rootPath, worktrees)
+					? await roots.reopenRoot(was)
+					: undefined;
+			const repository = kept ?? added;
+			const opened = { workspaceId, repository, worktrees };
+			const entry = entryNow();
+			const found =
+				!entry && shouldReattachSnapshot(repository, savedSnapshot)
+					? savedSnapshot
+					: null;
+			let restored: Restored;
+			if (!entry?.workspaceState) {
+				const saved = found ?? entry?.persistedSnapshot?.snapshot;
+				restored = await registerOpened(opened, saved, entry);
+				noteLoaded(restored);
+			}
+			await followTo(opened);
+			unblock(workspaceId);
+			const warning =
+				found && restored ? recoveryWarning(opened, restored) : null;
+			return { workspaceId, warning };
+		},
+		[
+			appWorkspacesRef,
+			roots,
+			makeWay,
+			savedSnapshot,
+			registerOpened,
+			noteLoaded,
+			followTo,
+			unblock,
+		],
+	);
+
+	// The listings of `readWorktrees` are numbered as they begin. `answered` has
+	// the newest one of each workspace that was answered.
+	const listingsRef = useRef({ begun: 0, answered: new Map<string, number>() });
+
+	const readWorktrees = useCallback(
+		async (workspaceId: string) => {
+			// Once is enough: the main session stays if another one has its new path.
+			let followedTo: string | undefined;
+			for (;;) {
+				await roots.settled(workspaceId);
+				const root = roots.rootOf(workspaceId);
+				const { answered } = listingsRef.current;
+				const listing = ++listingsRef.current.begun;
+				let failure: unknown;
+				const listed = await repositoryClient
+					.listWorktrees(workspaceId)
+					.catch((error) => void (failure = error));
+				// It may be a listing of the folder before, or one without a worktree
+				// that a newer listing has brought.
+				const isOutdated = () =>
+					root !== roots.rootOf(workspaceId) ||
+					listing < (answered.get(workspaceId) ?? 0);
+				if (isOutdated()) continue;
+				const entry = appWorkspacesRef.current.workspacesById[workspaceId];
+				const state = entry?.workspaceState;
+				if (state) {
+					const ids = entry.worktrees.map(({ id }) => id);
+					const mainId = listed && movedMainId(ids, listed);
+					const isElsewhere = listed
+						? !!entry.sessionsRoot || (!!mainId && mainId !== followedTo)
+						: knownRepository(entry).folders.length > 1;
+					// The main process could not go back to a linked worktree that was
+					// away: this is the listing of another folder.
+					const isAway = root && root.rootPath !== entry.repository.rootPath;
+					if (isElsewhere || isAway) {
+						followedTo = mainId || undefined;
+						await goAlong(entry);
+						continue;
+					}
+				}
+				if (!listed) throw failure;
+				const worktrees = listed;
+				const namedIds =
+					state && unopenedWithoutWorktree(state, worktrees).length > 0
+						? await repositoryClient.listWorktreeIds(workspaceId)
+						: [];
+				if (isOutdated()) continue;
+				answered.set(workspaceId, listing);
+				unblock(workspaceId);
+				return { worktrees, namedIds };
+			}
+		},
+		[appWorkspacesRef, roots, goAlong, unblock],
 	);
 
 	const handleLoadPath = useCallback(
 		async (path: string) => {
-			const { workspaceId: newWorkspaceId, repository: newRepo } =
-				await workspace.openRepository(path);
-
-			// If the same workspace is already active, just close the picker without
-			// re-loading — preserve all in-progress session state.
-			if (
-				newWorkspaceId === appWorkspaces.activeWorkspaceId &&
-				appWorkspaces.workspacesById[newWorkspaceId]
-			) {
-				setWorkspacePickerOpen(false);
-				setError(null);
-				setStartupError(null);
-				return;
-			}
-
-			const newWorktrees = await repositoryClient.listWorktrees(newWorkspaceId);
-
-			if (shouldReattachSnapshot(newRepo, savedSnapshot)) {
-				const originalSnapshot = savedSnapshot!;
-				const rebasedSnapshot = rebaseSnapshotPaths(
-					originalSnapshot,
-					originalSnapshot.repositoryPath,
-					newRepo.rootPath,
-				);
-				const nextSnapshot: WorkspaceSnapshot = {
-					...reconcileSnapshotToWorktrees(
-						rebasedSnapshot,
-						originalSnapshot,
-						newWorktrees,
-					),
-					repositoryPath: newRepo.rootPath,
-					repoId: newRepo.repoId,
-				};
-
-				const rebaseMapping = buildWorktreeIdRebaseMapping(
-					originalSnapshot,
-					originalSnapshot.repositoryPath,
-					newRepo.rootPath,
-				);
-				if (Object.keys(rebaseMapping).length > 0) {
-					try {
-						await reviewComments.rebaseWorktreeIds(rebaseMapping);
-					} catch (err) {
-						console.warn("[review] rebase IPC failed", err);
-					}
-				}
-
-				const initialState = createWorkspaceState(newWorktrees);
-				const stateWithSnapshot = workspaceReducer(initialState, {
-					type: "workspace/restoreSnapshot",
-					worktrees: newWorktrees,
-					snapshot: nextSnapshot,
-					workspaceId: newWorkspaceId,
-				});
-
-				dispatchAppWorkspaces({
-					type: "workspace/register",
-					workspace: {
-						workspaceId: newWorkspaceId,
-						repository: newRepo,
-						worktrees: newWorktrees,
-						workspaceState: stateWithSnapshot,
-						persistedSnapshot: null,
-						hydrationState: "active",
-						loadError: null,
-					},
-				});
-				dispatchAppWorkspaces({
-					type: "workspace/select",
-					workspaceId: newWorkspaceId,
-				});
-
-				// Prime the shadow ref so async dispatch calls during recreatePersistedProcesses
-				// see the correct initial state rather than a stale pre-render snapshot.
-				prevActiveWorkspaceIdRef.current = newWorkspaceId;
-				activeWorkspaceStateRef.current = stateWithSnapshot;
-
-				const { selectedSession, pendingByWorktreeId } =
-					splitPendingRestores(nextSnapshot);
-				setPendingRestoreSessions((prev) => ({
-					...prunePendingForWorkspace(prev, newWorkspaceId),
-					...tagPendingEntries(newWorkspaceId, pendingByWorktreeId),
-				}));
-				setSavedSnapshot(nextSnapshot);
-
-				const selectedWorktree = newWorktrees.find(
-					(w) => w.id === nextSnapshot.selectedWorktreeId,
-				);
-				const degradedNote = !newRepo.repoId
-					? " Repository identity could not be verified — future recovery will rely on folder name matching."
-					: "";
-				if (selectedWorktree && selectedSession) {
-					await recreatePersistedProcesses(
-						selectedWorktree,
-						selectedSession,
-						newWorkspaceId,
-						agentResumeSetting,
-					);
-					setRestoreWarning(
-						`Recovered your previous workspace after the repository path changed.${degradedNote}`,
-					);
-				} else if (nextSnapshot.selectedWorktreeId && !selectedWorktree) {
-					setRestoreWarning(
-						`Recovered the previous workspace, but the selected worktree is no longer available.${degradedNote}`,
-					);
-					if (selectedSession) {
-						setPendingRestoreSessions((prev) => ({
-							...prev,
-							[selectedSession.worktreeId]: {
-								workspaceId: newWorkspaceId,
-								session: selectedSession,
-							},
-						}));
-					}
-				}
-				setError(null);
-				setStartupError(null);
-				setWorkspacePickerOpen(false);
-				return;
-			}
-
-			// Normal load (no reattachment)
-			const existing = appWorkspaces.workspacesById[newWorkspaceId];
-			const initialState =
-				existing?.workspaceState ?? createWorkspaceState(newWorktrees);
-			const freshState = workspaceReducer(initialState, {
-				type: "workspace/loadWorktrees",
-				worktrees: newWorktrees,
-			});
-
-			dispatchAppWorkspaces({
-				type: "workspace/register",
-				workspace: {
-					workspaceId: newWorkspaceId,
-					repository: newRepo,
-					worktrees: newWorktrees,
-					workspaceState: freshState,
-					persistedSnapshot: existing?.persistedSnapshot ?? null,
-					hydrationState: "active",
-					loadError: null,
-				},
-			});
-			dispatchAppWorkspaces({
-				type: "workspace/select",
-				workspaceId: newWorkspaceId,
-			});
-
-			prevActiveWorkspaceIdRef.current = newWorkspaceId;
-			activeWorkspaceStateRef.current = freshState;
-
-			resetDefaultShellEnsured();
-			setPendingRestoreSessions((prev) =>
-				prunePendingForWorkspace(prev, newWorkspaceId),
+			const hasJumped = watchJumps();
+			const { workspaceId, warning } = await roots.openAdded(path, takeIn);
+			const lasting: (string | null)[] = [...blockedRef.current.values()];
+			setRestoreWarning(
+				warning ?? ((shown) => (lasting.includes(shown) ? shown : null)),
 			);
+			// What was added is shown, also after a click on a row, but not over
+			// what a jump has gone to since. That one may still be loading.
+			if (!hasJumped()) {
+				beginRequest();
+				await showWorkspace(workspaceId);
+			}
 			setError(null);
 			setStartupError(null);
-			setRestoreWarning(null);
 			setWorkspacePickerOpen(false);
 		},
 		[
-			appWorkspaces,
-			savedSnapshot,
-			prevActiveWorkspaceIdRef,
-			activeWorkspaceStateRef,
-			dispatchAppWorkspaces,
-			setPendingRestoreSessions,
-			setSavedSnapshot,
+			roots,
+			takeIn,
+			beginRequest,
+			showWorkspace,
 			setError,
 			setStartupError,
 			setRestoreWarning,
 			setWorkspacePickerOpen,
-			recreatePersistedProcesses,
-			resetDefaultShellEnsured,
-			agentResumeSetting,
 		],
 	);
 
@@ -811,37 +1055,31 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			dormantWorkspaces: PersistedSavedWorkspace[] = [],
 		) => {
 			try {
-				const { workspaceId: restoredWorkspaceId, repository: restoredRepo } =
-					await workspace.openRepository(snapshot.repositoryPath);
-				const wts = await repositoryClient.listWorktrees(restoredWorkspaceId);
-
-				const initialState = createWorkspaceState(wts);
-				const stateWithSnapshot = workspaceReducer(initialState, {
-					type: "workspace/restoreSnapshot",
-					worktrees: wts,
-					snapshot,
-					workspaceId: restoredWorkspaceId,
-				});
-
-				dispatchAppWorkspaces({
-					type: "workspace/register",
-					workspace: {
-						workspaceId: restoredWorkspaceId,
-						repository: restoredRepo,
-						worktrees: wts,
-						workspaceState: stateWithSnapshot,
-						persistedSnapshot: null,
-						hydrationState: "active",
-						loadError: null,
+				const { wts, restored } = await roots.openSaved(
+					savedRepository(snapshot),
+					async ({ workspaceId, repository }) => {
+						const worktrees = await repositoryClient.listWorktrees(workspaceId);
+						const { state, snapshot: restored } = await restoreInto(
+							{ workspaceId, repository, worktrees },
+							snapshot,
+							false,
+						);
+						dispatchAppWorkspaces({
+							type: "workspace/register",
+							workspace: {
+								workspaceId,
+								repository,
+								worktrees,
+								workspaceState: state,
+								persistedSnapshot: null,
+								hydrationState: "active",
+								loadError: null,
+							},
+						});
+						dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
+						return { wts: worktrees, restored };
 					},
-				});
-				dispatchAppWorkspaces({
-					type: "workspace/select",
-					workspaceId: restoredWorkspaceId,
-				});
-
-				prevActiveWorkspaceIdRef.current = restoredWorkspaceId;
-				activeWorkspaceStateRef.current = stateWithSnapshot;
+				);
 
 				// Register non-active saved workspaces as dormant so they appear in the
 				// grouped sessions sidebar immediately after restore, without re-opening them.
@@ -865,45 +1103,24 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 							loadError: null,
 						},
 					});
+					// It is known only now, and a link above may have opened it.
+					roots.letGo(saved);
 				}
 
-				const { selectedSession, pendingByWorktreeId } =
-					splitPendingRestores(snapshot);
-				setPendingRestoreSessions(
-					tagPendingEntries(restoredWorkspaceId, pendingByWorktreeId),
-				);
 				setRestorePreference(nextPreference);
 				setSavedSnapshot(snapshot);
 				setStartupMode("ready");
+				setError(null);
 				setStartupError(null);
 
-				const selectedWorktree = wts.find(
-					(worktree) => worktree.id === (snapshot.selectedWorktreeId ?? ""),
-				);
-				if (selectedWorktree && selectedSession) {
-					await recreatePersistedProcesses(
-						selectedWorktree,
-						selectedSession,
-						restoredWorkspaceId,
-						agentResumeSetting,
-					);
-				} else if (snapshot.selectedWorktreeId && !selectedWorktree) {
+				const selectedWorktreeId = restored?.selectedWorktreeId;
+				if (
+					selectedWorktreeId &&
+					!wts.some(({ id }) => id === selectedWorktreeId)
+				) {
 					setRestoreWarning(
 						"Previously selected worktree is no longer available. Opened the first available session instead.",
 					);
-					// Keep the saved session in pending so the next persist write
-					// re-serialises it. Without this the session is permanently lost
-					// after the first write because buildWorkspaceSnapshot only reads
-					// from workspaceState, which has no entry for a missing worktree.
-					if (selectedSession) {
-						setPendingRestoreSessions((prev) => ({
-							...prev,
-							[selectedSession.worktreeId]: {
-								workspaceId: restoredWorkspaceId,
-								session: selectedSession,
-							},
-						}));
-					}
 				}
 			} catch (err) {
 				const reason = describeRepositoryLoadError(err);
@@ -935,17 +1152,14 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 			}
 		},
 		[
-			prevActiveWorkspaceIdRef,
-			activeWorkspaceStateRef,
+			roots,
 			dispatchAppWorkspaces,
-			setPendingRestoreSessions,
 			setRestorePreference,
 			setSavedSnapshot,
 			setStartupMode,
+			setError,
 			setStartupError,
 			setRestoreWarning,
-			recreatePersistedProcesses,
-			agentResumeSetting,
 		],
 	);
 
@@ -1006,11 +1220,14 @@ export function useWorkspaceLifecycle(options: Options): UseWorkspaceLifecycle {
 	);
 
 	return {
+		beginRequest,
 		activateWorkspace,
 		hydrateWorkspace,
 		handleLoadPath,
+		readWorktrees,
 		restoreWorkspace,
 		handleRestoreDecision,
-		recreatePersistedProcesses,
+		openSavedSession,
+		sessionsOpened,
 	};
 }

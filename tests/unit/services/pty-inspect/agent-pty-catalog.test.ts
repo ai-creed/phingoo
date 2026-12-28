@@ -157,4 +157,72 @@ describe("AgentPtyCatalog", () => {
 		expect(catalog.getEntry("wt-1", "proc-1")).toBeUndefined();
 		expect(catalog.listPtys("wt-1")).toHaveLength(0);
 	});
+
+	it("providerForTerminal finds an agent by its terminal, and is null for a plain shell", () => {
+		const { catalog, spawn, upsert } = harness();
+		spawn("term-1");
+		upsert();
+		spawn("term-2");
+		upsert({
+			agentId: "proc-2",
+			terminalSessionId: "term-2",
+			provider: "codex",
+		});
+		spawn("term-9");
+		upsert({
+			agentId: "shell-1",
+			terminalSessionId: "term-9",
+			provider: null,
+			agentDetected: false,
+		});
+		expect(catalog.providerForTerminal("term-1")).toBe("claude");
+		expect(catalog.providerForTerminal("term-2")).toBe("codex");
+		expect(catalog.providerForTerminal("term-9")).toBeNull();
+	});
+
+	it("providerForTerminal goes by the terminal that is bound, while the listing keeps the last agent", () => {
+		const { catalog, spawn, upsert } = harness();
+		const listed = (terminalSessionId: string, provider: string) => {
+			expect(catalog.getEntry("wt-1", "proc-1")).toEqual({
+				mirror: expect.any(PtyMirror),
+				live: true,
+				terminalSessionId,
+				provider,
+				label: "zsh",
+			});
+			expect(catalog.listPtys("wt-1")).toEqual([
+				{
+					agentId: "proc-1",
+					provider,
+					label: "zsh",
+					cols: 80,
+					epoch: expect.any(Number),
+					watermark: expect.any(Number),
+					live: true,
+				},
+			]);
+		};
+		const shell = { provider: null, label: "zsh", agentDetected: false };
+		spawn("term-1");
+		upsert();
+		// The agent ended and its shell goes on in the same terminal.
+		upsert(shell);
+		expect(catalog.providerForTerminal("term-1")).toBe("claude");
+		listed("term-1", "claude");
+
+		// No mirror for the new terminal yet, so the old one stays bound.
+		upsert({ ...shell, terminalSessionId: "term-2", provider: "codex" });
+		expect(catalog.providerForTerminal("term-1")).toBe("claude");
+		listed("term-1", "codex");
+
+		spawn("term-2");
+		upsert({ ...shell, terminalSessionId: "term-2" });
+		expect(catalog.providerForTerminal("term-2")).toBeNull();
+		expect(catalog.providerForTerminal("term-1")).toBeNull();
+		listed("term-2", "codex");
+
+		upsert({ label: "zsh", terminalSessionId: "term-2", provider: "claude" });
+		expect(catalog.providerForTerminal("term-2")).toBe("claude");
+		listed("term-2", "claude");
+	});
 });

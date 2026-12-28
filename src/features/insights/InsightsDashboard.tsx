@@ -13,8 +13,16 @@
 // authoritative. View switching (overview vs workspaces) is likewise
 // component-owned conditional rendering (Task 11 carry-note).
 import { PRODUCT_NAME } from "../../../shared/constants/brand";
+import type { InsightsShowView } from "../../../shared/contracts/auto-runs";
 import type React from "react";
-import { useInsightsDashboardData } from "./useInsightsDashboardData.js";
+import { useState } from "react";
+import { RunsView } from "../auto-runs/components/RunsView.js";
+import { useAutoRunsState } from "../auto-runs/hooks/use-auto-runs-state.js";
+import { healthOf } from "../auto-runs/logic/health.js";
+import {
+	useInsightsDashboardData,
+	type DashboardView,
+} from "./useInsightsDashboardData.js";
 import type { RangeKey } from "./bucketEdges.js";
 import type { WorkspaceIndex } from "./workspaceRows.js";
 import { StatTiles } from "./widgets/StatTiles.js";
@@ -42,10 +50,12 @@ export function InsightsDashboard({
 	onDetach,
 	onReattach,
 	onOpenSettings,
+	onOpenPlugins,
 }: {
 	host: "overlay" | "window";
 	workspaces: WorkspaceIndex;
-	initialView?: "memory";
+	initialView?: InsightsShowView;
+	onOpenPlugins?: () => void;
 	/** Live process-session labels for the memory view's terminals table. */
 	processLabels?: Record<string, string>;
 	onClose: () => void;
@@ -53,15 +63,33 @@ export function InsightsDashboard({
 	onReattach: () => void;
 	onOpenSettings: () => void;
 }): React.ReactElement {
-	const data = useInsightsDashboardData(workspaces, initialView);
+	const data = useInsightsDashboardData(
+		workspaces,
+		typeof initialView === "object" ? initialView.view : initialView,
+	);
+	const [initialRunId, setInitialRunId] = useState(
+		typeof initialView === "object" ? initialView.runId : null,
+	);
+	const autoRunsState = useAutoRunsState();
+	const needsOperator =
+		autoRunsState.kind === "ready"
+			? autoRunsState.runs.filter((r) => healthOf(r.run).needsOperator).length
+			: 0;
+	const [runsHomeSignal, setRunsHomeSignal] = useState(0);
+	// A requested run is shown once; coming back to the tab shows the board.
+	const openTab = (view: DashboardView) => {
+		setInitialRunId(null);
+		data.setView(view);
+		if (view === "runs") setRunsHomeSignal((n) => n + 1);
+	};
 	const domain = data.domain ?? EMPTY_DOMAIN;
-	const isMemory = data.view === "memory";
+	const ownsStates = data.view === "memory" || data.view === "runs";
 	const showStats =
-		!isMemory && (data.status === "loading" || data.status === "live");
-	// The memory view owns its own states; the overview status must not hide
-	// its blocks through the `.idb-shell.state-*` selectors.
+		!ownsStates && (data.status === "loading" || data.status === "live");
+	// A view that owns its states must not have its blocks hidden by the
+	// overview status through the `.idb-shell.state-*` selectors.
 	const stateSuffix =
-		!isMemory && data.status !== "live" ? ` state-${data.status}` : "";
+		!ownsStates && data.status !== "live" ? ` state-${data.status}` : "";
 
 	return (
 		<div
@@ -91,26 +119,34 @@ export function InsightsDashboard({
 						<button
 							type="button"
 							className={data.view === "overview" ? "on" : ""}
-							onClick={() => data.setView("overview")}
+							onClick={() => openTab("overview")}
 						>
 							overview
 						</button>
 						<button
 							type="button"
 							className={data.view === "workspaces" ? "on" : ""}
-							onClick={() => data.setView("workspaces")}
+							onClick={() => openTab("workspaces")}
 						>
 							workspaces
 						</button>
 						<button
 							type="button"
+							className={data.view === "runs" ? "on" : ""}
+							onClick={() => openTab("runs")}
+						>
+							runs
+							{needsOperator > 0 && <span className="n">{needsOperator}</span>}
+						</button>
+						<button
+							type="button"
 							className={data.view === "memory" ? "on" : ""}
-							onClick={() => data.setView("memory")}
+							onClick={() => openTab("memory")}
 						>
 							memory
 						</button>
 					</div>
-					{!isMemory && (
+					{!ownsStates && (
 						<div className="idb-seg">
 							{RANGES.map((r) => (
 								<button
@@ -196,15 +232,25 @@ export function InsightsDashboard({
 					</div>
 				)}
 
-				{isMemory && (
+				{data.view === "memory" && (
 					<MemoryView processLabels={processLabels} workspaces={workspaces} />
 				)}
 
-				{!isMemory && data.status === "loading" && (
+				{data.view === "runs" && (
+					<RunsView
+						host={host}
+						state={autoRunsState}
+						initialRunId={initialRunId}
+						homeSignal={runsHomeSignal}
+						onOpenPlugins={onOpenPlugins}
+					/>
+				)}
+
+				{!ownsStates && data.status === "loading" && (
 					<div className="idb-loading-line">querying local store…</div>
 				)}
 
-				{!isMemory && data.status === "empty" && (
+				{!ownsStates && data.status === "empty" && (
 					<div className="idb-state idb-state--empty">
 						<span className="glyph">◌</span>
 						<div className="h">no insights data yet</div>
@@ -218,7 +264,7 @@ export function InsightsDashboard({
 					</div>
 				)}
 
-				{!isMemory && data.status === "error" && (
+				{!ownsStates && data.status === "error" && (
 					<div className="idb-state idb-state--error">
 						<span className="glyph">!</span>
 						{/* Name the store that ACTUALLY failed. Three of the hook's five
@@ -241,21 +287,24 @@ export function InsightsDashboard({
 					</div>
 				)}
 
-				<div className="idb-foot">
-					<span>
-						{data.footer.glyph === "◐" ? (
-							<span className="is-partial">
-								{data.footer.glyph} {data.footer.framing}
-							</span>
-						) : (
-							`${data.footer.glyph} ${data.footer.framing}`
-						)}
-						{data.footer.text.slice(data.footer.framing.length)}
-					</span>
-					<span>
-						updated {formatUpdatedAt(data.updatedAt)} · local store · no network
-					</span>
-				</div>
+				{data.view !== "runs" && (
+					<div className="idb-foot">
+						<span>
+							{data.footer.glyph === "◐" ? (
+								<span className="is-partial">
+									{data.footer.glyph} {data.footer.framing}
+								</span>
+							) : (
+								`${data.footer.glyph} ${data.footer.framing}`
+							)}
+							{data.footer.text.slice(data.footer.framing.length)}
+						</span>
+						<span>
+							updated {formatUpdatedAt(data.updatedAt)} · local store · no
+							network
+						</span>
+					</div>
+				)}
 			</div>
 		</div>
 	);

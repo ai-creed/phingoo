@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useEffect } from "react";
 import type { TerminalSession } from "../../../shared/models/terminal-session";
 
 const {
@@ -209,6 +210,8 @@ vi.mock("../../../src/features/terminals/logic/terminal-registry", () => ({
 }));
 
 import { TerminalPane } from "../../../src/features/terminals/components/TerminalPane";
+import { useTerminalFocusRequest } from "../../../src/app/hooks/use-auto-run-navigation";
+import { isFocusAtJump } from "../../../src/lib/last-jump";
 
 function makeSession(
 	overrides: Partial<TerminalSession> = {},
@@ -1051,6 +1054,166 @@ describe("TerminalPane", () => {
 				.getAttribute("data-phone-watching"),
 		).toBe("false");
 		expect(container.querySelector(".shell-watch-pleat")).not.toBeNull();
+	});
+
+	describe("focus requests", () => {
+		const flush = () => act(async () => {});
+		const request = () => ({ terminalSessionId: "term-1" });
+
+		function pane(
+			props: Partial<React.ComponentProps<typeof TerminalPane>> = {},
+		) {
+			return (
+				<TerminalPane
+					session={makeSession()}
+					visible={true}
+					focused={true}
+					{...props}
+				/>
+			);
+		}
+
+		async function expectFocusedOnce(done: ReturnType<typeof vi.fn>) {
+			await flush();
+			expect(xtermFocusMock).toHaveBeenCalledTimes(1);
+			expect(done).toHaveBeenCalledTimes(1);
+		}
+
+		it("reaches the pane with the find bar open", async () => {
+			const done = vi.fn();
+			const { rerender } = render(pane());
+			act(() => {
+				keyHandler()!(
+					new KeyboardEvent("keydown", { key: "f", metaKey: true }),
+				);
+			});
+			await flush();
+			xtermFocusMock.mockClear();
+
+			rerender(pane({ focusRequest: request(), onFocusRequestDone: done }));
+
+			await expectFocusedOnce(done);
+		});
+
+		it("reaches the pane while a text field outside it holds the focus", async () => {
+			const done = vi.fn();
+			const input = document.createElement("input");
+			document.body.appendChild(input);
+			input.focus();
+			try {
+				const { rerender } = render(pane());
+				rerender(pane({ focusRequest: request(), onFocusRequestDone: done }));
+				await expectFocusedOnce(done);
+			} finally {
+				input.remove();
+			}
+		});
+
+		it("reaches a pane that mounts with it already set", async () => {
+			const done = vi.fn();
+			render(
+				pane({
+					focused: false,
+					focusRequest: request(),
+					onFocusRequestDone: done,
+				}),
+			);
+			await expectFocusedOnce(done);
+		});
+
+		it("reaches the pane whose suppressAutoFocus is lifted in the same render", async () => {
+			const done = vi.fn();
+			const { rerender } = render(pane({ suppressAutoFocus: true }));
+			rerender(pane({ focusRequest: request(), onFocusRequestDone: done }));
+			await expectFocusedOnce(done);
+		});
+
+		it("comes after the other focus passes of the same commit", async () => {
+			const order: string[] = [];
+			xtermFocusMock.mockImplementation(() => order.push("xterm"));
+			const other = document.createElement("button");
+			document.body.appendChild(other);
+			function Later() {
+				useEffect(() => {
+					other.focus();
+					order.push("later");
+				}, []);
+				return null;
+			}
+			try {
+				render(
+					<>
+						{pane({ focused: false, focusRequest: request() })}
+						<Later />
+					</>,
+				);
+				await flush();
+				expect(order).toEqual(["later", "xterm"]);
+			} finally {
+				other.remove();
+				xtermFocusMock.mockReset();
+			}
+		});
+
+		it("does nothing for another terminal, or once it is done, also on a remount", async () => {
+			const done = vi.fn();
+			render(
+				pane({
+					focused: false,
+					focusRequest: { terminalSessionId: "term-2" },
+					onFocusRequestDone: done,
+				}),
+			).unmount();
+			await flush();
+			expect(xtermFocusMock).not.toHaveBeenCalled();
+			expect(done).not.toHaveBeenCalled();
+
+			const served = request();
+			const props = {
+				focused: false,
+				focusRequest: served,
+				onFocusRequestDone: done,
+			};
+			const first = render(pane(props));
+			await expectFocusedOnce(done);
+			first.rerender(pane({ ...props, visible: false }));
+			first.rerender(pane(props));
+			first.unmount();
+			render(pane(props));
+			await expectFocusedOnce(done);
+		});
+
+		it("is dropped when no pane takes it, so a later mount stays unfocused", async () => {
+			let ask: (terminalSessionId: string) => void = () => {};
+			function Host({ mounted }: { mounted: boolean }) {
+				const focus = useTerminalFocusRequest();
+				ask = focus.requestTerminalFocus;
+				return mounted
+					? pane({
+							focused: false,
+							focusRequest: focus.request,
+							onFocusRequestDone: focus.done,
+						})
+					: null;
+			}
+			const { rerender } = render(<Host mounted={false} />);
+			act(() => {
+				ask("term-1");
+				expect(isFocusAtJump()).toBe(true);
+			});
+			rerender(<Host mounted={true} />);
+			await flush();
+			expect(xtermFocusMock).not.toHaveBeenCalled();
+			expect(isFocusAtJump()).toBe(false);
+
+			xtermFocusMock.mockImplementationOnce(() =>
+				expect(isFocusAtJump()).toBe(true),
+			);
+			act(() => ask("term-1"));
+			await flush();
+			expect(xtermFocusMock).toHaveBeenCalledTimes(1);
+			expect(xtermFocusMock).toHaveReturned();
+		});
 	});
 
 	describe("fit and PTY resize gate", () => {

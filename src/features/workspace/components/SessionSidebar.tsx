@@ -20,7 +20,9 @@ import type {
 import { displayTitle } from "../logic/session-display-title";
 import type { WorkflowRow as WorkflowRowModel } from "../../workflows/logic/workflow-lens";
 import { WorkflowRow } from "../../workflows/components/WorkflowRow";
-import { Icon } from "@/components/ui/icon";
+import type { AutoRunRow } from "../../../../shared/contracts/auto-runs";
+import { AutoRunCard } from "../../auto-runs/components/AutoRunCard";
+import { ICON_GLYPHS, Icon } from "@/components/ui/icon";
 import { NeedsYouSignal } from "./NeedsYouSignal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarTooltip } from "./SidebarTooltip";
@@ -49,6 +51,8 @@ export type SessionSidebarWorkspace = {
 		string,
 		WorkflowRowModel & { stale?: boolean }
 	>;
+	autoRunByWorktreeId?: Record<string, AutoRunRow>;
+	runTier?: "actionRequired" | "ready" | null;
 	collapsedSummary: {
 		sessionCount: number;
 		attentionTier: "actionRequired" | "ready" | null;
@@ -89,6 +93,7 @@ type Props = {
 		processId: string,
 	) => void;
 	onOpenWorkflowDetail?: (workspaceId: string, worktreeId: string) => void;
+	onOpenAutoRun?: (runId: string) => void;
 	pendingRename?: { workspaceId: string; worktreeId: string } | null;
 	palette?: Palette;
 	onSetTheme?: (mode: Palette) => void;
@@ -104,6 +109,11 @@ const THEMES: { mode: Palette; label: string }[] = [
 	{ mode: "warm", label: "Warm" },
 	{ mode: "tui", label: "TUI" },
 ];
+
+const RUN_TIER_LABELS = {
+	actionRequired: "An auto-run here needs you",
+	ready: "An auto-run here is ready",
+};
 
 export function SessionSidebar({
 	workspaces,
@@ -122,6 +132,7 @@ export function SessionSidebar({
 	onClearFailedReason,
 	onResumeConversation,
 	onOpenWorkflowDetail,
+	onOpenAutoRun,
 	pendingRename,
 	palette,
 	onSetTheme,
@@ -173,6 +184,10 @@ export function SessionSidebar({
 	function cancelRename() {
 		setRenaming(null);
 	}
+
+	// The app's sidebar clock re-renders this tree every second, so run ages need
+	// no timer of their own.
+	const now = Date.now();
 
 	return (
 		<TooltipProvider delayDuration={200} disableHoverableContent>
@@ -287,6 +302,15 @@ export function SessionSidebar({
 											>
 												<Icon name="close" fallback="×" />
 											</Button>
+											{repoCollapsed && workspace.runTier && (
+												<span
+													className="shell-sidebar__workspace-rollup-dot"
+													data-tier={workspace.runTier}
+													role="img"
+													aria-label={RUN_TIER_LABELS[workspace.runTier]}
+													title={RUN_TIER_LABELS[workspace.runTier]}
+												/>
+											)}
 										</>
 									)}
 								</div>
@@ -323,20 +347,27 @@ export function SessionSidebar({
 													? sessionAttentionContext.replace(/^ready:\s*/i, "")
 													: null;
 
+											const autoRun =
+												workspace.autoRunByWorktreeId?.[worktree.id];
 											// Mirrored on the wrapper so CSS can frame the title button + process
 											// list as a single card; tests still read the attributes off the button.
 											const rowAttentionProps = {
 												"data-selected": String(selected),
 												"data-attention": attentionTier,
+												"data-auto-run": autoRun ? "true" : undefined,
 											};
 
+											const rowName =
+												worktree.branchName !== shownTitle
+													? `${shownTitle} ${worktree.branchName}`
+													: shownTitle;
 											const rowCommonProps = {
 												className: "shell-sidebar__item",
 												...rowAttentionProps,
-												"aria-label":
-													worktree.branchName !== shownTitle
-														? `${shownTitle} ${worktree.branchName}`
-														: shownTitle,
+												"aria-label": autoRun ? `auto-run ${rowName}` : rowName,
+												title: autoRun
+													? "Auto-run: its agents run in the background."
+													: undefined,
 											};
 
 											const rowContents = isRenamingThisRow ? (
@@ -362,10 +393,32 @@ export function SessionSidebar({
 											) : collapsed ? (
 												<span className="shell-sidebar__marker">
 													{shownTitle.slice(0, 1).toUpperCase()}
+													{autoRun && isReady && (
+														<span
+															className="shell-sidebar__row-ready-dot"
+															data-testid="row-ready-dot"
+															aria-hidden="true"
+														/>
+													)}
+													{autoRun && attentionTier === "actionRequired" && (
+														<span
+															className="shell-sidebar__row-action-dot"
+															data-testid="row-action-dot"
+															aria-hidden="true"
+														/>
+													)}
 												</span>
 											) : (
 												<>
 													<div className="shell-sidebar__item-head">
+														{autoRun && (
+															<span
+																className="shell-sidebar__auto-mark app-nf"
+																data-nf={ICON_GLYPHS.robot.nf}
+																role="img"
+																aria-label="auto-run"
+															/>
+														)}
 														<strong
 															onDoubleClick={(e) => {
 																if (!workspace.active) return;
@@ -620,6 +673,14 @@ export function SessionSidebar({
 											// this worktree, and never while renaming or collapsed.
 											const workflowRowModel =
 												workspace.workflowRowByWorktreeId?.[worktree.id];
+											const runCard =
+												!isRenamingThisRow && !collapsed && autoRun ? (
+													<AutoRunCard
+														row={autoRun}
+														now={now}
+														onOpen={(runId) => onOpenAutoRun?.(runId)}
+													/>
+												) : null;
 											const workflowRow =
 												!isRenamingThisRow && !collapsed && workflowRowModel ? (
 													<WorkflowRow
@@ -688,6 +749,7 @@ export function SessionSidebar({
 															{taskLine}
 															{processList}
 															{workflowRow}
+															{runCard}
 														</div>
 													</div>
 												);
@@ -708,6 +770,7 @@ export function SessionSidebar({
 															{taskLine}
 															{processList}
 															{workflowRow}
+															{runCard}
 														</div>
 														<ContextMenuContent className="shell-toolbar-menu">
 															<ContextMenuItem

@@ -2,10 +2,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	LEGACY_TERMINAL_SESSION_ENV_VAR,
 	TERMINAL_SESSION_ENV_VAR,
+	WHISPER_ORIGIN_ENV_VAR,
 } from "../../../shared/contracts/terminal-env.js";
 import { TerminalService } from "../../../services/terminals/terminal-service.js";
 
@@ -44,6 +45,7 @@ describe("TerminalService PTY env injection", () => {
 	});
 
 	afterEach(() => {
+		vi.unstubAllEnvs();
 		if (originalZdotdir === undefined) {
 			delete process.env.ZDOTDIR;
 		} else {
@@ -116,5 +118,54 @@ describe("TerminalService PTY env injection", () => {
 			svc.stop(meta.id);
 			await waitUntil(() => exited.has(meta.id), 5000);
 		}
+	});
+
+	it("sets AI_WHISPER_ORIGIN to its own session id over an inherited one", async () => {
+		vi.stubEnv("AI_WHISPER_ORIGIN", "phingoo:parent");
+		const outputs: string[] = [];
+		const exited = new Set<string>();
+		const svc = new TerminalService({
+			onOutput: (_id, data) => outputs.push(data),
+			onExit: (id) => {
+				exited.add(id);
+			},
+			onState: () => {},
+			onError: () => {},
+		});
+
+		const meta = svc.create("ws-test", "wt-test", "/tmp");
+		try {
+			expect(meta.status).not.toBe("error");
+			svc.sendInput(meta.id, `echo ORIGIN=$${WHISPER_ORIGIN_ENV_VAR}\n`);
+			await expect
+				.poll(() => outputs.join(""), { timeout: 10_000 })
+				.toContain(`ORIGIN=phingoo:${meta.id}`);
+		} finally {
+			svc.stop(meta.id);
+			await waitUntil(() => exited.has(meta.id), 5000);
+		}
+	});
+
+	it("workspaceOf still answers after the terminal exits", async () => {
+		const exited = new Set<string>();
+		const svc = new TerminalService({
+			onOutput: () => {},
+			onExit: (id) => {
+				exited.add(id);
+			},
+			onState: () => {},
+			onError: () => {},
+		});
+
+		const meta = svc.create("ws-test", "wt-test", "/tmp");
+		try {
+			expect(svc.workspaceOf(meta.id)).toBe("ws-test");
+			expect(svc.workspaceOf("never-created")).toBeNull();
+		} finally {
+			svc.stop(meta.id);
+			await waitUntil(() => exited.has(meta.id), 5000);
+		}
+		expect(svc.listSessions()).toEqual([]);
+		expect(svc.workspaceOf(meta.id)).toBe("ws-test");
 	});
 });

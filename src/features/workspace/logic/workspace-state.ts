@@ -91,7 +91,6 @@ export function worktreeTerminalProcessIds(
 const openViewerFields = { viewerOpen: true, viewerFull: false } as const;
 
 export type WorkspaceAction =
-	| { type: "workspace/loadWorktrees"; worktrees: Worktree[] }
 	| { type: "session/selectWorktree"; worktreeId: string }
 	| { type: "session/setNote"; worktreeId: string; note: string }
 	| {
@@ -134,6 +133,7 @@ export type WorkspaceAction =
 			transient: boolean;
 	  }
 	| { type: "session/consumePendingReveal"; worktreeId: string }
+	| { type: "session/revealWithoutFocus"; worktreeId: string }
 	| { type: "session/consumePendingDiffReveal"; worktreeId: string }
 	| {
 			type: "session/openTerminalLink";
@@ -154,6 +154,7 @@ export type WorkspaceAction =
 			type: "session/registerProcess";
 			worktreeId: string;
 			process: ProcessSession;
+			keepsSelection?: boolean;
 	  }
 	| {
 			type: "session/selectProcess";
@@ -281,6 +282,7 @@ export type WorkspaceAction =
 			process: ProcessSession;
 			layoutId: LayoutId;
 			slotIndex: number;
+			keepsSelection?: boolean;
 	  }
 	| {
 			type: "session/swapTerminalSlots";
@@ -299,7 +301,17 @@ export type WorkspaceAction =
 			showIgnored: boolean;
 	  }
 	| { type: "session/setTitle"; worktreeId: string; title: string }
-	| { type: "workspace/reconcileWorktrees"; worktrees: Worktree[] }
+	| {
+			/** `namedIds` has all that git names, if a session depends on it. */
+			type: "workspace/reconcileWorktrees";
+			worktrees: Worktree[];
+			namedIds?: string[];
+	  }
+	| {
+			/** `movedIds` has the new id of each worktree that lies elsewhere now. */
+			type: "workspace/moveWorktrees";
+			movedIds: Record<string, string>;
+	  }
 	| {
 			type: "session/reportProcessAgentAttention";
 			worktreeId: string;
@@ -361,12 +373,16 @@ export type WorkspaceAction =
 			processId: string;
 	  };
 
-function createSession(worktree: Worktree): WorktreeSession {
+/** `saved` is still to be opened. Only its title and note do not wait for that. */
+function createSession(
+	worktree: Worktree,
+	saved?: PersistedWorktreeSession,
+): WorktreeSession {
 	return {
 		id: worktree.id,
 		worktreeId: worktree.id,
-		title: "",
-		note: "",
+		title: saved?.title ?? "",
+		note: saved?.note ?? "",
 		reviewMode: "files",
 		viewerOpen: false,
 		viewerFull: false,
@@ -404,18 +420,81 @@ function createSession(worktree: Worktree): WorktreeSession {
 	};
 }
 
-export function createWorkspaceState(worktrees: Worktree[]): WorkspaceState {
+export function createWorkspaceState(
+	worktrees: Worktree[],
+	saved: PersistedWorktreeSession[] = [],
+): WorkspaceState {
 	return {
 		selectedWorktreeId: worktrees[0]?.id ?? null,
 		commandPresets: DEFAULT_COMMAND_PRESETS.map((preset) => ({ ...preset })),
 		processSessionsById: {},
 		sessionsByWorktreeId: Object.fromEntries(
-			worktrees.map((worktree) => [worktree.id, createSession(worktree)]),
+			worktrees.map((worktree) => [
+				worktree.id,
+				createSession(
+					worktree,
+					saved.find(({ worktreeId }) => worktreeId === worktree.id),
+				),
+			]),
 		),
 		nextAdHocNumberByWorktreeId: Object.fromEntries(
 			worktrees.map((worktree) => [worktree.id, 1]),
 		),
+		pendingRestoreSessions: saved,
+		awayWorktreeIds: [],
 	};
+}
+
+/**
+ * The saved session of a worktree if it is still to be opened, with the title
+ * and the note that it has by now.
+ */
+export function pendingSessionOf(
+	{ pendingRestoreSessions, sessionsByWorktreeId }: WorkspaceState,
+	worktreeId: string,
+): PersistedWorktreeSession | undefined {
+	const saved = pendingRestoreSessions.find(
+		(session) => session.worktreeId === worktreeId,
+	);
+	const session = sessionsByWorktreeId[worktreeId];
+	return saved && session
+		? { ...saved, title: session.title, note: session.note }
+		: saved;
+}
+
+/**
+ * The worktrees that are not listed any more and whose session is not opened. It
+ * ends, unless git still names the worktree: then only the folder is away. One
+ * that has been missing since the load is not among them, it may still come back
+ * (restore spec §4.4).
+ */
+export function unopenedWithoutWorktree(
+	state: WorkspaceState,
+	worktrees: Worktree[],
+): string[] {
+	return state.pendingRestoreSessions
+		.map(({ worktreeId }) => worktreeId)
+		.filter(
+			(id) =>
+				!worktrees.some((worktree) => worktree.id === id) &&
+				(state.sessionsByWorktreeId[id] || state.awayWorktreeIds.includes(id)),
+		);
+}
+
+/**
+ * The panes of a worktree with their terminals. Before its session is opened,
+ * after a reload of the window, only the saved one names those that still run.
+ */
+export function panesOf(
+	state: WorkspaceState,
+	worktreeId: string,
+): Pick<ProcessSession, "id" | "terminalSessionId">[] {
+	return [
+		...Object.values(state.processSessionsById).filter(
+			(process) => process.worktreeId === worktreeId,
+		),
+		...(pendingSessionOf(state, worktreeId)?.processSessions ?? []),
+	];
 }
 
 const attentionRank: Record<ProcessAttentionState, number> = {
@@ -562,8 +641,6 @@ function restorePersistedSession(
 				? snapshot.activeProcessSessionId
 				: (restoredSlots.find((s): s is string => s !== null) ?? null),
 		attentionState: "idle",
-		agentAttentionReasons: {},
-		agentAttentionClearedAt: null,
 		mcpReportingActive: false,
 		terminalLayoutId: restoredLayoutId,
 		slotProcessIds: restoredSlots,
@@ -607,7 +684,10 @@ export function workspaceReducer(
 	action: WorkspaceAction,
 ): WorkspaceState {
 	if (action.type === "workspace/restoreSnapshot") {
-		const base = createWorkspaceState(action.worktrees);
+		const base = createWorkspaceState(
+			action.worktrees,
+			action.snapshot.worktreeSessions,
+		);
 		const selectedWorktreeId =
 			action.snapshot.selectedWorktreeId &&
 			base.sessionsByWorktreeId[action.snapshot.selectedWorktreeId]
@@ -634,14 +714,49 @@ export function workspaceReducer(
 	}
 
 	if (action.type === "session/restoreSnapshot") {
-		return restorePersistedSession(state, action.snapshot, action.workspaceId);
+		const { snapshot, workspaceId } = action;
+		return {
+			...restorePersistedSession(state, snapshot, workspaceId),
+			pendingRestoreSessions: state.pendingRestoreSessions.filter(
+				({ worktreeId }) => worktreeId !== snapshot.worktreeId,
+			),
+		};
 	}
 
-	// Full state reset — only dispatched on initial repository load, not on
-	// worktree list refresh. Use workspace/reconcileWorktrees to merge new
-	// worktrees into existing state and preserve open sessions.
-	if (action.type === "workspace/loadWorktrees") {
-		return createWorkspaceState(action.worktrees);
+	if (action.type === "workspace/moveWorktrees") {
+		const currentId = (id: string) => action.movedIds[id] ?? id;
+		const move = <T extends { worktreeId: string }>(each: T): T => ({
+			...each,
+			worktreeId: currentId(each.worktreeId),
+		});
+		return {
+			...state,
+			selectedWorktreeId:
+				state.selectedWorktreeId && currentId(state.selectedWorktreeId),
+			processSessionsById: Object.fromEntries(
+				Object.entries(state.processSessionsById).map(([id, process]) => [
+					id,
+					move(process),
+				]),
+			),
+			sessionsByWorktreeId: Object.fromEntries(
+				Object.values(state.sessionsByWorktreeId).map((session) => {
+					const id = currentId(session.worktreeId);
+					return [id, { ...session, id, worktreeId: id }];
+				}),
+			),
+			nextAdHocNumberByWorktreeId: Object.fromEntries(
+				Object.entries(state.nextAdHocNumberByWorktreeId).map(
+					([id, number]) => [currentId(id), number],
+				),
+			),
+			pendingRestoreSessions: state.pendingRestoreSessions.map(move),
+			// Git can go on naming one that has moved by its old path, so that says
+			// nothing about it any more.
+			awayWorktreeIds: state.awayWorktreeIds.filter(
+				(id) => !action.movedIds[id],
+			),
+		};
 	}
 
 	if (action.type === "workspace/reconcileWorktrees") {
@@ -651,7 +766,8 @@ export function workspaceReducer(
 		const nextSessionsByWorktreeId = Object.fromEntries(
 			action.worktrees.map((worktree) => {
 				const existing =
-					state.sessionsByWorktreeId[worktree.id] ?? createSession(worktree);
+					state.sessionsByWorktreeId[worktree.id] ??
+					createSession(worktree, pendingSessionOf(state, worktree.id));
 				return [worktree.id, existing];
 			}),
 		);
@@ -672,6 +788,10 @@ export function workspaceReducer(
 				: (action.worktrees.find((worktree) => worktree.isMain)?.id ??
 					action.worktrees[0]?.id ??
 					null);
+		const missingIds = unopenedWithoutWorktree(state, action.worktrees);
+		const awayWorktreeIds = missingIds.filter((id) =>
+			action.namedIds?.includes(id),
+		);
 
 		return {
 			...state,
@@ -679,6 +799,14 @@ export function workspaceReducer(
 			processSessionsById: nextProcessSessionsById,
 			sessionsByWorktreeId: nextSessionsByWorktreeId,
 			nextAdHocNumberByWorktreeId: nextNumbers,
+			pendingRestoreSessions: state.pendingRestoreSessions
+				.filter(
+					({ worktreeId }) =>
+						!missingIds.includes(worktreeId) ||
+						awayWorktreeIds.includes(worktreeId),
+				)
+				.map((saved) => pendingSessionOf(state, saved.worktreeId) ?? saved),
+			awayWorktreeIds,
 		};
 	}
 
@@ -748,7 +876,9 @@ export function workspaceReducer(
 			terminalLayoutId: action.layoutId,
 			slotProcessIds: compacted,
 			processSessionIds: compacted.filter((s): s is string => s !== null),
-			activeProcessSessionId: action.process.id,
+			activeProcessSessionId:
+				(action.keepsSelection && session.activeProcessSessionId) ||
+				action.process.id,
 		};
 		const nextAdHocNumber =
 			action.process.origin === "adHoc"
@@ -1041,7 +1171,9 @@ export function workspaceReducer(
 			terminalLayoutId: plan.layoutId,
 			slotProcessIds: compacted,
 			processSessionIds: compacted.filter((s): s is string => s !== null),
-			activeProcessSessionId: action.process.id,
+			activeProcessSessionId:
+				(action.keepsSelection && session.activeProcessSessionId) ||
+				action.process.id,
 		};
 		const nextProcessSessionsById = {
 			...state.processSessionsById,
@@ -1735,6 +1867,12 @@ export function workspaceReducer(
 	} else if (action.type === "session/consumePendingReveal") {
 		if (!session.pendingReveal) return state;
 		nextSession = { ...session, pendingReveal: null };
+	} else if (action.type === "session/revealWithoutFocus") {
+		if (!session.pendingReveal) return state;
+		nextSession = {
+			...session,
+			pendingReveal: { ...session.pendingReveal, keepFocus: true },
+		};
 	} else if (action.type === "session/consumePendingDiffReveal") {
 		if (!session.pendingDiffReveal) return state;
 		nextSession = { ...session, pendingDiffReveal: null };

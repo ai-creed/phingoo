@@ -3,7 +3,7 @@ import type { WhisperStoreReader } from "../plugins/whisper/whisper-store-reader
 import { getMeta, setMetaOnce } from "./store/meta.js";
 import { utcDay } from "./store/time.js";
 import { insertObservation } from "./store/observations.js";
-import { getWhisperRuns } from "./store/views.js";
+import { countCompletedWhisperRuns, getWhisperRuns } from "./store/views.js";
 import { getAppTime } from "./store/app-time-view.js";
 import { getAppTimeSeries } from "./store/app-time-series.js";
 import { getCoverageAnchors } from "./store/coverage-anchors.js";
@@ -197,6 +197,14 @@ export function createInsightsWorkerCore(deps: WorkerCoreDeps) {
 							kind: "anchorsResult",
 							requestId: msg.requestId,
 							result: getCoverageAnchors(deps.db),
+						});
+						return;
+					}
+					if (msg.query.name === "completedRunCount") {
+						deps.post({
+							kind: "countResult",
+							requestId: msg.requestId,
+							result: countCompletedWhisperRuns(deps.db, msg.query.range),
 						});
 						return;
 					}

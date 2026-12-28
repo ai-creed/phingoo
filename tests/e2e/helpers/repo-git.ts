@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { renameSync, rmSync } from "node:fs";
+import type { TestRepo } from "../fixtures/create-test-repo";
 
 export function git(cwd: string, ...args: string[]): string {
 	return execFileSync("git", args, {
@@ -53,6 +55,20 @@ export function resetRepo(cwd: string, base: string): void {
 	for (const ref of ["origin/main", "origin/master"]) {
 		git(cwd, "update-ref", `refs/remotes/${ref}`, base);
 	}
+}
+
+/** Renames the repository's folder. Git finds its linked worktree there too. */
+export function moveRepo({ repoPath, worktreePath }: TestRepo): TestRepo {
+	const movedPath = `${repoPath}-moved`;
+	renameSync(repoPath, movedPath);
+	const moved = {
+		repoPath: movedPath,
+		worktreePath: worktreePath.replace(repoPath, movedPath),
+		cleanup: () => rmSync(movedPath, { recursive: true, force: true }),
+	};
+	// Until then git names the linked worktree by its old path.
+	git(movedPath, "worktree", "repair", moved.worktreePath);
+	return moved;
 }
 
 export function shortSha(cwd: string, sha: string): string {

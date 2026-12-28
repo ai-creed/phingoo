@@ -53,6 +53,24 @@ async function localBranchExists(
 		.catch(() => false);
 }
 
+/**
+ * Throws if the root, which can be a link, leads to another repository than the
+ * one that was opened there. One in the same folder was cloned again, and goes on
+ * as the same one whatever its id is.
+ */
+async function assertSameRepository({
+	rootPath,
+	realPath,
+	repoId,
+}: Repository): Promise<void> {
+	const folder = await git(["rev-parse", "--show-toplevel"], rootPath);
+	if (folder === realPath) return;
+	if (repoId && repoId === (await gitService.readRepoId(folder))) return;
+	throw new Error(
+		`The folder of this workspace, "${rootPath}", leads to another repository now. Nothing was made or changed there.`,
+	);
+}
+
 export class WorktreeService {
 	/**
 	 * Validates `rootPath` as an existing directory that is the root of a git
@@ -117,6 +135,7 @@ export class WorktreeService {
 			id: randomUUID(),
 			name: basename(toplevel),
 			rootPath,
+			realPath: toplevel,
 			repoId,
 		};
 	}
@@ -127,18 +146,26 @@ export class WorktreeService {
 	 * Runs `git worktree list --porcelain` and parses the output.
 	 */
 	async listWorktrees(repository: Repository): Promise<Worktree[]> {
-		const output = await git(
-			["worktree", "list", "--porcelain"],
-			repository.rootPath,
-		);
-		const all = parseWorktreePorcelain(output, repository.id);
 		const live: Worktree[] = [];
-		for (const wt of all) {
+		for (const wt of await this.readWorktreeList(repository)) {
 			if (await pathExists(wt.path)) {
 				live.push(wt);
 			}
 		}
 		return live;
+	}
+
+	/** The ids of all worktrees that git names, also where the folder is missing. */
+	async listWorktreeIds(repository: Repository): Promise<string[]> {
+		return (await this.readWorktreeList(repository)).map(({ id }) => id);
+	}
+
+	private async readWorktreeList(repository: Repository): Promise<Worktree[]> {
+		const output = await git(
+			["worktree", "list", "--porcelain"],
+			repository.rootPath,
+		);
+		return parseWorktreePorcelain(output, repository.id);
 	}
 
 	/**
@@ -195,6 +222,7 @@ export class WorktreeService {
 		repository: Repository,
 	): Promise<{ ok: boolean; error?: string }> {
 		try {
+			await assertSameRepository(repository);
 			await execFileAsync(gitBinary, ["fetch", "origin", "--prune"], {
 				cwd: repository.rootPath,
 				timeout: 20_000,
@@ -219,6 +247,7 @@ export class WorktreeService {
 				"Worktree name must contain at least one letter or number.",
 			);
 		}
+		await assertSameRepository(repository);
 
 		try {
 			await execFileAsync(
@@ -337,11 +366,12 @@ export class WorktreeService {
 			name,
 			baseBranch,
 		);
-		await mkdir(join(repository.rootPath, ".worktrees"), { recursive: true });
 		const branchExists = await localBranchExists(
 			repository,
 			preview.branchName,
 		);
+		await assertSameRepository(repository);
+		await mkdir(join(repository.rootPath, ".worktrees"), { recursive: true });
 		const createdBranch = !branchExists;
 		if (createdBranch) {
 			try {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
 	mkdtempSync,
 	mkdirSync,
@@ -40,6 +40,50 @@ describe("WorkspacePersistenceService", () => {
 			workspaceOrder: [],
 			workspaces: [],
 		});
+	});
+
+	it("tells listeners after each successful write, not after a failed one", async () => {
+		let failWrite = false;
+		const flaky = new WorkspacePersistenceService(filePath, {
+			mkdir,
+			unlink,
+			rename,
+			writeFile: (async (...args: Parameters<typeof writeFile>) => {
+				if (failWrite) throw new Error("disk full");
+				return writeFile(...args);
+			}) as typeof writeFile,
+		});
+		const seen: boolean[] = [];
+		const off = flaky.onWrite(() => {
+			seen.push(readdirSync(tempDir).includes("workspace-state.json"));
+		});
+		const state = await flaky.readState();
+
+		await flaky.writeState(state);
+		failWrite = true;
+		await expect(flaky.writeState(state)).rejects.toThrow("disk full");
+		failWrite = false;
+		off();
+		await flaky.writeState(state);
+
+		expect(seen).toEqual([true]);
+	});
+
+	it("a throwing write listener does not fail the write", async () => {
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const later = vi.fn();
+		service.onWrite(() => {
+			throw new Error("listener broke");
+		});
+		service.onWrite(later);
+
+		await expect(
+			service.writeState(await service.readState()),
+		).resolves.toBeUndefined();
+
+		expect(later).toHaveBeenCalledOnce();
+		expect(logged).toHaveBeenCalledOnce();
+		logged.mockRestore();
 	});
 
 	it("writes and reads restore state", async () => {

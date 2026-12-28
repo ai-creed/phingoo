@@ -71,10 +71,7 @@ function makeProcess(
 
 describe("workspaceReducer", () => {
 	it("creates a session per worktree and selects the first worktree on load", () => {
-		const state = workspaceReducer(createWorkspaceState([]), {
-			type: "workspace/loadWorktrees",
-			worktrees,
-		});
+		const state = createWorkspaceState(worktrees);
 		expect(state.selectedWorktreeId).toBe("main");
 		expect(state.sessionsByWorktreeId.main.reviewMode).toBe("files");
 		expect(state.sessionsByWorktreeId["feature-a"].note).toBe("");
@@ -86,10 +83,7 @@ describe("workspaceReducer", () => {
 	});
 
 	it("restores worktree-specific selections when switching between sessions", () => {
-		let state = workspaceReducer(createWorkspaceState([]), {
-			type: "workspace/loadWorktrees",
-			worktrees,
-		});
+		let state = createWorkspaceState(worktrees);
 		state = workspaceReducer(state, {
 			type: "session/selectFile",
 			worktreeId: "main",
@@ -2887,23 +2881,23 @@ describe("restore resets agentAttentionReasons", () => {
 		expect(proc?.agentAttentionClearedAt).toBeNull();
 	});
 
-	it("session/restoreSnapshot resets agentAttentionReasons on worktree sessions", () => {
-		// Seed mcp reason
+	it("session/restoreSnapshot keeps the reports a worktree session got since its load", () => {
 		let state = createWorkspaceState(worktrees);
 		state = workspaceReducer(state, {
 			type: "session/reportAgentAttention",
 			worktreeId: "feature-a",
 			reason: {
 				source: "mcp",
-				state: "waiting",
-				summary: "awaiting input",
+				state: "ready",
+				summary: "done",
 				nextAction: null,
 				reportedAt: 1_000,
 			},
 		});
-		expect(
-			state.sessionsByWorktreeId["feature-a"].agentAttentionReasons.mcp,
-		).toBeDefined();
+		const { agentAttentionReasons, agentAttentionClearedAt } =
+			state.sessionsByWorktreeId["feature-a"];
+		expect(agentAttentionReasons.mcp).toBeDefined();
+		expect(agentAttentionClearedAt).toBe(1_000);
 
 		state = workspaceReducer(state, {
 			type: "session/restoreSnapshot",
@@ -2930,9 +2924,11 @@ describe("restore resets agentAttentionReasons", () => {
 			},
 		});
 
-		expect(
-			state.sessionsByWorktreeId["feature-a"].agentAttentionReasons,
-		).toEqual({});
+		expect(state.sessionsByWorktreeId["feature-a"]).toMatchObject({
+			note: "lazy restore",
+			agentAttentionReasons,
+			agentAttentionClearedAt,
+		});
 	});
 
 	it("session/restoreSnapshot resets agentAttentionReasons and agentAttentionClearedAt on process sessions", () => {
@@ -3010,10 +3006,7 @@ describe("restore resets agentAttentionReasons", () => {
 
 describe("session and process models — new fields", () => {
 	it("creates worktree session with task = null by default", () => {
-		const state = workspaceReducer(createWorkspaceState([]), {
-			type: "workspace/loadWorktrees",
-			worktrees,
-		});
+		const state = createWorkspaceState(worktrees);
 		expect(state.sessionsByWorktreeId.main.task).toBeNull();
 	});
 
@@ -4031,6 +4024,28 @@ describe("workspaceReducer — openTerminalLink", () => {
 		expect(reveal?.relativePath).toBe("src/a.ts");
 		expect(reveal?.resetMarkdownView).toBeUndefined();
 		expect(reveal?.keepFocus).toBeUndefined();
+	});
+
+	it("revealWithoutFocus changes nothing else about a reveal, and none without one", () => {
+		const opened = workspaceReducer(fresh(), {
+			type: "session/selectFileAtLocation",
+			worktreeId: id,
+			relativePath: "src/a.ts",
+			revealLine: 3,
+			transient: false,
+		});
+		const { pendingReveal } = sessionOf(opened);
+		const quiet = {
+			type: "session/revealWithoutFocus",
+			worktreeId: id,
+		} as const;
+
+		expect(sessionOf(workspaceReducer(opened, quiet))).toEqual({
+			...sessionOf(opened),
+			pendingReveal: { ...pendingReveal, keepFocus: true },
+		});
+		const without = fresh();
+		expect(workspaceReducer(without, quiet)).toBe(without);
 	});
 
 	describe("a superseded reveal is dropped", () => {

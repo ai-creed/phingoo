@@ -1,106 +1,117 @@
 import { useCallback } from "react";
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import type { PersistedWorktreeSession } from "../../../shared/models/persisted-workspace-state";
-import type { Worktree } from "../../../shared/models/worktree";
-import type { PendingRestoreEntry } from "../../features/workspace/logic/workspace-persistence";
-import type {
-	WorkspaceAction,
-	WorkspaceState,
-} from "../../features/workspace/logic/workspace-state";
-import type { AppWorkspacesState } from "../../features/workspace/logic/app-workspaces-state";
+import type { AppWorkspace } from "../../../shared/models/app-workspace";
+import type { TerminalSession } from "../../../shared/models/terminal-session";
 import { logRendererShellEvent } from "../../features/terminals/logic/shell-event-logger";
-import {
-	hasInlineEditorsRegistered,
-	runInlineEditorDirtyGate,
-} from "../../features/viewer/inline-editor-registry";
+import { findWorkspaceForWorktree } from "../../features/workspace/logic/focus-target";
+import { paneOfTerminal } from "../../features/workspace/logic/terminal-places";
 import { logBindingChange } from "../logging/log-binding-change";
-import type { AgentResumeMode } from "../../../shared/models/persisted-settings";
+import { isModalOpen } from "../logic/open-modal";
+import type { UseActiveWorkspace } from "./use-active-workspace";
+import type { UseTerminalRuntime } from "./use-terminal-runtime";
+import type { UseWorkspaceLifecycle } from "./use-workspace-lifecycle";
 
-type TargetContext = {
-	workspaceId: string;
-	worktrees: Worktree[];
-	workspaceState: WorkspaceState;
-};
-
-type Options = {
-	activeWorkspaceId: string | null;
-	worktrees: Worktree[];
-	workspaceState: WorkspaceState;
-	appWorkspacesRef: MutableRefObject<AppWorkspacesState>;
-	activeWorkspaceStateRef: MutableRefObject<WorkspaceState>;
-	pendingRestoreSessions: Record<string, PendingRestoreEntry>;
-	setPendingRestoreSessions: Dispatch<
-		SetStateAction<Record<string, PendingRestoreEntry>>
+type Options = Pick<
+	UseActiveWorkspace,
+	| "activeWorkspaceId"
+	| "appWorkspacesRef"
+	| "dispatchAppWorkspaces"
+	| "activeWorkspaceStateRef"
+	| "getWorkspaceStateById"
+	| "createScopedWorkspaceDispatch"
+> &
+	Pick<UseTerminalRuntime, "listRunning"> &
+	Pick<
+		UseWorkspaceLifecycle,
+		"beginRequest" | "activateWorkspace" | "openSavedSession" | "sessionsOpened"
 	>;
-	dispatch: (action: WorkspaceAction) => void;
-	activateWorkspace: (workspaceId: string) => Promise<TargetContext | null>;
-	recreatePersistedProcesses: (
-		worktree: Worktree,
-		sessionSnapshot: PersistedWorktreeSession,
-		targetWorkspaceId: string,
-		agentResume: AgentResumeMode,
-	) => Promise<void>;
-	// Task 13: threaded from useSettings().settings.agentResume, the same value
-	// passed at every recreatePersistedProcesses call site (see
-	// use-workspace-lifecycle.ts's Options for the other three sites).
-	agentResume: AgentResumeMode;
+
+type Choice = {
+	worktreeId: string | undefined;
+	/** Taken over if the session is still to be opened, instead of a look-up. */
+	running?: TerminalSession[];
+	onSelected?: () => void;
 };
 
+type Picker = (workspace: AppWorkspace) => Choice;
+
+const TERMINAL_GONE = "Its terminal is not there any more.";
+
+function refuseUnderModal() {
+	if (isModalOpen()) {
+		throw new Error("A dialog or a menu is open in the main window.");
+	}
+}
+
+export type SelectedPane = {
+	workspaceId: string;
+	worktreeId: string;
+	processId: string;
+};
+
+/**
+ * The selections reject when they cannot happen. What a caller does along with
+ * one goes into `onSelected`, which runs in the same step and only if it happens:
+ * by the time the promise resolves, the operator may have gone on.
+ */
 export type UseWorktreeSelection = {
-	handleSelectWorktree: (
-		worktreeId: string,
-		targetContext?: TargetContext,
-	) => Promise<void>;
+	handleFocusWorktree: (worktreeId: string) => void;
+	handleSelectWorktree: (worktreeId: string) => Promise<void>;
 	handleSelectSidebarWorktree: (
 		workspaceId: string,
 		worktreeId: string,
 	) => Promise<void>;
+	handleSelectMainWorktree: (
+		workspaceId: string,
+		onSelected?: () => void,
+	) => Promise<void>;
+	handleSelectTerminal: (
+		workspaceId: string,
+		terminalSessionId: string,
+		onSelected: (pane: SelectedPane) => void,
+	) => Promise<void>;
 };
 
 /**
- * Worktree-selection handlers. Two entry points:
+ * Worktree-selection handlers. Five entry points:
  *
- * - `handleSelectWorktree` switches the selected worktree within a (possibly
- *   non-active) workspace, applying any pending session restore and emitting
- *   binding-change telemetry.
- * - `handleSelectSidebarWorktree` is the sidebar wrapper that first activates
- *   the target workspace if the user crossed a workspace boundary, then
- *   delegates to `handleSelectWorktree`.
+ * - `handleSelectSidebarWorktree` selects a worktree and shows its workspace,
+ *   loading it first if need be, asks about unsaved edits, applies any pending
+ *   session restore and emits binding-change telemetry.
+ * - `handleSelectWorktree` does the same within the workspace on the screen.
+ * - `handleSelectMainWorktree` does the same for a workspace's main worktree,
+ *   which is only known once the workspace is loaded.
+ * - `handleSelectTerminal` does the same for the worktree whose pane shows a
+ *   terminal. Without a pane, or if it has ended and its session would open with
+ *   another one in its place, it rejects before anything is shown.
+ *   These two are the jump's, and reject while a dialog or a menu is open.
+ * - `handleFocusWorktree` is the voice assistant's: at once, without a question,
+ *   and only in a workspace that is loaded.
  */
 export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 	const {
 		activeWorkspaceId,
-		worktrees,
-		workspaceState,
 		appWorkspacesRef,
+		dispatchAppWorkspaces,
 		activeWorkspaceStateRef,
-		pendingRestoreSessions,
-		setPendingRestoreSessions,
-		dispatch,
+		getWorkspaceStateById,
+		createScopedWorkspaceDispatch,
+		beginRequest,
 		activateWorkspace,
-		recreatePersistedProcesses,
-		agentResume,
+		openSavedSession,
+		sessionsOpened,
+		listRunning,
 	} = options;
 
-	const handleSelectWorktree = useCallback(
-		async (worktreeId: string, targetContext?: TargetContext) => {
-			const targetWorkspaceId = targetContext?.workspaceId ?? activeWorkspaceId;
-			if (!targetWorkspaceId) return;
-			const targetWorktrees = targetContext?.worktrees ?? worktrees;
-			const targetWorkspaceState =
-				targetContext?.workspaceState ?? workspaceState;
-
-			// Dirty inline editors must be resolved before unmounting them. The
-			// gate drives the per-editor Save/Discard/Cancel dialog and short-
-			// circuits the switch when the user cancels. Only await when an
-			// editor is actually mounted — otherwise an unconditional await
-			// would break React's synchronous event-handler batching and cause
-			// dependent effects (poll-on-worktree-change) to fire an extra time.
-			if (hasInlineEditorsRegistered()) {
-				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return;
-			}
-
+	/** For a caller that has settled what happens to unsaved edits. */
+	const selectWorktree = useCallback(
+		(
+			worktreeId: string,
+			targetWorkspaceId: string,
+			running: TerminalSession[] | undefined,
+		) => {
+			const dispatch = createScopedWorkspaceDispatch(targetWorkspaceId);
+			const previousWorktreeId =
+				getWorkspaceStateById(targetWorkspaceId)?.selectedWorktreeId ?? null;
 			void logRendererShellEvent({
 				event: "worktree-select",
 				windowId: null,
@@ -108,8 +119,7 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				reason: "worktree_switch",
 				data: {
 					activeWorkspaceId: targetWorkspaceId,
-					previousWorktreeId:
-						activeWorkspaceStateRef.current.selectedWorktreeId,
+					previousWorktreeId,
 					nextWorktreeId: worktreeId,
 				},
 			});
@@ -120,164 +130,230 @@ export function useWorktreeSelection(options: Options): UseWorktreeSelection {
 				expectedBecause: "user_explicit_worktree_select",
 				previousBinding: {
 					workspaceId: targetWorkspaceId,
-					worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
+					worktreeId: previousWorktreeId,
 				},
 				nextBinding: { workspaceId: targetWorkspaceId, worktreeId },
 			});
 
-			// The pending map value is tagged with its owning workspace id, but the
-			// fire path always dispatches through the GLOBAL `dispatch`, which routes
-			// to the active workspace. That is correct because visiting a worktree in
-			// a non-active (e.g. background-hydrated inactiveLive) workspace always
-			// goes through handleSelectSidebarWorktree, which calls activateWorkspace
-			// FIRST (making the target active) before delegating here — so by the time
-			// a pending session fires, its owning workspace IS the active one.
-			const pending = pendingRestoreSessions[worktreeId]?.session;
-			if (pending) {
-				dispatch({
-					type: "session/restoreSnapshot",
-					workspaceId: targetWorkspaceId,
-					snapshot: pending,
-				});
-				setPendingRestoreSessions((prev) => {
-					const next = { ...prev };
-					delete next[worktreeId];
-					return next;
-				});
-			}
+			// The session is in the state from here on, its terminals follow.
+			void openSavedSession(targetWorkspaceId, worktreeId, running);
 
 			dispatch({ type: "session/selectWorktree", worktreeId });
-			if (pending?.activeProcessSessionId) {
+			const session =
+				getWorkspaceStateById(targetWorkspaceId)?.sessionsByWorktreeId[
+					worktreeId
+				];
+			if (session?.activeProcessSessionId) {
 				dispatch({
 					type: "session/markProcessViewed",
 					worktreeId,
-					processId: pending.activeProcessSessionId,
+					processId: session.activeProcessSessionId,
 				});
 				dispatch({
 					type: "session/clearProcessAgentAttention",
 					worktreeId,
-					processId: pending.activeProcessSessionId,
+					processId: session.activeProcessSessionId,
 					sticky: false,
 					clearedAt: Date.now(),
 				});
-			} else {
-				// workspaceState is the pre-dispatch snapshot from this render's
-				// closure; reading activeProcessSessionId from it is correct here
-				// because the preceding session/selectWorktree dispatch is batched
-				// by React and has not yet been applied to workspaceState. For
-				// non-pending sessions the data we need already existed before the
-				// dispatch, so the stale read is safe.
-				const session = targetWorkspaceState.sessionsByWorktreeId[worktreeId];
-				if (session?.activeProcessSessionId) {
-					dispatch({
-						type: "session/markProcessViewed",
-						worktreeId,
-						processId: session.activeProcessSessionId,
-					});
-					dispatch({
-						type: "session/clearProcessAgentAttention",
-						worktreeId,
-						processId: session.activeProcessSessionId,
-						sticky: false,
-						clearedAt: Date.now(),
-					});
-				}
 			}
-			// clear session-level mcp attention if present — runs regardless of
-			// whether there was a pending restore
-			if (
-				targetWorkspaceState.sessionsByWorktreeId[worktreeId]
-					?.agentAttentionReasons?.mcp != null
-			) {
+			if (session?.agentAttentionReasons?.mcp != null) {
 				dispatch({
 					type: "session/clearSessionAgentAttention",
 					worktreeId,
 				});
 			}
-
-			if (pending) {
-				const worktree = targetWorktrees.find(
-					(entry) => entry.id === worktreeId,
-				);
-				if (worktree) {
-					await recreatePersistedProcesses(
-						worktree,
-						pending,
-						targetWorkspaceId,
-						agentResume,
-					);
-				}
-			}
 		},
-		[
-			activeWorkspaceId,
-			worktrees,
-			workspaceState,
-			activeWorkspaceStateRef,
-			pendingRestoreSessions,
-			setPendingRestoreSessions,
-			dispatch,
-			recreatePersistedProcesses,
-			agentResume,
-		],
+		[getWorkspaceStateById, createScopedWorkspaceDispatch, openSavedSession],
 	);
 
-	const handleSelectSidebarWorktree = useCallback(
-		async (workspaceId: string, worktreeId: string) => {
-			const isCrossWorkspace =
-				workspaceId !== appWorkspacesRef.current.activeWorkspaceId;
-			// Run the dirty gate BEFORE activateWorkspace so a dirty editor in
-			// the outgoing workspace cannot be unmounted (and thus unregistered)
-			// before the user has confirmed Save/Discard/Cancel. Same-workspace
-			// switches still hit handleSelectWorktree's gate below; this is the
-			// extra cross-workspace guard.
-			if (isCrossWorkspace && hasInlineEditorsRegistered()) {
-				const gate = await runInlineEditorDirtyGate();
-				if (gate === "cancel") return;
+	const selectIn = useCallback(
+		async (
+			workspaceId: string,
+			/** Is asked anew at each step, and throws if there is nothing to select. */
+			pick: Picker,
+			prepare?: (workspaceId: string) => Promise<void>,
+		): Promise<void> => {
+			const { workspacesById: known } = appWorkspacesRef.current;
+			if (!known[workspaceId]) {
+				throw new Error("Its workspace is not open in this window.");
 			}
-			if (isCrossWorkspace) {
-				void logRendererShellEvent({
-					event: "workspace-select",
-					windowId: null,
-					reasonKind: "user_action",
-					reason: "workspace_switch",
-					data: {
-						activeWorkspaceId: appWorkspacesRef.current.activeWorkspaceId,
-						nextWorkspaceId: workspaceId,
-					},
-				});
-				void logBindingChange({
-					reasonKind: "user_action",
-					reason: "workspace_switch",
-					isExpected: true,
-					expectedBecause: "user_explicit_workspace_select",
-					previousBinding: {
-						workspaceId: appWorkspacesRef.current.activeWorkspaceId,
-						worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
-					},
-					nextBinding: { workspaceId, worktreeId },
-				});
-			}
-			const targetContext =
-				workspaceId === appWorkspacesRef.current.activeWorkspaceId
-					? {
-							workspaceId,
-							worktrees,
-							workspaceState,
-						}
-					: await activateWorkspace(workspaceId);
-			if (!targetContext) return;
-			await handleSelectWorktree(worktreeId, targetContext);
+			const select = (loadedId: string) => {
+				const { activeWorkspaceId: previousId, workspacesById } =
+					appWorkspacesRef.current;
+				const { worktreeId, running, onSelected } = pick(
+					workspacesById[loadedId],
+				);
+				return () => {
+					if (loadedId !== previousId) {
+						void logRendererShellEvent({
+							event: "workspace-select",
+							windowId: null,
+							reasonKind: "user_action",
+							reason: "workspace_switch",
+							data: {
+								activeWorkspaceId: previousId,
+								nextWorkspaceId: loadedId,
+							},
+						});
+						void logBindingChange({
+							reasonKind: "user_action",
+							reason: "workspace_switch",
+							isExpected: true,
+							expectedBecause: "user_explicit_workspace_select",
+							previousBinding: {
+								workspaceId: previousId,
+								worktreeId: activeWorkspaceStateRef.current.selectedWorktreeId,
+							},
+							nextBinding: {
+								workspaceId: loadedId,
+								worktreeId: worktreeId ?? null,
+							},
+						});
+					}
+					if (!worktreeId) return;
+					selectWorktree(worktreeId, loadedId, running);
+					onSelected?.();
+				};
+			};
+			await activateWorkspace(workspaceId, select, prepare);
 		},
 		[
 			appWorkspacesRef,
 			activeWorkspaceStateRef,
-			worktrees,
-			workspaceState,
 			activateWorkspace,
-			handleSelectWorktree,
+			selectWorktree,
 		],
 	);
 
-	return { handleSelectWorktree, handleSelectSidebarWorktree };
+	/**
+	 * For a jump. It comes from another window, so unlike a click on a row also
+	 * under a dialog or a menu, which would keep the focus and act on what is
+	 * selected then.
+	 */
+	const jumpIn = useCallback(
+		async (
+			workspaceId: string,
+			pick: Picker,
+			prepare?: (workspaceId: string) => Promise<void>,
+		): Promise<void> => {
+			refuseUnderModal();
+			const pickUncovered: Picker = (workspace) => {
+				refuseUnderModal();
+				return pick(workspace);
+			};
+			await selectIn(workspaceId, pickUncovered, prepare);
+		},
+		[selectIn],
+	);
+
+	const handleSelectSidebarWorktree = useCallback(
+		(workspaceId: string, worktreeId: string) =>
+			selectIn(workspaceId, () => ({ worktreeId })),
+		[selectIn],
+	);
+
+	const handleSelectWorktree = useCallback(
+		async (worktreeId: string) => {
+			if (!activeWorkspaceId) return;
+			await selectIn(activeWorkspaceId, () => ({ worktreeId }));
+		},
+		[activeWorkspaceId, selectIn],
+	);
+
+	const handleSelectMainWorktree = useCallback(
+		(workspaceId: string, onSelected?: () => void) =>
+			jumpIn(workspaceId, ({ worktrees }) => ({
+				worktreeId: worktrees.find((entry) => entry.isMain)?.id,
+				onSelected,
+			})),
+		[jumpIn],
+	);
+
+	const handleSelectTerminal = useCallback(
+		(
+			workspaceId: string,
+			terminalSessionId: string,
+			onSelected: (pane: SelectedPane) => void,
+		) => {
+			/** Not looked up if an open session shows the terminal. */
+			let lookedUp: "failed" | (() => TerminalSession[]) | undefined;
+
+			const pick: Picker = (workspace) => {
+				if (lookedUp === "failed") {
+					throw new Error("The running terminals could not be listed.");
+				}
+				const running = lookedUp?.();
+				const isRunning = running?.some(({ id }) => id === terminalSessionId);
+				const pane = paneOfTerminal(workspace, terminalSessionId);
+				if (!pane && isRunning) {
+					throw new Error("Its terminal runs without a pane.");
+				}
+				if (!pane || (!pane.status && !isRunning)) {
+					throw new Error(TERMINAL_GONE);
+				}
+				const { worktreeId } = pane;
+				if (!workspace.worktrees.some(({ id }) => id === worktreeId)) {
+					throw new Error("Its worktree is not there any more.");
+				}
+				const selected = {
+					workspaceId: workspace.workspaceId,
+					worktreeId,
+					processId: pane.id,
+				};
+				return { worktreeId, running, onSelected: () => onSelected(selected) };
+			};
+
+			const lookUp = async (loadedId: string) => {
+				const isShown = () => {
+					const workspace = appWorkspacesRef.current.workspacesById[loadedId];
+					return (
+						workspace && paneOfTerminal(workspace, terminalSessionId)?.status
+					);
+				};
+				// While a session is being opened, its panes name the terminals that
+				// run only once those have been listed.
+				if (!isShown()) await sessionsOpened(loadedId);
+				if (isShown()) return;
+				lookedUp = await listRunning(loadedId).catch(() => "failed" as const);
+				// As the app starts, the session can have come on the screen meanwhile.
+				await sessionsOpened(loadedId);
+			};
+
+			return jumpIn(workspaceId, pick, lookUp);
+		},
+		[appWorkspacesRef, sessionsOpened, listRunning, jumpIn],
+	);
+
+	const handleFocusWorktree = useCallback(
+		(worktreeId: string) => {
+			const workspaceId = findWorkspaceForWorktree(
+				appWorkspacesRef.current,
+				worktreeId,
+			);
+			if (!workspaceId) return; // not a worktree we own — best-effort no-op
+			beginRequest();
+			if (workspaceId !== appWorkspacesRef.current.activeWorkspaceId) {
+				dispatchAppWorkspaces({ type: "workspace/select", workspaceId });
+			}
+			createScopedWorkspaceDispatch(workspaceId)({
+				type: "session/selectWorktree",
+				worktreeId,
+			});
+		},
+		[
+			appWorkspacesRef,
+			beginRequest,
+			dispatchAppWorkspaces,
+			createScopedWorkspaceDispatch,
+		],
+	);
+
+	return {
+		handleFocusWorktree,
+		handleSelectWorktree,
+		handleSelectSidebarWorktree,
+		handleSelectMainWorktree,
+		handleSelectTerminal,
+	};
 }
