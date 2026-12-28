@@ -27,6 +27,7 @@ export class PtyMirror {
 	private disposed = false;
 	private wroteSinceTick = false; // set true in write() completion callback
 	private lastViewportTopAbs = 0;
+	private titleValue: string | null = null;
 
 	constructor(opts: { cols: number; rows: number }) {
 		this.term = new Terminal({
@@ -57,6 +58,9 @@ export class PtyMirror {
 			this.altScreenActive = buf.type === "alternate";
 			this.bumpEpoch();
 		});
+		this.term.onTitleChange((title) => {
+			this.titleValue = title;
+		});
 	}
 
 	get cols(): number {
@@ -73,6 +77,9 @@ export class PtyMirror {
 	}
 	get altScreen(): boolean {
 		return this.altScreenActive;
+	}
+	get title(): string | null {
+		return this.titleValue;
 	}
 	get trimmedBefore(): number {
 		return this.trimmed;

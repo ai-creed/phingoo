@@ -171,6 +171,18 @@ describe("PtyMirror trim + dirty tracking", () => {
 	}, 30_000);
 });
 
+describe("PtyMirror title", () => {
+	it("is null until the program sets one, then follows OSC 0 and OSC 2", async () => {
+		const m = new PtyMirror({ cols: 20, rows: 5 });
+		expect(m.title).toBeNull();
+		await writeAll(m, "\x1b]0;first\x07");
+		expect(m.title).toBe("first");
+		await writeAll(m, "\x1b]2;second\x1b\\");
+		expect(m.title).toBe("second");
+		m.dispose();
+	});
+});
+
 describe("PtyMirror rowsHeld", () => {
 	it("counts scrollback rows held in the normal buffer", async () => {
 		const m = new PtyMirror({ cols: 20, rows: 10 });
