@@ -126,7 +126,6 @@ describe("classifyReply", () => {
 		"## Summary\n\n| Case | Result |\n| --- | --- |\n| why? | ok |\n\nAll checks pass.",
 		"I fixed the leak in services/attention/screen/frame.ts",
 		"Done (want me to push?).",
-		"The bug is fixed. You don't need your approval step any more.",
 		"Done. If you see it again, please send me the log.",
 	])("is ready after completed work: %s", (t) =>
 		expect(intent(t)).toBe("ready"),
@@ -150,6 +149,7 @@ describe("classifyReply", () => {
 		"The value is updated on every tick.",
 		"What changed?",
 		"See services/attention/types.ts",
+		"The bug is fixed. You don't need your approval step any more.",
 	])("abstains when unsure: %s", (t) => expect(intent(t)).toBe("unknown"));
 
 	// Completed work followed by something that may still need the user.
@@ -366,6 +366,165 @@ describe("classifyReply", () => {
 		expect(intent(t)).toBe("waiting"),
 	);
 
+	// A courtesy that also holds the next step back.
+	it.each([
+		"Done. Let me know if this looks good so I can push.",
+		"Done. Let me know what you think so I can continue.",
+		"Done. Let me know if you'd like to proceed with the migration.",
+		"Done. Happy to merge when CI is green.",
+		"Done. Let me know how it looks so we can tag it.",
+		"Done. Happy to push after the freeze.",
+		"Done. I can open a PR when the build is green.",
+		"Done. Feel free to ask before I continue.",
+		"Done. Let me know if you'd like me to go ahead.",
+		"Done. The rollout continues tomorrow.",
+	])("abstains when a remark holds a step back: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"All tests pass. What would you like me to do now?",
+		"All tests pass. What else would you like me to do?",
+		"All tests pass. What do you want me to tackle next?",
+		"All tests pass. What should we work on next?",
+		"All tests pass. What else can I do?",
+	])("takes an open question about the next task as optional: %s", (t) =>
+		expect(intent(t)).toBe("ready"),
+	);
+
+	it.each([
+		"All tests pass. Which task do you want me to pick up next?",
+		"All tests pass. How would you like to proceed?",
+		"All tests pass. What would you like to do?",
+		"All tests pass. Where would you like to go from here?",
+		"All tests pass. How should we continue?",
+		"All tests pass. Which one should I start with?",
+		"All tests pass. What should the next step be?",
+		"All tests pass. When do you want to merge?",
+		"All tests pass. Let me know when you want to merge.",
+		"All tests pass. Let me know when you'd like to deploy.",
+		"All tests pass. Let me know when you are ready to ship.",
+		"All tests pass. Let me know what you want changed.",
+		"All tests pass. Let me know how you'd like to proceed.",
+		"All tests pass. Let me know which task to pick up next.",
+		"All tests pass. Let me know whether that works or not.",
+		"All tests pass. Let me know whether you want any docs or examples.",
+		"All tests pass. Would you like a summary or a diff?",
+		"All tests pass. Would you like tests or docs too?",
+		"All tests pass. Are you happy with this or should I change it?",
+		"All tests pass. Can you confirm the fix works?",
+		"All tests pass. Let me know your thoughts on the plan.",
+	])("abstains on a question that names no choice or input: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"Done. Any concerns about dropping the table?",
+		"Done. Any comments on the plan?",
+		"All tests pass. Any thoughts on the region?",
+		"Done. Any feedback on the naming?",
+		"Done. Do you have any concerns with the new default?",
+		"Done. Any questions about the rollout?",
+		"Done. Any changes to the schema?",
+		"Done. Would you like me to commit the secrets?",
+		"Done. Do you want a summary of the outage?",
+	])("abstains when a courtesy names a topic: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	const courtesies = [
+		"Let me know if you want changes.",
+		"Please let me know whether you want any tweaks or changes.",
+		"Let me know if you'd like a different name.",
+		"Let me know if you need anything else.",
+		"Let me know if you would like a summary of the changes.",
+		"Let me know if you'd like me to open a PR.",
+		"Let me know if you want to review the diff.",
+		"Let me know if you have any questions.",
+		"Let me know if you have any other questions or concerns.",
+		"Let me know if you have any questions or want any changes.",
+		"Let me know if you run into any issues.",
+		"Let me know if you notice anything odd.",
+		"Let me know if this looks good.",
+		"Let me know if that works for you.",
+		"Let me know if anything looks off.",
+		"Let me know if it happens again.",
+		"Let me know how it looks.",
+		"Let me know how you like it.",
+		"Let me know what you think.",
+		"Let me know your thoughts.",
+		"Let me know what you'd like to tackle next.",
+		"Let me know what else you want me to do.",
+		"Happy to adjust the wording.",
+		"I'm happy to make further changes.",
+		"Glad to help with anything else.",
+		"Feel free to ask if you have any questions.",
+		"Feel free to reach out.",
+		"If you'd like, I can also add a benchmark.",
+		"If you want a benchmark, I can add one.",
+		"I can also write docs if you want.",
+		"I can open a pull request.",
+		"If you see it again, please send me the log.",
+		"If it happens again, let me know.",
+		"No approval is needed.",
+		"No further action is required from you.",
+		"Nothing is blocking the release.",
+		"Nothing else is needed.",
+		"You don't need to do anything else.",
+		"The app no longer needs your approval for reads.",
+		"Would you like any changes?",
+		"Do you want any tweaks or adjustments?",
+		"Want a summary?",
+		"Do you need help with something else?",
+		"Would you like me to commit?",
+		"Want me to push it?",
+		"Do you want me to add more tests?",
+		"Would you like to review the diff?",
+		"Do you want to open a PR?",
+		"Any questions?",
+		"Any other concerns?",
+		"Do you have any feedback?",
+		"Are there any questions or comments?",
+		"Anything else?",
+		"Is there anything else you'd like me to do?",
+		"Is there anything else I can help with?",
+		"Do you need anything else, or is that all?",
+		"Can I help with anything else?",
+		"What's next?",
+		"What would you like to do next?",
+		"What should I do now?",
+		"What else would you like me to do?",
+	];
+	it.each(courtesies)("a courtesy alone keeps a reply ready: %s", (t) =>
+		expect(intent(`All tests pass. ${t}`)).toBe("ready"),
+	);
+
+	// Whatever is added to a courtesy makes it an ordinary sentence.
+	describe.each([
+		" so I can push",
+		" before I merge",
+		" once CI is green",
+		" or keep it",
+	])("a courtesy followed by%s", (added) => {
+		it.each(courtesies)("is not ready: %s", (t) => {
+			const said = `All tests pass. ${t.slice(0, -1)}${added}${t.slice(-1)}`;
+			expect(intent(said)).not.toBe("ready");
+			// Nor when later prose could pass for an answer.
+			expect(intent(`${said} The diff is small.`)).not.toBe("ready");
+		});
+	});
+
+	it.each([
+		"Done. A few questions.",
+		"Done. Some feedback.",
+		"Done. No approval is needed?",
+		"Done. Let me know if you want it on, off.",
+		"Done. Let me know if you want tabs/spaces.",
+		"Done. Let me know if you want changes to `foo`.",
+	])("does not stretch a courtesy: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
 	// A harmless clause must not clear the clause beside it.
 	it.each([
 		"Fixed the client. The server log shows a missing API key; please add it to the vault.",
@@ -442,10 +601,19 @@ describe("classifyReply", () => {
 		"Done. The wizard now asks:\n- Which region do you want?\n- Which size do you want?",
 		"Done. The wizard has new questions, for example:\n- Which region do you want?\n- Which size do you want?",
 		paragraphs(
-			"Done. The installer asks two things:",
+			"Done. The installer asks:",
 			"- Which region do you want?",
 			"- Which size do you want?",
 		),
+		"Done. The wizard now asks:\n- Which region do you want?\n  Defaults to EU.\n- Which size do you want?",
+		"Done. The wizard now asks:\n1. Which region do you want?\n   The list is short.\n   It opens on click.\n2. Which size do you want?",
+		"Done. The wizard now asks:\n- Which region do you want?\n\n    Defaults to EU.\n\n- Which size do you want?",
+		"Done. The wizard now asks:\n- Which region do you want?\n  ```\n  eu\n  ```\n- Which size do you want?",
+		"Done. Example:\n- Which region do you want?",
+		"Done. Some examples:\n- Which region do you want?\n- Which size do you want?",
+		"Done. Here are two examples:\n- Which region do you want?\n  Defaults to EU.\n- Which size do you want?",
+		paragraphs("Done.", "**Examples:**", "Which region do you want?"),
+		"Done. Example: which region do you want?",
 		paragraphs(
 			"Done. The dialog prompts:",
 			"Which region do you want? Which size do you want?",
@@ -468,6 +636,14 @@ describe("classifyReply", () => {
 			"The wizard has two steps. Which one do you want to drop?",
 		),
 		"Done:\n- The wizard asks:\n  - Which region do you want?\n- Which store do you want?",
+		paragraphs(
+			"Done. The installer asks two things:",
+			"- Which region do you want?",
+			"- Which size do you want?",
+		),
+		"Done. The wizard asks the user: which region do you want?",
+		"Done. For example, which region do you want?",
+		"Done. The wizard now asks:\n- Which region do you want?\nDefaults to EU.\n- Which size do you want?",
 	])("abstains when an introduced question may be the agent's: %s", (t) =>
 		expect(intent(t)).toBe("unknown"),
 	);
@@ -487,9 +663,52 @@ describe("classifyReply", () => {
 			"Which region? I need your answer before I can deploy.",
 		),
 		paragraphs("One question is left:", "Which store do you want?"),
+		"Done. The wizard now asks:\n- Which region?\n\n```\neu\n```\n\nWhich store do you want?",
+		"Done. The wizard now asks:\n- Which region?\nI need your API key before I can deploy.",
 	])("an introduction covers no more than what it opens: %s", (t) =>
 		expect(intent(t)).toBe("waiting"),
 	);
+
+	const removedBlocks = {
+		"a fence": "```ts\nclassify(x)\n```",
+		"a tilde fence": "~~~\nerror: no key\n~~~",
+		"a quote": "> Which one?\n> Pick any.",
+		"a table": "| a | b |\n| --- | --- |\n| 1 | 2 |",
+		"indented code": "    classify(x)\n    classify(y)",
+	};
+	describe.each(Object.entries(removedBlocks))(
+		"%s after an introduction uses it up",
+		(_name, block) => {
+			it.each([
+				["For example:", "Which name do you prefer?"],
+				["The log shows:", "I need your API key before I can continue."],
+				["The wizard now asks:", "Can you send me the token?"],
+				["Example:", "Do you want tabs or spaces?"],
+			])("%s … %s", (intro, ask) => {
+				const said = `All tests pass. ${intro}`;
+				expect(intent(paragraphs(said, block, ask))).toBe("waiting");
+				expect(intent(`${said}\n\n${block}\n${ask}`)).toBe("waiting");
+				expect(intent(paragraphs(said, block, "It runs."))).toBe("ready");
+			});
+		},
+	);
+
+	it.each([
+		"All tests pass. The migration script prompts for a region: which one should I pick?",
+		"All tests pass. The app asks for a token: can you send me one?",
+		"All tests pass. The wizard asks for a name: what should I call it?",
+		"All tests pass. The CLI prompts about the region: do you want EU or US?",
+		"All tests pass. The setup asks for two keys: could you share them?",
+		"All tests pass. The log shows errors: which one should I fix?",
+	])("a colon after more than the verb introduces nothing: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	it("asks in a paragraph that belongs to a list item", () => {
+		expect(
+			intent("Done so far:\n- The reader.\n\n    Which store should it use?"),
+		).toBe("waiting");
+	});
 
 	it.each([
 		"- The reader is done.\n\n    Which store should it use?",
