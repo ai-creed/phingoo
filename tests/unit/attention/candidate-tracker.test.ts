@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { virtualClock } from "../../../scripts/attention-eval/lib/virtual-clock.js";
 import {
 	CandidateTracker,
 	type SampleInfo,
@@ -10,7 +11,6 @@ import type {
 	ScreenFrame,
 } from "../../../services/attention/types.js";
 import { loadIndex, loadScreen } from "./screen/load-screen.js";
-import { virtualClock } from "./virtual-clock.js";
 
 function screen(provider: AttentionProvider, name: string): ScreenFrame {
 	const fixture = loadIndex(provider).find((f) => f.name === name);

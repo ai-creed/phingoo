@@ -1,3 +1,4 @@
+// Time that moves only when told to, for replaying recordings and for tests.
 import type { AttentionClock } from "../../../services/attention/candidate-tracker.js";
 
 export type VirtualClock = AttentionClock & {
