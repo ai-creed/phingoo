@@ -75,6 +75,8 @@ async function driveTrackerByHand(
 		readFrame: () => frameFromMirror(mirror),
 		clock,
 		startedAt: 0,
+		// A read that never answers leaves only what the screen said.
+		readReply: () => new Promise(() => {}),
 		onVerdict: (v) => verdicts.push(v),
 	});
 	const exitAt = s.events[0].ts - s.startedAtMs;
@@ -138,6 +140,38 @@ describe("replaySession", () => {
 			"codex.approval",
 			"terminal.exit",
 		]);
+	});
+
+	it("a dialog drawn after a turn end is timed like any other output", async () => {
+		const s = session({
+			cols: 200,
+			rows: 55,
+			endMs: 20_000,
+			cast: [
+				[
+					1,
+					"o",
+					paint(screen("claude", "2-1-352-working-hook-userpromptsubmit")),
+				],
+				[3, "o", paint(screen("claude", "2-1-352-done-hook-stop"))],
+				[
+					9,
+					"o",
+					paint(
+						screen("claude", "2-1-352-waiting-hook-permissionrequest-bash"),
+					),
+				],
+				// Chunks that change nothing, so the replay goes on yielding.
+				...[9.01, 9.02, 9.03, 9.04, 9.05].map((t): [number, "o", string] => [
+					t,
+					"o",
+					"",
+				]),
+			],
+		});
+		expect(await replaySession(s)).toContainEqual(
+			entry("session-1", 2, "explicit-waiting", 9_350, "claude.dialog"),
+		);
 	});
 
 	it("reports an idle start as nothing scoreable", async () => {

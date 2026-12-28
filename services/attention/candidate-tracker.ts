@@ -1,4 +1,6 @@
+import { classifyReply } from "./intent/classify-reply.js";
 import { type ScreenChange, ScreenStabilizer } from "./screen/stabilizer.js";
+import type { ReplyEvidence } from "./transcript/select-reply.js";
 import type {
 	AttentionVerdict,
 	CandidateState,
@@ -8,6 +10,9 @@ import type {
 
 export const SAMPLE_INTERVAL_MS = 100;
 const UNREADABLE_RETRY_MS = 1_000;
+/** A transcript can be written after the screen already shows the turn's end. */
+export const REPLY_RETRY_MS = 250;
+export const REPLY_RETRY_LIMIT_MS = 2_000;
 
 export type AttentionClock = {
 	now(): number;
@@ -34,8 +39,28 @@ export type TrackerDeps = {
 	readFrame: () => ScreenFrame | null;
 	clock: AttentionClock;
 	startedAt: number;
+	readReply: (window: TurnWindow) => Promise<ReplyEvidence>;
 	onVerdict: (v: AttentionVerdict) => void;
 	onSample?: (s: SampleInfo) => void;
+};
+
+/** The finished turn on screen, and how far the reading of its reply has got. */
+type TurnEnd = {
+	since: number;
+	/** `dropped`: the screen stopped showing the end before a reply was applied. */
+	status: "reading" | "dropped" | "decided";
+	openedAt: number;
+	/** Which multiple of the retry interval the last read started in. */
+	slot: number;
+	timer: { handle: unknown } | null;
+};
+
+/** What the tracker was like when a read started. */
+type ReadToken = {
+	generation: number;
+	turn: number;
+	binding: number;
+	read: number;
 };
 
 /**
@@ -60,8 +85,19 @@ export class CandidateTracker {
 	private disposed = false;
 	private sampleAt: number | null = null;
 	private timer: { handle: unknown; dueAt: number } | null = null;
+	private turnEnd: TurnEnd | null = null;
+	private binding = 0;
+	private reads = 0;
+	/** No reply to a turn that opens from now on can have started before this. */
+	private replyFloor: number;
+	private turnNotBefore: number;
+	// The terminal was rebound during or just after a turn, so the next idle
+	// ends that turn for the new conversation.
+	private carriedTurn = false;
 
 	constructor(private readonly deps: TrackerDeps) {
+		this.replyFloor = deps.startedAt;
+		this.turnNotBefore = deps.startedAt;
 		this.stabilizer = new ScreenStabilizer(deps.reader.settle);
 		this.verdict = {
 			state: "unknown",
@@ -87,6 +123,7 @@ export class CandidateTracker {
 	noteExit(): void {
 		if (this.stopped()) return;
 		this.terminalGone = true;
+		this.forgetTurnEnd();
 		this.schedule();
 		if (this.exitCounted) return;
 		this.startGeneration();
@@ -96,7 +133,10 @@ export class CandidateTracker {
 	/** The terminal now holds another conversation. */
 	noteRebound(): void {
 		if (this.stopped()) return;
+		const carried = this.carriedTurn || this.turnOpen || this.endedByIdle;
+		this.binding++;
 		this.startGeneration();
+		this.carriedTurn = carried;
 		// A PTY exit from here on ends the new conversation.
 		this.exitCounted = false;
 		// The old exit hint stays up until the next agent draws over it, and a
@@ -117,6 +157,7 @@ export class CandidateTracker {
 
 	dispose(): void {
 		this.disposed = true;
+		this.forgetTurnEnd();
 		this.schedule();
 	}
 
@@ -160,11 +201,12 @@ export class CandidateTracker {
 		if (this.stopped()) return;
 		// onSample may have rebound the terminal: the frame is then stale.
 		if (generation === this.generation) {
-			const change = this.stabilizer.observe(
-				frame ? this.deps.reader.read(frame) : null,
-				at,
-			);
+			const reading = frame ? this.deps.reader.read(frame) : null;
+			// Before anything settles: a late reply must not speak for this screen.
+			if (reading?.state !== "idle") this.dropReply();
+			const change = this.stabilizer.observe(reading, at);
 			if (change) this.apply(change);
+			else if (reading?.state === "idle") this.resumeReply();
 		}
 		this.schedule();
 	}
@@ -172,6 +214,8 @@ export class CandidateTracker {
 	private apply({ state, rule, since }: ScreenChange): void {
 		this.exitOnScreen = state === "exited";
 		this.exitCounted = this.exitOnScreen;
+		// Every change means the screen moved on from the end it was showing.
+		this.forgetTurnEnd();
 		switch (state) {
 			case "working":
 				this.openTurn();
@@ -182,22 +226,31 @@ export class CandidateTracker {
 				this.publish("explicit-waiting", rule, since);
 				break;
 			case "idle":
+				if (this.carriedTurn) {
+					// Not `openTurn`: the turn keeps the window it started with.
+					this.carriedTurn = false;
+					this.turn++;
+					this.turnOpen = true;
+				}
 				this.endedByIdle ||= this.turnOpen;
 				this.turnOpen = false;
 				this.rested = true;
 				if (this.endedByIdle) {
-					this.publish("unknown", "turn-end.unverified", since);
+					this.awaitReply(since);
 				} else {
 					this.publish("idle", rule, since);
 				}
 				break;
 			case "failed":
+				if (this.turnOpen || this.endedByIdle) this.raiseReplyFloor(since);
+				this.carriedTurn = false;
 				this.turnOpen = false;
 				this.endedByIdle = false;
 				this.rested = true;
 				this.publish("failed", rule, since);
 				break;
 			case "exited":
+				this.raiseReplyFloor(since);
 				this.startGeneration();
 				this.publish("unknown", rule, since);
 				break;
@@ -212,9 +265,153 @@ export class CandidateTracker {
 		this.turn++;
 		this.turnOpen = true;
 		this.endedByIdle = false;
+		this.carriedTurn = false;
+		this.turnNotBefore = this.replyFloor;
+	}
+
+	private raiseReplyFloor(at: number): void {
+		this.replyFloor = Math.max(this.replyFloor, at);
+	}
+
+	private awaitReply(since: number): void {
+		this.raiseReplyFloor(since);
+		const end: TurnEnd = {
+			since,
+			status: "reading",
+			openedAt: this.deps.clock.now(),
+			slot: 0,
+			timer: null,
+		};
+		this.turnEnd = end;
+		this.publish("unknown", "turn-end.unverified", since);
+		// `onVerdict` may have disposed or rebound the tracker.
+		if (this.turnEnd === end) this.startRead(end, "no-read");
+	}
+
+	/** Starts a new window for an end whose reads the screen interrupted. */
+	private resumeReply(): void {
+		const end = this.turnEnd;
+		if (end?.status !== "dropped") return;
+		end.status = "reading";
+		end.openedAt = this.deps.clock.now();
+		end.slot = 0;
+		this.startRead(end, "no-read");
+	}
+
+	private dropReply(): void {
+		const end = this.turnEnd;
+		if (end?.status !== "reading") return;
+		end.status = "dropped";
+		this.clearReadTimer(end);
+	}
+
+	private forgetTurnEnd(): void {
+		if (this.turnEnd) this.clearReadTimer(this.turnEnd);
+		this.turnEnd = null;
+	}
+
+	private clearReadTimer(end: TurnEnd): void {
+		if (end.timer) this.deps.clock.clearTimer(end.timer.handle);
+		end.timer = null;
+	}
+
+	/** `lastReason` is why the read before this one found nothing. */
+	private startRead(end: TurnEnd, lastReason: string): void {
+		end.timer = null;
+		const elapsed = this.deps.clock.now() - end.openedAt;
+		if (elapsed > REPLY_RETRY_LIMIT_MS) {
+			this.giveUp(end, lastReason);
+			return;
+		}
+		end.slot = Math.floor(elapsed / REPLY_RETRY_MS);
+		const token: ReadToken = {
+			generation: this.generation,
+			turn: this.turn,
+			binding: this.binding,
+			read: ++this.reads,
+		};
+		const window: TurnWindow = {
+			generation: this.generation,
+			turn: this.turn,
+			notBefore: this.turnNotBefore,
+			endedAt: end.since,
+		};
+		// Async, so that a synchronous throw is a rejection too.
+		void (async () => this.deps.readReply(window))().then(
+			(reply) => this.onReply(token, reply),
+			() => this.onReply(token, { kind: "pending", reason: "read-failed" }),
+		);
+	}
+
+	private onReply(token: ReadToken, reply: ReplyEvidence): void {
+		const end = this.turnEnd;
+		if (
+			end?.status !== "reading" ||
+			token.generation !== this.generation ||
+			token.turn !== this.turn ||
+			token.binding !== this.binding ||
+			token.read !== this.reads
+		) {
+			return;
+		}
+		// The screen may have changed since it was last sampled. This look is not
+		// a sample: it feeds neither the stabilizer nor `onSample`.
+		const frame = this.deps.readFrame();
+		if (!frame || this.deps.reader.read(frame).state !== "idle") {
+			this.dropReply();
+			this.requestSample(0);
+			this.schedule();
+			return;
+		}
+		switch (reply.kind) {
+			case "completed": {
+				const { intent, rule } = classifyReply(reply.text);
+				this.decide(
+					end,
+					intent === "waiting" ? "conversational-waiting" : intent,
+					rule,
+				);
+				break;
+			}
+			case "failed":
+				this.decide(end, "failed", "reply.api-error");
+				break;
+			case "unusable":
+				this.giveUp(end, reply.reason);
+				break;
+			case "pending":
+				this.retry(end, reply.reason);
+				break;
+		}
+	}
+
+	private retry(end: TurnEnd, reason: string): void {
+		const elapsed = this.deps.clock.now() - end.openedAt;
+		const slot = Math.max(end.slot + 1, Math.ceil(elapsed / REPLY_RETRY_MS));
+		const offset = slot * REPLY_RETRY_MS;
+		if (offset > REPLY_RETRY_LIMIT_MS) {
+			this.giveUp(end, reason);
+			return;
+		}
+		const handle = this.deps.clock.setTimer(
+			() => this.startRead(end, reason),
+			Math.max(0, offset - elapsed),
+		);
+		end.timer = { handle };
+	}
+
+	private giveUp(end: TurnEnd, reason: string): void {
+		this.decide(end, "unknown", `reply.${reason}`);
+	}
+
+	private decide(end: TurnEnd, state: CandidateState, rule: string): void {
+		end.status = "decided";
+		this.publish(state, rule, end.since);
 	}
 
 	private startGeneration(): void {
+		this.forgetTurnEnd();
+		this.carriedTurn = false;
 		this.generation++;
 		this.turn = 0;
 		this.turnOpen = false;

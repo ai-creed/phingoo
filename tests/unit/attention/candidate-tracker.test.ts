@@ -1,117 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { virtualClock } from "../../../scripts/attention-eval/lib/virtual-clock.js";
-import {
-	CandidateTracker,
-	type SampleInfo,
-} from "../../../services/attention/candidate-tracker.js";
 import { readerFor } from "../../../services/attention/screen/index.js";
-import type {
-	AttentionProvider,
-	AttentionVerdict,
-	ScreenFrame,
-} from "../../../services/attention/types.js";
-import { loadIndex, loadScreen } from "./screen/load-screen.js";
-
-function screen(provider: AttentionProvider, name: string): ScreenFrame {
-	const fixture = loadIndex(provider).find((f) => f.name === name);
-	if (!fixture) throw new Error(`no fixture ${name}`);
-	return loadScreen(provider, fixture);
-}
-
-const PROVIDERS = ["claude", "codex"] as const;
-
-const WORKING = {
-	claude: screen("claude", "2-1-352-working-hook-userpromptsubmit"),
-	codex: screen("codex", "working-0.160.0"),
-};
-const APPROVAL = {
-	claude: screen("claude", "2-1-352-waiting-hook-permissionrequest-bash"),
-	codex: screen("codex", "approval-command-0.172.0"),
-};
-const IDLE = {
-	claude: screen("claude", "2-1-352-done-hook-stop"),
-	codex: screen("codex", "idle-composer-0.172.0"),
-};
-const CANCELLED = {
-	claude: screen("claude", "2-1-352-done-driver-pressed-esc-on-dialog"),
-	codex: screen("codex", "idle-after-interrupt-0.160.0"),
-};
-const PICKER = {
-	claude: screen("claude", "2-1-352-user-menu-model"),
-	codex: screen("codex", "user-menu-model-0.150.0"),
-};
-const FAILED = {
-	claude: screen("claude", "2-1-301-failed-hook-stopfailure"),
-	codex: screen("codex", "error-0.172.0"),
-};
-const EXITED = {
-	claude: screen("claude", "2-1-352-exited"),
-	codex: screen("codex", "exited-0.172.0"),
-};
-/** A dialog that names neither a picker nor a request. */
-const UNNAMED_DIALOG = screen(
-	"claude",
-	"2-1-118-waiting-driver-forced-dialog-auto-mode",
-);
-const BLANK: ScreenFrame = { ...IDLE.claude, lines: [], title: null };
-
-/** `next` drawn under what `before` left on the screen. */
-function below(before: ScreenFrame, next: ScreenFrame): ScreenFrame {
-	const kept = before.lines.join("\n").trimEnd().split("\n");
-	const lines = [...kept, ...next.lines];
-	return {
-		...next,
-		lines,
-		rows: lines.length,
-		cursorRow: kept.length + next.cursorRow,
-	};
-}
-
-function harness(provider: AttentionProvider, startedAt: number = 0) {
-	const clock = virtualClock(startedAt);
-	const verdicts: AttentionVerdict[] = [];
-	const samples: SampleInfo[] = [];
-	let frame: ScreenFrame | null = BLANK;
-	const hooks: {
-		onSample?: () => void;
-		onVerdict?: (v: AttentionVerdict) => void;
-	} = {};
-	const tracker = new CandidateTracker({
-		reader: readerFor(provider),
-		readFrame: () => frame,
-		clock,
-		startedAt,
-		onVerdict: (v) => {
-			verdicts.push(v);
-			hooks.onVerdict?.(v);
-		},
-		onSample: (s) => {
-			samples.push(s);
-			hooks.onSample?.();
-		},
-	});
-	const show = (next: ScreenFrame | null) => {
-		frame = next;
-	};
-	/** Paints `next`, announces it and lets it settle. */
-	const paint = (next: ScreenFrame) => {
-		show(next);
-		tracker.noteOutput();
-		clock.advanceTo(clock.now() + 1_000);
-		return tracker.current();
-	};
-	const readTimes = () => samples.map((s) => s.at);
-	return {
-		clock,
-		tracker,
-		verdicts,
-		samples,
-		hooks,
-		show,
-		paint,
-		readTimes,
-	};
-}
+import type { ScreenFrame } from "../../../services/attention/types.js";
+import {
+	APPROVAL,
+	below,
+	BLANK,
+	CANCELLED,
+	EXITED,
+	FAILED,
+	harness,
+	IDLE,
+	PICKER,
+	PROVIDERS,
+	UNNAMED_DIALOG,
+	WORKING,
+} from "./tracker-harness.js";
 
 describe("CandidateTracker scheduling", () => {
 	it("starts unknown and reads nothing until told to", () => {

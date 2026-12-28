@@ -54,6 +54,8 @@ function stepsOf(s: RecordedSession): Step[] {
 	return steps.sort((a, b) => a.at - b.at);
 }
 
+const NO_TRANSCRIPT = "no-transcript";
+
 type SyncCore = { writeSync?: (data: string) => void };
 
 /**
@@ -102,12 +104,20 @@ export async function replaySession(
 
 	const clock = virtualClock();
 	const entries: PredictedEntry[] = [];
+	let replyDue = false;
 	const tracker = new CandidateTracker({
 		reader: readerFor(s.provider),
 		readFrame: () => frameFromMirror(mirror),
 		clock,
 		startedAt: 0,
+		readReply: async () => {
+			replyDue = true;
+			return { kind: "unusable", reason: NO_TRANSCRIPT };
+		},
 		onVerdict: (v) => {
+			// Recordings come with no transcript, so this verdict only says that,
+			// and it would end the turn-end claim before it.
+			if (v.rule === `reply.${NO_TRANSCRIPT}`) return;
 			entries.push({
 				sessionId: s.id,
 				turn: v.turn,
@@ -120,6 +130,12 @@ export async function replaySession(
 	try {
 		for (const step of stepsOf(s)) {
 			clock.advanceTo(step.at);
+			// The reply is checked against the screen, so it has to be answered
+			// before the next output changes that.
+			if (replyDue) {
+				replyDue = false;
+				await new Promise((resolve) => setImmediate(resolve));
+			}
 			if (step.kind === "o") {
 				await write(step.data);
 				tracker.noteOutput();
