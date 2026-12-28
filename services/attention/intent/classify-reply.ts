@@ -64,6 +64,9 @@ function blocksOf(text: string): Block[] | null {
 	return fence ? null : blocks;
 }
 
+/** Stands for a quoted span or inline code until sentences are cut. */
+const QUOTE = "\uFFFC";
+
 function stripInlineCode(text: string): string {
 	const runs = [...text.matchAll(/`+/g)];
 	const byLength = new Map<number, { at: number[]; next: number }>();
@@ -81,7 +84,7 @@ function stripInlineCode(text: string): string {
 		while ((same.at[same.next] ?? Infinity) <= run.index) same.next++;
 		const close = same.at[same.next];
 		if (close === undefined) continue;
-		kept.push(text.slice(from, run.index), " _ ");
+		kept.push(text.slice(from, run.index), ` ${QUOTE} `);
 		from = close + run[0].length;
 	}
 	kept.push(text.slice(from));
@@ -112,11 +115,11 @@ function proseOf(block: string[]): string {
 		.replace(MARKERS, "")
 		.replace(/[‘’]/g, "'")
 		.replace(/\[([^[\]\n]{0,300})\]\([^()\n]{0,500}\)/g, "$1")
-		.replace(/"[^"\n]{0,500}"/g, " _ ")
-		.replace(/“[^“”\n]{0,500}”/g, " _ ")
+		.replace(/"[^"\n]{0,500}"/g, ` ${QUOTE} `)
+		.replace(/“[^“”\n]{0,500}”/g, ` ${QUOTE} `)
 		.replace(
 			/(?<![\p{L}\p{N}])'(?=\S)[^'\n]{0,200}(?<=\S)'(?![\p{L}\p{N}])/gu,
-			" _ ",
+			` ${QUOTE} `,
 		)
 		.replace(/\b(?:e\.g|i\.e|etc|vs)\./gi, "eg")
 		.replace(/\*/g, "")
@@ -177,9 +180,12 @@ type Sentence = {
 	intro: boolean;
 	/** Set when an earlier sentence introduced this one. */
 	cover?: Cover["kind"];
+	/** No more than the quote that an earlier sentence introduced. */
+	quote?: boolean;
 };
 
 const isQuestion = (text: string) => /\?[)\]"'_]{0,3}$/.test(text);
+const WORDED = new RegExp(`[\\p{L}_${QUOTE}]`, "u");
 
 /** Sentences of one block, with hard-wrapped lines joined back together. */
 function sentencesOf(block: string[], isLast: boolean): Sentence[] {
@@ -210,13 +216,8 @@ function sentencesOf(block: string[], isLast: boolean): Sentence[] {
 		parts
 			.join(" ")
 			.split(/(?<=[.?!][)\]"'_]{0,3})[ \t]+/)
-			.filter((text) => /[\p{L}_]/u.test(text))
-			.map((text) => ({
-				text: text.toLowerCase(),
-				question: isQuestion(text),
-				list,
-				intro,
-			})),
+			.filter((text) => WORDED.test(text))
+			.map((text) => ({ text, question: isQuestion(text), list, intro })),
 	);
 }
 
@@ -306,7 +307,7 @@ const COURTESY = new RegExp(
 		`${LET_ME_KNOW} (?:if|whether) you(?:'d| would)? (?:${WANTED}|${FOUND})(?:,? (?:or|and) (?:if )?(?:you(?:'d| would)? )?(?:${WANTED}|${FOUND}))?`,
 		`${LET_ME_KNOW} (?:if|whether) (?:it|this|that|they|(?:any|every)thing) (?:works?(?: for you)?|looks? (?:good|right|ok|okay|fine|off|wrong|odd)|happens again|comes back|recurs|breaks)`,
 		`${LET_ME_KNOW} (?:how (?:it|this|that|they|things|everything) (?:looks?|goes?|works?|feels?|reads?)|how you like (?:it|this)|what you think|your (?:thoughts|feedback))`,
-		`${LET_ME_KNOW} what (?:${YOU_WANT}(?: me)? to ${DO} (?:next|now)|else ${YOU_WANT}(?: me)? to ${DO})`,
+		`${LET_ME_KNOW} what (?:${YOU_WANT}(?: me)? to ${DO} next|else ${YOU_WANT}(?: me)? to ${DO})`,
 		`(?:(?:(?:i'm|i am|i'd be) )?(?:happy|glad) to|i (?:can|could)(?: also)?) ${EXTRA}(?:,? if (?:needed|useful|helpful|${YOU_WANT}(?: (?:it|that|one|them))?))?`,
 		`if ${YOU_WANT}(?: (?:it|that|one)| ${several(CHANGE)}| a (?:summary|benchmark|test))?, i (?:can|could)(?: also)? (?:${EXTRA}|(?:add|write|make) (?:one|it|that|them)|do (?:that|it|so))`,
 		`feel free to (?:ask|reach out)(?: if you have ${several(TOPIC)})?`,
@@ -322,8 +323,8 @@ const COURTESY = new RegExp(
 		`(?:(?:is there|do you (?:want|need)|would you like) )?anything else(?: (?:that )?${YOU_WANT}(?: me to (?:do|change|add|look at))?| i can (?:do|help with)(?: for you)?)?(?:,? or is (?:that|this|it) (?:all|it|everything))?`,
 		"(?:can|could|may) i (?:help|assist)(?: you)? with anything else(?:,? or is that all)?",
 		"what(?:'s| is) next",
-		`what ${SHALL_I} ${DO} (?:next|now)`,
-		`what else ${SHALL_I} ${DO}(?: next| now)?`,
+		`what ${SHALL_I} ${DO} next`,
+		`what else ${SHALL_I} ${DO}(?: next)?`,
 	)}[?]{1,3})$`,
 );
 
@@ -361,16 +362,61 @@ const EXAMPLE =
 const REPORTED =
 	/\b(?:says|reads|shows|asks|prompts|states|prints|displays|reports|notes|is now|like this|such as|as follows)(?: (?:this|you|the user|(?:\p{L}+ ){0,2}(?:questions?|things)))?:|\basks (?:which|what|whether|if|should|do|how|where|who|when)\b|^for (?:example|instance),/u;
 
+// "The wizard asks on first run:", but not "asks for a region:", where the agent
+// may go on to ask, nor "the prompts in the wizard:". Only the colon matches, as
+// the words before it are the agent's own.
+const ASKS_AT_LENGTH =
+	/(?<=\b(?:asks|(?<!\b(?:the|these|those|all|both|some|new|old|your|my|our|its|two|three|\p{L}{1,20}ed) )prompts),? (?!(?:for|about)\b)[^:]{1,200}):/u;
+
 function introductionOf(text: string) {
 	const example = EXAMPLE.exec(text);
-	const match = example ?? REPORTED.exec(text);
+	const match = example ?? REPORTED.exec(text) ?? ASKS_AT_LENGTH.exec(text);
 	const kind: Cover["kind"] = example ? "example" : "doubt";
 	return match && { kind, index: match.index };
+}
+
+/** Quotes that open a sentence or stand right behind an introduction. */
+const LEADING_QUOTES = new RegExp(
+	`(^|:|\\beg,?)\\s*${QUOTE}(?:[\\s,]*(?:(?:and|or|then)\\s+)?${QUOTE})*\\s*`,
+	"g",
+);
+
+/** Cuts a sentence behind every quote that an introduction opens. */
+function cutAfterQuotes(sentence: Sentence, cover: Cover | null): Sentence[] {
+	const { text, question, list } = sentence;
+	const plain = (part: string) => part.replaceAll(QUOTE, "_").toLowerCase();
+	const parts: Sentence[] = [];
+	let from = 0;
+	let seen = 0;
+	for (const found of text.matchAll(LEADING_QUOTES)) {
+		const opens = !found[1];
+		const end = found.index + found[0].length;
+		const introduced = opens
+			? cover?.span === "next" && !list
+			: introductionOf(plain(text.slice(seen, end)));
+		seen = end;
+		if (!introduced) continue;
+		const rest = text.slice(end);
+		if (WORDED.test(rest)) {
+			// `"EU" or US?` and `"exit 1" and fails` go on behind the quote.
+			if (question ? /^or\b/.test(rest) : !/^\p{Lu}/u.test(rest)) continue;
+		} else if (question || !opens) continue;
+		const said = plain(text.slice(from, end)).trim();
+		parts.push({ ...sentence, text: said, question: false, quote: opens });
+		from = end;
+	}
+	const left = text.slice(from);
+	if (WORDED.test(left)) parts.push({ ...sentence, text: plain(left) });
+	return parts;
 }
 
 /** Marks a sentence the cover reaches and returns the cover for the next one. */
 function introduce(from: Cover | null, sentence: Sentence): Cover | null {
 	const { text, list, question } = sentence;
+	if (from && sentence.quote) {
+		sentence.cover = from.kind;
+		return null;
+	}
 	// A flush line right under an item may be back to the agent's own words.
 	const left = from?.span === "list" && !list;
 	const cover: Cover | null = left
@@ -396,7 +442,33 @@ const GO_AHEAD = anyOf(CLAUSE, [
 ]);
 // Asks what to do at all, which names neither a choice nor a missing input.
 const OPEN_ENDED =
-	/\bwhat(?:'s| is) next\b|\bnext(?: (?:steps?|tasks?|thing|move|item|one|up)\b|[ .?!]{0,3}$)|\bfrom here\b|\b(?:what|which|where|who) else\b|\b(?:to|(?<!before )(?:i|we|you)) (?:proceed|continue|go (?:on|ahead)|move (?:on|forward|ahead))\b|\b(?:what|which|where|how|when)\b[^?]{0,120}\b(?:to|i|we) (?:do|start|begin|tackle|pick up|work on|focus on|look at|see|handle (?:it|this|that))(?: with)?(?: now| first| then| today| instead| about (?:it|this|that))?[ .?!]{0,3}$/;
+	/\bwhat(?:'s| is) next\b|\bnext(?: (?:steps?|tasks?|thing|move|item|one|up)\b|[ .?!]{0,3}$)|\bfrom here\b|\b(?:what|which|where|who) else\b|\b(?:to|(?<!before )(?:i|we|you)) (?:proceed|continue|go (?:on|ahead)|move (?:on|forward|ahead))\b|\b(?:what|which|where|how|when)\b[^?]{0,120}\b(?:to|i|we) (?:do|start|begin|tackle|pick up|work on|focus on|look at|see|handle (?:it|this|that))(?: with)?(?: now| first| then| today| instead| about (?:it|this|that))?[ .?!]{0,3}$|^what (?:should|shall|can) (?:i|we) (?:build|change|help with) now[ .?!]{0,3}$/;
+// "what you need the flag to do", "what to change, the name or the icon"
+const NAMED =
+	"(?: {1,2}(?:the|this|that|these|those|it|them|your|an?|_)\\b| ?[,;:—–] [^?]{1,80}\\bor\\b)";
+// Asks for whatever is left to do, which no work waits for.
+const FOLLOW_UP = anyOf(CLAUSE, [
+	/what else/,
+	`what (?:comes next|${YOU_WANT}(?: me)? to ${DO} now)(?=[ .?!]{0,3}$)`,
+	`what(?: do)? you need\\b(?!(?: me to \\p{L}+(?: with)?)?${NAMED})`,
+]);
+// "what should change", "what you'd like me to adjust", "what changes you want"
+const FEEDBACK = anyOf(CLAUSE, [
+	`what ${oneOf(
+		"(?:changes|edits|tweaks|adjustments|improvements)",
+		"(?:(?:i|we|you|you'd|me|us|should|would|could|want|like|need|think|see|to|be|do) ){1,8}(?:(?:chang|improv|revis|refin)ed?|(?:adjust|tweak|edit|polish|fix|rework)(?:ed)?|updated?|different(?:ly)?)",
+	)}\\b(?! to\\b|${NAMED})`,
+]);
+// Another question beside an open one.
+const ASKS_MORE = anyOf(CLAUSE, [
+	/(?:(?:please )?(?:let me know|tell me) )?(?:which|whether|what|where|who|how|should|shall|can|may|do|when (?:to|should|can|do))/,
+]);
+const STEP_WAITS = /\b(?:before|until|once|so)(?: that)? (?:i|we)\b/;
+/** Whether the open question that the pattern finds is all a text asks. */
+const asksOnly = (pattern: RegExp, text: string) =>
+	pattern.test(text) &&
+	!STEP_WAITS.test(text) &&
+	!ASKS_MORE.test(text.replace(pattern, "_"));
 
 // "you" plus a wish, in the word order of a question or of a statement.
 const WISH =
@@ -437,6 +509,7 @@ type Ask = "required" | "permission" | "offer" | "open" | "rhetorical";
 
 function askOf(text: string, answered: boolean): Ask | null {
 	if (GO_AHEAD.test(text)) return "permission";
+	if (asksOnly(FOLLOW_UP, text)) return "open";
 	if (OPEN_ENDED.test(text)) return answered ? "open" : "permission";
 	if (DECISION.test(text)) return "required";
 	if (OPTIONAL.test(text)) return HELD_BACK.test(text) ? "permission" : "open";
@@ -469,7 +542,7 @@ function questionAsk(
 }
 
 const TOLD = anyOf(CLAUSE, [
-	/(?:please )?(?:let me know|tell me) (?=(?:which|whether|what|where|how|when) )/,
+	/(?:(?:please )?(?:let me know|tell me)|please (?:provide|share|send|confirm|choose|pick|specify|decide|clarify|advise)) (?=(?:which|whether|what|where|how|when) )/,
 ]);
 
 /** What a statement asks of the user, or null for no more than a doubt. */
@@ -477,10 +550,17 @@ function statementAsk({ text, cover }: Sentence): Ask | null {
 	if (cover || COURTESY.test(text)) return null;
 	const own = text.slice(0, introductionOf(text)?.index);
 	if (own.startsWith("if ")) return null;
-	if (REQUESTS.test(own) || OWN_STATE.test(own)) return "required";
-	if (GO_AHEAD.test(own)) return "permission";
 	const told = TOLD.exec(own);
-	return told && askOf(own.slice(told.index + told[0].length), false);
+	const asked = told ? own.slice(told.index + told[0].length) : "";
+	const feedback = asksOnly(FEEDBACK, asked);
+	// "Please tell me what to change" is no request, but the rest may hold one.
+	const rest = feedback
+		? own.slice(0, told?.index) + asked.replace(FEEDBACK, "_")
+		: own;
+	if (REQUESTS.test(rest) || OWN_STATE.test(rest)) return "required";
+	if (GO_AHEAD.test(rest)) return "permission";
+	if (feedback) return "open";
+	return told && askOf(asked, false);
 }
 
 const COMPLETIONS = [
@@ -544,13 +624,19 @@ export function classifyReply(text: string): Verdict {
 		if (!sentences.length) continue;
 		const goesOn = cover?.span === "list" && block.nested;
 		if (cover?.span !== "next" && !goesOn) cover = null;
-		for (const sentence of sentences) cover = introduce(cover, sentence);
+		const said: Sentence[] = [];
+		for (const sentence of sentences) {
+			for (const part of cutAfterQuotes(sentence, cover)) {
+				cover = introduce(cover, part);
+				said.push(part);
+			}
+		}
 		// A loose list belongs to the paragraph that introduces it.
 		const previous = paragraphs.at(-1);
 		if (previous && (block.nested || block.joined)) {
-			for (const sentence of sentences) previous.push(sentence);
+			for (const sentence of said) previous.push(sentence);
 		} else {
-			paragraphs.push(sentences);
+			paragraphs.push(said);
 		}
 	}
 	if (!english) return unknown("intent.language");

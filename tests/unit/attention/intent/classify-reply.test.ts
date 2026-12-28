@@ -383,7 +383,6 @@ describe("classifyReply", () => {
 	);
 
 	it.each([
-		"All tests pass. What would you like me to do now?",
 		"All tests pass. What else would you like me to do?",
 		"All tests pass. What do you want me to tackle next?",
 		"All tests pass. What should we work on next?",
@@ -391,6 +390,92 @@ describe("classifyReply", () => {
 	])("takes an open question about the next task as optional: %s", (t) =>
 		expect(intent(t)).toBe("ready"),
 	);
+
+	// No completion is recognized here, so nothing says the work is finished.
+	it.each([
+		"Cleaned up the config and moved the helpers. Let me know what else you need.",
+		"Cleaned up the config. Let me know what you need.",
+		"Cleaned up the config. Let me know what comes next.",
+		"Cleaned up the config. Let me know what you need from me.",
+		"Cleaned up the config. Let me know what you'd like me to do now.",
+		"The cache sits in front of the store. Tell me what else I can do.",
+		"The parser reads one token at a time. What else do you need?",
+		"The notes are in the README. What do you need?",
+		"The notes are in the README. What comes next?",
+		"The notes are in the README, so what else should I cover?",
+	])("does not nag with an open follow-up: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"Cleaned up the config. How should I proceed?",
+		"Cleaned up the config. Let me know how to proceed.",
+		"Cleaned up the config. Let me know what else you need before I can deploy.",
+		"Cleaned up the config. Let me know what else you need and which store to use.",
+		"Cleaned up the config. Which store should I use, and what else do you need?",
+		"Cleaned up the config. Let me know what you need the flag to do.",
+		"Cleaned up the config. What comes next, the parser or the lexer?",
+		"The build broke on the main branch. What would you like me to do now?",
+	])("an open follow-up hides no other question: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	it.each([
+		"Fixed the layout. Let me know what should change.",
+		"Fixed the layout. Let me know what to change.",
+		"Fixed the layout. Tell me what to adjust.",
+		"Fixed the layout. Please tell me what to change.",
+		"Fixed the layout. Please let me know what should be improved.",
+		"Fixed the layout. Let me know what I should tweak in the header.",
+		"Fixed the layout. Let me know what should be different.",
+		"Fixed the layout. Let me know what changes should be made.",
+		"Fixed the layout. Please specify what you think should change.",
+		"Cleaned up the layout. Let me know what to change.",
+		"Cleaned up the layout. Let me know what you want changed.",
+		"Cleaned up the layout. Let me know what you'd like me to change.",
+	])("abstains when asked for feedback at large: %s", (t) =>
+		expect(intent(t)).toBe("unknown"),
+	);
+
+	it.each([
+		"Fixed the layout. Let me know which store to use.",
+		"Fixed the layout. Let me know what to name it.",
+		"Fixed the layout. Let me know what the timeout should be.",
+		"Fixed the layout. Let me know what should happen to the old rows.",
+		"Fixed the layout. Let me know what to change the timeout to.",
+		"Fixed the layout. Let me know what to change `timeout` to.",
+		"Fixed the layout. Let me know what to change, the name or the icon.",
+		"Fixed the layout. Please specify what should change before I merge.",
+		"Fixed the layout. Please tell me what you want changed before I merge.",
+		"Fixed the layout. Let me know what should change before I merge.",
+		"Fixed the layout. Let me know what should change and which store to use.",
+		"Fixed the layout. Let me know what should change; I need your API key.",
+	])("waits on a statement that names what is missing: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	// Asked outright, and the reply above may hold the decision.
+	const openNow = [
+		"What would you like me to do now?",
+		"What should I do now?",
+		"What should I build now?",
+		"What can we help with now?",
+		"What do you want me to change now?",
+		"What else should I do now?",
+		"Let me know what you'd like me to do now.",
+	];
+	it.each(openNow)("abstains on what to do now: %s", (t) => {
+		expect(intent(`All tests pass. ${t}`)).toBe("unknown");
+		expect(
+			intent(
+				paragraphs(
+					"All tests pass. There are two ways to handle the old rows:",
+					"- migrate them\n- drop them",
+					t,
+				),
+			),
+		).toBe("unknown");
+	});
 
 	it.each([
 		"All tests pass. Which task do you want me to pick up next?",
@@ -492,7 +577,6 @@ describe("classifyReply", () => {
 		"Can I help with anything else?",
 		"What's next?",
 		"What would you like to do next?",
-		"What should I do now?",
 		"What else would you like me to do?",
 	];
 	it.each(courtesies)("a courtesy alone keeps a reply ready: %s", (t) =>
@@ -506,7 +590,7 @@ describe("classifyReply", () => {
 		" once CI is green",
 		" or keep it",
 	])("a courtesy followed by%s", (added) => {
-		it.each(courtesies)("is not ready: %s", (t) => {
+		it.each([...courtesies, ...openNow])("is not ready: %s", (t) => {
 			const said = `All tests pass. ${t.slice(0, -1)}${added}${t.slice(-1)}`;
 			expect(intent(said)).not.toBe("ready");
 			// Nor when later prose could pass for an answer.
@@ -704,6 +788,85 @@ describe("classifyReply", () => {
 		expect(intent(t)).toBe("waiting"),
 	);
 
+	describe.each([
+		"The wizard now asks on first run:",
+		"The CLI prompts once at start:",
+		"The app asks the user before saving:",
+		"The setup asks twice:",
+		"The form asks, before it closes:",
+	])("words between the verb and the colon leave a doubt: %s", (intro) => {
+		it.each([
+			`${intro} which region do you want?`,
+			`${intro}\n\nWhich region do you want?`,
+			`${intro}\n- Which region do you want?\n- Which size do you want?`,
+			`${intro}\n\n1. Which region do you want?\n2. Which size do you want?`,
+		])("%s", (t) => expect(intent(`Done. ${t}`)).toBe("unknown"));
+
+		it("covers no more than what it opens", () => {
+			const said = `Done. ${intro}\n\n- Which region?`;
+			expect(intent(paragraphs(said, "Which store do you want?"))).toBe(
+				"waiting",
+			);
+		});
+	});
+
+	it.each([
+		"Done. The wizard asks on first run, and I need your token: paste it here.",
+		"All tests pass. I changed the prompts in the wizard: which wording do you prefer?",
+	])("keeps the agent's own words before a colon: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	it.each([
+		["straight quotes", '"Which region?"'],
+		["curly quotes", "“Which region?”"],
+		["single quotes", "'Which region?'"],
+		["inline code", "`Which region?`"],
+		["two quotes", '"Which region?" and "Which size?"'],
+	])("%s after an introduction use it up", (_name, quote) => {
+		for (const intro of [
+			"The dialog now asks: ",
+			"The `setup` dialog now asks: ",
+			"The dialog now asks:\n",
+			"The dialog now asks:\n\n",
+			"For example: ",
+			"E.g. ",
+		]) {
+			const said = `Done. ${intro}${quote}`;
+			expect(intent(said)).toBe("ready");
+			expect(intent(`${said} Which store should I use?`)).toBe("waiting");
+			expect(intent(`${said}\nWhich store should I use?`)).toBe("waiting");
+			expect(intent(`${said} Should I merge it?`)).toBe("unknown");
+			expect(intent(`${said} Let me know if you want changes.`)).toBe("ready");
+			expect(intent(`${said} It runs.`)).toBe("ready");
+		}
+	});
+
+	it.each([
+		'Done. The log shows: "no key" I need your API key before I can continue.',
+		'Done. The spec says: "Which region?" Which store should I use?',
+		'Done. The dialog now asks on first run: "Which region?" Which store should I use?',
+		'Done. The dialog now asks: "Which region?" — which store should I use?',
+		'Done:\n- The dialog now asks: "Which region?" Which store should I use?',
+		'Done. The dialog now asks: "Which region?" The wizard asks: "Which size?" Which store should I use?',
+	])("judges what follows an introduced quote on its own: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	it.each([
+		['Done. The wizard asks: "EU" or "US"?', "ready"],
+		['Done. The wizard asks: "EU" or US?', "ready"],
+		["Done. The wizard asks: v2 or v3?", "ready"],
+		['Done. The dialog now asks: "Which region?" and saves it.', "ready"],
+		["Done. The build shows: `exit 1` and fails.", "unknown"],
+		[
+			"Done. The log shows: 3 errors remain, which one should I fix?",
+			"unknown",
+		],
+	])("does not cut a sentence that goes on: %s", (t, expected) =>
+		expect(intent(t)).toBe(expected),
+	);
+
 	it("asks in a paragraph that belongs to a list item", () => {
 		expect(
 			intent("Done so far:\n- The reader.\n\n    Which store should it use?"),
@@ -744,6 +907,10 @@ describe("classifyReply", () => {
 		["concerns", "", "it was needed and you said so, ", ""],
 		["clauses", "Fixed ", ", but", ""],
 		["indented", "", "\n\n    code?", ""],
+		["introduced quotes", "Done. ", 'The app asks: "a" ', ""],
+		["quotes behind colons", "Done ", ': "a" ', ""],
+		["quotes that go on", "Done ", 'it asks: "a" or ', "?"],
+		["verbs before a colon", "Done ", "it asks on start and prompts ", ":"],
 	])(
 		"stays linear up to a 1 MB reply: %s",
 		(_name, head, unit, tail) => {
