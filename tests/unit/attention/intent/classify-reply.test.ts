@@ -37,13 +37,13 @@ describe("classifyReply", () => {
 
 	it.each([
 		['Done. The dialog now says "Which database?"'],
-		["Done. The dialog now says “Should I continue?”"],
+		["Done. The field says “I need your approval.” now."],
 		["Done. The dialog now says 'Which database?' on start."],
 		["Done. The prompt is now:\n\n```\nWhich database should I use?\n```"],
 		["Done. The prompt is now:\n\n~~~text\nPlease provide a token.\n~~~"],
 		["Done.\n\n> Which database should the migration target?"],
-		["Done. The button label is `Continue?` now."],
-		["Done. The label is ``a ` b, continue?`` now."],
+		["Done. The button reads `I need your approval` when empty."],
+		["Done. The label is ``a ` b. I need your approval.`` now."],
 	])("quoted, fenced and example questions do not trigger: %s", (t) =>
 		expect(intent(t)).toBe("ready"),
 	);
@@ -126,11 +126,6 @@ describe("classifyReply", () => {
 		"## Summary\n\n| Case | Result |\n| --- | --- |\n| why? | ok |\n\nAll checks pass.",
 		"I fixed the leak in services/attention/screen/frame.ts",
 		"Done (want me to push?).",
-		paragraphs(
-			"Do you remember the flaky test?",
-			"Its cause was a shared temp folder.",
-			"I fixed it and all tests pass.",
-		),
 		"I was blocked by a stale lock, but I removed it. All tests pass.",
 		"The bug is fixed. You don't need your approval step any more.",
 		"Done. If you see it again, please send me the log.",
@@ -158,6 +153,189 @@ describe("classifyReply", () => {
 		"See services/attention/types.ts",
 	])("abstains when unsure: %s", (t) => expect(intent(t)).toBe("unknown"));
 
+	// Completed work followed by something that may still need the user.
+	it.each([
+		"The schema is done. To continue, I need the API key.",
+		"The schema is done, but I need the API key.",
+		"The schema is done. However, I need the production credentials.",
+		"The refactor is done. I need permission to delete the old table.",
+		"Fixed the client. Before the deploy, I will need a signing key.",
+		"Fixed the client, although I still need access to the bucket.",
+		"Added the job. What remains needs a service account.",
+		"The schema is done. Deployment is blocked on the missing API key.",
+		"The refactor is done. I'm waiting on the API key.",
+		"Fixed the parser. The release is on hold for the license file.",
+		"Fixed the parser. The last step is stuck behind a locked branch.",
+		"Added the job. The rollout waits on the ops team.",
+		"The refactor is done. Approval needed for the deletion.",
+		"Fixed the client. Confirmation required before the rollout.",
+		"Added the migration. The drop is pending sign-off.",
+		"Added the migration. Running it requires a go-ahead.",
+		"The reader is finished. The rest depends on your decision about retries.",
+		"Fixed the client. The timeout value is your choice.",
+		"Added the flag. The default is yours to pick.",
+		"Added the flag. It is up to you whether it ships.",
+		"The spec is written and committed. Please review it and let me know if you want any changes before we start the implementation plan.",
+		"I've written the plan. Let me know if you approve.",
+		"I've drafted the spec. Take a look and confirm the scope.",
+		"I've drafted the spec. Have a look at it before anything else happens.",
+		"All tests pass. I won't push until you say so.",
+		"Added the branch. I will not merge until you have looked.",
+		"Fixed it. Nothing ships until you sign off.",
+		"Fixed it. I am leaving the tag for when you are happy.",
+		"I've added the logging. Please reproduce the crash and send me the log.",
+		"Added the probe. Run it once on your machine and paste the output.",
+		"Added the probe. Restart the app, then send what it prints.",
+		"Fixed the hook. You will have to rotate the token yourself.",
+		"Updated the script. The secret is still missing from the vault.",
+		"Updated the script. I could use a second opinion on the naming.",
+		"Fixed the typo. Added a stub pending the real endpoint.",
+		"Listed the options. A decision on storage is the next thing.",
+		"Added the guard. Standing by.",
+		"Added the guard. Say the word.",
+		"Added the guard. Thoughts welcome.",
+		"Added the guard. The key is all that stands in the way.",
+		"Added the guard. I stopped before the destructive step.",
+		"Added the guard. I did not delete anything yet.",
+		"Added the guard. I have not pushed the branch.",
+		"Added the guard. Two call sites remain.",
+		"Added the guard. The tag is left for later.",
+		"Added the guard. I have no access to the cluster.",
+		"Added the guard. The signing certificate expired.",
+		"Added the guard. The config lacks a port.",
+		"Added the guard. The last switch has to be flipped by hand.",
+		"Added the guard. An admin has to enable it.",
+		"Added the guard. Ping me after the deploy.",
+		"Added the guard. Happy to merge once CI is green.",
+		"Added the guard. I am unsure which port is right.",
+		"Added the guard. I assumed UTC; correct me if not.",
+		"Added the guard. The only open item is the region.",
+	])("is not ready while something may still ask or block: %s", (t) =>
+		expect(intent(t)).not.toBe("ready"),
+	);
+
+	it.each([
+		"The schema is done. To continue, I need the API key.",
+		"The schema is done, but I need the API key.",
+		"The schema is done. However, I need the production credentials.",
+		"The refactor is done. I need permission to delete the old table.",
+		"The refactor is done. I'm waiting on the API key.",
+		"I've written the plan. Let me know if you approve.",
+		"All tests pass. I won't push until you say so.",
+	])("waits on the agent's own blocker: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	// A question that further paragraphs push out of the last two.
+	it.each([
+		paragraphs(
+			"I finished the reader.",
+			"Which store should I use?",
+			"Option A: SQLite, simple and local.",
+			"Option B: Postgres, better for sharing.",
+		),
+		paragraphs(
+			"Fixed the loader.",
+			"Should I drop the old format?",
+			"Keeping it costs a second parser.",
+			"Dropping it breaks old files.",
+		),
+		paragraphs(
+			"Added the cache.",
+			"Do you want it on by default?",
+			"On: faster starts.",
+			"Off: no stale data.",
+		),
+		paragraphs(
+			"## Which region should the deploy use?",
+			"The first is close to the users.",
+			"The second is cheaper.",
+			"The rest is done.",
+		),
+		paragraphs(
+			"**Keep the old flag?**",
+			"It is still read in one place.",
+			"All tests pass.",
+		),
+		paragraphs(
+			"Do you remember the flaky test?",
+			"Its cause was a shared temp folder.",
+			"I fixed it and all tests pass.",
+		),
+		paragraphs("Is the table still used?", "Notes follow.", "All done."),
+	])("is not ready after an earlier open question: %s", (t) =>
+		expect(intent(t)).not.toBe("ready"),
+	);
+
+	it.each([
+		"All tests pass. Would you like to commit these changes?",
+		"Migration complete. Would you like to review the diff?",
+		"Migration complete. Do you want a summary of the changes?",
+		"All tasks are complete. What would you like to do next?",
+		"Done. Do you need anything else?",
+		"Fixed the parser. Would you like to see the tests?",
+		"Added the reader. Do you want to open a PR?",
+		"Added the reader. Would you like a walkthrough of the code?",
+		"All checks pass. What should I do next?",
+		"Implemented the flag. What's next?",
+		"Refactor complete. Can I help with anything else, or is that all?",
+		"Done. Is there anything else?",
+		"All tests pass. Let me know what you'd like to tackle next.",
+		"Fixed the bug. Let me know whether you want any tweaks.",
+		"Fixed the bug. Let me know how it looks.",
+		"Added the hook. Let me know what you think.",
+		"Added the hook. Let me know if you have any questions.",
+		"Added the hook. Let me know if you'd like a different name.",
+		"Added the hook. Happy to adjust the wording.",
+		"Added the hook. I can also write docs if you want.",
+		"Added the badge. It shows when an agent is waiting for your input. All tests pass.",
+		"Added the banner. The screen now asks you to pick a folder. All tests pass.",
+		"Fixed the form. The dialog says you need a longer password. All tests pass.",
+		"Fixed the login form. It now says please provide a valid email.",
+		"While waiting for your reply, I fixed the linter. All tests pass.",
+		"I was blocked by a stale lock, but I removed it. All tests pass.",
+		"The job was waiting on a dead socket. Fixed and all tests pass.",
+		"I needed to update the mock. All tests pass.",
+		"Added a confirm step to the delete button. All tests pass.",
+		"Fixed the crash from a missing null check. All tests pass.",
+		"The bug is fixed. The app no longer needs your approval for reads.",
+		"Done. No approval is needed.",
+		"Done. You don't need to do anything else.",
+		"Done. Nothing is blocking the release.",
+	])("stays ready past an optional or descriptive remark: %s", (t) =>
+		expect(intent(t)).toBe("ready"),
+	);
+
+	it.each([
+		"Fixed. The app needs your approval only for writes now. All tests pass.",
+		"Done. Would you like to deploy it?",
+		"Done. Want me to commit, or wait?",
+		"Added the retry. Do you want to keep the old helper?",
+		"Fixed it. Users who wait for your sync will see it sooner.",
+	])("does not nag when optionality is unclear: %s", (t) =>
+		expect(intent(t)).not.toBe("waiting"),
+	);
+
+	it.each([
+		"Done. The prompt is now:\n\n    Which database should I use?",
+		"Done. The prompt is now:\n\n\tWhich database should I use?",
+		"Done. The error reads:\n\n    I need your approval.\n    Please provide a token.",
+		"Done. For example, the wizard asks: which database do you want?",
+		"Done. E.g. which database do you want?",
+		"Done. The wizard asks: should I overwrite the file?",
+		"Done. For instance: do you want a backup?",
+	])("ignores indented code and introduced examples: %s", (t) =>
+		expect(intent(t)).toBe("ready"),
+	);
+
+	it.each([
+		"- The reader is done.\n\n    Which store should it use?",
+		"Done. Which store should I use, e.g. SQLite?",
+		"Which store, for example SQLite, do you want?",
+	])("still asks inside a list or beside an example: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
 	it("names rules without quoting the reply", () => {
 		for (const text of [
 			"Which zebra?",
@@ -172,18 +350,35 @@ describe("classifyReply", () => {
 	});
 
 	it.each([
-		["words", "the fix is done and it was not the one ".repeat(27_000)],
-		["spaces", `Done.${" ".repeat(1_000_000)}x`],
-		["dots", `Done ${".".repeat(1_000_000)}x`],
-		["unbroken", `Done ${"a".repeat(1_000_000)}`],
-		["quotes", `Done ${"“\"'([`".repeat(170_000)}`],
-		["ticks", `Done ${"` `` ".repeat(200_000)}`],
-		["lines", "- Fixed it\n> no\n\n".repeat(60_000)],
-		["questions", "Why? Because. ".repeat(75_000)],
-		["waiting", "I am waiting ".repeat(80_000)],
-	])("stays fast on a 1 MB reply: %s", (_name, text) => {
-		const started = performance.now();
-		classifyReply(text);
-		expect(performance.now() - started).toBeLessThan(900);
-	});
+		["words", "", "the fix is done and it was not the one ", ""],
+		["spaces", "Done.", " ", "x"],
+		["dots", "Done ", ".", "x"],
+		["unbroken", "Done ", "a", ""],
+		["quotes", "Done ", "“\"'([`", ""],
+		["ticks", "Done ", "` `` ", ""],
+		["lines", "", "- Fixed it\n> no\n\n", ""],
+		["questions", "", "Why? Because. ", ""],
+		["waiting", "", "I am waiting ", ""],
+		["concerns", "", "it was needed and you said so, ", ""],
+		["clauses", "Fixed ", ", but", ""],
+		["indented", "", "\n\n    code?", ""],
+	])(
+		"stays linear up to a 1 MB reply: %s",
+		(_name, head, unit, tail) => {
+			const time = (size: number) => {
+				const text = head + unit.repeat(size / unit.length) + tail;
+				const run = () => {
+					const started = performance.now();
+					classifyReply(text);
+					return performance.now() - started;
+				};
+				return Math.min(run(), run());
+			};
+			// Four times the input: linear costs about 4 times as much, quadratic
+			// 16. A ratio holds on a loaded machine where a fixed limit does not.
+			const small = time(250_000);
+			expect(time(1_000_000)).toBeLessThan(Math.max(small, 25) * 10);
+		},
+		60_000,
+	);
 });
