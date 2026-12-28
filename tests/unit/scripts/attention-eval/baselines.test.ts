@@ -19,13 +19,40 @@ describe("regexEntries", () => {
 				sessionId: "session-1",
 				turn: null,
 				capability: "waiting",
-				atMs: 1_000,
+				atMs: 1_016,
 				rule: "regex.waiting",
 			},
 		]);
 		expect(states(s, "regex-last-only")).toEqual([
-			["waiting", 1_000],
-			["working", 2_000],
+			["waiting", 1_016],
+			["working", 2_016],
+		]);
+	});
+
+	it("classifies what the app would receive in one batch", () => {
+		const split = session({
+			cast: [
+				[1, "o", "Continue? "],
+				[1.01, "o", "[y/N]"],
+				[1.016, "o", "compiling"],
+			],
+		});
+		expect(states(split, "regex-last-only")).toEqual([
+			["waiting", 1_016],
+			["working", 1_032],
+		]);
+	});
+
+	it("sends a full batch at once and the last one before the exit", () => {
+		const s = session({
+			cast: [[1, "o", "x".repeat(256 * 1024)]],
+			events: [exit(2_000, 1)],
+		});
+		s.cast.push([2, "o", "Continue? [y/N]"]);
+		expect(states(s, "regex-last-only")).toEqual([
+			["working", 1_000],
+			["waiting", 2_000],
+			["failed", 2_000],
 		]);
 	});
 
@@ -40,9 +67,9 @@ describe("regexEntries", () => {
 			],
 		});
 		expect(states(s, "regex-last-only")).toEqual([
-			["working", 3_000],
-			["ready", 4_000],
-			["failed", 5_000],
+			["working", 3_016],
+			["ready", 4_016],
+			["failed", 5_016],
 		]);
 	});
 
@@ -53,7 +80,7 @@ describe("regexEntries", () => {
 		});
 		for (const variant of ["regex-shipped", "regex-last-only"] as const) {
 			expect(states(failed, variant)).toEqual([
-				["working", 1_000],
+				["working", 1_016],
 				["failed", 2_000],
 			]);
 		}
@@ -62,9 +89,9 @@ describe("regexEntries", () => {
 			cast: [[1, "o", "Continue? [y/N]"]],
 			events: [exit(2_000, 1)],
 		});
-		expect(states(waiting, "regex-shipped")).toEqual([["waiting", 1_000]]);
+		expect(states(waiting, "regex-shipped")).toEqual([["waiting", 1_016]]);
 		expect(states(waiting, "regex-last-only")).toEqual([
-			["waiting", 1_000],
+			["waiting", 1_016],
 			["failed", 2_000],
 		]);
 	});

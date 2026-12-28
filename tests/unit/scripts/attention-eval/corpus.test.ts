@@ -1,5 +1,4 @@
 import { appendFileSync, rmSync, writeFileSync } from "node:fs";
-import { cpus } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -36,6 +35,7 @@ describe("loadCorpus", () => {
 				provider: "claude",
 				cliVersion: "2.1.352",
 				split: "corpus",
+				tier: "real-model",
 				purpose: "development",
 				startedAtMs: STARTED_AT_MS,
 				endMs: 6_250,
@@ -82,18 +82,50 @@ describe("loadCorpus", () => {
 		storeSession(root, { id: "start", events: [machineLoad(8.1, 1, 4)] });
 		storeSession(root, { id: "end", events: [machineLoad(1, 8.1, 4)] });
 		storeSession(root, {
-			id: "this-host",
-			events: [machineLoad(1, 2 * cpus().length + 1)],
+			id: "uncounted",
+			events: [machineLoad(1, 20.1)],
+		});
+		storeSession(root, {
+			id: "uncounted-at-limit",
+			events: [machineLoad(20, 20)],
 		});
 
 		const { sessions, skipped } = loadCorpus(root, {});
 
-		expect(sessions.map((s) => s.id)).toEqual(["at-limit"]);
+		expect(sessions.map((s) => s.id)).toEqual([
+			"at-limit",
+			"uncounted-at-limit",
+		]);
 		expect(skipped).toEqual(
-			["end", "start", "this-host"].map((id) => ({
+			["end", "start", "uncounted"].map((id) => ({
 				id,
 				reason: "host load above twice the CPU count",
 			})),
+		);
+	});
+
+	it("judges a recording without a CPU count by the count it is given", () => {
+		const root = corpusRoot();
+		storeSession(root, { events: [machineLoad(9, 9)] });
+		const skippedOn = (recordingCpus: number) =>
+			loadCorpus(root, { recordingCpus }).skipped.length;
+
+		expect(skippedOn(4)).toBe(1);
+		expect(skippedOn(5)).toBe(0);
+	});
+
+	it("keeps the tier and skips a session without a known one", () => {
+		const root = corpusRoot();
+		storeSession(root, { id: "a", tier: "scripted-model" });
+		storeSession(root, { id: "b", tier: "no-login" });
+		storeSession(root, { id: "c", tier: null });
+		storeSession(root, { id: "d", tier: "something-else" });
+
+		const { sessions, skipped } = loadCorpus(root, {});
+
+		expect(sessions.map((s) => s.tier)).toEqual(["scripted-model", "no-login"]);
+		expect(skipped).toEqual(
+			["c", "d"].map((id) => ({ id, reason: "unknown recording tier" })),
 		);
 	});
 

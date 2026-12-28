@@ -66,6 +66,40 @@ describe("deriveLabels", () => {
 		]);
 	});
 
+	it("keeps an exit at the very end of the recording", () => {
+		expect(spans([label(0, "working", "a"), exit(10_000, 1)])).toEqual([
+			{ startMs: 0, endMs: 10_000, state: "working", basis: "a" },
+			{ startMs: 10_000, endMs: 10_000, state: "failed", basis: "exit" },
+		]);
+		// The recorder can note the exit after the last recorded output.
+		expect(spans([label(0, "working", "a"), exit(12_000, 1)])[1]).toMatchObject(
+			{ startMs: 10_000, state: "failed", basis: "exit" },
+		);
+	});
+
+	it("stops knowing the state at a malformed label", () => {
+		expect(
+			spans([
+				label(0, "working", "a"),
+				label(2_000, "secret-state", "b"),
+				label(5_000, "waiting", "c"),
+			]),
+		).toEqual([
+			{ startMs: 0, endMs: 2_000, state: "working", basis: "a" },
+			{
+				startMs: 2_000,
+				endMs: 5_000,
+				state: "unknown",
+				basis: "invalid-label",
+			},
+			{ startMs: 5_000, endMs: 10_000, state: "waiting", basis: "c" },
+		]);
+		expect(spans([label(0, "waiting", ""), exit(4_000, 1)])[1]).toMatchObject({
+			state: "failed",
+			basis: "exit",
+		});
+	});
+
 	it("reports a malformed label without repeating its content", () => {
 		const events = [
 			label(1_000, "secret-state", "a"),

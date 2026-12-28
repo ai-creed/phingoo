@@ -28,27 +28,59 @@ const CAPABILITY: Record<AgentAttentionState, PredictedEntry["capability"]> = {
 	stale: "unknown",
 };
 
+/** The app's default; it hands the classifier one batch, not one PTY chunk. */
+const OUTPUT_BATCH_WINDOW_MS = 16;
+/** A batch this long is sent without waiting for its window. */
+const OUTPUT_BATCH_CAP = 256 * 1024;
+
 type Step = { at: number } & (
 	| { kind: "o"; data: string }
 	| { kind: "exit"; exitCode: number | null }
 );
 
-function stepsOf(s: RecordedSession): Step[] {
-	const steps: Step[] = [];
-	for (const [seconds, code, data] of s.cast) {
+/** The output as `OutputBatcher` would have passed it on. */
+function batches(s: RecordedSession): { at: number; data: string }[] {
+	const out: { at: number; data: string }[] = [];
+	let data = "";
+	let dueAt = 0;
+	const flush = (at: number) => {
+		if (data) out.push({ at, data });
+		data = "";
+	};
+	for (const [seconds, code, chunk] of s.cast) {
 		if (code !== "o") continue;
-		steps.push({ at: Math.round(seconds * 1e6) / 1e3, kind: "o", data });
+		const at = Math.round(seconds * 1e6) / 1e3;
+		if (at >= dueAt) flush(dueAt);
+		if (!data) dueAt = at + OUTPUT_BATCH_WINDOW_MS;
+		data += chunk;
+		if (data.length >= OUTPUT_BATCH_CAP) flush(at);
 	}
+	flush(dueAt);
+	return out;
+}
+
+function stepsOf(s: RecordedSession): Step[] {
+	const exits: Step[] = [];
 	for (const event of s.events) {
 		if (event.kind !== "exit") continue;
 		const code = (event.data as { exitCode?: unknown } | undefined)?.exitCode;
-		steps.push({
+		exits.push({
 			at: event.ts - s.startedAtMs,
 			kind: "exit",
 			exitCode: typeof code === "number" ? code : null,
 		});
 	}
-	return steps.sort((a, b) => a.at - b.at);
+	// An exit sends the open batch first.
+	const firstExit = Math.min(...exits.map((step) => step.at));
+	const output: Step[] = batches(s).map(({ at, data }) => ({
+		at:
+			at > firstExit && at - OUTPUT_BATCH_WINDOW_MS <= firstExit
+				? firstExit
+				: at,
+		kind: "o",
+		data,
+	}));
+	return [...output, ...exits].sort((a, b) => a.at - b.at);
 }
 
 export function regexEntries(

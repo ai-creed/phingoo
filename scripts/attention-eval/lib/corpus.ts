@@ -5,7 +5,6 @@
 //   events.jsonl   the recorder's own observations, one object per line
 //   meta.json      versions, terminal size and start time
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { cpus } from "node:os";
 import { join } from "node:path";
 
 import type { AttentionProvider } from "../../../services/attention/types.js";
@@ -19,13 +18,18 @@ export type SessionEvent = {
 	data?: unknown;
 };
 
-type Split = "corpus" | "heldout";
+export type Split = "corpus" | "heldout";
+
+const TIERS = ["real-model", "scripted-model", "no-login"] as const;
+/** What answered the CLI while it was recorded. */
+export type Tier = (typeof TIERS)[number];
 
 export type RecordedSession = {
 	id: string;
 	provider: AttentionProvider;
 	cliVersion: string;
 	split: Split;
+	tier: Tier;
 	purpose: "development" | "regression";
 	/** Epoch ms; event timestamps are on this clock. */
 	startedAtMs: number;
@@ -37,11 +41,16 @@ export type RecordedSession = {
 	rows: number;
 };
 
-type Skipped = { id: string; reason: string };
+export type Skipped = { id: string; reason: string };
 
 const SPLITS: readonly Split[] = ["corpus", "heldout"];
 /** On a busier host the CLI paints and the recorder notes things seconds late. */
 const MAX_LOAD_PER_CPU = 2;
+/**
+ * The CPU count of the host that made the recordings which did not note one.
+ * The evaluating machine's would make the skip set depend on where it runs.
+ */
+export const RECORDING_HOST_CPUS = 10;
 
 /** Why a session is left out; the message is the reason reported. */
 class Skip extends Error {}
@@ -82,6 +91,7 @@ function jsonLines(dir: string, file: string): unknown[] {
 
 type Meta = {
 	cliVersion: string;
+	tier: Tier;
 	cols: number;
 	rows: number;
 	startedAtMs: number;
@@ -99,6 +109,9 @@ function readMeta(dir: string, provider: AttentionProvider): Meta {
 		!numbers.every((n) => typeof n === "number" && n > 0)
 	) {
 		throw new Skip("damaged meta.json");
+	}
+	if (!TIERS.includes(meta.tier as Tier)) {
+		throw new Skip("unknown recording tier");
 	}
 	return { ...meta, durationSec: Number(meta.durationSec) || 0 } as Meta;
 }
@@ -140,16 +153,17 @@ function readEvents(dir: string): SessionEvent[] {
 	return events as SessionEvent[];
 }
 
-function overloaded(events: readonly SessionEvent[]): boolean {
+function overloaded(
+	events: readonly SessionEvent[],
+	recordingCpus: number,
+): boolean {
 	const load = events
 		.filter((e) => e.kind === "driver" && e.name === "machine-load")
 		.at(-1)?.data as
 		| { atStart?: number; atEnd?: number; cpus?: number }
 		| undefined;
 	if (!load) return false;
-	// Older recordings did not note the CPU count; they were made on the host
-	// that evaluates them.
-	const limit = MAX_LOAD_PER_CPU * (load.cpus || cpus().length);
+	const limit = MAX_LOAD_PER_CPU * (load.cpus || recordingCpus);
 	return Math.max(load.atStart ?? 0, load.atEnd ?? 0) > limit;
 }
 
@@ -158,6 +172,7 @@ function readSession(
 	id: string,
 	provider: AttentionProvider,
 	split: Split,
+	recordingCpus: number,
 ): RecordedSession {
 	// A recorder that lost control of the CLI may have labelled the wrong screen.
 	if (existsSync(join(dir, "DRIVER_ERROR.txt"))) {
@@ -165,7 +180,7 @@ function readSession(
 	}
 	const meta = readMeta(dir, provider);
 	const events = readEvents(dir);
-	if (overloaded(events)) {
+	if (overloaded(events, recordingCpus)) {
 		throw new Skip("host load above twice the CPU count");
 	}
 	const cast = readCast(dir);
@@ -174,6 +189,7 @@ function readSession(
 		provider,
 		cliVersion: meta.cliVersion,
 		split,
+		tier: meta.tier,
 		purpose: split === "heldout" ? "regression" : "development",
 		startedAtMs: meta.startedAtMs,
 		endMs: Math.max(meta.durationSec, cast.at(-1)?.[0] ?? 0) * 1000,
@@ -190,7 +206,12 @@ function isProvider(cli: string): cli is AttentionProvider {
 
 export function loadCorpus(
 	root: string,
-	f: { split?: Split; provider?: AttentionProvider },
+	f: {
+		split?: Split;
+		provider?: AttentionProvider;
+		/** For recordings that noted none. */
+		recordingCpus?: number;
+	},
 ): { sessions: RecordedSession[]; skipped: Skipped[] } {
 	if (!SPLITS.some((split) => existsSync(join(root, split)))) {
 		throw new Error(`no recordings under ${root}`);
@@ -208,7 +229,8 @@ export function loadCorpus(
 					}
 					const dir = join(root, split, cli, version, id);
 					try {
-						sessions.push(readSession(dir, id, cli, split));
+						const cpus = f.recordingCpus ?? RECORDING_HOST_CPUS;
+						sessions.push(readSession(dir, id, cli, split, cpus));
 					} catch (error) {
 						if (!(error instanceof Skip)) throw error;
 						skipped.push({ id, reason: error.message });

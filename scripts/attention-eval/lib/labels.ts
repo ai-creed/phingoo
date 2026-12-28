@@ -65,16 +65,31 @@ export function deriveLabels(s: RecordedSession): {
 		const at = event.ts - s.startedAtMs;
 		if (typeof label === "string") {
 			problems.push(`${label} at ${at} ms`);
+			// Whatever it meant to say, the previous state may have ended here.
+			enter(at, { state: "unknown", basis: "invalid-label" });
 			continue;
 		}
 		if (event.kind === "exit" && stoppedKnowing) continue;
 		stoppedKnowing = event.kind !== "exit" && label.state === "unknown";
-		if (label.state === current.state) continue;
+		enter(at, label);
+	}
+	// An exit at the very end still says how the run ended.
+	if (
+		current.endMs > current.startMs ||
+		current.basis === "exit" ||
+		spans.length === 0
+	) {
+		spans.push(current);
+	}
+	return { spans, problems };
+
+	function enter(at: number, label: Label): void {
+		if (label.state === current.state) return;
 		const startMs = Math.min(s.endMs, Math.max(0, at));
 		if (startMs > current.startMs) {
 			spans.push({ ...current, endMs: startMs });
 			current = { startMs, endMs: s.endMs, ...label };
-			continue;
+			return;
 		}
 		// Same instant as the previous change: the later label wins.
 		current = { ...current, ...label };
@@ -84,8 +99,4 @@ export function deriveLabels(s: RecordedSession): {
 			current = { ...previous, endMs: s.endMs };
 		}
 	}
-	if (current.endMs > current.startMs || spans.length === 0) {
-		spans.push(current);
-	}
-	return { spans, problems };
 }

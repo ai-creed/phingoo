@@ -73,6 +73,7 @@ export function session(o: Partial<RecordedSession> = {}): RecordedSession {
 		provider: "claude",
 		cliVersion: "2.1.352",
 		split: "corpus",
+		tier: "real-model",
 		purpose: "development",
 		startedAtMs: STARTED_AT_MS,
 		endMs: 10_000,
@@ -92,6 +93,8 @@ export type StoredSession = {
 	cols?: number;
 	rows?: number;
 	durationSec?: number;
+	/** Written to meta.json as is; null leaves it out. */
+	tier?: string | null;
 	cast?: CastEvent[];
 	events?: SessionEvent[];
 };
@@ -110,6 +113,7 @@ export function storeSession(root: string, s: StoredSession = {}): string {
 		cols = 120,
 		rows = 40,
 		durationSec = 10,
+		tier = "real-model",
 		cast = [],
 		events = [],
 	} = s;
@@ -127,6 +131,7 @@ export function storeSession(root: string, s: StoredSession = {}): string {
 			rows,
 			startedAtMs: STARTED_AT_MS,
 			durationSec,
+			tier: tier ?? undefined,
 		}),
 	);
 	writeFileSync(
