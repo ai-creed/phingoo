@@ -1,0 +1,169 @@
+// Invented conversations, laid out as each CLI stores them.
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+export type Turn = {
+	reply?: string;
+	/** The state of a status call made during the turn. */
+	report?: string | string[];
+};
+
+export const uuid = (n: number) =>
+	`00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+export const makeHome = () => mkdtempSync(join(tmpdir(), "hist-"));
+
+export const hash = (id: string) =>
+	createHash("sha256").update(id).digest("hex").slice(0, 12);
+
+const BASE = Date.UTC(2020, 0, 1);
+const iso = (ms: number) => new Date(ms).toISOString();
+const lines = (records: object[]) =>
+	records.map((record) => `${JSON.stringify(record)}\n`).join("");
+
+export function write(file: string, text: string, mtime?: number): string {
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(file, text);
+	if (mtime !== undefined) utimesSync(file, mtime, mtime);
+	return file;
+}
+
+const reportsOf = (turn: Turn) =>
+	turn.report === undefined ? [] : [turn.report].flat();
+
+export function claudeText(
+	id: string,
+	turns: readonly Turn[],
+	from = BASE,
+): string {
+	let parent: string | null = null;
+	const records: object[] = [];
+	const add = (name: string, at: number, record: object) => {
+		const own = `${id}-${name}`;
+		records.push({
+			uuid: own,
+			parentUuid: parent,
+			isSidechain: false,
+			sessionId: id,
+			timestamp: iso(at),
+			version: "2.1.358",
+			...record,
+		});
+		parent = own;
+	};
+	turns.forEach((turn, i) => {
+		const at = from + i * 60_000;
+		add(`u${i}`, at, {
+			type: "user",
+			message: { role: "user", content: `request ${i}` },
+		});
+		reportsOf(turn).forEach((state, k) => {
+			add(`c${i}-${k}`, at + 1_000 + k, {
+				type: "assistant",
+				message: {
+					id: `call-${i}-${k}`,
+					content: [
+						{
+							type: "tool_use",
+							id: `tool-${i}-${k}`,
+							name: "mcp__phingoo__report_session_status",
+							input: { state },
+						},
+					],
+					stop_reason: "tool_use",
+				},
+			});
+		});
+		if (turn.reply !== undefined) {
+			add(`a${i}`, at + 2_000, {
+				type: "assistant",
+				message: {
+					id: `reply-${i}`,
+					content: [{ type: "text", text: turn.reply }],
+					stop_reason: "end_turn",
+				},
+			});
+		}
+	});
+	return lines(records);
+}
+
+export function codexText(
+	id: string,
+	turns: readonly Turn[],
+	meta: object = {},
+): string {
+	const records: object[] = [
+		{
+			timestamp: iso(BASE),
+			type: "session_meta",
+			payload: { id, cli_version: "0.179.0", ...meta },
+		},
+	];
+	const event = (at: number, payload: object) =>
+		records.push({ timestamp: iso(at), type: "event_msg", payload });
+	turns.forEach((turn, i) => {
+		const at = BASE + i * 60_000;
+		const own = { turn_id: `t${i}`, root_turn_id: `t${i}` };
+		event(at, { type: "task_started", ...own });
+		event(at, {
+			type: "item_completed",
+			turn_id: `t${i}`,
+			item: {
+				type: "UserMessage",
+				content: [{ type: "text", text: `request ${i}` }],
+			},
+		});
+		reportsOf(turn).forEach((state, k) => {
+			event(at + 1_000 + k, {
+				type: "item_completed",
+				turn_id: `t${i}`,
+				item: {
+					type: "McpToolCall",
+					id: `call-${i}-${k}`,
+					tool: "report_session_status",
+					status: "completed",
+					arguments: { state },
+				},
+			});
+		});
+		if (turn.reply !== undefined) {
+			event(at + 2_000, {
+				type: "task_complete",
+				...own,
+				last_agent_message: turn.reply,
+			});
+		}
+	});
+	return lines(records);
+}
+
+export const claudeFile = (home: string, id: string) =>
+	join(home, ".claude/projects/-repo", `${id}.jsonl`);
+
+export const codexFile = (home: string, id: string) =>
+	join(
+		home,
+		".codex/sessions/2020/01/01",
+		`rollout-2020-01-01T00-00-00-${id}.jsonl`,
+	);
+
+export function claude(
+	home: string,
+	id: string,
+	turns: readonly Turn[],
+	mtime?: number,
+): void {
+	write(claudeFile(home, id), claudeText(id, turns), mtime);
+}
+
+export function codex(
+	home: string,
+	id: string,
+	turns: readonly Turn[],
+	mtime?: number,
+): void {
+	write(codexFile(home, id), codexText(id, turns), mtime);
+}

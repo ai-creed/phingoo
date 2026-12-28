@@ -2,10 +2,12 @@
 // detection against recordings kept outside the repository.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
 import { isInsideGitWorktree } from "../../services/attention/shadow/outside-git.js";
 import { evaluateCorpus } from "./lib/evaluate.js";
+import { historyErrors, historyScore, historySplit } from "./lib/history.js";
 import { preserveCorpus, verifyCorpus } from "./lib/preserve.js";
 import { buildReport } from "./lib/report.js";
 
@@ -98,7 +100,71 @@ const replay: Command = {
 	},
 };
 
-const commands: Record<string, Command> = { preserve, replay };
+const history: Command = {
+	usage: [
+		"history split [--home <dir>] --file <split.json> --seed <n> [--limit 200]",
+		"history score [--home <dir>] --file <split.json> --out <dir> [--cli claude|codex]",
+		"history errors [--home <dir>] --file <split.json> [--cli claude|codex] [--show-text]",
+	].join("\n  "),
+	async run([action, ...args]) {
+		const { values } = parseArgs({
+			args,
+			options: {
+				home: { type: "string", default: homedir() },
+				file: { type: "string" },
+				seed: { type: "string" },
+				limit: { type: "string", default: "200" },
+				out: { type: "string" },
+				cli: { type: "string" },
+				"show-text": { type: "boolean", default: false },
+			},
+		});
+		const { home, file, out, cli } = values;
+		const usage = () => {
+			console.error(`usage: ${history.usage}`);
+			return 1;
+		};
+		if (!file || (cli !== undefined && cli !== "claude" && cli !== "codex")) {
+			return usage();
+		}
+		if (action === "split") {
+			const seed = Number(values.seed ?? "none");
+			const limit = Number(values.limit);
+			if (!Number.isInteger(seed) || !(Number.isInteger(limit) && limit > 0)) {
+				return usage();
+			}
+			const { lines } = await historySplit({ home, file, seed, limit });
+			console.log(lines.join("\n"));
+			return 0;
+		}
+		if (action === "score" && out) {
+			const { input, scores } = await historyScore({ home, file, out, cli });
+			for (const [key, n] of Object.entries(input.meta.counts)) {
+				console.log(`${key}: ${n}`);
+			}
+			for (const r of scores) {
+				if (r.score.missedCaseIds.length === 0) continue;
+				const ids = r.score.missedCaseIds.join(", ");
+				console.log(`${r.provider} ${r.capability} missed: ${ids}`);
+			}
+			console.log(join(out, "report.md"));
+			return 0;
+		}
+		if (action === "errors") {
+			const lines = await historyErrors({
+				home,
+				file,
+				cli,
+				showText: values["show-text"],
+			});
+			console.log(lines.join("\n"));
+			return 0;
+		}
+		return usage();
+	},
+};
+
+const commands: Record<string, Command> = { preserve, replay, history };
 
 const [name = "", ...args] = process.argv.slice(2);
 // `hasOwn`, so that a name like `toString` is unknown too.

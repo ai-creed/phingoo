@@ -39,6 +39,12 @@ export type ReportInput = {
 	limitations: string[];
 	labellingTokens: number;
 	tables?: ReportTable[];
+	/** The label sources to print rows for, when recordings are not one. */
+	sources?: LabelSource[];
+	/** Untimed proxy labels: nothing is judged against the thresholds. */
+	proxyOnly?: boolean;
+	/** The CLIs that reported, when the rows alone cannot say. */
+	selfReported?: AttentionProvider[];
 };
 
 export const PROVIDERS: readonly AttentionProvider[] = ["claude", "codex"];
@@ -81,7 +87,7 @@ function askedProviders(i: ReportInput): readonly AttentionProvider[] {
 function allRows(i: ReportInput): ReportRow[] {
 	const providers = askedProviders(i);
 	const sources = new Set<LabelSource>([
-		"recording",
+		...(i.sources ?? (["recording"] as const)),
 		...i.rows.map((r) => r.labelSource),
 	]);
 	const rows = [...i.rows];
@@ -121,10 +127,12 @@ function allRows(i: ReportInput): ReportRow[] {
 		})
 		.map((r) => ({
 			...r,
-			outcome: decide(r.score, {
-				minimum: MINIMUM_EVIDENCE[r.provider]?.[r.capability],
-				runtimeModelTokens: RUNTIME_MODEL_TOKENS,
-			}),
+			outcome: i.proxyOnly
+				? "insufficient evidence"
+				: decide(r.score, {
+						minimum: MINIMUM_EVIDENCE[r.provider]?.[r.capability],
+						runtimeModelTokens: RUNTIME_MODEL_TOKENS,
+					}),
 		}));
 }
 
@@ -215,11 +223,13 @@ function toMarkdown(i: ReportInput, scores: ReportRow[]): string {
 		);
 	}
 	for (const provider of askedProviders(i)) {
-		const recorded = i.rows.some(
-			(r) =>
-				r.provider === provider &&
-				(r.variant === "self-report" || r.labelSource === "self-report"),
-		);
+		const recorded =
+			i.selfReported?.includes(provider) ??
+			i.rows.some(
+				(r) =>
+					r.provider === provider &&
+					(r.variant === "self-report" || r.labelSource === "self-report"),
+			);
 		if (!recorded) {
 			out.push("", `Baseline ${provider} self-report: not recorded`);
 		}
