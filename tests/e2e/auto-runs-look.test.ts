@@ -16,6 +16,7 @@ import {
 	runId,
 	runIn,
 	setUp,
+	showRunsTab,
 	tearDown,
 	type Harness,
 } from "./helpers/auto-runs";
@@ -181,10 +182,12 @@ test("a row that is not an auto-run's keeps its moving signal", async () => {
 test("the insights header shows where the keyboard is in every theme", async () => {
 	test.setTimeout(120_000);
 	h = setUp();
-	h.stub.writeAutoRuns(answers([]));
+	const run = runIn(h.repo, { id: runId("a1"), name: "working" });
+	h.stub.writeAutoRuns(answers([run]));
 	await launch(h);
 	await openRepo(h);
 	await openRunsTab(h.page);
+	await expectBoard(h.page, [run.id]);
 	const pressAndExpectRing = async (
 		page: Page,
 		key: string,
@@ -215,6 +218,10 @@ test("the insights header shows where the keyboard is in every theme", async () 
 	const opened = h.app!.waitForEvent("window");
 	await dashboard(h.page).getByTitle("Detach into its own window").click();
 	const detached = await opened;
+	// The window hears of a theme only once its effects have run. They run
+	// together, and one of them asks for the runs that the board then shows.
+	await showRunsTab(detached);
+	await expectBoard(detached, [run.id]);
 	const reattach = dashboard(detached).getByTitle("Reattach to main window");
 	for (const theme of THEMES) {
 		await setTheme(h.page, theme);
