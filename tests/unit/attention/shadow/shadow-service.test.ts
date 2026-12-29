@@ -683,6 +683,29 @@ describe("AttentionShadowService bindings", () => {
 		expect(await turn(h)).toMatchObject({ state: "ready", generation: 2 });
 	});
 
+	it.each(PROVIDERS)(
+		"a resume line binds after a launch of %s that failed below its exit",
+		async (provider) => {
+			for (const prompt of ["$ ", "~/repo\r\n", "a: 1\r\n\r\n"]) {
+				const h = shadow();
+				h.open();
+				h.publish(T1, provider);
+				await h.advance(500);
+				await h.show(IDLE[provider]);
+				await h.show(EXITED[provider]);
+				h.service.noteInput(T1, `${provider}\r`);
+				h.write(T1, `${provider}: command not found\r\n${prompt}`);
+				await h.advance(1_000);
+				h.service.noteInput(T1, `${RESUME[provider]}\r`);
+				await h.show(WORKING[provider]);
+				await h.show(IDLE[provider]);
+				await giveUp(h);
+				// Its claim was taken: only the transcript is missing.
+				expect(h.latest(), prompt).toMatchObject({ rule: "reply.not-found" });
+			}
+		},
+	);
+
 	it("a fresh start drops the claim of a launch line after an exit", async () => {
 		const h = await running({ bound: false });
 		await h.show(EXITED.claude);
@@ -881,7 +904,9 @@ describe("AttentionShadowService bindings", () => {
 			["published", ["claude"]],
 			["then without an agent", ["claude", null]],
 			["then as Cursor's", ["claude", "cursor"]],
+			["then as Cursor's, then without", ["claude", "cursor", null]],
 			["without an agent and back", ["claude", null, "claude"]],
+			["as Cursor's, without and back", ["claude", "cursor", null, "claude"]],
 			["as Codex's and back", ["claude", "codex", "claude"]],
 		];
 		const SCREENS = {

@@ -156,6 +156,35 @@ describe("claudeReader", () => {
 		});
 	});
 
+	it("a resume command that wrapped over two rows of the box is not an exit", () => {
+		const frame = withDraft(screen("2-1-352-done-hook-stop"), ["x", "y", "z"]);
+		const lines = [...frame.lines];
+		const row = frame.cursorRow - 1;
+		const model = "m".repeat(frame.cols - RESUME_LINE.length);
+		const long = RESUME_LINE.replace("claude", `claude --model ${model}`);
+		lines[row] = long.slice(0, frame.cols);
+		lines[row + 1] = long.slice(frame.cols);
+		expect(lines[row + 1]).not.toBe("");
+		expect(claudeReader.read({ ...frame, lines })).toEqual({
+			state: "idle",
+			rule: "claude.idle-prompt",
+		});
+	});
+
+	it("rows that end before the pane does are no wrapped exit line", () => {
+		const at = RESUME_LINE.indexOf("0f9a");
+		const lines = [RESUME_LINE.slice(0, at), RESUME_LINE.slice(at), "$ "];
+		const frame = { ...screen("2-1-352-exited"), lines, cursorRow: 2 };
+		expect(claudeReader.read({ ...frame, cols: 40 }).state).toBe("unknown");
+		const told = ["claude said", RESUME_LINE.replace("claude", "try"), "$ "];
+		const wide = { ...frame, lines: told, cols: 100 };
+		expect(claudeReader.read(wide).state).toBe("unknown");
+
+		const found = claudeReader.read({ ...frame, cols: at });
+		expect(found.state).toBe("exited");
+		expect(found.exit?.upTo).toBe(lines.join("\n"));
+	});
+
 	it("a pasted exit text is not an exit when the box's closing rule is cut off", () => {
 		const frame = screen("2-1-352-done-hook-stop");
 		const read = (...draft: string[]) =>

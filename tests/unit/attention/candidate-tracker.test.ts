@@ -816,6 +816,47 @@ describe("CandidateTracker exits that come together with a shell's output", () =
 		},
 	);
 
+	const NARROW: [AttentionProvider, string][] = [
+		["claude", EXIT_LINE.claude],
+		["claude", EXIT_LINE.claude.replace("--", "--model opus --")],
+		["codex", EXIT_LINE.codex],
+		["codex", "Disconnected from this task. Any running work continues."],
+	];
+	it.each(NARROW)("%s has left in a narrow pane: %s", (provider, exit) => {
+		/** As a terminal breaks its lines: a space at the break is not seen. */
+		const wrapped = (lines: readonly string[], cols: number) =>
+			lines.flatMap((line) =>
+				(line.match(new RegExp(`.{1,${cols}}`, "g")) ?? [""]).map((row) =>
+					row.trimEnd(),
+				),
+			);
+		for (let cols = 20; cols <= 60; cols++) {
+			const live = IDLE[provider].lines.map((line) => line.slice(0, cols));
+			const idle = { ...IDLE[provider], cols, lines: live };
+			const command = ["$ cat b", ...textOf(APPROVAL[provider]), ""];
+			// Its last frame stays above the line or is cleared.
+			for (const above of [textOf(idle), []]) {
+				for (const output of [0, 20]) {
+					const h = harness(provider);
+					h.paint({ ...view(textOf(idle), idle), cols });
+					const { generation } = h.tracker.current();
+					const files = Array.from({ length: output }, () => "a file");
+					const printed = wrapped([exit, ...files, "$ "], cols);
+					const left = [...above, ...printed];
+					const at = `${cols} columns, ${above.length} above, ${output} below`;
+					expect(h.paint({ ...view(left), cols }), at).toMatchObject({
+						rule: `${provider}.exited`,
+						generation: generation + 1,
+					});
+					const later = [...left, ...wrapped(command, cols)];
+					h.paint({ ...view(later), cols });
+					h.clock.advanceTo(h.clock.now() + 60_000);
+					expect(h.tracker.current().rule, at).toBe(`${provider}.exited`);
+				}
+			}
+		}
+	});
+
 	it.each(PROVIDERS)(
 		"%s started again before its exit was sampled is a new agent",
 		(provider) => {

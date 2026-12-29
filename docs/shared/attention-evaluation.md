@@ -220,8 +220,7 @@ after that cut,
 The states are all that the capture, the recorder, the screen readers and the reports use. Escapes are undone before
 each of these checks, up to eight times over.
 
-The last rule refuses about 60 of 6,100 saved Claude replies that hold no prediction. To keep it at that, three things
-are still sent:
+The last rule alone refuses about 60 of 6,100 saved Claude replies. To keep it at that, three things are still sent:
 
 - `none` and `done` away from a `label` or a `verdict`, as in a table of review results. They count right after such a
   field, inside its value, and anywhere in the text if a bracket or a block of lines follows the field;
@@ -329,9 +328,10 @@ Codex cannot be run with its tools removed. The files of live captures and recor
 - **Screen readers** know the layouts of the recorded CLI versions. A new version or an unlisted dialog reads `unknown`
   or is missed. An unlisted screen reached from a known menu can read as a wait. A CLI version whose screens are never
   recognized leaves no random snapshot either.
-- **Exits** can be missed or misread with a named session, a very narrow pane, a shell prompt that looks like the CLI's
-  own, or old rows left below the exit hint. An exit line that is cleared or scrolls away before the screen is sampled
-  (at most 100 ms) is missed too, and a dialog printed after it can read as a wait.
+- **Exits** can be missed or misread with a named session, a pane of fewer than 20 columns, a shell prompt that looks
+  like the CLI's own, or old rows left below the exit hint. In wider panes an exit line that wraps is read whole. One
+  that is cleared or scrolls away before the screen is sampled (at most 100 ms) is missed too, and a dialog printed after
+  it can read as a wait.
 - **An agent started again** in a terminal that another one left may open on a dialog or an error. That reads `unknown`
   until the agent is first seen idle or working, unless its launch was recognized: a `claude` or `codex` line sent whole,
   or a registration. A line typed key by key or an alias is not recognized. A recognized line that starts no agent, such

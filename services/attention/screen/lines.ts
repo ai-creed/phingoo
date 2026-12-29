@@ -19,6 +19,32 @@ export function isAgents({ state, rule, shellLike }: ScreenReading): boolean {
 	return !shellLike && state !== "exited" && rule !== UNKNOWN.rule;
 }
 
+/** No line that a CLI prints as it quits is longer. */
+const EXIT_LINE_LENGTH = 240;
+
+/**
+ * The row on which the lowest exit line ends, or -1. `isExit` gets the text and
+ * its first row. In a narrow pane the terminal breaks the line at any character,
+ * so a full row is read together with the rows below it.
+ */
+export function lastExitRow(
+	{ lines, cols }: ScreenFrame,
+	isExit: (line: string, row: number) => boolean,
+): number {
+	for (let row = lines.length - 1; row >= 0; row--) {
+		let line = lines[row];
+		for (let end = row; ; ) {
+			if (isExit(line, row)) return end;
+			// A space in the last column is not in the row's text.
+			const goesOn = lines[end].length >= cols - 1;
+			if (!goesOn || line.length > EXIT_LINE_LENGTH) break;
+			if (++end === lines.length) break;
+			line = line.padEnd(cols * (end - row)) + lines[end];
+		}
+	}
+	return -1;
+}
+
 /** How far up the CLI's last words still say that it quit, seen for the first time. */
 const NEAR_ROWS = 12;
 

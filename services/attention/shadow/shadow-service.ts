@@ -172,8 +172,8 @@ export class AttentionShadowService {
 			terminal.published = { ...n };
 			const provider = trackedProvider(n);
 			const { agent } = terminal;
-			if ((agent?.provider ?? null) === provider) return;
 			if (agent) {
+				if (agent.provider === provider) return;
 				terminal.replacedLeftAt = agent.leftAt;
 				terminal.holdsAgent ||= agent.running;
 				terminal.closed[agent.provider] = ++this.events;

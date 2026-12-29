@@ -1,5 +1,11 @@
 import type { ScreenFrame, ScreenReader, ScreenReading } from "../types.js";
-import { lastContentRow, readBelowExit, reading, UNKNOWN } from "./lines.js";
+import {
+	lastContentRow,
+	lastExitRow,
+	readBelowExit,
+	reading,
+	UNKNOWN,
+} from "./lines.js";
 
 // OpenAI Codex CLI screen reader, calibrated on recordings of 0.150.0,
 // 0.160.0 and 0.172.0.
@@ -168,13 +174,14 @@ function readDialog(
 }
 
 function readCodexScreen(frame: ScreenFrame): ScreenReading {
-	const exit = frame.lines.map((l) => EXIT_LINE.test(l)).lastIndexOf(true);
+	const exit = lastExitRow(frame, (line) => EXIT_LINE.test(line));
 	if (exit < 0) return readLiveScreen(frame);
 	return readBelowExit(frame, exit, "codex.exited", (below) => {
 		const found = readLiveScreen(below);
 		// Where a shell leaves the cursor below what it prints. No recorded Codex
 		// has it there, but another version could, so it decides only here.
-		return frame.cursorRow > 0 && frame.cursorCol === 0
+		const isShells = frame.cursorRow > 0 && frame.cursorCol === 0;
+		return isShells && found.rule !== UNKNOWN.rule
 			? { ...found, shellLike: true }
 			: found;
 	});

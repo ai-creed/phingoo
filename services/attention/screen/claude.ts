@@ -1,5 +1,11 @@
 import type { ScreenFrame, ScreenReader, ScreenReading } from "../types.js";
-import { lastContentRow, readBelowExit, reading, UNKNOWN } from "./lines.js";
+import {
+	lastContentRow,
+	lastExitRow,
+	readBelowExit,
+	reading,
+	UNKNOWN,
+} from "./lines.js";
 
 // Claude Code screen reader, calibrated on recordings of 2.1.118, 2.1.217,
 // 2.1.301 and 2.1.352.
@@ -436,18 +442,18 @@ const hasCursor = (frame: ScreenFrame) =>
  * about any agent: Claude prints how to resume as it leaves.
  */
 function readClaudeScreen(frame: ScreenFrame): ScreenReading {
-	const { lines } = frame;
-	if (!lines.some((line) => RESUME_HINT.test(line)))
-		return readLiveScreen(frame);
+	const isHint = (line: string) => RESUME_HINT.test(line);
+	if (lastExitRow(frame, isHint) < 0) return readLiveScreen(frame);
 	const box = findInputBox(
-		lines,
+		frame.lines,
 		lastContentRow(frame),
 		hasCursor(frame) ? frame.cursorRow : null,
 	);
 	// Inside the box it is part of the user's draft.
-	const isExit = (line: string, row: number) =>
-		RESUME_HINT.test(line) && (row < box.prompt || row > box.bottom);
-	const exit = lines.map(isExit).lastIndexOf(true);
+	const exit = lastExitRow(
+		frame,
+		(line, row) => isHint(line) && (row < box.prompt || row > box.bottom),
+	);
 	if (exit < 0) return readLiveScreen(frame);
 	return readBelowExit(frame, exit, "claude.exited", (below) => {
 		const found = readLiveScreen(below);

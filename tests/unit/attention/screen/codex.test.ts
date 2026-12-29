@@ -194,6 +194,20 @@ describe("codexReader", () => {
 		},
 	);
 
+	it.each(EXIT_LINES)(
+		"below an exit line, what no reader knows stays unknown wherever the cursor is: %s",
+		(exit) => {
+			const lines = [exit, "$ codex", "codex: command not found", ""];
+			for (const cursorCol of [0, 2]) {
+				const frame = { ...frameOf(...lines), cursorRow: 3, cursorCol };
+				expect(codexReader.read(frame).exit?.otherwise).toEqual({
+					state: "unknown",
+					rule: "none",
+				});
+			}
+		},
+	);
+
 	it("an exit line wins over a title still spinning", () => {
 		const f = { ...screen("exited-0.150.0"), title: "⠋ codex-delta-flags" };
 		expect(codexReader.read(f)).toMatchObject({
