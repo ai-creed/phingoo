@@ -286,6 +286,21 @@ describe("a copy with links in it", () => {
 		},
 	);
 
+	it("is refused if a folder in a worktree holds links that lead out", async () => {
+		const session = join(repo, "linked");
+		mkdirSync(session);
+		link("corpus/claude/9.9.9/s1", session);
+		for (const name of ["meta.json", "session.cast"])
+			symlinkSync(join(dest, "../away", name), join(session, name));
+		const before = [all(repo), all(dest)];
+
+		await expect(preserveCorpus({ repo, commit, dest })).rejects.toThrow(
+			/inside a Git worktree/,
+		);
+
+		expect([all(repo), all(dest)]).toEqual(before);
+	});
+
 	it("may keep its recordings in a folder outside Git", async () => {
 		const elsewhere = join(dest, "../elsewhere");
 		mkdirSync(elsewhere);

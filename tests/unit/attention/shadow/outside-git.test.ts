@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isInsideGitWorktree } from "../../../../services/attention/shadow/outside-git";
 
 /** Holds a worktree at `repo` and a folder without one at `free`. */
@@ -17,6 +17,8 @@ beforeEach(() => {
 	mkdirSync(join(root, "repo/.git"));
 	mkdirSync(join(root, "out/a"), { recursive: true });
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 const link = (at: string, target: string) =>
 	symlinkSync(target, join(root, at));
@@ -70,6 +72,22 @@ describe("isInsideGitWorktree", () => {
 		link("out/via", join(root, "repo/sub"));
 		link("out/back", "via/../new");
 		expect(isInside("out/back/x")).toBe(true);
+	});
+
+	it("follows a link before it goes up from it, as the system does", () => {
+		link("out/in", join(root, "repo/sub"));
+		link("repo/exit", join(root, "free/sub"));
+		const there = (path: string) => isInsideGitWorktree(`${root}/${path}`);
+		expect(there("out/in/..")).toBe(true);
+		expect(there("out/in/../new/x")).toBe(true);
+		expect(there("repo/exit/..")).toBe(false);
+		expect(there("repo/exit/../new/x")).toBe(false);
+	});
+
+	it("takes a relative path from the working folder", () => {
+		vi.spyOn(process, "cwd").mockReturnValue(join(root, "repo/sub"));
+		expect(isInsideGitWorktree("new")).toBe(true);
+		expect(isInsideGitWorktree("../../free/new")).toBe(false);
 	});
 
 	it("a link out of a repository leads out of it", () => {

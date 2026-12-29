@@ -1,5 +1,5 @@
 import { existsSync, readlinkSync } from "node:fs";
-import { dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, parse, sep } from "node:path";
 
 /** As many as the system itself follows in one path, or more. */
 const MOST_LINKS = 40;
@@ -17,8 +17,10 @@ function linkAt(path: string): string | null {
  * what exists, but a link can also name a place that is still to be made.
  */
 function placeOf(path: string): string {
-	const { root } = parse(resolve(path));
-	const names = resolve(path).slice(root.length).split(sep);
+	// Not `resolve`: it takes away `link/..`, where the system follows the link.
+	const whole = isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`;
+	const { root } = parse(whole);
+	const names = whole.slice(root.length).split(sep);
 	let place = root;
 	for (let links = 0; names.length > 0; ) {
 		const next = join(place, names.shift()!);
@@ -43,4 +45,12 @@ export function isInsideGitWorktree(path: string): boolean {
 		if (parent === current) return false;
 		current = parent;
 	}
+}
+
+/**
+ * The same for a file. One that is renamed to `path` lies where that name does,
+ * one that is written to it where the name leads, so neither may be in Git.
+ */
+export function isFileInsideGitWorktree(path: string): boolean {
+	return isInsideGitWorktree(dirname(path)) || isInsideGitWorktree(path);
 }

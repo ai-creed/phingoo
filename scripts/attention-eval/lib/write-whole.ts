@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { isInsideGitWorktree } from "../../../services/attention/shadow/outside-git.js";
+import { isFileInsideGitWorktree } from "../../../services/attention/shadow/outside-git.js";
 
 /**
  * Puts a file in place in one step: nobody sees half of it, and an interrupted
@@ -21,11 +21,12 @@ export function writeWhole(
 	target: string,
 	content: string | Buffer,
 ): void {
-	if (isInsideGitWorktree(target)) {
+	const beside = join(root, ".writing-");
+	if ([target, beside].some(isFileInsideGitWorktree)) {
 		throw new Error(`refusing to write inside a Git worktree: ${target}`);
 	}
 	mkdirSync(dirname(target), { recursive: true });
-	const own = mkdtempSync(join(root, ".writing-"));
+	const own = mkdtempSync(beside);
 	try {
 		const file = join(own, "file");
 		writeFileSync(file, content);

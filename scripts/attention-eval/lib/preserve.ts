@@ -5,7 +5,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 
-import { isInsideGitWorktree } from "../../../services/attention/shadow/outside-git.js";
+import { isFileInsideGitWorktree } from "../../../services/attention/shadow/outside-git.js";
 import { writeWhole } from "./write-whole.js";
 
 const SOURCE_DIR = "benchmarks/attention";
@@ -140,7 +140,7 @@ async function exists(path: string): Promise<boolean> {
 /** The files of a copy that a link would put, or has put, into a worktree. */
 function insideGit(dest: string, entries: readonly Entry[]): string[] {
 	return [MANIFEST, ...entries.map((entry) => entry.path)]
-		.filter((path) => isInsideGitWorktree(join(dest, path)))
+		.filter((path) => isFileInsideGitWorktree(join(dest, path)))
 		.sort();
 }
 
@@ -149,7 +149,7 @@ export async function preserveCorpus(o: {
 	commit: string;
 	dest: string;
 }): Promise<CorpusManifest> {
-	if (isInsideGitWorktree(join(o.dest, MANIFEST)))
+	if (isFileInsideGitWorktree(join(o.dest, MANIFEST)))
 		throw new Error(`refusing to copy inside a Git worktree: ${o.dest}`);
 	if (await exists(join(o.dest, MANIFEST)))
 		throw new Error(`${o.dest} already holds a copy; use --verify-only`);

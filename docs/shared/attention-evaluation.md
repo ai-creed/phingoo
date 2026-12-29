@@ -80,7 +80,8 @@ name. That holds for a file put in place of the one being written too: it stays,
 
 All commands run as `pnpm attention:eval <subcommand>`; with no subcommand it prints the usage lines below. Commands
 that write refuse a destination inside a Git worktree. That goes for every file they write, wherever links on its path
-lead, also to a place that does not exist yet; links to folders outside Git are fine. Keep recordings and reports
+lead, also to a place that does not exist yet: neither the folder that holds the file's name nor what that name leads to
+may be in one. Links to folders outside Git are fine. Keep recordings and reports
 outside the repository; the usual place is `~/phingoo-attention-corpus`. Never commit a corpus, capture, label or
 report.
 
