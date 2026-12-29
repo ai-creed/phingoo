@@ -13,6 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { MINIMUM_EVIDENCE } from "../../../../scripts/attention-eval/lib/decide";
+import { evaluateCorpus } from "../../../../scripts/attention-eval/lib/evaluate";
 import { historyScore } from "../../../../scripts/attention-eval/lib/history";
 import {
 	liveInput,
@@ -26,7 +28,10 @@ import {
 	type ReportInput,
 	writeReport,
 } from "../../../../scripts/attention-eval/lib/report";
-import { scoreCapability } from "../../../../scripts/attention-eval/lib/score";
+import {
+	type CapabilityScore,
+	scoreCapability,
+} from "../../../../scripts/attention-eval/lib/score";
 import type { CaptureRecord } from "../../../../services/attention/shadow/capture-store";
 import type { CandidateState } from "../../../../services/attention/types";
 import type { AgentAttentionState } from "../../../../shared/models/agent-attention";
@@ -36,6 +41,7 @@ import {
 	buildWorktreeProcessSummary,
 } from "../../../../src/features/workspace/logic/sidebar-shell-summary";
 import { claude, makeHome, uuid } from "./make-home";
+import { corpusRoot, label, storeSession } from "./make-session";
 
 const T1 = "11111111-1111-4111-8111-111111111111";
 const T2 = "22222222-2222-4222-8222-222222222222";
@@ -107,6 +113,8 @@ const lines = (records: readonly CaptureRecord[]) =>
 	records.map((r) => `${JSON.stringify(r)}\n`).join("");
 
 const tmp = () => mkdtempSync(join(tmpdir(), "live-"));
+
+const ids = (n: number) => Array.from({ length: n }, (_, k) => `case-${k}`);
 
 function capture(records: readonly CaptureRecord[]): string {
 	const dir = tmp();
@@ -549,6 +557,40 @@ describe("live report", () => {
 		});
 	});
 
+	it("names the reported waits it missed, by terminal and turn", async () => {
+		const root = tmp();
+		const { markdown } = await writeReport(
+			join(root, "live"),
+			liveInput(
+				capture([
+					START,
+					report(110, "waiting"),
+					candidate(120, "conversational-waiting"),
+					report(220, "waiting", { turn: 3 }),
+					report(230, "waiting", { terminal: T2, provider: "codex" }),
+				]),
+			),
+		);
+		const json = JSON.parse(
+			readFileSync(join(root, "live", "report.json"), "utf8"),
+		) as ReportInput;
+		const missed = [
+			["claude", `${T1}:g1:t3`],
+			["codex", `${T2}:g1:t1`],
+		];
+
+		expect(
+			json.tables?.find((t) => t.title === "Combined waits: missed cases")
+				?.rows,
+		).toEqual(missed);
+		const merged = mergeReports({ in: root, out: tmp() }).markdown;
+		for (const text of [markdown, merged]) {
+			for (const row of missed)
+				expect(text).toContain(`| ${row.join(" | ")} |`);
+			expect(text).not.toContain(NAMED);
+		}
+	});
+
 	it("gives a question after a prompt the match of the reported wait", () => {
 		const { input } = rowsOf([
 			START,
@@ -747,6 +789,47 @@ describe("mergeReports", () => {
 		expect(section("live")).toContain("Self-reports are");
 	});
 
+	it("names the waits and turn ends a replay or a history missed", async () => {
+		const root = tmp();
+		const corpus = corpusRoot();
+		storeSession(corpus, {
+			events: [
+				label(500, "waiting", "hook.PermissionRequest"),
+				label(2_000, "working", "driver.submit-prompt"),
+				label(4_000, "done", "hook.Stop"),
+			],
+		});
+		await writeReport(
+			join(root, "replay"),
+			await evaluateCorpus({ corpus, split: "corpus", provider: "claude" }),
+		);
+		const home = makeHome();
+		claude(home, uuid(1), [{ reply: "The fix is done.", report: "waiting" }]);
+		const file = join(home, "split.json");
+		writeFileSync(
+			file,
+			JSON.stringify({
+				seed: 3,
+				createdAt: new Date().toISOString(),
+				tuning: [],
+				evaluation: [`claude:${uuid(1)}`],
+			}),
+		);
+		await historyScore({ home, file, out: join(root, "history") });
+
+		const { markdown } = mergeReports({ in: root, out: tmp() });
+
+		const session = "claude/2.1.352/session-1";
+		const lines = markdown.split("\n");
+		expect(lines).toContain(
+			`| claude | real-model | candidate | ${session}#1 |`,
+		);
+		expect(lines).toContain(`| claude | candidate | ${session}#3 |`);
+		expect(lines).toContainEqual(
+			expect.stringMatching(/^\| claude \| claude-[0-9a-f]{12}-t1 \|$/),
+		);
+	});
+
 	it("refuses an out folder that holds another command's report", async () => {
 		const root = tmp();
 		await writeReport(join(root, "good"), replayInput());
@@ -757,7 +840,14 @@ describe("mergeReports", () => {
 		);
 	});
 
-	it("never calls a row of a proxy label eligible", async () => {
+	/** What a merge makes of stored rows; each starts out as 500 timed hits. */
+	async function mergedOutcomes(
+		rows: {
+			labelSource?: string;
+			outcome: string;
+			score?: Partial<CapabilityScore>;
+		}[],
+	) {
 		const root = tmp();
 		await writeReport(join(root, "a"), replayInput());
 		const file = join(root, "a", "report.json");
@@ -765,20 +855,87 @@ describe("mergeReports", () => {
 		const row = stored.scores.find(
 			(s: { capability: string }) => s.capability === "ready",
 		);
-		stored.scores = [
-			["recording", "eligible"],
-			["self-report", "eligible"],
-			["model", "eligible"],
-			["model", "below threshold"],
-		].map(([labelSource, outcome]) => ({ ...row, labelSource, outcome }));
+		const perfect = {
+			...row.score,
+			...{ labelled: 500, predicted: 500, truePositives: 500 },
+			...{ precision: 1, recall: 1, p95DelayMs: 900, timedMatches: 500 },
+		};
+		stored.scores = rows.map(({ score, ...r }) => ({
+			...row,
+			...r,
+			score: { ...perfect, ...score },
+		}));
 		writeFileSync(file, JSON.stringify(stored));
-		const { markdown } = mergeReports({ in: root, out: tmp() });
-		expect(cells(markdown).map((r) => [r[5], r.at(-3)])).toEqual([
-			["recording", "eligible"],
-			["self-report", "insufficient evidence"],
-			["model", "insufficient evidence"],
-			["model", "below threshold"],
+		const { markdown, skipped } = mergeReports({ in: root, out: tmp() });
+		return { outcomes: cells(markdown).map((r) => r.at(-3)), skipped };
+	}
+
+	/** Nothing was measured, but the counts agree with each other. */
+	const EMPTY = {
+		...{ labelled: 0, predicted: 0, truePositives: 0, timedMatches: 0 },
+		...{ precision: null, recall: null, p95DelayMs: null },
+	};
+
+	it("believes no stored eligible that today's rule would not give", async () => {
+		const { outcomes } = await mergedOutcomes([
+			// No minimum has been agreed, so nothing can be eligible.
+			{ outcome: "eligible" },
+			{ outcome: "eligible", score: EMPTY },
+			{
+				outcome: "eligible",
+				score: { labelled: 600, misses: 100, missedCaseIds: ids(100) },
+			},
+			{ labelSource: "self-report", outcome: "eligible" },
+			{ labelSource: "model", outcome: "eligible" },
+			{ labelSource: "model", outcome: "below threshold" },
 		]);
+		expect(outcomes).toEqual([
+			"insufficient evidence",
+			"insufficient evidence",
+			"below threshold",
+			"insufficient evidence",
+			"insufficient evidence",
+			"below threshold",
+		]);
+	});
+
+	it("never raises a stored outcome, whatever minimum is agreed", async () => {
+		MINIMUM_EVIDENCE.claude = { ready: 500 };
+		try {
+			const { outcomes } = await mergedOutcomes([
+				{ outcome: "eligible" },
+				{ outcome: "insufficient evidence" },
+				{ outcome: "below threshold" },
+				{ outcome: "eligible", score: { p95DelayMs: 2_000 } },
+				{ outcome: "eligible", score: EMPTY },
+				{ labelSource: "model", outcome: "eligible" },
+			]);
+			expect(outcomes).toEqual([
+				"eligible",
+				"insufficient evidence",
+				"below threshold",
+				"below threshold",
+				"insufficient evidence",
+				"insufficient evidence",
+			]);
+		} finally {
+			delete MINIMUM_EVIDENCE.claude;
+		}
+	});
+
+	it.each([
+		["hits and misses that are not the labelled", { misses: 40 }],
+		["hits and false ones that are not the predicted", { falsePositives: 9 }],
+		["hits with no word on their timing", { timedMatches: 0 }],
+		[
+			"misses without their IDs",
+			{ labelled: 501, misses: 1, missedCaseIds: [] },
+		],
+		["a count below zero", { labelled: 499, misses: -1, missedCaseIds: [] }],
+	])("skips a report with %s", async (_, score) => {
+		await expect(
+			mergedOutcomes([{ outcome: "eligible", score }]),
+		).rejects.toThrow(/no report\.json of this tool/);
 	});
 
 	it("names and skips a folder it cannot list", async () => {

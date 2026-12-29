@@ -173,8 +173,10 @@ pnpm attention:eval report --in ~/phingoo-attention-corpus/reports --out ~/phing
 
 Reads every `report.json` below `--in` and writes `report.md`. It refuses an `--out` folder that holds a `report.json`,
 since that is another command's report. Each row keeps the name of its report's folder, and nothing is added up across
-folders. A damaged or foreign `report.json`, or a folder that cannot be listed, is named and skipped. Only a `recording`
-row can read *eligible*, and the merged report promotes nothing.
+folders. The IDs of missed cases come along, also those of the combined waits. A foreign `report.json`, one that is
+damaged or whose counts contradict each other, or a folder that cannot be listed, is named and skipped. A row stored as
+*eligible* is judged again by today's rule: only a `recording` row can stay so, and no outcome is ever raised. The
+merged report promotes nothing.
 
 ## What each label source can show
 

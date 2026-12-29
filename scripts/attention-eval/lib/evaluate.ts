@@ -164,16 +164,19 @@ function turnEndRow(
 	provider: AttentionProvider,
 	runs: readonly Replayed[],
 	variant: Variant,
-): (string | number)[] {
+): { row: (string | number)[]; missedCaseIds: string[] } {
 	const announces: PredictedEntry["capability"] =
 		variant === "candidate" ? "turn-end" : "ready";
 	const entries = runs.flatMap((r) => r.entries[variant]);
-	const ends = turnEnds(runs);
-	const announced = ends.filter((span) =>
-		saidDuring(reference(span, "ready"), entries).inside.some(
-			(e) => e.capability === announces,
-		),
-	).length;
+	const ends = turnEnds(runs).map((span) => reference(span, "ready"));
+	const missedCaseIds = ends
+		.filter(
+			(end) =>
+				!saidDuring(end, entries).inside.some(
+					(e) => e.capability === announces,
+				),
+		)
+		.map((end) => end.caseId);
 	const busy = spansOf(runs).filter(isBusy);
 	const contradicted = entries.filter(
 		(e) =>
@@ -187,7 +190,11 @@ function turnEndRow(
 					(e.atMs as number) < s.endMs,
 			),
 	).length;
-	return [provider, variant, ends.length, announced, contradicted];
+	const announced = ends.length - missedCaseIds.length;
+	return {
+		row: [provider, variant, ends.length, announced, contradicted],
+		missedCaseIds,
+	};
 }
 
 function missRows(
@@ -327,6 +334,7 @@ export async function evaluateCorpus(o: {
 	const turnEndRows: (string | number)[][] = [];
 	const misses: (string | number)[][] = [];
 	const missedWaits: (string | number)[][] = [];
+	const missedEnds: (string | number)[][] = [];
 	const agreements: (string | number)[][] = [];
 	const diagnostics: (string | number)[][] = [];
 	const unproven: Record<Tier, number> = {
@@ -383,7 +391,11 @@ export async function evaluateCorpus(o: {
 				const ids = s.missedCaseIds.join(", ");
 				missedWaits.push([provider, "real-model", variant, ids]);
 			}
-			turnEndRows.push(turnEndRow(provider, real, variant));
+			const end = turnEndRow(provider, real, variant);
+			turnEndRows.push(end.row);
+			if (end.missedCaseIds.length > 0) {
+				missedEnds.push([provider, variant, end.missedCaseIds.join(", ")]);
+			}
 			const { agreeingMs, labelledMs } = timeAgreement(
 				spansOf(real),
 				real.flatMap((r) => r.entries[variant]),
@@ -422,6 +434,12 @@ export async function evaluateCorpus(o: {
 				"Claimed while busy",
 			],
 			rows: turnEndRows,
+		},
+		{
+			title: "Turn ends: not announced",
+			note: "The labelled turn ends each detector said nothing about.",
+			columns: ["CLI", "Variant", "Missed case IDs"],
+			rows: missedEnds,
 		},
 		{
 			title: "Combined waits: missed cases",

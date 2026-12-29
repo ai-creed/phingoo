@@ -411,6 +411,7 @@ export function liveInput(dir: string): ReportInput {
 
 	const rows: ReportInput["rows"] = [];
 	const combined: Record<string, number> = {};
+	const missedWaits: string[][] = [];
 	const selfReported: AttentionProvider[] = [];
 	for (const of of PROVIDERS) {
 		const own = [...turns].filter(([, turn]) => turn.provider === of);
@@ -449,6 +450,9 @@ export function liveInput(dir: string): ReportInput {
 		combined[`${of} candidate matched`] = both.truePositives;
 		combined[`${of} candidate false positives`] = both.falsePositives;
 		combined[`${of} candidate missed`] = both.misses;
+		if (both.missedCaseIds.length > 0) {
+			missedWaits.push([of, both.missedCaseIds.join(", ")]);
+		}
 	}
 
 	const shown = new Map<string, [string, string, number]>();
@@ -523,6 +527,12 @@ export function liveInput(dir: string): ReportInput {
 		limitations,
 		labellingTokens: 0,
 		tables: [
+			{
+				title: "Combined waits: missed cases",
+				note: "Turns reported as waiting in which neither kind of wait was rightly claimed.",
+				columns: ["CLI", "Missed case IDs"],
+				rows: missedWaits,
+			},
 			{
 				title: "Unassociated reports",
 				note: "No one terminal and turn could be named for these, so they are no evidence.",

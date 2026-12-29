@@ -406,6 +406,24 @@ describe("evaluateCorpus", () => {
 		label(5_000, "done", "hook.Stop"),
 	];
 
+	it("names every turn end that was not announced", async () => {
+		const { tables } = await evaluate(
+			printedCorpus([[6, "all checks passed"]]),
+		);
+		const rowsOf = (title: string) =>
+			tables?.find((t) => t.title === title)?.rows;
+		const missed = "claude/2.1.352/session-1#1";
+
+		expect(rowsOf("Turn ends (diagnostic)")).toEqual([
+			["claude", "candidate", 1, 0, 0],
+			["claude", "regex-shipped", 1, 1, 0],
+			["claude", "regex-last-only", 1, 1, 0],
+		]);
+		expect(rowsOf("Turn ends: not announced")).toEqual([
+			["claude", "candidate", missed],
+		]);
+	});
+
 	it("scores a ready claim made while the label said otherwise", async () => {
 		const root = printedCorpus(
 			[1, 2, 3, 4, 5, 6, 7].map((at) => [

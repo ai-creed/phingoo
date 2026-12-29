@@ -88,6 +88,12 @@ function askedProviders(i: ReportInput): readonly AttentionProvider[] {
 	return asked.length > 0 ? asked : PROVIDERS;
 }
 
+const judge = (r: Omit<ReportRow, "outcome">): Outcome =>
+	decide(r.score, {
+		minimum: MINIMUM_EVIDENCE[r.provider]?.[r.capability],
+		runtimeModelTokens: RUNTIME_MODEL_TOKENS,
+	});
+
 /** Every CLI and capability gets a candidate row, measured or not. */
 function allRows(i: ReportInput): ReportRow[] {
 	const providers = askedProviders(i);
@@ -132,12 +138,7 @@ function allRows(i: ReportInput): ReportRow[] {
 		})
 		.map((r) => ({
 			...r,
-			outcome: i.proxyOnly
-				? "insufficient evidence"
-				: decide(r.score, {
-						minimum: MINIMUM_EVIDENCE[r.provider]?.[r.capability],
-						runtimeModelTokens: RUNTIME_MODEL_TOKENS,
-					}),
+			outcome: i.proxyOnly ? "insufficient evidence" : judge(r),
 		}));
 }
 
@@ -313,7 +314,7 @@ export async function writeReport(
 	return { scores, markdown };
 }
 
-const count = z.number();
+const count = z.number().nonnegative();
 /** What the merged report reads of a `report.json`. */
 const STORED = z.object({
 	meta: z.object({
@@ -336,24 +337,33 @@ const STORED = z.object({
 			outcome: z.enum([
 				...["eligible", "below threshold", "insufficient evidence"],
 			] as const),
-			score: z.object({
-				labelled: count,
-				predicted: count,
-				truePositives: count,
-				falsePositives: count,
-				misses: count,
-				abstentions: count,
-				uncertain: count,
-				unlabelled: count,
-				unscoredPredictions: count,
-				coverageMs: count,
-				precision: count.nullable(),
-				recall: count.nullable(),
-				p95DelayMs: count.nullable(),
-				timedMatches: count,
-				untimedMatches: count,
-				missedCaseIds: z.array(z.string()),
-			}),
+			score: z
+				.object({
+					labelled: count,
+					predicted: count,
+					truePositives: count,
+					falsePositives: count,
+					misses: count,
+					abstentions: count,
+					uncertain: count,
+					unlabelled: count,
+					unscoredPredictions: count,
+					coverageMs: count,
+					precision: count.nullable(),
+					recall: count.nullable(),
+					p95DelayMs: count.nullable(),
+					timedMatches: count,
+					untimedMatches: count,
+					missedCaseIds: z.array(z.string()),
+				})
+				// An outcome judged from counts that contradict each other means nothing.
+				.refine(
+					(s) =>
+						s.truePositives + s.misses === s.labelled &&
+						s.truePositives + s.falsePositives === s.predicted &&
+						s.timedMatches + s.untimedMatches === s.truePositives &&
+						s.missedCaseIds.length === s.misses,
+				),
 		}),
 	),
 	limitations: z.array(z.string()),
@@ -370,14 +380,24 @@ const STORED = z.object({
 
 type Stored = z.infer<typeof STORED> & { folder: string };
 
-/** Only recordings are evidence enough for a row to read as eligible. */
-const unpromoted = (r: ReportRow): ReportRow =>
-	r.labelSource !== "recording" && r.outcome === "eligible"
-		? { ...r, outcome: "insufficient evidence" }
-		: r;
+/**
+ * A stored `eligible` may come from another minimum or another hand, so the row
+ * is judged again. Only recordings are evidence enough, and a merge never
+ * raises an outcome.
+ */
+function rejudged(r: ReportRow): ReportRow {
+	if (r.outcome !== "eligible") return r;
+	const isEvidence = r.labelSource === "recording";
+	return { ...r, outcome: isEvidence ? judge(r) : "insufficient evidence" };
+}
 
-/** The tables that say what a run left out. */
-const LEFT_OUT = ["Skipped sessions", "Left out"];
+/** The tables that name what a run missed or left out. */
+const CARRIED_OVER = [
+	"Combined waits: missed cases",
+	"Turn ends: not announced",
+	"Skipped sessions",
+	"Left out",
+];
 
 /** Every folder below `dir`; a link is not followed. */
 function foldersIn(dir: string, closed: (dir: string) => void): string[] {
@@ -407,7 +427,7 @@ function folderSection(r: Stored): string[] {
 		"",
 		...r.limitations.map((limitation) => `- ${limitation}`),
 		...(r.tables ?? [])
-			.filter((t) => LEFT_OUT.includes(t.title))
+			.filter((t) => CARRIED_OVER.includes(t.title))
 			.flatMap((t) => [
 				"",
 				`### ${t.title}`,
@@ -491,7 +511,7 @@ export function mergeReports(o: { in: string; out: string }): {
 		...markdownTable(
 			[...COLUMNS.map(([name]) => name), "Folder"],
 			rows.map((r) => [
-				...COLUMNS.map(([, cell]) => cell(unpromoted(r.row))),
+				...COLUMNS.map(([, cell]) => cell(rejudged(r.row))),
 				r.folder.replaceAll("|", "\\|"),
 			]),
 		),
