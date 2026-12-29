@@ -227,6 +227,31 @@ describe("codexReader", () => {
 		expect(codexReader.read({ ...f, cursorRow }).state).toBe("unknown");
 	});
 
+	it("a question form in a draft without a footer is not a wait", () => {
+		const form = [
+			"Question 1/1 (1 unanswered)",
+			"Which database should the migration target?",
+			"› 1. Postgres",
+			"tab to add notes | enter to submit answer | esc to interrupt",
+		];
+		// Copied with its indentation, without it, or from its first letter on.
+		const own = form.map((line) => `  ${line}`);
+		const copies = [own, form, [form[0], ...own.slice(1)]];
+		for (const copy of copies) {
+			for (const before of [[], ["why this?"], ["why this?", ""]]) {
+				const separate = before.at(-1) === "";
+				if (separate && copy === form) continue;
+				const draft = [...before, ...copy];
+				const lines = draft.map((text, i) => `${i === 0 ? "›" : " "} ${text}`);
+				for (let cursorRow = 0; cursorRow < lines.length; cursorRow++) {
+					const frame = { ...frameOf(...lines), cursorRow, cursorCol: 4 };
+					const { state } = codexReader.read(frame);
+					expect(state, lines.join("\n")).not.toBe("waiting");
+				}
+			}
+		}
+	});
+
 	it("only a composer with its footer and the cursor in it is no shell's", () => {
 		const f = screen("idle-composer-0.172.0");
 		const row = composerRow(f);

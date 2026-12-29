@@ -38,8 +38,8 @@ const DIALOG_HINT =
 const KNOWN_BLOCKING_TITLE =
 	/^(?:Hooks need review|Meet [A-Z][\w.-]*(?: [\w.-]+){0,3}|Sign in with ChatGPT.*|Welcome to Codex.*|Folder access|Update available.*)$/;
 const QUESTION = /\?\s*$/;
-const QUESTION_HEADER = /^\s*Question \d+\/\d+\b/;
-const QUESTION_HINT = /^\s*(?:.*\| )?enter to submit (?:answer|all)\b/;
+const QUESTION_HEADER = /^ {2}Question \d+\/\d+\b/;
+const QUESTION_HINT = /^ {2}(?:\S.*\| )?enter to submit (?:answer|all)\b/;
 /**
  * An unrecovered turn error. "Conversation interrupted" is the user's Esc and
  * "Usage: /cmd" a mistyped slash command: neither is a failed turn.
@@ -106,7 +106,8 @@ function promptPending(lines: readonly string[], above: number): boolean {
  *   Which database should the migration target?
  *   › 1. Postgres (Recommended)  …
  *   tab to add notes | enter to submit answer | esc to interrupt
- * It is indented like a reply that quotes one, but keeps the cursor inside.
+ * It is indented like a reply that quotes one, but keeps the cursor inside. In a
+ * draft the header follows the text above it, or its lines are indented twice.
  */
 function readQuestion(
 	lines: readonly string[],
@@ -116,6 +117,7 @@ function readQuestion(
 	if (!QUESTION_HINT.test(lines[end])) return null;
 	for (let i = end - 1; i >= Math.max(0, end - 16); i--) {
 		if (!QUESTION_HEADER.test(lines[i])) continue;
+		if (i > 0 && !isBlank(lines[i - 1])) return null;
 		return cursorRow === null || (cursorRow >= i && cursorRow <= end)
 			? reading("waiting", "codex.question")
 			: null;

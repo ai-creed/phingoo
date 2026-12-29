@@ -213,6 +213,7 @@ tools removed. The files of live captures and recordings are never sent.
 - The screen readers say `idle`, and the tracker decides whether that ends a turn. A user-opened menu reads `unknown`.
   Question text is never kept in a verdict.
 - A live dialog outranks an old exit line above it. Codex exit is recognized by its closing lines with no composer below.
+- A dialog quoted in a reply or typed into a draft is no prompt: the option that the cursor is on has to belong to it.
 - After an exit a dialog or an error may be text that a shell command printed, so neither counts until an agent is known
   to be there again.
 - A shell prompt can look like an input box. One counts by itself only with its footer (Codex) or closing rule (Claude)

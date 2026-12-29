@@ -37,7 +37,7 @@ const DIALOG_HINT =
 const PRESS_ENTER = /^ press enter to (?:continue|retry)[ .…]*$/i;
 const TRANSCRIPT_BULLET = /^[●⏺]\s/;
 const CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
-const LIVE_OPTION = /^\s?[❯>›]\s*\S/;
+const SELECTED = /^ [❯>›]\s+(?=\S)/;
 const NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
 const CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
 // First-run theme picker: on a short terminal its key hint is cut off, so
@@ -91,18 +91,34 @@ type Chrome = {
 
 const NO_BOX: Chrome = { prompt: -1, top: -1, bottom: -1 };
 
-function findInputBox(lines: readonly string[], end: number): Chrome {
-	// The box sits near the bottom; a slash-command menu or the shortcuts
-	// panel can hang up to ~20 rows below it.
-	const from = Math.max(1, end - 30);
-	for (let i = end; i >= from; i--) {
+function findInputBox(
+	lines: readonly string[],
+	end: number,
+	cursorRow: number | null,
+): Chrome {
+	for (let i = end; i >= 1; i--) {
 		if (!PROMPT.test(lines[i]) || !RULE.test(lines[i - 1])) continue;
-		// Multi-line drafts: the closing rule follows within a few rows.
-		for (let j = i + 1; j <= Math.min(end, i + 12); j++) {
-			if (RULE.test(lines[j])) return { prompt: i, top: i - 1, bottom: j };
+		let bottom = i + 1;
+		while (bottom <= end && !RULE.test(lines[bottom])) bottom++;
+		if (bottom > end) bottom = -1;
+		const box = { prompt: i, top: i - 1, bottom };
+		// A draft with the cursor in it is the box, however tall. Its further
+		// lines are indented, unlike what a shell prints under its own prompt.
+		if (
+			cursorRow !== null &&
+			cursorRow >= i &&
+			cursorRow < bottom &&
+			lines.slice(i + 1, bottom).every((l) => /^(?: {2}|\s*$)/.test(l))
+		) {
+			return box;
 		}
+		// Else it sits near the bottom; a slash-command menu or the shortcuts
+		// panel can hang up to ~20 rows below it.
+		if (i < end - 30) continue;
+		// Multi-line drafts: the closing rule follows within a few rows.
+		if (bottom > 0 && bottom <= i + 12) return box;
 		// A box whose closing rule is cut off by a short terminal.
-		if (i >= end - 1) return { prompt: i, top: i - 1, bottom: -1 };
+		if (i >= end - 1) return box;
 	}
 	return NO_BOX;
 }
@@ -179,23 +195,48 @@ function readDialog(
 }
 
 /**
- * A dialog that Claude draws has a full-width rule in column 0 between it and
- * the transcript, so one that belongs to a reply's bullet is text in the reply.
- * Where neither is on the screen, the selected option tells them apart: a live
- * one has the cursor on it and is indented by less than a reply's text.
+ * Whether the dialog that `tail` holds is text in a reply or a draft. One that
+ * Claude draws has a full-width rule in column 0 between it and the transcript,
+ * so an option that the cursor is on belongs to what stands under that rule.
+ * Where the rule is the input box's, or none is on the screen, the cursor has to
+ * be on an option, and the dialog is what stands in line with it.
  */
 function isQuoted(
 	lines: readonly string[],
 	cursorRow: number,
 	end: number,
+	tail: readonly string[],
 	dialog: "press-enter" | "onboarding" | "options",
 ): boolean {
 	const from = cursorRow > 0 ? Math.min(cursorRow, end) : end;
+	const option = lines[cursorRow] ?? "";
+	let own = inLineWith(option, tail);
 	for (let i = from; i >= Math.max(0, from - 60); i--) {
 		if (TRANSCRIPT_BULLET.test(lines[i])) return true;
-		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) return false;
+		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) {
+			const isBox = i + 1 < from && PROMPT.test(lines[i + 1]);
+			if (isBox) break;
+			if (!CURSOR_OPTION.test(option)) return false;
+			own = lines.slice(i, end + 1);
+			break;
+		}
 	}
-	return dialog !== "press-enter" && !LIVE_OPTION.test(lines[cursorRow] ?? "");
+	return dialog !== "press-enter" && readDialog(own, option) === null;
+}
+
+/**
+ * The lines of a dialog whose selected option is `option`, which Claude draws
+ * one space in: text one space in, and options that start where its own does.
+ */
+function inLineWith(option: string, tail: readonly string[]): string[] {
+	const text = SELECTED.exec(option)?.[0].length;
+	// A dialog has one selected option, so with another mark this is a prompt.
+	const marks = tail.filter((l) => SELECTED.test(l)).length;
+	if (text === undefined || marks !== 1) return [];
+	return tail.filter(
+		(l) =>
+			/^ \S/.test(l) || (NUMBERED_OPTION.test(l) && l.search(/\S/) === text),
+	);
 }
 
 /**
@@ -299,8 +340,8 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	const end = lastContentRow(frame);
 	if (end < 0) return UNKNOWN;
 	const lines = frame.lines;
-	const found = findInputBox(lines, end);
 	const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
+	const found = findInputBox(lines, end, hasCursor ? frame.cursorRow : null);
 	// Claude Code draws inline, so after it quits its last frame (input box
 	// included) stays on screen above the shell prompt. That frame says
 	// nothing about any agent: Claude prints how to resume as it leaves.
@@ -334,7 +375,7 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 			end + 1,
 		);
 		const dialog = readDialog(tail, hasCursor ? cursorLine : null);
-		if (dialog && !isQuoted(lines, frame.cursorRow, end, dialog)) {
+		if (dialog && !isQuoted(lines, frame.cursorRow, end, tail, dialog)) {
 			if (tail.some((l) => POPUP.test(l))) return readBehindPopup(lines, end);
 			if (isUserMenu(lines, frame.cursorRow, end)) {
 				return reading("unknown", "claude.user-menu");

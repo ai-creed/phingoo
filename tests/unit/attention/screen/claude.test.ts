@@ -425,6 +425,129 @@ describe("claudeReader", () => {
 		},
 	);
 
+	/** A dialog as it stands in a reply or a draft, and one as it was printed. */
+	const QUOTED: [string, string[]][] = [
+		[
+			"a permission",
+			[
+				"  Do you want to proceed?",
+				"  ❯ 1. Yes",
+				"    2. No",
+				"  Enter to confirm · Esc to cancel",
+			],
+		],
+		[
+			"the theme picker",
+			[
+				"  Let's get started.",
+				"  Choose the text style that looks best with your terminal",
+				"  ❯ 1. Dark mode",
+				"    2. Light mode",
+			],
+		],
+		[
+			"a printed permission",
+			[
+				" Do you want to proceed?",
+				" ❯ 1. Yes",
+				"   2. No",
+				" Enter to confirm · Esc to cancel",
+			],
+		],
+	];
+	const OTHER_PROMPTS = [
+		"❯ fix the dialog",
+		"❯ 1. fix the dialog",
+		"❯ 3. fix the dialog",
+		" ❯ fix the dialog",
+		" ❯ 1. fix the dialog",
+		"> go",
+		"› go",
+	];
+
+	it.each(QUOTED)(
+		"%s is not a wait while the cursor is on another prompt",
+		(_, quoted) => {
+			for (const prompt of OTHER_PROMPTS) {
+				for (const lines of [
+					[...quoted, prompt],
+					[...quoted, "", prompt],
+					[prompt, ...quoted],
+					[prompt, "", ...quoted],
+				]) {
+					const row = lines.indexOf(prompt);
+					const { state } = claudeReader.read(boxless(lines, row));
+					expect(state, lines.join("\n")).toBe("unknown");
+				}
+			}
+		},
+	);
+
+	it.each(QUOTED)(
+		"%s above the box of a Claude that quit is not a wait",
+		(_, quoted) => {
+			const rule = "─".repeat(80);
+			for (const prompt of OTHER_PROMPTS) {
+				const lines = [...quoted, "", rule, "❯ ", rule, "  ? for shortcuts"];
+				const frame = boxless([...lines, prompt], lines.length);
+				const { state } = claudeReader.read(frame);
+				expect(["unknown", "exited"], prompt).toContain(state);
+			}
+		},
+	);
+
+	it.each(QUOTED)("%s in a draft of any height is not a wait", (_, quoted) => {
+		const rule = "─".repeat(80);
+		const pasted = quoted.map((line) => `  ${line}`);
+		for (const before of [0, 5, 14, 40]) {
+			const filler = Array.from({ length: before }, (_, i) => `  line ${i}`);
+			const draft = ["❯ why this?", ...filler, ...pasted, "  thanks"];
+			const lines = [rule, ...draft, rule, "  ? for shortcuts"];
+			for (let row = 2 + before; row <= draft.length; row++) {
+				const frame = { ...blank(80, lines.length), lines, cursorRow: row };
+				const at = `${before} lines before, row ${row}`;
+				expect(claudeReader.read({ ...frame, cursorCol: 6 }), at).toEqual({
+					state: "idle",
+					rule: "claude.idle-prompt",
+				});
+				// The same draft on a terminal too short for its first or last rows.
+				for (const [from, to] of [
+					[2, lines.length],
+					[0, draft.length + 1],
+					[2, draft.length + 1],
+				]) {
+					const cut = lines.slice(from, to);
+					const { state } = claudeReader.read({
+						...frame,
+						lines: cut,
+						rows: cut.length,
+						cursorRow: row - from,
+						cursorCol: 6,
+					});
+					expect(state, `${at}, rows ${from} to ${to}`).toBe("unknown");
+				}
+			}
+		}
+	});
+
+	it("a dialog without a rule is a wait under what a shell left", () => {
+		const rule = "─".repeat(80);
+		const dialog = [" Do you want to proceed?", " ❯ 1. Yes", "   2. No"];
+		const welcome = Array.from({ length: 13 }, (_, i) => `welcome ${i}`);
+		for (const [above, below] of [
+			[["❯ claude", ""], []],
+			[[rule, "❯ claude", ""], []],
+			[[rule, "❯ claude", ...welcome], [rule]],
+			[["  Do you want to proceed?", "  ❯ 1. Yes", "    2. No", ""], []],
+		]) {
+			const lines = [...above, ...dialog, ...below];
+			expect(claudeReader.read(boxless(lines, above.length + 1))).toEqual({
+				state: "waiting",
+				rule: "claude.dialog",
+			});
+		}
+	});
+
 	it("a blank screen is unknown", () => {
 		expect(claudeReader.read(blank(80, 24))).toEqual({
 			state: "unknown",
