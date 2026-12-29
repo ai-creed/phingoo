@@ -6,6 +6,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -19,7 +20,6 @@ import {
 	preserveCorpus,
 	verifyCorpus,
 } from "../../../../scripts/attention-eval/lib/preserve";
-import { isInsideGitWorktree } from "../../../../services/attention/shadow/outside-git";
 
 /** Which write from now on stops halfway, as if the process had been killed. */
 let cutOffWrite = 0;
@@ -106,6 +106,7 @@ describe("preserveCorpus", () => {
 			changed: [],
 			missing: [],
 			extra: [],
+			insideGit: [],
 		});
 	});
 
@@ -196,6 +197,7 @@ describe("preserveCorpus", () => {
 			changed: [],
 			missing: [],
 			extra: ["corpus/claude/9.9.9/s1/meta.json.partial"],
+			insideGit: [],
 		});
 	});
 
@@ -230,6 +232,7 @@ describe("verifyCorpus", () => {
 			changed: ["split.json"],
 			missing: ["heldout/codex/8.8.8/s2/meta.json"],
 			extra: ["corpus/new.txt"],
+			insideGit: [],
 		});
 	});
 
@@ -240,21 +243,75 @@ describe("verifyCorpus", () => {
 	});
 });
 
-describe("isInsideGitWorktree", () => {
-	it("finds a .git file above a folder that does not exist yet", () => {
-		const linked = mkdtempSync(join(tmpdir(), "linked-"));
-		writeFileSync(join(linked, ".git"), "gitdir: elsewhere\n");
-		expect(isInsideGitWorktree(join(linked, "a", "b"))).toBe(true);
+describe("a copy with links in it", () => {
+	const all = (dir: string) => readdirSync(dir, { recursive: true }).sort();
+
+	function link(path: string, target: string): void {
+		mkdirSync(dirname(join(dest, path)), { recursive: true });
+		symlinkSync(target, join(dest, path));
+	}
+
+	const PLACES = [
+		...["corpus", "corpus/claude", "corpus/claude/9.9.9/s1", "heldout"],
+		...["corpus/claude/9.9.9/s1/session.cast", "split.json", "manifest.json"],
+	];
+
+	it.each(
+		PLACES.flatMap((path) =>
+			["there", "still to be made", "behind another link"].map(
+				(how) => [path, how] as const,
+			),
+		),
+	)(
+		"is refused before anything is written if its %s leads into a worktree (%s)",
+		async (path, how) => {
+			const target = join(repo, "linked");
+			if (how === "there") {
+				if (/\.\w+$/.test(path)) writeFileSync(target, "tracked");
+				else mkdirSync(target);
+			}
+			if (how === "behind another link") {
+				symlinkSync(target, join(dest, "../hop"));
+				link(path, join(dest, "../hop"));
+			} else link(path, target);
+			const before = [all(repo), all(dest)];
+
+			await expect(preserveCorpus({ repo, commit, dest })).rejects.toThrow(
+				/inside a Git worktree/,
+			);
+
+			expect([all(repo), all(dest)]).toEqual(before);
+			if (how === "there" && /\.\w+$/.test(path))
+				expect(readFileSync(target, "utf8")).toBe("tracked");
+		},
+	);
+
+	it("may keep its recordings in a folder outside Git", async () => {
+		const elsewhere = join(dest, "../elsewhere");
+		mkdirSync(elsewhere);
+		link("corpus", elsewhere);
+		await preserveCorpus({ repo, commit, dest });
+		expect(readdirSync(join(elsewhere, "claude/9.9.9/s1"))).toHaveLength(2);
+		expect((await verifyCorpus({ repo, dest })).ok).toBe(true);
 	});
 
-	it("follows a symlink into a worktree", () => {
-		const link = join(mkdtempSync(join(tmpdir(), "link-")), "shortcut");
-		symlinkSync(join(repo, "benchmarks"), link);
-		expect(isInsideGitWorktree(join(link, "new"))).toBe(true);
-	});
-
-	it("accepts a folder with no repository above it", () => {
-		expect(isInsideGitWorktree(dest)).toBe(false);
+	it("is not in order once a part of it lies in a worktree", async () => {
+		await preserveCorpus({ repo, commit, dest });
+		renameSync(join(dest, "corpus"), join(repo, "moved"));
+		link("corpus", join(repo, "moved"));
+		expect(await verifyCorpus({ repo, dest })).toEqual({
+			ok: false,
+			changed: [],
+			missing: [],
+			extra: [],
+			insideGit: Object.keys(SOURCE).filter((path) =>
+				path.startsWith("corpus/"),
+			),
+		});
+		mkdirSync(join(dest, ".git"));
+		expect((await verifyCorpus({ repo, dest })).insideGit).toEqual(
+			[...Object.keys(SOURCE), "manifest.json"].sort(),
+		);
 	});
 });
 

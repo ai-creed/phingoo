@@ -1,7 +1,6 @@
 // Turns scores into the report. It prints only IDs, counts and the names of
 // rules and states, so a report can be shared without sharing a screen.
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { z } from "zod";
 
@@ -13,6 +12,7 @@ import {
 	type LabelSource,
 	scoreCapability,
 } from "./score.js";
+import { writeWhole } from "./write-whole.js";
 
 export type ReportRow = {
 	provider: AttentionProvider;
@@ -305,12 +305,9 @@ export async function writeReport(
 ): Promise<{ scores: ReportRow[]; markdown: string }> {
 	const { scores, markdown } = buildReport(input);
 	const { rows: _unjudged, ...rest } = input;
-	await mkdir(out, { recursive: true });
-	await writeFile(
-		join(out, "report.json"),
-		`${JSON.stringify({ ...rest, scores }, null, "\t")}\n`,
-	);
-	await writeFile(join(out, "report.md"), markdown);
+	const stored = `${JSON.stringify({ ...rest, scores }, null, "\t")}\n`;
+	writeWhole(out, join(out, "report.json"), stored);
+	writeWhole(out, join(out, "report.md"), markdown);
 	return { scores, markdown };
 }
 

@@ -1,12 +1,41 @@
-import { existsSync, realpathSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readlinkSync } from "node:fs";
+import { dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 
-/** `dir` need not exist yet: its nearest existing parent decides. */
-export function isInsideGitWorktree(dir: string): boolean {
-	let current = resolve(dir);
-	while (!existsSync(current)) current = dirname(current);
-	// A symlink can lead into a repository its own path gives no sign of.
-	current = realpathSync(current);
+/** As many as the system itself follows in one path, or more. */
+const MOST_LINKS = 40;
+
+function linkAt(path: string): string | null {
+	try {
+		return readlinkSync(path);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Where a file or folder made at `path` would lie. `realpath` tells that only of
+ * what exists, but a link can also name a place that is still to be made.
+ */
+function placeOf(path: string): string {
+	const { root } = parse(resolve(path));
+	const names = resolve(path).slice(root.length).split(sep);
+	let place = root;
+	for (let links = 0; names.length > 0; ) {
+		const next = join(place, names.shift()!);
+		const link = linkAt(next);
+		if (link === null || ++links > MOST_LINKS) {
+			place = next;
+			continue;
+		}
+		if (isAbsolute(link)) place = root;
+		names.unshift(...link.split(sep));
+	}
+	return place;
+}
+
+/** `path` need not exist yet; every link on the way to it is followed. */
+export function isInsideGitWorktree(path: string): boolean {
+	let current = placeOf(path);
 	for (;;) {
 		// A linked worktree and a submodule have a `.git` file, not a folder.
 		if (existsSync(join(current, ".git"))) return true;

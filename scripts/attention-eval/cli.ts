@@ -1,7 +1,6 @@
 // `pnpm attention:eval <subcommand>`: local tooling for judging attention
 // detection against recordings kept outside the repository.
 import { spawn } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
@@ -19,6 +18,7 @@ import {
 import { liveInput } from "./lib/live.js";
 import { preserveCorpus, verifyCorpus } from "./lib/preserve.js";
 import { mergeReports, writeReport } from "./lib/report.js";
+import { writeWhole } from "./lib/write-whole.js";
 
 type Command = {
 	usage: string;
@@ -52,6 +52,8 @@ const preserve: Command = {
 		const check = await verifyCorpus({ repo, dest });
 		for (const kind of ["changed", "missing", "extra"] as const)
 			for (const path of check[kind]) console.log(`${kind}: ${path}`);
+		for (const path of check.insideGit)
+			console.log(`inside a Git worktree: ${path}`);
 		console.log(`verified: ${check.ok ? "ok" : "failed"}`);
 		return check.ok ? 0 : 1;
 	},
@@ -240,8 +242,7 @@ const report: Command = {
 		}
 		refuseInsideGit(out);
 		const { markdown, skipped } = mergeReports({ in: from, out });
-		await mkdir(out, { recursive: true });
-		await writeFile(join(out, "report.md"), markdown);
+		writeWhole(out, join(out, "report.md"), markdown);
 		for (const s of skipped) console.log(`skipped ${s.folder}: ${s.reason}`);
 		console.log(join(out, "report.md"));
 		return 0;

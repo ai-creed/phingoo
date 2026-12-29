@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -59,11 +59,21 @@ describe("resolveAttentionEvalConfig", () => {
 		).toBe(bytes);
 	});
 
-	it("refuses a folder inside Git", () => {
+	it.each([
+		["a folder", (inside: string) => inside],
+		[
+			"a link to a folder that does not exist yet",
+			(inside: string) => {
+				const link = join(mkdtempSync(join(tmpdir(), "cfg-")), "private-name");
+				symlinkSync(inside, link);
+				return link;
+			},
+		],
+	])("refuses %s inside Git", (_what, dirFor) => {
 		const repo = mkdtempSync(join(tmpdir(), "cfg-"));
 		mkdirSync(join(repo, ".git"));
 		const warn = vi.fn();
-		const dir = join(repo, "private-name");
+		const dir = dirFor(join(repo, "private-name"));
 		expect(
 			resolveAttentionEvalConfig({
 				env: {

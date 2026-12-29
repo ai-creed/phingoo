@@ -1,8 +1,8 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, readdir, readFile, stat } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 
 import { isInsideGitWorktree } from "../../../services/attention/shadow/outside-git.js";
@@ -24,6 +24,7 @@ export type CorpusCheck = {
 	changed: string[];
 	missing: string[];
 	extra: string[];
+	insideGit: string[];
 };
 
 type Entry = { path: string; blob: string };
@@ -136,12 +137,19 @@ async function exists(path: string): Promise<boolean> {
 	);
 }
 
+/** The files of a copy that a link would put, or has put, into a worktree. */
+function insideGit(dest: string, entries: readonly Entry[]): string[] {
+	return [MANIFEST, ...entries.map((entry) => entry.path)]
+		.filter((path) => isInsideGitWorktree(join(dest, path)))
+		.sort();
+}
+
 export async function preserveCorpus(o: {
 	repo: string;
 	commit: string;
 	dest: string;
 }): Promise<CorpusManifest> {
-	if (isInsideGitWorktree(o.dest))
+	if (isInsideGitWorktree(join(o.dest, MANIFEST)))
 		throw new Error(`refusing to copy inside a Git worktree: ${o.dest}`);
 	if (await exists(join(o.dest, MANIFEST)))
 		throw new Error(`${o.dest} already holds a copy; use --verify-only`);
@@ -150,6 +158,11 @@ export async function preserveCorpus(o: {
 		await git(o.repo, ["rev-parse", "--verify", `${o.commit}^{commit}`])
 	).trim();
 	const entries = await inventory(o.repo, sourceCommit);
+	const [inside] = insideGit(o.dest, entries);
+	if (inside !== undefined)
+		throw new Error(
+			`refusing to copy inside a Git worktree: ${join(o.dest, inside)}`,
+		);
 	for (const { path, blob } of entries) {
 		const target = join(o.dest, path);
 		if ((await exists(target)) && blobHash(await readFile(target)) !== blob)
@@ -164,7 +177,6 @@ export async function preserveCorpus(o: {
 	for await (const content of contents) {
 		const { path, blob } = entries[files.length];
 		const target = join(o.dest, path);
-		await mkdir(dirname(target), { recursive: true });
 		// Half a file would look like the user's own to the next run.
 		writeWhole(o.dest, target, content);
 		files.push({
@@ -235,10 +247,13 @@ export async function verifyCorpus(o: {
 		(path) => !expected.has(path),
 	);
 
+	const inside = insideGit(o.dest, entries);
+
 	return {
-		ok: changed.length + missing.length + extra.length === 0,
+		ok: [changed, missing, extra, inside].every((paths) => paths.length === 0),
 		changed: changed.sort(),
 		missing: missing.sort(),
 		extra: extra.sort(),
+		insideGit: inside,
 	};
 }

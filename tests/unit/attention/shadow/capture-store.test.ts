@@ -622,6 +622,26 @@ describe("CaptureStore", () => {
 		expect(warn.mock.calls[0]?.[0]).toContain("EACCES");
 	});
 
+	it.each([
+		["does not exist yet", null],
+		["is empty", ""],
+		["holds something", "mine"],
+	])("refuses a lock that is a link to a file that %s", (_what, content) => {
+		const dir = folder();
+		mkdirSync(dir);
+		const elsewhere = join(dir, "../elsewhere");
+		if (content !== null) writeFileSync(elsewhere, content, { mode: 0o644 });
+		symlinkSync(elsewhere, join(dir, "writer.lock"));
+		const warn = vi.fn();
+		expect(openStore(dir, MIB, { warn })).toBeNull();
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn.mock.calls[0]?.[0]).toContain("ELOOP");
+		expect(existsSync(elsewhere)).toBe(content !== null);
+		if (content !== null) {
+			expect(readFileSync(elsewhere, "utf8")).toBe(content);
+		}
+	});
+
 	it.each(["readdir", "unlink", "open"] as const)(
 		"writes nothing when stop arrives during %s",
 		async (call) => {

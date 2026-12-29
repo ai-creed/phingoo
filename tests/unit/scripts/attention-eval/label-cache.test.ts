@@ -94,6 +94,25 @@ describe("cacheKey", () => {
 		expect(readdirSync(cache).sort()).toEqual([link, "failures.json"]);
 	});
 
+	it("writes nothing that would lie in a Git worktree", () => {
+		const repo = makeHome();
+		mkdirSync(join(repo, ".git"));
+		writeFileSync(join(repo, "tracked"), "tracked");
+		const cache = makeHome();
+		symlinkSync(join(repo, "tracked"), join(cache, "failures.json"));
+		const linked = join(makeHome(), "cache");
+		symlinkSync(join(repo, "new"), linked);
+
+		for (const dir of [cache, linked, join(repo, "deep/new")]) {
+			expect(() => writeFailures(dir, {}), dir).toThrow(
+				/inside a Git worktree/,
+			);
+		}
+
+		expect(readFileSync(join(repo, "tracked"), "utf8")).toBe("tracked");
+		expect(readdirSync(repo).sort()).toEqual([".git", "tracked"]);
+	});
+
 	it("reads past a damaged or foreign file", () => {
 		const cache = makeHome();
 		writeFileSync(join(cache, "a.json"), "{");

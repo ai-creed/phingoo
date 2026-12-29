@@ -3,6 +3,7 @@ import {
 	chmodSync,
 	constants,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	statSync,
 } from "node:fs";
@@ -265,6 +266,10 @@ function makePrivateDir(dir: string): void {
 /** Holds the folder for this process until closed, or until the process dies. */
 function lockFolder(dir: string): Database.Database {
 	const path = join(dir, "writer.lock");
+	// SQLite would open, or even make, the file that a link leads to.
+	if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+		throw Object.assign(new Error(), { code: "ELOOP" });
+	}
 	// Closing any descriptor on this file drops a POSIX lock held by this
 	// process, so only SQLite may open it.
 	const existed = existsSync(path);

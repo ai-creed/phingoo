@@ -840,6 +840,28 @@ describe("mergeReports", () => {
 		);
 	});
 
+	it("writes a report through no link", async () => {
+		const [repo, elsewhere] = [tmp(), tmp()];
+		mkdirSync(join(repo, ".git"));
+		for (const [dir, refused] of [
+			[repo, true],
+			[elsewhere, false],
+		] as const) {
+			for (const name of ["report.json", "report.md"]) {
+				const out = tmp();
+				writeFileSync(join(dir, name), "mine");
+				symlinkSync(join(dir, name), join(out, name));
+
+				const written = writeReport(out, replayInput());
+
+				if (refused)
+					await expect(written).rejects.toThrow(/inside a Git worktree/);
+				else await written;
+				expect(readFileSync(join(dir, name), "utf8")).toBe("mine");
+			}
+		}
+	});
+
 	/** What a merge makes of stored rows; each starts out as 500 timed hits. */
 	async function mergedOutcomes(
 		rows: {
@@ -1013,9 +1035,15 @@ describe("attention:eval live and report", () => {
 			JSON.parse(readFileSync(join(live, "report.json"), "utf8")).scores,
 		).toHaveLength(10);
 		const merged = join(root, "merged");
+		mkdirSync(merged);
+		const mine = join(tmp(), "mine.md");
+		writeFileSync(mine, "mine");
+		symlinkSync(mine, join(merged, "report.md"));
 		expect(run("report", "--in", root, "--out", merged)).toContain(
 			join(merged, "report.md"),
 		);
+		expect(readFileSync(mine, "utf8")).toBe("mine");
+		expect(readFileSync(join(merged, "report.md"), "utf8")).toContain("live");
 		expect(existsSync(join(merged, "report.json"))).toBe(false);
 
 		const repo = tmp();

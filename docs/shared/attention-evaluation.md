@@ -39,7 +39,8 @@ macOS the default folder is `~/Library/Application Support/Phingoo/attention-eva
 
 Only one app instance writes to a folder at a time. A second one runs without capture and logs one warning:
 `attention capture is off: another instance is writing to its folder`. Give it its own `PHINGOO_ATTENTION_EVAL_DIR`.
-Capture is also off, with a warning, when the folder is inside a Git worktree or cannot be used. It stops for the rest
+Capture is also off, with a warning, when the folder is inside a Git worktree, also by way of a link, when its
+`writer.lock` is a link, or when it cannot be used. It stops for the rest
 of the run after a disk error. Writing never holds up terminal input or output. Reading the transcript of a very long
 turn can pause the app for a moment: a limit to measure before any promotion.
 
@@ -77,8 +78,10 @@ it stays, and the store goes on in a new file.
 ## Commands
 
 All commands run as `pnpm attention:eval <subcommand>`; with no subcommand it prints the usage lines below. Commands
-that write refuse a destination inside a Git worktree. Keep recordings and reports outside the repository; the usual
-place is `~/phingoo-attention-corpus`. Never commit a corpus, capture, label or report.
+that write refuse a destination inside a Git worktree. That goes for every file they write, wherever links on its path
+lead, also to a place that does not exist yet; links to folders outside Git are fine. Keep recordings and reports
+outside the repository; the usual place is `~/phingoo-attention-corpus`. Never commit a corpus, capture, label or
+report.
 
 ### Preserve the recordings
 
@@ -95,7 +98,8 @@ pnpm attention:eval preserve --repo . --dest ~/phingoo-attention-corpus --verify
 The recordings come from pull request 42. `--verify-only` compares the copy with commit
 `69e2e28399edb6650ecd3af0c12c247439a2614a`, so that commit must still exist in the repository: keep the pull request's
 branch, or tag the commit. A copy that was interrupted can be run again. `preserve` stops before it writes anything if a
-file it would write is there with other content.
+file it would write is there with other content or would lie inside a Git worktree. `--verify-only` names the files that
+do and then fails.
 
 ### Replay the recordings
 

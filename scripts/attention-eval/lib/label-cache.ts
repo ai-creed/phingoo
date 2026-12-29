@@ -1,7 +1,7 @@
 // Model labels on disk, one file for each, so that a report can be rebuilt
 // without the CLI. No excerpt is ever written here.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { asObject } from "../../../services/attention/transcript/types.js";
@@ -36,7 +36,6 @@ export function cacheKey(o: {
 }
 
 function writeJson(dir: string, name: string, value: unknown): void {
-	mkdirSync(dir, { recursive: true });
 	const text = `${JSON.stringify(value, null, "\t")}\n`;
 	writeWhole(dir, join(dir, name), text);
 }
