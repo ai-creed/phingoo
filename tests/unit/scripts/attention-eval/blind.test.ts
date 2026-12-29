@@ -177,6 +177,9 @@ describe("blindExcerpt", () => {
 		'{"type":"report","ts":"today"}',
 		'{"lines":[1,2]} and [1,"open","b"] and ["o","o","o"]',
 		"open(path, 'r', 'utf8') and list[0]",
+		"type Event = { ts: number, kind: string, name: string };",
+		"[x] It isn't in {braces}, [a, b] and don't {ready, set}",
+		"[ready](docs/ready.md) and { ready: true, prediction }",
 		"C:\\temp\\new and \\d+\\n and \\u00e9",
 		'an unclosed [ and { and "',
 	])("sends a text that only uses such words: %j", (text) => {
@@ -265,8 +268,21 @@ describe("blindExcerpt", () => {
 		"{ ts: -1, type: 'gap' }",
 		"{ ts: 17, kind: 'hook', name: 'Stop' }",
 		"{ version: 2, width: 80, height: 24 }",
+		"{ kind: 'hook', name: `Stop`, ts: 17, }",
+		"{'name': 'it\\'s', 'kind': 'hook', 'ts': 1.5e3, 'ok': True}",
+		"{ height: 24, width: 80, version: 3 }",
+		"[{ rows: 24, cols: 80, lines: [], }, ]",
 	])("is not blindable with recorded data as code: %j", (code) => {
 		refusedFor("recording", code);
+	});
+
+	it.each([
+		"{ prediction: { at: 1, value: 'ready' } }",
+		"{'prediction': {'at': 1, 'value': 'ready'}}",
+		"score({ selfReport: [{ at: 1, }, `waiting`,], })",
+		"{ verdict: { at: 1, state: ready } }",
+	])("is not blindable with a state deeper in code: %j", (code) => {
+		refusedFor("state word", code);
 	});
 
 	const FIELDS = [
@@ -341,6 +357,7 @@ describe("blindExcerpt", () => {
 	it.each([
 		...["\\", "[1", "lines: ", "type\\\\\\", "[ \\n", "ts:\\n", "label "],
 		...["[", '["', '{"a":', '["\\"', "[],", '{"state":', "[[1],"],
+		...["['", "{a:", "[a,", "['\\'", "[a", "{a:`"],
 	])("looks through a text of only %j without slowing down", (unit) => {
 		const text = unit.repeat(59_000 / unit.length);
 		const half = text.slice(0, 29_000);

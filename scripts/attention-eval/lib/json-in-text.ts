@@ -1,5 +1,5 @@
-// Finds the JSON in a text of any kind: prose, code, logs, or JSON that was put
-// into a string of other JSON.
+// Finds the JSON in a text of any kind: prose, logs, or JSON that was put into a
+// string of other JSON. The same data written as code counts too.
 
 const ESCAPE = /\\(?:u([0-9a-f]{4})|(["'`\\/nrt]))/gi;
 const NAMED: Record<string, string> = { n: "\n", r: "\r", t: "\t" };
@@ -22,8 +22,8 @@ export function withEscapesUndone(text: string): string[] {
 	return all;
 }
 
-const ATOM =
-	/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:e[-+]?\d+)?|true|false|null/isy;
+/** A string in any quotes, a number, or a word: code quotes few of its names. */
+const ATOM = /(["'`])(?:(?!\1)[^\\]|\\.)*\1|[\w$.+-]+/sy;
 const SPACE = /\s*/y;
 
 type Found<T> = { value: T; end: number };
@@ -53,28 +53,30 @@ export function jsonIn(text: string): object[] {
 		try {
 			return { value: JSON.parse(raw), end };
 		} catch {
-			// A string with a line break, now that its escapes are undone.
-			return { value: raw.replace(/^"|"$/g, ""), end };
+			// Code, or a string with a line break, now that its escapes are undone.
+			return { value: raw.replace(/^["'`]|["'`]$/g, ""), end };
 		}
 	}
 
 	function readFrom(start: number): Found<object> | null {
 		const isObject = text[start] === "{";
+		const close = isObject ? "}" : "]";
 		const items: [string, unknown][] = [];
 		let at = skip(start + 1);
-		while (text[at] !== (isObject ? "}" : "]")) {
+		while (text[at] !== close) {
 			if (items.length > 0) {
 				if (text[at] !== ",") return null;
 				at = skip(at + 1);
+				if (text[at] === close) break;
 			}
 			let key = String(items.length);
 			if (isObject) {
 				const name = atom(at);
-				if (typeof name?.value !== "string") return null;
+				if (!name) return null;
 				at = skip(name.end);
 				if (text[at] !== ":") return null;
 				at = skip(at + 1);
-				key = name.value;
+				key = String(name.value);
 			}
 			const item = found.get(at) ?? atom(at);
 			if (!item) return null;

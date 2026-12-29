@@ -206,13 +206,13 @@ that hold a status call and the detector's own rule names are cut out. Nothing i
 - holds a part of one that is cut off or written as code;
 - still mentions the status tool; or
 - names a state after a field such as `state`, `status`, `intent`, `candidate`, `self-report`, `prediction`, `verdict`,
-  `label` or `capability`, right after it or, in JSON, anywhere inside it. The states are all that the capture, the
+  `label` or `capability`, right after it or, in JSON and in the same data written as code, anywhere inside it. The states are all that the capture, the
   recorder, the screen readers and the reports use.
 
 Escapes are undone before each of these checks, up to eight times over.
 
 This covers the known forms, not every possible one. `done` counts only after a field of our own, not after `state` or
-`status`: agents end many a reply with "Status: done", so that much is sent. A terminal screen pasted as plain text
+`status`: agents end many a reply with "Status: done", so that much is sent. So is a state further down in YAML, an event of the recorder as YAML, and text escaped in ways other than those of JSON. A terminal screen pasted as plain text
 cannot be told from other text and is sent. Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP servers, no persistence
 and an empty working folder. The session first answers a fixed probe, and the excerpt follows only if that turn shows it
 is clean. A sign that isolation failed stops the run. **Codex text is never sent**, because Codex cannot be run with its
