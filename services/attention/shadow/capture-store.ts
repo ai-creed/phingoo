@@ -14,7 +14,13 @@ import type {
 	AttentionVerdict,
 	ScreenFrame,
 } from "../types.js";
-import { byAge, type CaptureName, parseCaptureName } from "./capture-files.js";
+import {
+	byAge,
+	type CaptureName,
+	HEAD_BYTES,
+	isCaptureHead,
+	parseCaptureName,
+} from "./capture-files.js";
 import {
 	type AttentionEvalConfig,
 	captureFolder,
@@ -88,10 +94,19 @@ type CaptureFile = {
 	close(): Promise<void>;
 };
 
+type FileStats = {
+	ino: number;
+	size: number;
+	mtimeMs: number;
+	isFile(): boolean;
+};
+
 export type CaptureFs = {
 	readdir(path: string): Promise<string[]>;
-	lstat(path: string): Promise<{ size: number; isFile(): boolean }>;
+	lstat(path: string): Promise<FileStats>;
 	unlink(path: string): Promise<void>;
+	/** The first `HEAD_BYTES` of a file, or all of a shorter one. */
+	readHead(path: string): Promise<string>;
 	open(path: string, flags: "ax", mode: number): Promise<CaptureFile>;
 };
 
@@ -99,6 +114,20 @@ const nodeFs: CaptureFs = {
 	readdir: (path) => readdir(path),
 	lstat: (path) => lstat(path),
 	unlink: (path) => unlink(path),
+	async readHead(path) {
+		// A link or a pipe may have taken the file's place since it was looked at.
+		const file = await open(
+			path,
+			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+		);
+		try {
+			const head = Buffer.alloc(HEAD_BYTES);
+			const { bytesRead } = await file.read(head, 0, HEAD_BYTES, 0);
+			return head.toString("latin1", 0, bytesRead);
+		} finally {
+			await file.close();
+		}
+	},
 	open: (path, flags, mode) => open(path, flags, mode),
 };
 
@@ -110,7 +139,7 @@ const DAY = 24 * HOUR;
 type EventFile = {
 	name: string;
 	size: number;
-	/** Set only for a name the store itself gives, so only these are removed. */
+	/** Set only for a file the store itself wrote, so only these are removed. */
 	own: CaptureName | null;
 };
 
@@ -158,7 +187,8 @@ export async function removeExpiredCaptures(
 			if (!date || !isExpired(date, now, RETENTION_DAYS)) continue;
 			try {
 				const path = join(dir, name);
-				if ((await fs.lstat(path)).isFile()) await fs.unlink(path);
+				if (!(await fs.lstat(path)).isFile()) continue;
+				if (isCaptureHead(await fs.readHead(path))) await fs.unlink(path);
 			} catch {
 				// The other files are still to be removed.
 			}
@@ -266,6 +296,11 @@ export class CaptureStore {
 	private current: { name: string; date: string; file: CaptureFile } | null =
 		null;
 	private lastNumber = { date: "", n: 0 };
+	/** What the beginnings said, so that a write does not read them all again. */
+	private readonly looked = new Map<
+		string,
+		{ version: string; own: boolean }
+	>();
 
 	private constructor(
 		private readonly config: AttentionEvalConfig,
@@ -390,10 +425,28 @@ export class CaptureStore {
 			const stats = await this.fs
 				.lstat(join(this.config.dir, name))
 				.catch(unlessMissing);
-			if (!stats?.isFile()) continue;
-			files.push({ name, size: stats.size, own: parseCaptureName(name) });
+			if (!stats) continue;
+			const isFile = stats.isFile();
+			const named = isFile ? parseCaptureName(name) : null;
+			const own = named && (await this.isOwn(name, stats)) ? named : null;
+			files.push({ name, size: isFile ? stats.size : 0, own });
 		}
 		return files;
+	}
+
+	private async isOwn(name: string, stats: FileStats): Promise<boolean> {
+		if (name === this.current?.name) return true;
+		const version = `${stats.ino}:${stats.size}:${stats.mtimeMs}`;
+		const known = this.looked.get(name);
+		if (known?.version === version) return known.own;
+		const head = await this.fs
+			.readHead(join(this.config.dir, name))
+			.catch(() => null);
+		// Not known to be the store's, and it may be readable next time.
+		if (head === null) return false;
+		const own = isCaptureHead(head);
+		this.looked.set(name, { version, own });
+		return own;
 	}
 
 	/** Oldest first. */
@@ -406,6 +459,7 @@ export class CaptureStore {
 	private async remove(name: string): Promise<void> {
 		if (this.current?.name === name) await this.closeCurrent();
 		await this.fs.unlink(join(this.config.dir, name)).catch(unlessMissing);
+		this.looked.delete(name);
 	}
 
 	private async expireIfDue(): Promise<void> {
@@ -444,9 +498,8 @@ export class CaptureStore {
 		const cap = this.config.maxBytes;
 		if (line.length > cap) return;
 		const files = await this.listFiles();
-		const own = this.ownFiles(files);
 		const date = new Date(this.now()).toISOString().slice(0, 10);
-		const written = own.find((f) => f.name === this.current?.name);
+		const written = files.find((f) => f.own && f.name === this.current?.name);
 		const fileLimit = Math.min(FILE_LIMIT, Math.floor(cap / 4));
 		if (
 			!written ||
@@ -461,15 +514,17 @@ export class CaptureStore {
 		await this.evict(files, cap - line.length);
 
 		if (this.stopped) return;
-		this.current ??= await this.createFile(date, own);
+		this.current ??= await this.createFile(date, files);
 		if (this.stopped) return;
 		await this.current.file.writeFile(line);
 	}
 
-	private async createFile(date: string, existing: OwnFile[]) {
+	private async createFile(date: string, existing: EventFile[]) {
 		let n = this.lastNumber.date === date ? this.lastNumber.n : 0;
 		for (const f of existing) {
-			if (f.own.date === date) n = Math.max(n, f.own.n);
+			// Also of what is not the store's: creating it would fail.
+			const named = parseCaptureName(f.name);
+			if (named?.date === date) n = Math.max(n, named.n);
 		}
 		n++;
 		const name = `events-${date}.${n}.jsonl`;

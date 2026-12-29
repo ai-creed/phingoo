@@ -11,7 +11,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { lstat, open, readdir, unlink } from "node:fs/promises";
+import { lstat, open, readdir, readFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -86,6 +86,12 @@ function record(tag: string, size = 100, filler = "x"): CaptureRecord {
 	};
 }
 
+/** `size` bytes as an earlier run of the store left them. */
+function captured(size = 100): string {
+	const start = '{"type":"shown","ts":1,"source":"';
+	return `${start.padEnd(size - 3, "o")}"}\n`;
+}
+
 function eventFiles(dir: string): string[] {
 	return readdirSync(dir)
 		.filter((name) => name.startsWith("events-"))
@@ -110,6 +116,7 @@ const realFs: CaptureFs = {
 	readdir: (path) => readdir(path),
 	lstat: (path) => lstat(path),
 	unlink: (path) => unlink(path),
+	readHead: async (path) => (await readFile(path, "latin1")).slice(0, 40),
 	open: (path, flags, mode) => open(path, flags, mode),
 };
 
@@ -275,7 +282,7 @@ describe("CaptureStore", () => {
 	it("evicts by date, then by number, and counts earlier runs", async () => {
 		const dir = folder();
 		mkdirSync(dir);
-		const old = "o".repeat(999) + "\n";
+		const old = captured(1000);
 		for (const name of [
 			"events-2026-03-09.10.jsonl",
 			"events-2026-03-09.9.jsonl",
@@ -332,7 +339,7 @@ describe("CaptureStore", () => {
 		const cap = 64 * 1024;
 		writeFileSync(
 			join(dir, "events-2026-03-09.1.jsonl"),
-			"o".repeat(cap - 10 * 1024),
+			captured(cap - 10 * 1024),
 		);
 		const warn = vi.fn();
 		const a = openStore(dir, cap, { warn });
@@ -418,8 +425,8 @@ describe("CaptureStore", () => {
 	it("expires old files when it opens", async () => {
 		const dir = folder();
 		mkdirSync(dir);
-		writeFileSync(join(dir, "events-2026-03-03.1.jsonl"), "old\n");
-		writeFileSync(join(dir, "events-2026-03-04.1.jsonl"), "young\n");
+		writeFileSync(join(dir, "events-2026-03-03.1.jsonl"), captured());
+		writeFileSync(join(dir, "events-2026-03-04.1.jsonl"), captured());
 		await mustOpen(dir).flush();
 		expect(eventFiles(dir)).toEqual(["events-2026-03-04.1.jsonl"]);
 	});
@@ -442,7 +449,7 @@ describe("CaptureStore", () => {
 		const store = mustOpen(dir, MIB, { now: () => now });
 		await store.flush();
 		const stale = join(dir, "events-2026-01-01.1.jsonl");
-		writeFileSync(stale, "old\n");
+		writeFileSync(stale, captured());
 		now += 59 * 60 * 1000;
 		store.append(record("a"));
 		await store.flush();
@@ -540,6 +547,7 @@ describe("CaptureStore", () => {
 			readdir: (path) => (calls(), realFs.readdir(path)),
 			lstat: (path) => (calls(), realFs.lstat(path)),
 			unlink: (path) => (calls(), realFs.unlink(path)),
+			readHead: (path) => (calls(), realFs.readHead(path)),
 			open: (path, flags, mode) => (calls(), realFs.open(path, flags, mode)),
 		};
 		const store = mustOpen(folder(), MIB, { fs });
@@ -611,7 +619,7 @@ describe("CaptureStore", () => {
 		async (call) => {
 			const dir = folder();
 			mkdirSync(dir);
-			writeFileSync(join(dir, "events-2026-03-09.1.jsonl"), "o".repeat(900));
+			writeFileSync(join(dir, "events-2026-03-09.1.jsonl"), captured(900));
 			let armed = false;
 			const g = gate(() => armed);
 			const unlinked = vi.fn();
@@ -707,25 +715,173 @@ describe("CaptureStore", () => {
 		const dir = folder();
 		mkdirSync(dir);
 		for (const day of ["07", "08", "09"]) {
-			writeFileSync(
-				join(dir, `events-2026-03-${day}.1.jsonl`),
-				"o".repeat(999),
-			);
+			writeFileSync(join(dir, `events-2026-03-${day}.1.jsonl`), captured(999));
 		}
 		await mustOpen(dir, 1500).flush();
 		expect(eventFiles(dir)).toEqual(["events-2026-03-09.1.jsonl"]);
 	});
 
-	it("removes none of its own files when the others alone exceed the cap", async () => {
+	it.each(["events-mine", "events-2026-03-08.1.jsonl"])(
+		"removes none of its own files when the others alone exceed the cap: %s",
+		async (other) => {
+			const dir = folder();
+			mkdirSync(dir);
+			writeFileSync(join(dir, other), "m".repeat(2000));
+			writeFileSync(join(dir, "events-2026-03-09.1.jsonl"), captured(100));
+			const store = mustOpen(dir, 1500);
+			store.append(record("a"));
+			await store.flush();
+			expect(eventFiles(dir)).toEqual(
+				[other, "events-2026-03-09.1.jsonl"].sort(),
+			);
+		},
+	);
+
+	/** Contents that are not the store's, in files named as if they were. */
+	const STRANGE = [
+		"x",
+		"",
+		"{",
+		"day,events\n2020-01-01,3\n",
+		'{"event":"login","ts":1577836800000}\n',
+		'{"type":"click","ts":1577836800000}\n',
+		'{"type":"report","id":7}\n',
+		' {"type":"shown","ts":1}\n',
+	];
+
+	it.each(STRANGE)(
+		"never removes a file that only has a name like its own: %j",
+		async (text) => {
+			const dir = folder();
+			mkdirSync(dir);
+			const others = ["events-2020-01-01.1.jsonl", "events-2026-03-09.1.jsonl"];
+			for (const name of others) writeFileSync(join(dir, name), text);
+			writeFileSync(join(dir, "events-2020-01-01.2.jsonl"), captured());
+			let now = START;
+			const store = mustOpen(dir, 1024, { now: () => now });
+			// Past the cap several times, then past every file's age.
+			for (let i = 0; i < 12; i++) store.append(record(`r${i}`, 250));
+			await store.flush();
+			now += 30 * DAY;
+			store.append(record("later", 250));
+			await store.flush();
+			expect(eventFiles(dir)).toEqual([...others, "events-2026-04-09.1.jsonl"]);
+			for (const name of others) {
+				expect(readFileSync(join(dir, name), "utf8")).toBe(text);
+			}
+		},
+	);
+
+	it("knows every type of record it writes again", async () => {
+		const at = { ts: START, terminalSessionId: "t" };
+		const verdict = { state: "ready", rule: "r", since: START } as const;
+		const frame = { cols: 1, rows: 1, lines: [""], cursorRow: 0, cursorCol: 0 };
+		const all: CaptureRecord[] = [
+			{
+				type: "candidate",
+				...at,
+				worktreeId: "w",
+				provider: "claude",
+				...verdict,
+				emittedAt: START,
+				generation: 1,
+				turn: 1,
+			},
+			{
+				type: "report",
+				ts: START,
+				worktreeId: "w",
+				state: "ready",
+				attribution: { kind: "ambiguous", reason: "unbound" },
+			},
+			record("shown"),
+			{
+				type: "snapshot",
+				...at,
+				reason: "random",
+				frame: { ...frame, altScreen: false, title: null },
+			},
+			{ type: "gap", ...at, kind: "late-wake", lateMs: 1 },
+			{ type: "dropped", ts: START, count: 1 },
+		];
+		for (const one of all) {
+			const dir = folder();
+			const first = mustOpen(dir);
+			first.append(one);
+			await first.flush();
+			expect(eventFiles(dir), one.type).toHaveLength(1);
+			first.stop();
+			await mustOpen(dir, MIB, { now: () => START + 9 * DAY }).flush();
+			expect(eventFiles(dir), one.type).toEqual([]);
+		}
+	});
+
+	it("leaves a file that was replaced after it was looked at", async () => {
 		const dir = folder();
 		mkdirSync(dir);
-		writeFileSync(join(dir, "events-mine"), "m".repeat(2000));
-		writeFileSync(join(dir, "events-2026-03-09.1.jsonl"), "o".repeat(100));
-		await mustOpen(dir, 1500).flush();
+		const path = join(dir, "events-2026-03-09.1.jsonl");
+		writeFileSync(path, captured());
+		let now = START;
+		const store = mustOpen(dir, MIB, { now: () => now });
+		store.append(record("a"));
+		await store.flush();
+		writeFileSync(path, "mine now");
+		now += 8 * DAY;
+		store.append(record("b"));
+		await store.flush();
 		expect(eventFiles(dir)).toEqual([
 			"events-2026-03-09.1.jsonl",
-			"events-mine",
+			"events-2026-03-18.1.jsonl",
 		]);
+	});
+
+	it("gives a new file a number that nothing in the folder has", async () => {
+		const dir = folder();
+		mkdirSync(dir);
+		writeFileSync(join(dir, "events-2026-03-10.1.jsonl"), "x");
+		symlinkSync(join(dir, "gone"), join(dir, "events-2026-03-10.2.jsonl"));
+		mkdirSync(join(dir, "events-2026-03-10.3.jsonl"));
+		const warn = vi.fn();
+		const store = mustOpen(dir, MIB, { warn });
+		store.append(record("a"));
+		await store.flush();
+		expect(warn).not.toHaveBeenCalled();
+		expect(
+			readFileSync(join(dir, "events-2026-03-10.4.jsonl"), "utf8"),
+		).toContain('"a"');
+	});
+
+	it("goes on beside a file it may not read", async () => {
+		const dir = folder();
+		mkdirSync(dir);
+		const closed = join(dir, "events-2020-01-01.1.jsonl");
+		writeFileSync(closed, captured());
+		chmodSync(closed, 0o000);
+		const warn = vi.fn();
+		const store = mustOpen(dir, MIB, { warn });
+		store.append(record("a"));
+		await store.flush();
+		expect(warn).not.toHaveBeenCalled();
+		expect(eventFiles(dir)).toEqual([
+			"events-2020-01-01.1.jsonl",
+			"events-2026-03-10.1.jsonl",
+		]);
+	});
+
+	it("looks into each file once, not at every write", async () => {
+		const dir = folder();
+		mkdirSync(dir);
+		for (const n of [1, 2, 3]) {
+			writeFileSync(
+				join(dir, `events-2026-03-09.${n}.jsonl`),
+				n === 3 ? "x" : captured(),
+			);
+		}
+		const readHead = vi.fn(realFs.readHead);
+		const store = mustOpen(dir, MIB, { fs: { ...realFs, readHead } });
+		for (let i = 0; i < 20; i++) store.append(record(`r${i}`));
+		await store.flush();
+		expect(readHead).toHaveBeenCalledTimes(3);
 	});
 
 	it("closes a file whose mode cannot be set", async () => {
@@ -754,7 +910,7 @@ describe("CaptureStore", () => {
 			const store = mustOpen(dir, MIB, { now: () => now });
 			await store.flush();
 			const stale = join(dir, "events-2026-03-10.1.jsonl");
-			writeFileSync(stale, "old\n");
+			writeFileSync(stale, captured());
 			now += 8 * DAY;
 			vi.advanceTimersByTime(60 * 60 * 1000);
 			await store.flush();
@@ -782,15 +938,19 @@ describe("CaptureStore", () => {
 describe("removeExpiredCaptures", () => {
 	const OLD = "events-2026-03-03.1.jsonl";
 	const YOUNG = "events-2026-03-04.1.jsonl";
-	const OTHERS = ["notes.txt", "events-2020-01-01.1.jsonl.bak", "events-mine"];
+	const OTHERS = [
+		"notes.txt",
+		"events-2020-01-01.1.jsonl.bak",
+		"events-2020-01-01.1.jsonl",
+		"events-mine",
+	];
 
 	/** A folder an earlier run left, with other people's files beside. */
 	function leftovers(): string {
 		const dir = folder();
 		mkdirSync(dir);
-		for (const name of [OLD, YOUNG, ...OTHERS]) {
-			writeFileSync(join(dir, name), "x");
-		}
+		for (const name of [OLD, YOUNG]) writeFileSync(join(dir, name), captured());
+		for (const name of OTHERS) writeFileSync(join(dir, name), "x");
 		mkdirSync(join(dir, "events-2020-01-01.2.jsonl"));
 		symlinkSync(join(dir, "notes.txt"), join(dir, "events-2020-01-01.3.jsonl"));
 		return dir;
@@ -849,7 +1009,7 @@ describe("removeExpiredCaptures", () => {
 		"carries on past a file whose removal fails with %s",
 		async (code) => {
 			const dir = leftovers();
-			writeFileSync(join(dir, "events-2026-03-02.1.jsonl"), "x");
+			writeFileSync(join(dir, "events-2026-03-02.1.jsonl"), captured());
 			const fs: CaptureFs = {
 				...realFs,
 				unlink: async (path) => {

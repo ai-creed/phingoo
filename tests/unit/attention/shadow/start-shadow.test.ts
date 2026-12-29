@@ -19,6 +19,7 @@ import {
 
 const ON = { PHINGOO_ATTENTION_EVAL: "1" };
 const STALE = "events-2020-01-01.1.jsonl";
+const RECORD = '{"type":"dropped","ts":1577836800000,"count":1}\n';
 
 const stops: Array<() => void> = [];
 afterEach(() => {
@@ -42,10 +43,10 @@ function start(
 	return { shadow, dir };
 }
 
-function leftover(): string {
+function leftover(text = RECORD): string {
 	const dir = join(mkdtempSync(join(tmpdir(), "st-")), "c");
 	mkdirSync(dir);
-	writeFileSync(join(dir, STALE), "old\n");
+	writeFileSync(join(dir, STALE), text);
 	return dir;
 }
 
@@ -86,6 +87,16 @@ describe("startAttentionShadow", () => {
 		await vi.waitFor(() => expect(readdirSync(dir)).toEqual([]));
 	});
 
+	it("removes nobody else's file when only the folder is named", async () => {
+		const strange = leftover("not a capture\n");
+		const dir = leftover();
+		for (const named of [strange, dir]) {
+			start({ PHINGOO_ATTENTION_EVAL_DIR: named });
+		}
+		await vi.waitFor(() => expect(readdirSync(dir)).toEqual([]));
+		expect(readdirSync(strange)).toEqual([STALE]);
+	});
+
 	it("builds a service over a store when opted in", () => {
 		const { shadow, dir } = start(ON);
 		expect(shadow).toBeDefined();
@@ -95,7 +106,7 @@ describe("startAttentionShadow", () => {
 	it("gives nothing, and still expires, when the folder has a writer", async () => {
 		vi.spyOn(console, "warn").mockImplementation(() => {});
 		const first = start(ON);
-		writeFileSync(join(first.dir, STALE), "old\n");
+		writeFileSync(join(first.dir, STALE), RECORD);
 		const second = start(ON, { dir: first.dir });
 		expect(second.shadow).toBeUndefined();
 		await vi.waitFor(() =>

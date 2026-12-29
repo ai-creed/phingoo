@@ -57,10 +57,11 @@ the folder as sensitive.
 - Timing gaps, unreadable screens and a count of dropped records.
 
 The folder is created with mode `0700` and its files with `0600`. Files are named `events-<date>.<n>.jsonl`; the only
-other file is `writer.lock`. The store removes only files with that event name.
+other file is `writer.lock`. The store removes only regular files that have that event name and begin with one of its
+own records; anything else in the folder stays, whatever its name.
 
 - **Cap.** The oldest files are removed to stay under the cap. Only files named `events-*` count towards it. One that
-  the store did not name is never removed; if such files exceed the cap on their own, nothing is written.
+  the store did not write is never removed; if such files exceed the cap on their own, nothing is written.
 - **Expiry.** Files expire 7 days after their UTC date, checked at start and hourly. A development build started
   *without* capture also removes expired files at start. A custom folder is cleared only while
   `PHINGOO_ATTENTION_EVAL_DIR` names it.
