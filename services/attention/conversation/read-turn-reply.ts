@@ -64,6 +64,7 @@ async function claudeFiles(
 			.filter((project) => project.isDirectory())
 			.map(async (project) => {
 				const file = path.join(root, project.name, `${id}.jsonl`);
+				limit();
 				try {
 					return (await lstat(file)).isFile() ? file : null;
 				} catch (error) {
@@ -99,10 +100,10 @@ async function readBytes(
 	to: number,
 	limit: Limit,
 ): Promise<Buffer> {
-	limit();
 	const bytes = Buffer.alloc(to - from);
 	let filled = 0;
 	while (filled < bytes.length) {
+		limit();
 		const { bytesRead } = await handle.read(
 			bytes,
 			filled,
@@ -143,6 +144,7 @@ async function readTail(
 	ref: ConversationRef,
 	limit: Limit,
 ): Promise<Transcript> {
+	limit();
 	const { size } = await handle.stat();
 	const id = ref.conversationId;
 	let head = "";
@@ -190,7 +192,10 @@ async function readTail(
 				? failure("unusable", "unverified-identity")
 				: failure("pending", "no-first-line");
 		}
+		limit();
 		const grown = (await handle.stat()).size !== size;
+		// That call may have hung until the time was over.
+		limit();
 		return { ok: true, records, writing: writing || grown };
 	}
 	return failure("unusable", "no-start-in-tail");

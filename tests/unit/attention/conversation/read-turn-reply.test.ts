@@ -1,3 +1,4 @@
+// @vitest-environment node
 import {
 	appendFileSync,
 	mkdirSync,
@@ -7,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	findStatusCall,
 	readTurnReply,
@@ -24,6 +25,35 @@ import {
 	jsonl,
 	ms,
 } from "../transcript/lines";
+
+/** Counts what is asked of the disk, and how much one read may return. */
+const disk = vi.hoisted(() => ({ accesses: 0, piece: Infinity }));
+
+vi.mock("node:fs/promises", async (original) => {
+	const real = await original<typeof import("node:fs/promises")>();
+	const counted =
+		<A extends unknown[], R>(access: (...a: A) => R) =>
+		(...a: A) => {
+			disk.accesses++;
+			return access(...a);
+		};
+	return {
+		...real,
+		readdir: counted(real.readdir as (...a: unknown[]) => unknown),
+		lstat: counted(real.lstat),
+		open: counted(async (file: string, flags: number) => {
+			const handle = await real.open(file, flags);
+			return {
+				stat: counted(() => handle.stat()),
+				read: counted(
+					(into: Buffer, at: number, length: number, from: number) =>
+						handle.read(into, at, Math.min(length, disk.piece), from),
+				),
+				close: () => handle.close(),
+			};
+		}),
+	};
+});
 
 const OTHER_ID = "33333333-3333-4333-8333-333333333333";
 const CLAUDE: ConversationRef = {
@@ -277,32 +307,48 @@ describe("readTurnReply", () => {
 	});
 
 	it.each([
-		// The folder of folders, the file, and two steps back from its end.
-		["claude", CLAUDE, 4],
-		// Four levels of folders, the file, its first line and two steps back.
-		["codex", CODEX, 8],
-	] as const)(
-		"%s: no part of a read starts once its time is up",
-		async (_, ref, parts) => {
+		["claude", "in two steps back from the end", CLAUDE, Infinity],
+		["codex", "in two steps back from the end", CODEX, Infinity],
+		["claude", "a few bytes at a time", CLAUDE, 90],
+		["codex", "a few bytes at a time", CODEX, 90],
+	])(
+		"%s, read %s: nothing starts once its time is up",
+		async (_, _how, ref, piece) => {
 			const home = makeHome();
+			const isLong = piece === Infinity;
 			const [prompt, ...rest] = claudeTurn().split(/(?<=\n)/);
-			write(claudeFile(home), prompt + filler(3 * MIB) + rest.join(""));
 			const [start, end] = codexTurnLines().split(/(?<=\n)/);
 			const noise = jsonl(codexEvent(2, "noise", { data: "x".repeat(4000) }));
 			write(
-				codexFile(home),
-				jsonl(codexMeta()) + start + noise.repeat(600) + end,
+				claudeFile(home),
+				prompt + (isLong ? filler(3 * MIB) : "") + rest.join(""),
 			);
-			for (let allowed = 0; allowed <= parts; allowed++) {
-				let asked = 0;
-				const mayRead = () => ++asked <= allowed;
-				const reply = await read(home, ref, mayRead);
-				expect(reply, `${allowed} parts`).toEqual(
-					allowed < parts
-						? { kind: "pending", reason: "read-timeout" }
-						: completed("Done."),
-				);
-				expect(asked).toBe(Math.min(allowed + 1, parts));
+			write(
+				codexFile(home),
+				jsonl(codexMeta()) + start + noise.repeat(isLong ? 600 : 0) + end,
+			);
+			for (const other of ["-other", "-third"]) {
+				mkdirSync(dirname(claudeFile(home, CLAUDE_ID, other)));
+				mkdirSync(join(home, ".codex/sessions/2026/12", other));
+			}
+
+			/** Time runs out during the access of that number. */
+			const readUntil = async (last: number) => {
+				disk.accesses = 0;
+				disk.piece = piece;
+				const reply = await read(home, ref, () => disk.accesses < last);
+				const { accesses } = disk;
+				disk.piece = Infinity;
+				return { reply, accesses };
+			};
+			const whole = await readUntil(Infinity);
+			expect(whole.reply).toEqual(completed("Done."));
+			expect(whole.accesses).toBeGreaterThan(8);
+			for (let last = 0; last <= whole.accesses; last++) {
+				expect(await readUntil(last)).toEqual({
+					reply: { kind: "pending", reason: "read-timeout" },
+					accesses: last,
+				});
 			}
 		},
 	);
