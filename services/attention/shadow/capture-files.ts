@@ -1,5 +1,6 @@
 // How the files in a capture folder are named and begin, for their writer and
 // their reader.
+import { captureRecordOf } from "./capture-schema.js";
 
 export type CaptureName = { date: string; n: number };
 
@@ -11,15 +12,30 @@ export function parseCaptureName(name: string): CaptureName | null {
 	return match && { date: match[1]!, n: Number(match[2]) };
 }
 
-/** Enough of a file for `isCaptureHead`. */
-export const HEAD_BYTES = 40;
+/** Where the store goes on in a new file. */
+export const FILE_LIMIT = 5 * 1024 * 1024;
 
-const FIRST_RECORD =
-	/^\{"type":"(?:candidate|report|shown|snapshot|gap|dropped)","ts":\d/;
+/** A record's first fields as they are written, up to one no other has. */
+const CUT_OFF = [
+	/^\{"type":"(?:candidate|snapshot|gap)","ts":\d+,"terminalSessionId":"[\w.:-]{1,64}"(?:,|$)/,
+	/^\{"type":"(?:report|shown)","ts":\d+,"worktreeId":"(?:[^"\\]|\\.){0,9999}"(?:,|$)/,
+	/^\{"type":"dropped","ts":\d+,"count":\d+$/,
+];
 
-/** Another program may give a file the same name, but not the same beginning. */
-export function isCaptureHead(head: string): boolean {
-	return FIRST_RECORD.test(head);
+/**
+ * Whether a file that begins with `start`, its first line with the line break
+ * or all of a file without one, is the store's. Another program may give a file
+ * the same name, so that line has to be a whole record. Only the one write into
+ * a file without a line break can have been cut off.
+ */
+export function isCaptureStart(start: string): boolean {
+	let first: unknown;
+	try {
+		first = JSON.parse(start);
+	} catch {
+		return !start.includes("\n") && CUT_OFF.some((from) => from.test(start));
+	}
+	return captureRecordOf(first) !== null;
 }
 
 /** Oldest first; `10` comes after `9`. */

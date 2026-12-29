@@ -22,6 +22,7 @@ import {
 	CaptureStore,
 	removeExpiredCaptures,
 } from "../../../../services/attention/shadow/capture-store";
+import { EVERY_RECORD } from "./capture-records";
 
 const native = vi.hoisted(() => ({ broken: false }));
 
@@ -78,18 +79,23 @@ function mustOpen(...args: Parameters<typeof openStore>): CaptureStore {
 
 /** A record whose line is about `size` bytes; `tag` finds it again. */
 function record(tag: string, size = 100, filler = "x"): CaptureRecord {
-	return {
-		type: "shown",
+	const shown = {
+		type: "shown" as const,
 		ts: START,
 		worktreeId: tag,
 		state: "ready",
-		source: filler.repeat(Math.max(0, size - 80 - tag.length)),
+		source: "none",
+		// No field of the store's holds any text of any length.
+		pad: filler.repeat(Math.max(0, size - 93 - tag.length)),
 	};
+	return shown;
 }
+
+const SHOWN = '{"type":"shown","ts":1,"worktreeId":"w","state":"idle"';
 
 /** `size` bytes as an earlier run of the store left them. */
 function captured(size = 100): string {
-	const start = '{"type":"shown","ts":1,"source":"';
+	const start = `${SHOWN},"source":"none","pad":"`;
 	return `${start.padEnd(size - 3, "o")}"}\n`;
 }
 
@@ -117,7 +123,7 @@ const realFs: CaptureFs = {
 	readdir: (path) => readdir(path),
 	lstat: (path) => lstat(path),
 	unlink: (path) => unlink(path),
-	readHead: async (path) => (await readFile(path, "latin1")).slice(0, 40),
+	readStart: async (path) => /^.*\n?/.exec(await readFile(path, "utf8"))![0],
 	open: (path, flags, mode) => open(path, flags, mode),
 };
 
@@ -549,7 +555,7 @@ describe("CaptureStore", () => {
 			readdir: (path) => (calls(), realFs.readdir(path)),
 			lstat: (path) => (calls(), realFs.lstat(path)),
 			unlink: (path) => (calls(), realFs.unlink(path)),
-			readHead: (path) => (calls(), realFs.readHead(path)),
+			readStart: (path) => (calls(), realFs.readStart(path)),
 			open: (path, flags, mode) => (calls(), realFs.open(path, flags, mode)),
 		};
 		const store = mustOpen(folder(), MIB, { fs });
@@ -749,7 +755,54 @@ describe("CaptureStore", () => {
 		'{"type":"click","ts":1577836800000}\n',
 		'{"type":"report","id":7}\n',
 		' {"type":"shown","ts":1}\n',
+		'{"type":"report","ts":1577836800000,"id":7}\n',
+		`${SHOWN},"source":"a shop window"}\n`,
+		`${SHOWN},"source":"a shop window"}`,
+		`${SHOWN}\n`,
+		'{"type":"shown","ts":1,"kind":"poster","worktreeId":"w"',
 	];
+
+	/** What a crash can leave of the first record of a file. */
+	const CUT_OFF = [
+		`${SHOWN},"sou`,
+		`${SHOWN.slice(0, -10)}`,
+		'{"type":"snapshot","ts":1,"terminalSessionId":"t","reason":"random","frame":{"cols":1}',
+		'{"type":"dropped","ts":1,"count":1',
+	];
+
+	it.each(CUT_OFF)("removes a file it could not finish: %j", async (text) => {
+		const old = "events-2026-03-01.1.jsonl";
+		const young = "events-2026-03-09.1.jsonl";
+		const folders = [folder(), folder(), folder()];
+		for (const dir of folders) {
+			mkdirSync(dir);
+			for (const name of [old, young]) writeFileSync(join(dir, name), text);
+		}
+		const [expired, capped, swept] = folders as [string, string, string];
+		await mustOpen(expired).flush();
+		await mustOpen(capped, text.length - 1).flush();
+		await removeExpiredCaptures(
+			{ env: {}, isPackaged: false, defaultDir: swept },
+			{ now: () => START },
+		);
+		expect(eventFiles(expired)).toEqual([young]);
+		expect(eventFiles(capped)).toEqual([]);
+		expect(eventFiles(swept)).toEqual([young]);
+	});
+
+	it("reads a first record of any length a file can have", async () => {
+		const dir = folder();
+		mkdirSync(dir);
+		const long = "events-2026-03-01.1.jsonl";
+		const cut = "events-2026-03-01.2.jsonl";
+		const endless = "events-2026-03-01.3.jsonl";
+		const pad = `${SHOWN},"source":"none","pad":"${"x".repeat(2 * MIB)}`;
+		writeFileSync(join(dir, long), `${pad}"}\n${captured()}`);
+		writeFileSync(join(dir, cut), pad);
+		writeFileSync(join(dir, endless), pad + "x".repeat(4 * MIB));
+		await mustOpen(dir, 100 * MIB).flush();
+		expect(eventFiles(dir)).toEqual([endless]);
+	});
 
 	it.each(STRANGE)(
 		"never removes a file that only has a name like its own: %j",
@@ -775,38 +828,7 @@ describe("CaptureStore", () => {
 	);
 
 	it("knows every type of record it writes again", async () => {
-		const at = { ts: START, terminalSessionId: "t" };
-		const verdict = { state: "ready", rule: "r", since: START } as const;
-		const frame = { cols: 1, rows: 1, lines: [""], cursorRow: 0, cursorCol: 0 };
-		const all: CaptureRecord[] = [
-			{
-				type: "candidate",
-				...at,
-				worktreeId: "w",
-				provider: "claude",
-				...verdict,
-				emittedAt: START,
-				generation: 1,
-				turn: 1,
-			},
-			{
-				type: "report",
-				ts: START,
-				worktreeId: "w",
-				state: "ready",
-				attribution: { kind: "ambiguous", reason: "unbound" },
-			},
-			record("shown"),
-			{
-				type: "snapshot",
-				...at,
-				reason: "random",
-				frame: { ...frame, altScreen: false, title: null },
-			},
-			{ type: "gap", ...at, kind: "late-wake", lateMs: 1 },
-			{ type: "dropped", ts: START, count: 1 },
-		];
-		for (const one of all) {
+		for (const one of EVERY_RECORD) {
 			const dir = folder();
 			const first = mustOpen(dir);
 			first.append(one);
@@ -989,11 +1011,11 @@ describe("CaptureStore", () => {
 				n === 3 ? "x" : captured(),
 			);
 		}
-		const readHead = vi.fn(realFs.readHead);
-		const store = mustOpen(dir, MIB, { fs: { ...realFs, readHead } });
+		const readStart = vi.fn(realFs.readStart);
+		const store = mustOpen(dir, MIB, { fs: { ...realFs, readStart } });
 		for (let i = 0; i < 20; i++) store.append(record(`r${i}`));
 		await store.flush();
-		expect(readHead).toHaveBeenCalledTimes(3);
+		expect(readStart).toHaveBeenCalledTimes(3);
 	});
 
 	it("closes a file whose mode cannot be set", async () => {
@@ -1097,10 +1119,10 @@ describe("removeExpiredCaptures", () => {
 		await sweep(dir, {
 			fs: {
 				...realFs,
-				readHead: async (at) => {
-					const head = await realFs.readHead(at);
+				readStart: async (at) => {
+					const start = await realFs.readStart(at);
 					if (at === path) writeFileSync(path, "mine now");
-					return head;
+					return start;
 				},
 			},
 		});

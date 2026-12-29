@@ -58,9 +58,11 @@ the folder as sensitive.
 - Timing gaps, unreadable screens and a count of dropped records.
 
 The folder is created with mode `0700` and its files with `0600`. Files are named `events-<date>.<n>.jsonl`; the only
-other file is `writer.lock`. The store removes only regular files that have that event name and begin with one of its
-own records; anything else in the folder stays, whatever its name. That holds for a file put in place of the one being
-written too: it stays, and the store goes on in a new file.
+other file is `writer.lock`. The store removes only regular files that have that event name and whose whole first line is
+one of its own records. A file without any line break, as a crash can leave it, also counts as its own if it begins with
+a record's first fields, up to the terminal ID or the worktree path (for a count of dropped records, the count).
+Anything else in the folder stays, whatever its name. That holds for a file put in place of the one being written too:
+it stays, and the store goes on in a new file.
 
 - **Cap.** The oldest files are removed to stay under the cap. Only files named `events-*` count towards it. One that
   the store did not write is never removed; if such files exceed the cap on their own, nothing is written.

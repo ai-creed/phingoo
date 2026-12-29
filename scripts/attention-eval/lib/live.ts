@@ -6,16 +6,15 @@
 // capture also holds screens and worktree paths.
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
 
 import {
 	byAge,
 	type CaptureName,
 	parseCaptureName,
 } from "../../../services/attention/shadow/capture-files.js";
+import { captureRecordOf } from "../../../services/attention/shadow/capture-schema.js";
 import type { CaptureRecord } from "../../../services/attention/shadow/capture-store.js";
 import type { AttentionProvider } from "../../../services/attention/types.js";
-import type { WorktreeAttentionDisplay as Displayed } from "../../../src/features/workspace/logic/sidebar-shell-summary.js";
 import { sourceRevision } from "./evaluate.js";
 import { capabilityOf, type PredictedEntry } from "./replay.js";
 import { CAPABILITIES, PROVIDERS, type ReportInput } from "./report.js";
@@ -26,102 +25,9 @@ import {
 	scoreCapability,
 } from "./score.js";
 
-/** Every string a report may print: no spaces and no slashes. */
-const word = z.string().regex(/^[\w.:-]{1,64}$/);
-const provider = z.enum(["claude", "codex"]);
-const at = { ts: z.number() };
-
-/** A record of every word, so that one the app gains or drops fails to compile. */
-const oneOf = <T extends string>(words: Record<T, true>) =>
-	z.enum(Object.keys(words) as [T, ...T[]]);
-
-const RECORD = z.discriminatedUnion("type", [
-	z.object({
-		...at,
-		type: z.literal("candidate"),
-		terminalSessionId: word,
-		worktreeId: z.string(),
-		provider,
-		state: z.enum([
-			...["working", "explicit-waiting", "conversational-waiting"],
-			...["ready", "failed", "idle", "unknown"],
-		] as const),
-		rule: word,
-		since: z.number(),
-		emittedAt: z.number(),
-		generation: z.number(),
-		turn: z.number(),
-	}),
-	z.object({
-		...at,
-		type: z.literal("report"),
-		worktreeId: z.string(),
-		state: z.enum(["active", "waiting", "ready", "failed"]),
-		attribution: z.discriminatedUnion("kind", [
-			z.object({
-				kind: z.literal("confirmed"),
-				terminalSessionId: word,
-				provider,
-				conversationId: z.string(),
-				generation: z.number(),
-				turn: z.number(),
-				turnStartedAt: z.number(),
-			}),
-			z.object({
-				kind: z.literal("ambiguous"),
-				reason: z.enum([
-					...["no-agent", "several-agents", "unpublished-terminal"],
-					...["unbound", "no-open-turn", "not-in-transcript"],
-				] as const),
-			}),
-		]),
-	}),
-	z.object({
-		...at,
-		type: z.literal("shown"),
-		worktreeId: z.string(),
-		state: oneOf<Displayed["state"] | "none">({
-			actionRequired: true,
-			ready: true,
-			active: true,
-			idle: true,
-			exited: true,
-			none: true,
-		}),
-		source: oneOf<Displayed["source"] | "none">({
-			session: true,
-			process: true,
-			none: true,
-		}),
-	}),
-	z.object({
-		...at,
-		type: z.literal("snapshot"),
-		terminalSessionId: word,
-		reason: z.enum(["transition", "disagreement", "random"]),
-		frame: z.object({
-			cols: z.number(),
-			rows: z.number(),
-			lines: z.array(z.string()),
-			cursorRow: z.number(),
-			cursorCol: z.number(),
-			altScreen: z.boolean(),
-			title: z.string().nullable(),
-		}),
-	}),
-	z.object({
-		...at,
-		type: z.literal("gap"),
-		terminalSessionId: word,
-		kind: z.enum(["missing-frame", "late-wake"]),
-		lateMs: z.number(),
-	}),
-	z.object({ ...at, type: z.literal("dropped"), count: z.number() }),
-]);
-
 function parseLine(line: string): CaptureRecord | null {
 	try {
-		return RECORD.safeParse(JSON.parse(line)).data ?? null;
+		return captureRecordOf(JSON.parse(line));
 	} catch {
 		return null;
 	}

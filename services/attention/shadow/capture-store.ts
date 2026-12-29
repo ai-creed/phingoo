@@ -17,8 +17,8 @@ import type {
 import {
 	byAge,
 	type CaptureName,
-	HEAD_BYTES,
-	isCaptureHead,
+	FILE_LIMIT,
+	isCaptureStart,
 	parseCaptureName,
 } from "./capture-files.js";
 import {
@@ -107,25 +107,37 @@ export type CaptureFs = {
 	readdir(path: string): Promise<string[]>;
 	lstat(path: string): Promise<FileStats>;
 	unlink(path: string): Promise<void>;
-	/** The first `HEAD_BYTES` of a file, or all of a shorter one. */
-	readHead(path: string): Promise<string>;
+	/**
+	 * The first line with its line break, or all of a file without one. Empty if
+	 * that is longer than a file of the store's.
+	 */
+	readStart(path: string): Promise<string>;
 	open(path: string, flags: "ax", mode: number): Promise<CaptureFile>;
 };
+
+const CHUNK_BYTES = 64 * 1024;
 
 const nodeFs: CaptureFs = {
 	readdir: (path) => readdir(path),
 	lstat: (path) => lstat(path),
 	unlink: (path) => unlink(path),
-	async readHead(path) {
+	async readStart(path) {
 		// A link or a pipe may have taken the file's place since it was looked at.
 		const file = await open(
 			path,
 			constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
 		);
 		try {
-			const head = Buffer.alloc(HEAD_BYTES);
-			const { bytesRead } = await file.read(head, 0, HEAD_BYTES, 0);
-			return head.toString("latin1", 0, bytesRead);
+			const read: Buffer[] = [];
+			for (let size = 0; size <= FILE_LIMIT; ) {
+				const chunk = Buffer.alloc(CHUNK_BYTES);
+				const { bytesRead } = await file.read(chunk, 0, CHUNK_BYTES, size);
+				const end = chunk.indexOf("\n");
+				read.push(chunk.subarray(0, end < 0 ? bytesRead : end + 1));
+				if (end >= 0 || bytesRead === 0) return Buffer.concat(read).toString();
+				size += bytesRead;
+			}
+			return "";
 		} finally {
 			await file.close();
 		}
@@ -133,7 +145,6 @@ const nodeFs: CaptureFs = {
 	open: (path, flags, mode) => open(path, flags, mode),
 };
 
-const FILE_LIMIT = 5 * 1024 * 1024;
 const QUEUE_LIMIT = 1000;
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -216,7 +227,7 @@ export async function removeExpiredCaptures(
 			try {
 				const path = join(dir, name);
 				const stats = await fs.lstat(path);
-				if (!stats.isFile() || !isCaptureHead(await fs.readHead(path))) {
+				if (!stats.isFile() || !isCaptureStart(await fs.readStart(path))) {
 					continue;
 				}
 				await removeUnchanged(fs, path, versionOf(stats));
@@ -474,12 +485,12 @@ export class CaptureStore {
 	private async isOwn(name: string, version: string): Promise<boolean> {
 		const known = this.looked.get(name);
 		if (known?.version === version) return known.own;
-		const head = await this.fs
-			.readHead(join(this.config.dir, name))
+		const start = await this.fs
+			.readStart(join(this.config.dir, name))
 			.catch(() => null);
 		// Not known to be the store's, and it may be readable next time.
-		if (head === null) return false;
-		const own = isCaptureHead(head);
+		if (start === null) return false;
+		const own = isCaptureStart(start);
 		this.looked.set(name, { version, own });
 		return own;
 	}
