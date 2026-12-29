@@ -209,8 +209,8 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
   terminal with no running agent. Saved registrations are not trusted.
 - A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal,
   later ones none older than the previous turn end.
-- The reply is read for up to two seconds after a settled end. A turn starting more than 16 MiB from the end of its
-  transcript is unknown.
+- The reply is read for up to two seconds after a settled end; the read due at two seconds may start up to 250 ms late,
+  and past that nothing is read or accepted. A turn starting more than 16 MiB from the end of its transcript is unknown.
 - An empty completion is retried, then unknown. Truncated, refused, interrupted and aborted replies are unknown.
 - `ready` needs a statement of completion and nothing that could ask, block or wait. Courtesies are recognized only from
   a closed list, as whole sentences. In doubt the answer is `unknown`.

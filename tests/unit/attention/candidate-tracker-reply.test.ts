@@ -200,16 +200,64 @@ describe("CandidateTracker reply retries", () => {
 		expect(h.tracker.current().rule).toBe("reply.no-end");
 	});
 
-	it("a scheduled read runs however late its timer fires", async () => {
+	it("a retry woken a minute late reads nothing", async () => {
 		const { h, read } = turnEnd();
 		await answer(read, NOT_YET);
 		h.clock.jumpTo(read.at + 60_000);
 		await flush();
-		expect(h.reads).toHaveLength(2);
-		await answer(h.reads[1], NOT_YET);
-		expect(h.tracker.current().rule).toBe("reply.no-end");
+		expect(h.reads).toHaveLength(1);
+		expect(h.tracker.current()).toMatchObject({
+			state: "unknown",
+			rule: "reply.no-end",
+		});
 		expect(h.clock.pendingTimers()).toBe(0);
 	});
+
+	it.each([
+		[0, "ready"],
+		[REPLY_RETRY_MS - 1, "ready"],
+		[REPLY_RETRY_MS, "unknown"],
+	])(
+		"the last read, woken %i ms late, leaves the turn %s",
+		async (late, state) => {
+			const { h, read } = turnEnd();
+			for (const [n] of SLOTS.slice(0, -1).entries()) {
+				if (n > 0) await advance(h, REPLY_RETRY_MS);
+				await answer(h.reads[n], NOT_YET);
+			}
+			h.clock.jumpTo(read.at + REPLY_RETRY_LIMIT_MS + late);
+			await flush();
+			if (state === "ready") await answer(h.reads[SLOTS.length - 1], DONE);
+			expect(h.reads).toHaveLength(SLOTS.length - (state === "ready" ? 0 : 1));
+			expect(h.tracker.current()).toMatchObject({
+				state,
+				rule:
+					state === "ready"
+						? expect.stringMatching(/^intent\./)
+						: "reply.no-end",
+			});
+			expect(h.clock.pendingTimers()).toBe(0);
+		},
+	);
+
+	it.each([
+		[REPLY_RETRY_MS - 1, "ready"],
+		[REPLY_RETRY_MS, "unknown"],
+		[60_000, "unknown"],
+	])(
+		"an answer %i ms past the limit, handled ahead of the timer, leaves the turn %s",
+		async (late, state) => {
+			const { h, read } = turnEnd();
+			const { clock } = h;
+			clock.now = () => read.at + REPLY_RETRY_LIMIT_MS + late;
+			await answer(read, DONE);
+			expect(h.tracker.current().state).toBe(state);
+			if (state === "unknown") {
+				expect(h.tracker.current().rule).toBe("reply.read-timeout");
+			}
+			expect(clock.pendingTimers()).toBe(0);
+		},
+	);
 
 	it.each([
 		["the first read", 0],
@@ -235,13 +283,14 @@ describe("CandidateTracker reply retries", () => {
 		expect(h.reads).toHaveLength(answered + 1);
 	});
 
-	it("a read started late has one retry interval to answer", async () => {
+	it("a read started late has only what is left of the limit to answer", async () => {
 		const { h, read } = turnEnd();
 		await answer(read, NOT_YET);
-		h.clock.jumpTo(read.at + 60_000);
-		await advance(h, REPLY_RETRY_MS - 10);
+		h.clock.jumpTo(read.at + REPLY_RETRY_LIMIT_MS + 100);
+		expect(h.reads).toHaveLength(2);
+		await advance(h, REPLY_RETRY_MS - 101);
 		expect(h.tracker.current().rule).toBe("turn-end.unverified");
-		await advance(h, 10);
+		await advance(h, 1);
 		expect(h.tracker.current().rule).toBe("reply.read-timeout");
 	});
 

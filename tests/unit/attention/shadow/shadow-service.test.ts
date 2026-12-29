@@ -742,6 +742,28 @@ describe("AttentionShadowService attribution", () => {
 	});
 
 	it.each([
+		[249, "confirmed"],
+		[250, "ambiguous"],
+		[60_000, "ambiguous"],
+	])("a lookup whose last try is %i ms late is %s", async (late, kind) => {
+		const h = await running();
+		await h.show(WORKING.claude);
+		const prompt = h.claude.prompt();
+		const ts = h.clock.now();
+		h.service.noteReportedEvent({
+			type: "mcp",
+			ts,
+			worktreeId: WORKTREE,
+			state: "ready",
+		});
+		await h.advance(1_990);
+		h.claude.call(prompt, "ready", ts);
+		h.clock.jumpTo(ts + 2_000 + late);
+		await h.settle();
+		expect(h.of("report").map((r) => r.attribution.kind)).toEqual([kind]);
+	});
+
+	it.each([
 		[
 			"no-agent",
 			async () => {

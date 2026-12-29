@@ -55,6 +55,9 @@ export class StatusCallLookups {
 		const startedAt = this.clock.now();
 		for (let slot = 0; ; ) {
 			if (!stillBound()) return "unbound";
+			const late = this.clock.now() - startedAt - LOOKUP_LIMIT_MS;
+			// The wait for a try can end long after the try was due.
+			if (late >= REPLY_RETRY_MS) return "not-found";
 			const callId = await findStatusCall({
 				...query,
 				home: this.home,

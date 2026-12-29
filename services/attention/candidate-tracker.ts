@@ -14,6 +14,11 @@ const UNREADABLE_RETRY_MS = 1_000;
 /** A transcript can be written after the screen already shows the turn's end. */
 export const REPLY_RETRY_MS = 250;
 export const REPLY_RETRY_LIMIT_MS = 2_000;
+/**
+ * From here on no read starts and no answer counts. Timers never fire on time,
+ * so an end at the limit itself would lose the read that is due there.
+ */
+const REPLY_READ_END_MS = REPLY_RETRY_LIMIT_MS + REPLY_RETRY_MS;
 
 export type AttentionClock = {
 	now(): number;
@@ -398,7 +403,7 @@ export class CandidateTracker {
 		// A read that never answers would leave the end unverified for good.
 		const handle = this.deps.clock.setTimer(
 			() => this.giveUp(end, "read-timeout"),
-			Math.max(elapsed, REPLY_RETRY_LIMIT_MS) + REPLY_RETRY_MS - elapsed,
+			REPLY_READ_END_MS - elapsed,
 		);
 		end.timer = { handle };
 		end.slot = Math.floor(elapsed / REPLY_RETRY_MS);
@@ -433,6 +438,10 @@ export class CandidateTracker {
 			return;
 		}
 		this.clearReadTimer(end);
+		if (this.readsAreOver(end)) {
+			this.giveUp(end, "read-timeout");
+			return;
+		}
 		// The screen may have changed since it was last sampled. This look is not
 		// a sample: it feeds neither the stabilizer nor `onSample`.
 		if (this.judge(this.readFrame())?.state !== "idle") {
@@ -472,10 +481,17 @@ export class CandidateTracker {
 			return;
 		}
 		const handle = this.deps.clock.setTimer(
-			() => this.startRead(end),
+			() => {
+				if (this.readsAreOver(end)) this.giveUp(end, reason);
+				else this.startRead(end);
+			},
 			Math.max(0, offset - elapsed),
 		);
 		end.timer = { handle };
+	}
+
+	private readsAreOver(end: TurnEnd): boolean {
+		return this.deps.clock.now() - end.openedAt >= REPLY_READ_END_MS;
 	}
 
 	private giveUp(end: TurnEnd, reason: string): void {
