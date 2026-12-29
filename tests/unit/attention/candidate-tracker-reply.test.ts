@@ -1,8 +1,4 @@
 import { describe, expect, it } from "vitest";
-import {
-	REPLY_RETRY_LIMIT_MS,
-	REPLY_RETRY_MS,
-} from "../../../services/attention/candidate-tracker.js";
 import type { ReplyEvidence } from "../../../services/attention/transcript/select-reply.js";
 import type { AttentionProvider } from "../../../services/attention/types.js";
 import {
@@ -28,7 +24,12 @@ const completed = (text: string): ReplyEvidence => ({
 const DONE = completed("Tests passed.");
 const QUESTION = completed("Which database should the migration target?");
 const NOT_YET: ReplyEvidence = { kind: "pending", reason: "no-end" };
-const SLOTS = [0, 250, 500, 750, 1_000, 1_250, 1_500, 1_750, 2_000];
+/** When the reads are due, in ms after the turn's settled end. */
+const DUE = [0, 250, 500, 750, 1_000, 1_250, 1_500, 1_750, 1_900];
+/** No read starts later than this. */
+const LAST_START = 2_000;
+/** How long after that an answer still counts. */
+const GRACE = 250;
 
 /** Lets the tracker's promise handlers run. */
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -134,15 +135,14 @@ describe("CandidateTracker replies", () => {
 });
 
 describe("CandidateTracker reply retries", () => {
-	it("retries until 2,000 ms and not after", async () => {
+	it("retries until 1,900 ms and not after", async () => {
 		const h = harness("claude");
 		h.hooks.onRead = (read) => read.resolve(NOT_YET);
 		h.paint(WORKING.claude);
 		const first = settleIdle(h);
 		const samples = h.samples.length;
 		await advance(h, 10_000);
-		expect([REPLY_RETRY_MS, REPLY_RETRY_LIMIT_MS]).toEqual([250, 2_000]);
-		expect(h.reads.map((r) => r.at - first.at)).toEqual(SLOTS);
+		expect(h.reads.map((r) => r.at - first.at)).toEqual(DUE);
 		expect(h.tracker.current()).toMatchObject({
 			state: "unknown",
 			rule: "reply.no-end",
@@ -214,21 +214,22 @@ describe("CandidateTracker reply retries", () => {
 	});
 
 	it.each([
-		[0, "ready"],
-		[REPLY_RETRY_MS - 1, "ready"],
-		[REPLY_RETRY_MS, "unknown"],
+		[1_900, "ready"],
+		[LAST_START, "ready"],
+		[LAST_START + 1, "unknown"],
+		[LAST_START + GRACE - 1, "unknown"],
 	])(
-		"the last read, woken %i ms late, leaves the turn %s",
-		async (late, state) => {
+		"the last read, woken at %i ms, leaves the turn %s",
+		async (woken, state) => {
 			const { h, read } = turnEnd();
-			for (const [n] of SLOTS.slice(0, -1).entries()) {
-				if (n > 0) await advance(h, REPLY_RETRY_MS);
+			for (const [n, due] of DUE.slice(0, -1).entries()) {
+				await advance(h, read.at + due - h.clock.now());
 				await answer(h.reads[n], NOT_YET);
 			}
-			h.clock.jumpTo(read.at + REPLY_RETRY_LIMIT_MS + late);
+			h.clock.jumpTo(read.at + woken);
 			await flush();
-			if (state === "ready") await answer(h.reads[SLOTS.length - 1], DONE);
-			expect(h.reads).toHaveLength(SLOTS.length - (state === "ready" ? 0 : 1));
+			if (state === "ready") await answer(h.reads[DUE.length - 1], DONE);
+			expect(h.reads).toHaveLength(DUE.length - (state === "ready" ? 0 : 1));
 			expect(h.tracker.current()).toMatchObject({
 				state,
 				rule:
@@ -241,15 +242,33 @@ describe("CandidateTracker reply retries", () => {
 	);
 
 	it.each([
-		[REPLY_RETRY_MS - 1, "ready"],
-		[REPLY_RETRY_MS, "unknown"],
+		[1_920, [0, 1_750, 1_920]],
+		[LAST_START, [0, 1_750, LAST_START]],
+		[LAST_START + 1, [0, 1_750]],
+	])(
+		"after an answer at %i ms the reads are those at %j",
+		async (answered, expected) => {
+			const { h, read } = turnEnd();
+			await advance(h, 1_700);
+			await answer(read, NOT_YET);
+			await advance(h, answered - 1_700);
+			await answer(h.reads[1], NOT_YET);
+			await advance(h, 3_000);
+			await answer(h.reads.at(-1)!, NOT_YET);
+			expect(h.reads.map((r) => r.at - read.at)).toEqual(expected);
+		},
+	);
+
+	it.each([
+		[GRACE - 1, "ready"],
+		[GRACE, "unknown"],
 		[60_000, "unknown"],
 	])(
-		"an answer %i ms past the limit, handled ahead of the timer, leaves the turn %s",
+		"an answer %i ms past the last start, handled ahead of the timer, leaves the turn %s",
 		async (late, state) => {
 			const { h, read } = turnEnd();
 			const { clock } = h;
-			clock.now = () => read.at + REPLY_RETRY_LIMIT_MS + late;
+			clock.now = () => read.at + LAST_START + late;
 			await answer(read, DONE);
 			expect(h.tracker.current().state).toBe(state);
 			if (state === "unknown") {
@@ -266,10 +285,10 @@ describe("CandidateTracker reply retries", () => {
 		const { h, read } = turnEnd();
 		if (answered) {
 			await answer(read, NOT_YET);
-			await advance(h, REPLY_RETRY_MS);
+			await advance(h, DUE[1]!);
 		}
 		const hanging = h.reads[answered];
-		const limit = read.at + REPLY_RETRY_LIMIT_MS + REPLY_RETRY_MS;
+		const limit = read.at + LAST_START + GRACE;
 		await advance(h, limit - 10 - h.clock.now());
 		expect(h.tracker.current().rule).toBe("turn-end.unverified");
 		await advance(h, 10);
@@ -283,12 +302,12 @@ describe("CandidateTracker reply retries", () => {
 		expect(h.reads).toHaveLength(answered + 1);
 	});
 
-	it("a read started late has only what is left of the limit to answer", async () => {
+	it("a read started at the last moment has the grace to answer", async () => {
 		const { h, read } = turnEnd();
 		await answer(read, NOT_YET);
-		h.clock.jumpTo(read.at + REPLY_RETRY_LIMIT_MS + 100);
+		h.clock.jumpTo(read.at + LAST_START);
 		expect(h.reads).toHaveLength(2);
-		await advance(h, REPLY_RETRY_MS - 101);
+		await advance(h, GRACE - 1);
 		expect(h.tracker.current().rule).toBe("turn-end.unverified");
 		await advance(h, 1);
 		expect(h.tracker.current().rule).toBe("reply.read-timeout");
@@ -311,7 +330,7 @@ describe("CandidateTracker reply retries", () => {
 		h.paint(WORKING.claude);
 		settleIdle(h);
 		await advance(h, 5_000);
-		expect(h.reads).toHaveLength(SLOTS.length);
+		expect(h.reads).toHaveLength(DUE.length);
 		expect(h.tracker.current()).toMatchObject({
 			state: "unknown",
 			rule: "reply.read-failed",
@@ -474,7 +493,7 @@ describe("CandidateTracker stale replies", () => {
 		h.tracker.noteOutput();
 		await advance(h, 5_000);
 		const again = h.reads.slice(dropped);
-		expect(again.map((r) => r.at - again[0].at)).toEqual(SLOTS);
+		expect(again.map((r) => r.at - again[0].at)).toEqual(DUE);
 	});
 
 	it.each([

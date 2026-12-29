@@ -1001,7 +1001,7 @@ describe("AttentionShadowService attribution", () => {
 			worktreeId: WORKTREE,
 			state: "ready",
 		});
-		await h.advance(1_990);
+		await h.advance(1_890);
 		expect(h.of("report")).toEqual([]);
 		await h.advance(10);
 		expect(h.of("report")[0]!.attribution).toEqual(
@@ -1011,10 +1011,10 @@ describe("AttentionShadowService attribution", () => {
 	});
 
 	it.each([
-		[249, "confirmed"],
-		[250, "ambiguous"],
-		[60_000, "ambiguous"],
-	])("a lookup whose last try is %i ms late is %s", async (late, kind) => {
+		[2_000, "confirmed"],
+		[2_001, "ambiguous"],
+		[62_000, "ambiguous"],
+	])("a lookup whose last try is woken at %i ms is %s", async (at, kind) => {
 		const h = await running();
 		await h.show(WORKING.claude);
 		const prompt = h.claude.prompt();
@@ -1025,9 +1025,9 @@ describe("AttentionShadowService attribution", () => {
 			worktreeId: WORKTREE,
 			state: "ready",
 		});
-		await h.advance(1_990);
+		await h.advance(1_890);
 		h.claude.call(prompt, "ready", ts);
-		h.clock.jumpTo(ts + 2_000 + late);
+		h.clock.jumpTo(ts + at);
 		await h.settle();
 		expect(h.of("report").map((r) => r.attribution.kind)).toEqual([kind]);
 	});

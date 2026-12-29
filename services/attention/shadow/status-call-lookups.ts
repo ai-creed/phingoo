@@ -1,8 +1,11 @@
-import { type AttentionClock, REPLY_RETRY_MS } from "../candidate-tracker.js";
+import type { AttentionClock } from "../candidate-tracker.js";
 import { findStatusCall } from "../conversation/read-turn-reply.js";
 import type { ConversationRef } from "../conversation/resume-form.js";
-
-const LOOKUP_LIMIT_MS = 2_000;
+import {
+	mayStartRead,
+	nextReadDue,
+	READS_END_MS,
+} from "../transcript-read-times.js";
 
 export type StatusCallQuery = {
 	ref: ConversationRef;
@@ -41,51 +44,56 @@ export class StatusCallLookups {
 
 	/** Cuts every wait short; `stillBound` then says what became of each report. */
 	cancel(): void {
-		for (const [handle, done] of this.waits) {
-			this.clock.clearTimer(handle);
-			done();
-		}
-		this.waits.clear();
+		for (const done of [...this.waits.values()]) done();
 	}
 
 	private async search({
 		stillBound,
 		...query
 	}: StatusCallQuery): Promise<StatusCallResult> {
-		const startedAt = this.clock.now();
-		for (let slot = 0; ; ) {
+		const openedAt = this.clock.now();
+		const elapsed = () => this.clock.now() - openedAt;
+		for (;;) {
 			if (!stillBound()) return "unbound";
-			const late = this.clock.now() - startedAt - LOOKUP_LIMIT_MS;
-			// The wait for a try can end long after the try was due.
-			if (late >= REPLY_RETRY_MS) return "not-found";
-			const callId = await findStatusCall({
-				...query,
-				home: this.home,
-				used: this.used,
-			}).catch(() => null);
+			const lastStart = elapsed();
+			if (!mayStartRead(lastStart)) return "not-found";
+			const callId = await this.within(
+				READS_END_MS - lastStart,
+				findStatusCall({
+					...query,
+					home: this.home,
+					used: this.used,
+				}).catch(() => null),
+			);
 			if (!stillBound()) return "unbound";
+			if (elapsed() >= READS_END_MS) return "not-found";
 			if (callId !== null) {
 				this.used.add(callId);
 				return "found";
 			}
-			const elapsed = this.clock.now() - startedAt;
-			slot = Math.max(slot + 1, Math.ceil(elapsed / REPLY_RETRY_MS));
-			const offset = slot * REPLY_RETRY_MS;
-			if (offset > LOOKUP_LIMIT_MS) return "not-found";
-			await this.wait(offset - elapsed);
+			const due = nextReadDue(lastStart, elapsed());
+			if (due === null) return "not-found";
+			await this.within(due - elapsed());
 		}
 	}
 
-	private wait(delayMs: number): Promise<void> {
-		return new Promise((done) => {
+	/** Null once the time is up or the wait is cut short, if not `answer` first. */
+	private within<T>(
+		delayMs: number,
+		answer?: Promise<T | null>,
+	): Promise<T | null> {
+		return new Promise((resolve) => {
+			const done = (value: T | null) => {
+				this.clock.clearTimer(handle);
+				this.waits.delete(handle);
+				resolve(value);
+			};
 			const handle = this.clock.setTimer(
-				() => {
-					this.waits.delete(handle);
-					done();
-				},
+				() => done(null),
 				Math.max(0, delayMs),
 			);
-			this.waits.set(handle, done);
+			this.waits.set(handle, () => done(null));
+			void answer?.then(done);
 		});
 	}
 }

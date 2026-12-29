@@ -1,6 +1,11 @@
 import { classifyReply } from "./intent/classify-reply.js";
 import { type ScreenChange, ScreenStabilizer } from "./screen/stabilizer.js";
 import type { ReplyEvidence } from "./transcript/select-reply.js";
+import {
+	mayStartRead,
+	nextReadDue,
+	READS_END_MS,
+} from "./transcript-read-times.js";
 import type {
 	AttentionVerdict,
 	CandidateState,
@@ -11,14 +16,6 @@ import type {
 
 export const SAMPLE_INTERVAL_MS = 100;
 const UNREADABLE_RETRY_MS = 1_000;
-/** A transcript can be written after the screen already shows the turn's end. */
-export const REPLY_RETRY_MS = 250;
-export const REPLY_RETRY_LIMIT_MS = 2_000;
-/**
- * From here on no read starts and no answer counts. Timers never fire on time,
- * so an end at the limit itself would lose the read that is due there.
- */
-const REPLY_READ_END_MS = REPLY_RETRY_LIMIT_MS + REPLY_RETRY_MS;
 
 export type AttentionClock = {
 	now(): number;
@@ -69,8 +66,8 @@ type TurnEnd = {
 	/** `dropped`: the screen stopped showing the end before a reply was applied. */
 	status: "reading" | "dropped" | "decided";
 	openedAt: number;
-	/** Which multiple of the retry interval the last read started in. */
-	slot: number;
+	/** When the last read started, in ms after `openedAt`. */
+	lastStart: number;
 	/** The wait for the next read, or the limit on the read in flight. */
 	timer: { handle: unknown } | null;
 };
@@ -365,7 +362,7 @@ export class CandidateTracker {
 			endedAt,
 			status: "reading",
 			openedAt: this.deps.clock.now(),
-			slot: 0,
+			lastStart: 0,
 			timer: null,
 		};
 		this.turnEnd = end;
@@ -380,7 +377,6 @@ export class CandidateTracker {
 		if (end?.status !== "dropped") return;
 		end.status = "reading";
 		end.openedAt = this.deps.clock.now();
-		end.slot = 0;
 		this.startRead(end);
 	}
 
@@ -402,15 +398,13 @@ export class CandidateTracker {
 	}
 
 	private startRead(end: TurnEnd): void {
-		const now = this.deps.clock.now();
-		const elapsed = now - end.openedAt;
+		end.lastStart = this.deps.clock.now() - end.openedAt;
 		// A read that never answers would leave the end unverified for good.
 		const handle = this.deps.clock.setTimer(
 			() => this.giveUp(end, "read-timeout"),
-			REPLY_READ_END_MS - elapsed,
+			READS_END_MS - end.lastStart,
 		);
 		end.timer = { handle };
-		end.slot = Math.floor(elapsed / REPLY_RETRY_MS);
 		const token: ReadToken = {
 			generation: this.generation,
 			turn: this.turn,
@@ -442,7 +436,7 @@ export class CandidateTracker {
 			return;
 		}
 		this.clearReadTimer(end);
-		if (this.readsAreOver(end)) {
+		if (this.deps.clock.now() - end.openedAt >= READS_END_MS) {
 			this.giveUp(end, "read-timeout");
 			return;
 		}
@@ -477,25 +471,21 @@ export class CandidateTracker {
 	}
 
 	private retry(end: TurnEnd, reason: string): void {
-		const elapsed = this.deps.clock.now() - end.openedAt;
-		const slot = Math.max(end.slot + 1, Math.ceil(elapsed / REPLY_RETRY_MS));
-		const offset = slot * REPLY_RETRY_MS;
-		if (offset > REPLY_RETRY_LIMIT_MS) {
+		const { clock } = this.deps;
+		const elapsed = clock.now() - end.openedAt;
+		const due = nextReadDue(end.lastStart, elapsed);
+		if (due === null) {
 			this.giveUp(end, reason);
 			return;
 		}
-		const handle = this.deps.clock.setTimer(
+		const handle = clock.setTimer(
 			() => {
-				if (this.readsAreOver(end)) this.giveUp(end, reason);
-				else this.startRead(end);
+				if (mayStartRead(clock.now() - end.openedAt)) this.startRead(end);
+				else this.giveUp(end, reason);
 			},
-			Math.max(0, offset - elapsed),
+			Math.max(0, due - elapsed),
 		);
 		end.timer = { handle };
-	}
-
-	private readsAreOver(end: TurnEnd): boolean {
-		return this.deps.clock.now() - end.openedAt >= REPLY_READ_END_MS;
 	}
 
 	private giveUp(end: TurnEnd, reason: string): void {
