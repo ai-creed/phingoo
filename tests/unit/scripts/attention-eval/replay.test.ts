@@ -112,6 +112,19 @@ const entry = (
 	rule: string,
 ): PredictedEntry => ({ sessionId, turn, capability, atMs, rule });
 
+/**
+ * What each rule of the two recordings claims, written out: read from the
+ * verdict, a reader that names the wrong state would agree with itself.
+ */
+const CLAIMS: Record<string, PredictedEntry["capability"]> = {
+	"claude.spinner": "working",
+	"claude.dialog": "explicit-waiting",
+	"codex.title-spinner": "working",
+	"codex.approval": "explicit-waiting",
+	"turn-end.unverified": "turn-end",
+	"terminal.exit": "unknown",
+};
+
 describe("replaySession", () => {
 	it("emittedAt includes sampling and settling", async () => {
 		expect(await replaySession(CLAUDE)).toEqual([
@@ -128,20 +141,21 @@ describe("replaySession", () => {
 		async (s) => {
 			const verdicts = await driveTrackerByHand(s);
 			const entries = await replaySession(s);
-			expect(entries.map((e) => [e.turn, e.atMs, e.rule])).toEqual(
-				verdicts.map((v) => [v.turn, v.emittedAt, v.rule]),
+			expect(entries).toEqual(
+				verdicts.map((v) =>
+					entry(s.id, v.turn, CLAIMS[v.rule], v.emittedAt, v.rule),
+				),
 			);
 			expect(entries.length).toBeGreaterThan(2);
 		},
 	);
 
 	it("follows a turn that streams with only its title moving", async () => {
-		const entries = await replaySession(CODEX);
-		expect(entries.map((e) => e.rule)).toEqual([
-			"codex.title-spinner",
-			"turn-end.unverified",
-			"codex.approval",
-			"terminal.exit",
+		expect(await replaySession(CODEX)).toEqual([
+			entry("codex-1", 1, "working", 1_150, "codex.title-spinner"),
+			entry("codex-1", 1, "turn-end", 4_350, "turn-end.unverified"),
+			entry("codex-1", 2, "explicit-waiting", 6_350, "codex.approval"),
+			entry("codex-1", 0, "unknown", 12_000, "terminal.exit"),
 		]);
 	});
 
