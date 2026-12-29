@@ -21,9 +21,19 @@ const FENCE_MARK = /`{3}|~{3}/;
 const OBJECT = /\{[^{}]*\}/g;
 const STATE_PAIR =
 	/\\?["']state\\?["']\s*:\s*\\?["']|\bstate\s*:\s*["'](?:active|waiting|ready|failed)["']/;
-/** A state named right after `state`, however the two are punctuated. */
-const STATE_WORD =
-	/state(?![a-z])[^a-z0-9]{0,24}(?:active|waiting|ready|failed)(?![a-z])/i;
+const GAP = "[^a-z0-9]{0,24}";
+/**
+ * A state named right after the name of a field that gives the answer away,
+ * however the two are punctuated.
+ */
+const STATE_WORD = new RegExp(
+	[
+		"(?:state|status|verdict|self[\\s_-]*report(?:s|ed)?|predict(?:ions?|ed)|label(?:s|l?ed)?)(?![a-z])",
+		`(?:(?:as|is|are|was|were|be|now)(?![a-z])${GAP}){0,2}`,
+		"(?:(?:explicit|conversational)[-_ ])?(?:active|waiting|ready|failed|unknown|uncertain)(?![a-z])",
+	].join(GAP),
+	"i",
+);
 /** The status tool's name, or words built from it. */
 const STATUS_MENTION = /session[\s_-]*status/i;
 const DETECTOR_WORDS =
@@ -69,16 +79,15 @@ function dropTracedBlocks(text: string): string | null {
 	return cut && !sure ? null : kept.join("\n");
 }
 
-/** Only whole blocks and our detector's own words are cut out. */
-function clean(text: string): string {
+function dropReports(text: string): string {
 	const kept = dropTracedBlocks(text);
 	// The trace still in it is what refuses it.
 	if (kept === null) return text;
-	return kept
-		.replace(OBJECT, (match) => (STATE_PAIR.test(match) ? "" : match))
-		.replace(DETECTOR_WORDS, "")
-		.replace(MENTION, "@ ")
-		.trim();
+	return kept.replace(OBJECT, (match) => (STATE_PAIR.test(match) ? "" : match));
+}
+
+function dropDetectorWords(text: string): string {
+	return text.replace(DETECTOR_WORDS, "").replace(MENTION, "@ ").trim();
 }
 
 /** What is left of a status report is not cut to pieces: it refuses the text. */
@@ -98,8 +107,10 @@ export function blindExcerpt(
 	if (e.request.length + e.reply.length > MAX_EXCERPT_CHARS) {
 		return { ok: false, cause: "length" };
 	}
-	const [request, reply] = [clean(e.request), clean(e.reply)];
-	const cause = causeIn([request, reply]);
+	const kept = [e.request, e.reply].map(dropReports);
+	const [request, reply] = kept.map(dropDetectorWords);
+	// Also as it was before our words were cut: a verdict could go with them.
+	const cause = causeIn([...kept, request, reply]);
 	if (cause) return { ok: false, cause };
 	const excerpt = [
 		EXCERPT_OPEN,

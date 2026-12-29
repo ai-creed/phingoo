@@ -540,6 +540,23 @@ describe("history score with labels", () => {
 		expect((await score(false)).markdown).not.toMatch(/refused/i);
 	});
 
+	it("never uses the cached label of a reply that is now refused", async () => {
+		const reply = `${DONE} Status: ready`;
+		const { cache, run, score } = labelHome([{ reply, report: "ready" }]);
+		writeLabel(
+			cache,
+			`<<<EXCERPT-DATA\n[request]\nrequest 0\n[final reply]\n${reply}\nEXCERPT-DATA>>>`,
+			{ label: "ready", tokens: 3, labellerVersion: "claude 1 m", caseId: "c" },
+		);
+
+		const { calls } = await run(judge);
+		const { scores, markdown } = await score();
+
+		expect(calls).toEqual([]);
+		expect(rowOf(scores, "model", "ready")).toMatchObject({ labelled: 0 });
+		expect(markdown).toContain("| claude | blinding | 1 |");
+	});
+
 	it("totals the tokens of both sides", async () => {
 		const { home, file, run, score } = labelHome(turns);
 		await run(answers);

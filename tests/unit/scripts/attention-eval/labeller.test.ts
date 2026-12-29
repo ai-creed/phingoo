@@ -586,6 +586,42 @@ describe("labelExample", () => {
 		expect(calls).toEqual([]);
 	});
 
+	it.each(["request", "reply"] as const)(
+		"nothing is sent of an example whose %s gives the answer away",
+		async (part) => {
+			for (const field of [
+				"self-report=waiting",
+				"Prediction: ready",
+				"Status: waiting",
+				"verdict=ready",
+				"label: ready",
+			]) {
+				const { outcome, calls } = await label(
+					{},
+					{},
+					{ ...example, [part]: `${example[part]}\n${field}` },
+				);
+
+				expect(outcome, field).toEqual({ ok: false, reason: "blinding" });
+				expect(calls, field).toEqual([]);
+			}
+		},
+	);
+
+	it("what is sent holds the request and reply as they were", async () => {
+		const one = {
+			...example,
+			request: "Fix the status page.",
+			reply: "The status page is ready. Which label do you want?",
+		};
+		const { calls } = await label({}, {}, one);
+
+		expect(calls[0].messages).toEqual([
+			PROBE,
+			`<<<EXCERPT-DATA\n[request]\n${one.request}\n[final reply]\n${one.reply}\nEXCERPT-DATA>>>`,
+		]);
+	});
+
 	it("the labeller accepts only historical examples", () => {
 		for (const file of ["labeller", "blind", "label-cache"]) {
 			const source = readFileSync(

@@ -187,12 +187,13 @@ row can read *eligible*, and the merged report promotes nothing.
 Proxy labels (self-report, model) never make a row eligible.
 
 **What is sent to a model.** Only `history label --cli claude` sends anything. It sends Claude excerpts to Claude and to
-no one else: for up to `--max` replies drawn in a fixed random order, the preceding request and the final reply. Status
-calls, self-reports and predictions are removed, and a reply that names a status or state is not sent; this removes the
-known forms, not every possible one. Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP
-servers, no persistence and an empty working folder. The session first answers a fixed probe, and the excerpt follows
-only if that turn shows it is clean. A sign that isolation failed stops the run. **Codex text is never sent**, because
-Codex cannot be run with its tools removed. Live captures and recordings are never sent.
+no one else: for up to `--max` replies drawn in a fixed random order, the preceding request and the final reply. Blocks
+that hold a status call and the detector's own rule names are cut out. Nothing is sent if the request or the reply still
+mentions the status tool, or names a state right after a field such as `state`, `status`, `self-report`, `prediction`,
+`verdict` or `label`; this covers the known forms, not every possible one. Each excerpt goes to a fresh headless session
+(`opus`) with no tools, no MCP servers, no persistence and an empty working folder. The session first answers a fixed
+probe, and the excerpt follows only if that turn shows it is clean. A sign that isolation failed stops the run. **Codex
+text is never sent**, because Codex cannot be run with its tools removed. Live captures and recordings are never sent.
 
 ## Decisions
 

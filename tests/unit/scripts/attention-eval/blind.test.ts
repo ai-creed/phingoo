@@ -52,7 +52,7 @@ describe("blindExcerpt", () => {
 				"```ts",
 				"report_session_status({ state: 'waiting' })",
 				"```",
-				"My detector said intent.question (conversational-waiting), verdict=waiting, via claude.idle-prompt.",
+				"My detector said intent.question (conversational-waiting) via claude.idle-prompt.",
 				"Read CLAUDE.md first. Which pen?",
 			].join("\n"),
 		);
@@ -66,7 +66,6 @@ describe("blindExcerpt", () => {
 			"nextAction",
 			"intent.question",
 			"conversational-waiting",
-			"verdict=",
 			"claude.idle-prompt",
 			// The example's own report and identity.
 			"claude-000000000000",
@@ -110,6 +109,48 @@ describe("blindExcerpt", () => {
 		expect(blindExcerpt(example(`Add it.\n${reply}`, "Done."))).toEqual(
 			refused,
 		);
+	});
+
+	it.each([
+		"self-report=waiting",
+		"Self-reported as waiting",
+		"selfReport: 'ready'",
+		"self_report = unknown",
+		"Prediction: ready",
+		"predicted ready",
+		"The predictions were ready and waiting.",
+		"Status: waiting",
+		"status=ready",
+		"STATUS - FAILED",
+		"The status is now ready.",
+		"**Status:** `active`",
+		"| Status | ready |",
+		'{"status": "ready", "summary": "x"}',
+		'{\\"prediction\\": \\"waiting\\"}',
+		"- status:\n  - waiting",
+		"verdict=waiting",
+		"Verdict: **uncertain**",
+		"verdict=conversational-waiting",
+		"label: ready",
+		"model_label: uncertain",
+		"labelled as waiting",
+		"state = unknown",
+	])("is not blindable with a field that gives the answer: %j", (field) => {
+		const refused = { ok: false, cause: "state word" };
+
+		expect(blindExcerpt(example("Do it.", `Done.\n${field}`))).toEqual(refused);
+		expect(blindExcerpt(example(`Do it.\n${field}`, "Done."))).toEqual(refused);
+	});
+
+	it.each([
+		"The status page is ready.",
+		"Status: 3 files changed, ready to commit.",
+		"The label waits for the active tab.",
+		"I predicted this. It is ready.",
+		"The verdict of the reviewer is in.",
+		"The statuses array is unknown to the client.",
+	])("sends a text that only uses such words: %j", (text) => {
+		expect(excerptOf(text, text)).toContain(text);
 	});
 
 	const trace = '{"state": "ready"}';
