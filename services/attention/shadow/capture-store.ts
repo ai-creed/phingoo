@@ -168,14 +168,23 @@ type EventFile = {
 
 type OwnFile = EventFile & { own: NonNullable<EventFile["own"]> };
 
-type Line = {
-	bytes: Buffer;
-	/** It says how many records were dropped. */
-	isCount: boolean;
-};
-
-function toLine(record: CaptureRecord, isCount = false): Line {
-	return { bytes: Buffer.from(`${JSON.stringify(record)}\n`), isCount };
+/**
+ * `null` for a record that could not be told from another program's if a file
+ * began with it, whole or cut off by a crash: that file would never be removed.
+ */
+function toLine(record: CaptureRecord): Buffer | null {
+	let text: string;
+	try {
+		text = `${JSON.stringify(record)}\n`;
+	} catch {
+		return null;
+	}
+	const line = Buffer.from(text);
+	const isKnown =
+		line.length <= FILE_LIMIT &&
+		isCaptureStart(text) &&
+		isCaptureStart(text.slice(0, -"}\n".length));
+	return isKnown ? line : null;
 }
 
 function errorCode(error: unknown): string {
@@ -331,7 +340,7 @@ export class CaptureStore {
 	}
 
 	/** Lines to write, and the callbacks of `flush()` between them. */
-	private queue: Array<Line | (() => void)> = [];
+	private queue: Array<Buffer | (() => void)> = [];
 	private queuedRecords = 0;
 	private capApplied = false;
 	private readonly hourly: NodeJS.Timeout;
@@ -371,16 +380,13 @@ export class CaptureStore {
 
 	append(r: CaptureRecord): void {
 		if (this.stopped) return;
-		if (this.queuedRecords >= QUEUE_LIMIT) {
+		const line = this.queuedRecords < QUEUE_LIMIT ? toLine(r) : null;
+		if (line) {
+			this.queue.push(line);
+			this.queuedRecords++;
+		} else {
 			this.dropped++;
-			return;
 		}
-		try {
-			this.queue.push(toLine(r));
-		} catch {
-			return;
-		}
-		this.queuedRecords++;
 		this.schedule();
 	}
 
@@ -399,18 +405,6 @@ export class CaptureStore {
 		return new Promise((done) => this.queue.push(done));
 	}
 
-	/** Ahead of a waiting `flush()`, so that it covers the count too. */
-	private queueCount(): void {
-		const count = toLine(
-			{ type: "dropped", ts: this.now(), count: this.dropped },
-			true,
-		);
-		const waiting = this.queue.findIndex((job) => typeof job === "function");
-		this.queue.splice(waiting < 0 ? this.queue.length : waiting, 0, count);
-		this.queuedRecords++;
-		this.dropped = 0;
-	}
-
 	private schedule(): void {
 		if (this.draining) return;
 		this.draining = true;
@@ -423,22 +417,36 @@ export class CaptureStore {
 			await this.expireIfDue();
 			await this.applyCapOnce();
 		});
-		while (this.queue.length > 0) {
-			const job = this.queue.shift()!;
-			if (typeof job === "function") {
-				job();
+		for (;;) {
+			const job = this.queue.shift();
+			if (typeof job === "object") {
+				this.queuedRecords--;
+				await this.onDisk(async () => {
+					await this.expireIfDue();
+					if (!(await this.write(job))) this.dropped++;
+				});
 				continue;
 			}
-			this.queuedRecords--;
-			// A count that asked for a count would hold a `flush()` for ever.
-			if (this.dropped > 0 && !job.isCount) this.queueCount();
-			await this.onDisk(async () => {
-				await this.expireIfDue();
-				await this.write(job.bytes);
-			});
+			// Once before a `flush()` returns, which more drops must not hold up.
+			const isWritten = this.dropped > 0 && (await this.writeCount());
+			job?.();
+			const hasMore = isWritten && this.dropped > 0;
+			if (this.queue.length === 0 && !hasMore) break;
 		}
 		if (this.stopped) this.release();
 		this.draining = false;
+	}
+
+	/** Returns whether it wrote one; a count that finds no room is kept. */
+	private async writeCount(): Promise<boolean> {
+		const count = this.dropped;
+		const line = toLine({ type: "dropped", ts: this.now(), count });
+		let isWritten = false;
+		await this.onDisk(async () => {
+			isWritten = line !== null && (await this.write(line));
+		});
+		if (isWritten) this.dropped -= count;
+		return isWritten;
 	}
 
 	/** The first error ends capture for the run. */
@@ -550,9 +558,10 @@ export class CaptureStore {
 		return total <= limit;
 	}
 
-	private async write(line: Buffer): Promise<void> {
+	/** Returns whether there was room for it. */
+	private async write(line: Buffer): Promise<boolean> {
 		const cap = this.config.maxBytes;
-		if (line.length > cap) return;
+		if (line.length > cap) return false;
 		const files = await this.listFiles();
 		const date = new Date(this.now()).toISOString().slice(0, 10);
 		const written = files.find(
@@ -568,14 +577,16 @@ export class CaptureStore {
 		}
 
 		// `stop()` may have come during any of the waits above and below.
-		if (this.stopped || foreignBytes(files) + line.length > cap) return;
-		if (!(await this.evict(files, cap - line.length)) || this.stopped) return;
+		if (this.stopped || foreignBytes(files) + line.length > cap) return false;
+		if (!(await this.evict(files, cap - line.length)) || this.stopped)
+			return false;
 		this.current ??= await this.createFile(date, files);
-		if (this.stopped) return;
+		if (this.stopped) return false;
 		const { name, file } = this.current;
 		await file.writeFile(line);
 		const version = versionOf(await file.stat());
 		this.looked.set(name, { version, own: true });
+		return true;
 	}
 
 	private async createFile(date: string, existing: EventFile[]) {

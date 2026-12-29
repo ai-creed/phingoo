@@ -59,11 +59,12 @@ the folder as sensitive.
 - Timing gaps, unreadable screens and a count of dropped records.
 
 The folder is created with mode `0700` and its files with `0600`. Files are named `events-<date>.<n>.jsonl`; the only
-other file is `writer.lock`. The store removes only regular files that have that event name and whose whole first line is
-one of its own records. A file without any line break, as a crash can leave it, also counts as its own if it begins with
-a record's first fields, up to the terminal ID or the worktree path (for a count of dropped records, the count).
-Anything else in the folder stays, whatever its name. That holds for a file put in place of the one being written too:
-it stays, and the store goes on in a new file.
+other file is `writer.lock`. The store removes only regular files that have that event name and whose whole first line
+is one of its own records. A file without any line break, as a crash can leave it, also counts as its own if it begins
+with a record's first fields, up to the terminal ID or the worktree path (for a count of dropped records, the count). So
+a record that would not pass this check as the first line of a file is not written but counted as dropped: one over 5
+MiB, or with an ID, a time or a state that the check does not take. Anything else in the folder stays, whatever its
+name. That holds for a file put in place of the one being written too: it stays, and the store goes on in a new file.
 
 - **Cap.** The oldest files are removed to stay under the cap. Only files named `events-*` count towards it. One that
   the store did not write is never removed; if such files exceed the cap on their own, nothing is written.
@@ -218,10 +219,11 @@ Escapes are undone before each of these checks, up to eight times over.
 This covers the known forms, not every possible one. `done` counts only after a field of our own, not after `state` or
 `status`: agents end many a reply with "Status: done", so that much is sent. So is a state further down under `state` or
 `status` in YAML, an event of the recorder as YAML, and text escaped in ways other than those of JSON. A terminal screen
-pasted as plain text cannot be told from other text and is sent. Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP servers, no persistence
-and an empty working folder. The session first answers a fixed probe, and the excerpt follows only if that turn shows it
-is clean. A sign that isolation failed stops the run. **Codex text is never sent**, because Codex cannot be run with its
-tools removed. The files of live captures and recordings are never sent.
+pasted as plain text cannot be told from other text and is sent. Each excerpt goes to a fresh headless session (`opus`)
+with no tools, no MCP servers, no persistence and an empty working folder. The session first answers a fixed probe, and
+the excerpt follows only if that turn shows it is clean. A sign that isolation failed stops the run. **Codex text is
+never sent**, because Codex cannot be run with its tools removed. The files of live captures and recordings are never
+sent.
 
 ## Decisions
 
@@ -307,8 +309,9 @@ tools removed. The files of live captures and recordings are never sent.
   Codex subagent is not read as a conversation.
 - Outcomes: a measured failure is *below threshold*; anything unmeasurable, untimed or without an agreed minimum is
   *insufficient evidence*. No minimum is agreed yet.
-- Capture: one writer per folder; 200 MiB; 7 days; a wake more than one second late is a timing gap; only records
-  dropped from a full write queue are counted; the shadow stops only when the app really quits.
+- Capture: one writer per folder; 200 MiB; 7 days; a wake more than one second late is a timing gap; records dropped
+  because the queue or the folder is full, or because the store could not remove them again, are counted, and a count
+  that finds no room waits until there is some; the shadow stops only when the app really quits.
 
 ## Known limits
 

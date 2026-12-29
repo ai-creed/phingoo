@@ -8,6 +8,7 @@ import {
 	readdirSync,
 	readFileSync,
 	renameSync,
+	rmSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
@@ -858,6 +859,158 @@ describe("CaptureStore", () => {
 			await mustOpen(dir, MIB, { now: () => START + 9 * DAY }).flush();
 			expect(eventFiles(dir), one.type).toEqual([]);
 		}
+	});
+
+	describe("a record is counted unless its file can be removed again", () => {
+		const LIMIT = 5 * MIB;
+		const bytes = (r: object) => Buffer.byteLength(`${JSON.stringify(r)}\n`);
+		type Of<T> = Extract<CaptureRecord, { type: T }>;
+		const [snapshot, shown, report] = (
+			["snapshot", "shown", "report"] as const
+		).map((type) => EVERY_RECORD.find((r) => r.type === type)!) as [
+			Of<"snapshot">,
+			Of<"shown">,
+			Of<"report">,
+		];
+		/** A text that makes the line `size` bytes long. */
+		const filling = (size: number, make: (text: string) => CaptureRecord) =>
+			make("x".repeat(size - bytes(make(""))));
+		const titled = (title: string): CaptureRecord => ({
+			...snapshot,
+			frame: { ...snapshot.frame, title },
+		});
+		const drawn = (line: string): CaptureRecord => ({
+			...snapshot,
+			frame: { ...snapshot.frame, lines: ["$", line] },
+		});
+		const replied = (conversationId: string): CaptureRecord => ({
+			...report,
+			attribution: {
+				kind: "confirmed",
+				terminalSessionId: "t",
+				provider: "claude",
+				conversationId,
+				generation: 1,
+				turn: 1,
+				turnStartedAt: 1,
+			},
+		});
+		const at = (ts: number): CaptureRecord => ({ ...shown, ts });
+		const inTerminal = (terminalSessionId: string): CaptureRecord => ({
+			...snapshot,
+			terminalSessionId,
+		});
+		const inWorktree = (worktreeId: string): CaptureRecord => ({
+			...shown,
+			worktreeId,
+		});
+
+		it.each<[string, boolean, () => CaptureRecord]>([
+			["a title of 5,243,094 bytes", false, () => filling(5_243_094, titled)],
+			["a title of 5,313,094 bytes", false, () => filling(5_313_094, titled)],
+			["a title of 6,291,670 bytes", false, () => filling(6_291_670, titled)],
+			["a title up to the limit", true, () => filling(LIMIT, titled)],
+			["a title one byte longer", false, () => filling(LIMIT + 1, titled)],
+			["a cell up to the limit", true, () => filling(LIMIT, drawn)],
+			["a cell one byte longer", false, () => filling(LIMIT + 1, drawn)],
+			["another long ID", false, () => filling(LIMIT + 70_000, replied)],
+			["many bytes in few characters", false, () => titled("€".repeat(2e6))],
+			["a terminal ID", true, () => inTerminal("a".repeat(64))],
+			["a long terminal ID", false, () => inTerminal("a".repeat(65))],
+			["a terminal ID with a slash", false, () => inTerminal("a/b")],
+			["no terminal ID", false, () => inTerminal("")],
+			["a worktree ID", true, () => inWorktree("w".repeat(9_999))],
+			["a long worktree ID", false, () => inWorktree("w".repeat(10_000))],
+			[
+				"quotes in a worktree ID",
+				true,
+				() => inWorktree('"\\\n'.repeat(3_333)),
+			],
+			["half a character", true, () => inWorktree("\ud83d")],
+			["no time", false, () => at(Number.NaN)],
+			["an endless time", false, () => at(Infinity)],
+			["a part of a millisecond", false, () => at(START + 0.5)],
+			["a time before 1970", false, () => at(-1)],
+			["a time as a power of ten", false, () => at(1e21)],
+			["a state not known", false, () => ({ ...shown, state: "?" })],
+			["no record", false, () => ({ type: "shown", ts: 1n }) as never],
+		])("%s", async (_what, isWritten, make) => {
+			const dir = folder();
+			const store = mustOpen(dir, 100 * MIB);
+			store.append(make());
+			await store.flush();
+			store.stop();
+			const text = allText(dir);
+			if (!isWritten) {
+				expect(text).toBe(`{"type":"dropped","ts":${START},"count":1}\n`);
+				return;
+			}
+			expect(text).not.toContain('"dropped"');
+
+			const [name] = eventFiles(dir) as [string];
+			// Whole, and as a crash can leave it.
+			for (const left of [text, text.slice(0, -2)]) {
+				const [expired, capped, swept] = [folder(), folder(), folder()];
+				for (const copy of [expired, capped, swept]) {
+					mkdirSync(copy);
+					writeFileSync(join(copy, name), left);
+				}
+				const now = () => START + 9 * DAY;
+				await mustOpen(expired, 100 * MIB, { now }).flush();
+				await mustOpen(capped, left.length - 1).flush();
+				await removeExpiredCaptures(
+					{ env: {}, isPackaged: false, defaultDir: swept },
+					{ now },
+				);
+				for (const copy of [expired, capped, swept]) {
+					expect(eventFiles(copy)).toEqual([]);
+				}
+			}
+		});
+	});
+
+	it("counts a record that is dropped while a count is written", async () => {
+		const dir = folder();
+		const bad = { type: "shown", ts: START } as unknown as CaptureRecord;
+		let late = 3;
+		const fs = fsWriting(async (data, real) => {
+			if (late-- > 0) store.append(bad);
+			await real(data);
+		});
+		const store: CaptureStore = mustOpen(dir, MIB, { fs });
+		store.append(bad);
+		await vi.waitFor(() =>
+			expect(allText(dir).match(/"count":\d+/g)).toEqual(
+				Array(4).fill('"count":1'),
+			),
+		);
+	});
+
+	it("counts a record that finds no room, once there is some", async () => {
+		const dir = folder();
+		mkdirSync(dir);
+		const other = join(dir, "events-mine");
+		writeFileSync(other, "m".repeat(2000));
+		const store = mustOpen(dir, 1500);
+		for (const tag of ["a", "b"]) {
+			store.append(record(tag));
+			await store.flush();
+		}
+		store.append(record("huge", 1501));
+		await store.flush();
+		expect(eventFiles(dir)).toEqual(["events-mine"]);
+
+		rmSync(other);
+		store.append(record("after"));
+		await store.flush();
+		const lines = allText(dir).trimEnd().split("\n");
+		expect(lines).toHaveLength(2);
+		expect(lines[0]).toContain('"after"');
+		expect(JSON.parse(lines[1]!)).toEqual({
+			type: "dropped",
+			ts: START,
+			count: 3,
+		});
 	});
 
 	it("leaves a file that was replaced after it was looked at", async () => {

@@ -396,7 +396,7 @@ export function liveInput(dir: string): ReportInput {
 		],
 		[
 			dropped,
-			`${counted(dropped, "record was", "records were")} dropped from a full write queue.`,
+			`${counted(dropped, "record was", "records were")} dropped before being written.`,
 		],
 		[
 			skippedLines,
