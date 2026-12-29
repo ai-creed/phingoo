@@ -2,9 +2,10 @@
  * Runs the app in a sandbox of its own, with fake Claude and Codex terminals,
  * and reads what the attention shadow captured.
  *
- * Nothing here may start a real `claude`, `codex` or `whisper`: every line a
- * test types goes through `typeLine`, and the app is told never to type a stored
- * resume command.
+ * Nothing here may start a real `claude`, `codex` or `whisper`. Every line a
+ * test types goes through `typeLine`, the app is told never to type a stored
+ * resume command, its plugins are pointed at files that do not exist, and in the
+ * sandbox's shells those names find scripts that only record that they ran.
  */
 import {
 	expect,
@@ -12,7 +13,9 @@ import {
 	type ElectronApplication,
 	type Page,
 } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import {
+	appendFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -36,10 +39,15 @@ export type Sandbox = {
 	userDataDir: string;
 	captureDir: string;
 	env: Record<string, string>;
+	/** The command lines of the stand-in CLIs that were run. */
+	agentStarts: () => string[];
 	remove: () => void;
 };
 
 const FAKE = resolve("tests/e2e/fixtures/fake-agent-tui.mjs");
+
+// What the app looks up by name, itself or through a plugin.
+const AGENT_CLIS = ["claude", "codex", "whisper", "ai-cortex"];
 
 export function createSandbox(options: {
 	shadow: boolean;
@@ -55,13 +63,30 @@ export function createSandbox(options: {
 	for (const dir of [home, userDataDir, bin, join(home, ".config")]) {
 		mkdirSync(dir, { recursive: true });
 	}
-	// Without them zsh opens its new-user dialog in the terminal.
-	for (const file of [".zshrc", ".bashrc", ".bash_profile"]) {
-		writeFileSync(join(home, file), "");
-	}
-	// The whisper stub runs `env node`; nothing else is added to the PATH, so
-	// that the app itself cannot find a real agent CLI.
+	// The whisper stub runs `env node`.
 	symlinkSync(process.execPath, join(bin, "node"));
+	const started = join(root, "agent-starts");
+	for (const name of AGENT_CLIS) {
+		writeFileSync(
+			join(bin, name),
+			`#!/bin/sh\necho "${name} $*" >> '${started}'\nexit 1\n`,
+			{ mode: 0o755 },
+		);
+	}
+	// A login shell puts Homebrew ahead of whatever PATH it was given, and the
+	// app finds CLIs by asking one. These files are read after that. They also
+	// keep zsh from opening its new-user dialog in the terminal.
+	for (const file of [".zshrc", ".bashrc", ".bash_profile"]) {
+		writeFileSync(join(home, file), `export PATH='${bin}':"$PATH"\n`);
+	}
+	// A path that does not exist reads as "not installed", with no lookup at
+	// all. A folder made elsewhere brings its own whisper section.
+	const missing = (plugin: string) =>
+		`[plugins.${plugin}]\ninstall_path = "${join(root, "not-installed")}"\n`;
+	appendFileSync(
+		join(userDataDir, "config.toml"),
+		`${options.userDataDir ? "" : missing("whisper")}${missing("cortex")}`,
+	);
 	writeFileSync(
 		join(userDataDir, "settings.json"),
 		JSON.stringify({
@@ -74,7 +99,8 @@ export function createSandbox(options: {
 	const env: Record<string, string> = {};
 	for (const [key, value] of Object.entries(process.env)) {
 		// A developer may have any of the app's variables exported.
-		if (value === undefined || /^(PHINGOO|AI14ALL|TERM_)/.test(key)) continue;
+		if (value === undefined) continue;
+		if (/^(PHINGOO|AI14ALL|AI_WHISPER|TERM_)/.test(key)) continue;
 		env[key] = value;
 	}
 	delete env.CLAUDE_CONFIG_DIR;
@@ -100,6 +126,10 @@ export function createSandbox(options: {
 		userDataDir,
 		captureDir,
 		env,
+		agentStarts: () =>
+			existsSync(started)
+				? readFileSync(started, "utf8").split("\n").filter(Boolean)
+				: [],
 		remove: () => rmSync(root, { recursive: true, force: true }),
 	};
 }
@@ -116,8 +146,58 @@ export async function launchApp(
 			PHINGOO_E2E: "1",
 		},
 	});
-	const page = await app.firstWindow({ timeout: 60_000 });
-	return { app, page };
+	try {
+		return { app, page: await app.firstWindow({ timeout: 60_000 }) };
+	} catch (error) {
+		await closeSandboxApp(app, sandbox);
+		throw error;
+	}
+}
+
+/** The processes started on the sandbox's userData folder, and no others. */
+function processesOn(sandbox: Sandbox): number[] {
+	const flag = `--user-data-dir=${sandbox.userDataDir}`;
+	return execFileSync("ps", ["-Ao", "pid=,command="], { encoding: "utf8" })
+		.split("\n")
+		.filter((line) => `${line} `.includes(`${flag} `))
+		.map((line) => Number.parseInt(line, 10));
+}
+
+/**
+ * Closes the app and leaves none of its processes behind. On a busy machine
+ * `app.close()` can take long, and a killed app leaves helpers that keep the
+ * test worker from ending.
+ */
+export async function closeSandboxApp(
+	app: ElectronApplication,
+	sandbox: Sandbox,
+): Promise<void> {
+	const main = app.process();
+	let timer: NodeJS.Timeout | undefined;
+	try {
+		await Promise.race([
+			app.close(),
+			new Promise<void>((done) => (timer = setTimeout(done, 30_000))),
+		]);
+	} finally {
+		clearTimeout(timer);
+		if (main.exitCode === null && main.signalCode === null) {
+			main.kill("SIGKILL");
+		}
+		await expect
+			.poll(() => {
+				const left = processesOn(sandbox);
+				for (const pid of left) {
+					try {
+						process.kill(pid, "SIGKILL");
+					} catch {
+						// It ended by itself in between.
+					}
+				}
+				return left;
+			})
+			.toEqual([]);
+	}
 }
 
 export const worktreeNav = (page: Page) =>
@@ -193,7 +273,7 @@ export async function addShell(page: Page): Promise<string> {
 }
 
 /** Waits for the shell's prompt: a line typed earlier would be drawn twice. */
-async function shows(page: Page, id: string, text: string | RegExp) {
+export async function shows(page: Page, id: string, text: string | RegExp) {
 	const tree = page.locator(
 		`.shell-terminal-pane[data-terminal-session-id="${id}"] .xterm-accessibility-tree`,
 	);
@@ -228,19 +308,21 @@ const sendInput = (page: Page, id: string, data: string) =>
 		[id, data],
 	);
 
-const typed: string[] = [];
 const AGENT_COMMAND = /^\s*(claude|codex|whisper)(\s|$)/;
 
 export async function typeLine(page: Page, id: string, line: string) {
 	if (AGENT_COMMAND.test(line)) {
 		throw new Error(`a test must not run ${line}`);
 	}
-	typed.push(line);
 	await sendInput(page, id, `${line}\r`);
 }
 
-export const typedAgentCommands = () =>
-	typed.filter((line) => AGENT_COMMAND.test(line));
+/** Returns once the shell has run a command of its own in the terminal. */
+export async function shellAnswers(page: Page, id: string) {
+	// The typed line does not itself hold the text that is waited for.
+	await typeLine(page, id, " echo shell-$((40 + 2))");
+	await shows(page, id, "shell-42");
+}
 
 export const pressEnter = (page: Page, id: string) => sendInput(page, id, "\r");
 

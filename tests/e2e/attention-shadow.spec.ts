@@ -15,7 +15,6 @@ import { randomUUID } from "node:crypto";
 import { basename, join } from "node:path";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { createSecondTestRepo } from "./fixtures/create-second-test-repo";
-import { closeApp } from "./fixtures/close-app";
 import { setUpWhisperStub } from "./fixtures/whisper-stub";
 import {
 	addShell,
@@ -23,6 +22,7 @@ import {
 	candidateBecomes,
 	candidates,
 	captures,
+	closeSandboxApp,
 	createSandbox,
 	launchApp,
 	loadRepo,
@@ -31,9 +31,9 @@ import {
 	registerConversation,
 	reportStatus,
 	type Sandbox,
+	shellAnswers,
 	shellReady,
 	startFake,
-	typedAgentCommands,
 	worktreeButton,
 	worktreeCard,
 	worktreeNav,
@@ -59,16 +59,25 @@ const CLAUDE_FOOTER = "shift+tab to cycle";
 
 let app: ElectronApplication | undefined;
 let page: Page;
+let running: Sandbox;
+const sandboxes: Sandbox[] = [];
 const cleanups: (() => void)[] = [];
+
+async function close() {
+	const closing = app;
+	app = undefined;
+	if (closing) await closeSandboxApp(closing, running);
+}
 
 test.afterEach(async () => {
 	try {
-		await closeApp(app);
+		await close();
+		// Neither the app nor its shells ran a CLI they found by name.
+		expect(sandboxes.flatMap((sandbox) => sandbox.agentStarts())).toEqual([]);
 	} finally {
-		app = undefined;
+		sandboxes.length = 0;
 		for (const cleanup of cleanups.splice(0)) cleanup();
 	}
-	expect(typedAgentCommands()).toEqual([]);
 });
 
 test.describe.configure({ timeout: 180_000 });
@@ -81,10 +90,12 @@ function setUp(options: Parameters<typeof createSandbox>[0]): {
 	cleanups.push(repo.cleanup);
 	const sandbox = createSandbox(options);
 	cleanups.push(sandbox.remove);
+	sandboxes.push(sandbox);
 	return { repo, sandbox };
 }
 
 async function launch(sandbox: Sandbox, repo: TestRepo) {
+	running = sandbox;
 	({ app, page } = await launchApp(sandbox, repo.repoPath));
 }
 
@@ -203,6 +214,18 @@ async function checkpoint(expected: {
 	return seen!;
 }
 
+/**
+ * The sidebar after a window in which a verdict of the candidate, had it reached
+ * the app, would have shown. Nothing can be waited for here: the claim is that
+ * nothing changes.
+ */
+async function unchanged() {
+	await page.waitForTimeout(3_000);
+	const reading = await sidebar();
+	expect(reading.attention).toBe("ready");
+	return reading;
+}
+
 async function sidebarScript(shadow: boolean) {
 	const { repo, sandbox } = setUp({ shadow });
 	await launch(sandbox, repo);
@@ -212,13 +235,10 @@ async function sidebarScript(shadow: boolean) {
 
 	await startFake(page, sandbox, id, {
 		provider: "claude",
-		screens: [claude.idle, claude.waiting],
+		screens: [claude.idle, claude.waiting, claude.working],
 	});
 	// Output of a worktree on show raises no attention.
 	await lookAway(page, id, "feature-a", CLAUDE_FOOTER);
-	seen.push(
-		await checkpoint({ attention: "quiet", state: "quiet", task: null }),
-	);
 	// The app's own patterns raise this wait, from the dialog's text.
 	await advance(page, sandbox, id, claude.waiting);
 	seen.push(
@@ -246,15 +266,21 @@ async function sidebarScript(shadow: boolean) {
 		}),
 	);
 
+	// The candidate speaks a while after the screen it reads, so the sidebar is
+	// compared again once it has, for a wait and then for work.
 	if (shadow) await candidateBecomes(sandbox, id, "explicit-waiting");
+	seen.push(await unchanged());
+	await advance(page, sandbox, id, claude.working);
+	if (shadow) await candidateBecomes(sandbox, id, "working");
+	seen.push(await unchanged());
+
 	const captured = [
 		sandbox.captureDir,
 		join(sandbox.userDataDir, "attention-eval"),
 	].filter((dir) => existsSync(dir));
 	expect(captured).toEqual(shadow ? [sandbox.captureDir] : []);
 
-	await closeApp(app);
-	app = undefined;
+	await close();
 	return seen;
 }
 
@@ -428,7 +454,7 @@ test("an app restart starts clean", async () => {
 		screens: [claude.waiting],
 	});
 	await candidateBecomes(sandbox, before, "explicit-waiting");
-	await closeApp(app);
+	await close();
 	const oldRecords = candidates(sandbox, before);
 
 	await launch(sandbox, repo);
@@ -464,7 +490,7 @@ test("leaving to the shell withdraws the wait", async () => {
 		await advance(page, sandbox, id, screens.exited);
 		await candidateBecomes(sandbox, id, "unknown");
 		await advance(page, sandbox, id, "left");
-		await shellReady(page);
+		await shellAnswers(page, id);
 		// By the rule for an exit, not by the screen going unread for long.
 		await expect
 			.poll(() => candidates(sandbox, id).at(-1))
