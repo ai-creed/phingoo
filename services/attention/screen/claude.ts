@@ -201,7 +201,8 @@ type OptionList = {
 	text: number;
 	first: number;
 	last: number;
-	/** Whether the options are numbered and go on below the selected one. */
+	isNumbered: boolean;
+	/** Whether options follow the selected one. */
 	goesOn: boolean;
 	/** Whether the selected option is the only one on the screen. */
 	isOne: boolean;
@@ -250,7 +251,8 @@ function optionsAround(
 		text: own.text,
 		first: Math.min(...rows),
 		last,
-		goesOn: own.number > 0 && last > marks[0],
+		isNumbered: !Number.isNaN(own.number),
+		goesOn: last > marks[0],
 		isOne: rows.length === 1,
 	};
 }
@@ -276,11 +278,13 @@ function ownerOf(
 
 /**
  * The live dialog at the bottom of the screen, if there is one. The cursor is on
- * an option of its list. Claude parks it right on the mark, where nobody can type,
- * so any list of two or more options is whole then. Else a prompt could stand
- * below a quoted list and even have the number that comes next: then another
- * numbered option follows the selected one, or the key hint in line with its mark.
- * A single option always needs that hint. Marks elsewhere say nothing.
+ * an option of its list. Below the list stands the key hint, in line with the
+ * mark. Without that hint two or more numbered options are a list too, unless the
+ * selected one can be a prompt below a quoted list, with the number that comes
+ * next. It is none with the cursor right on the mark, where Claude parks it, with
+ * another option below it, or with a further line of the dialog in line with it.
+ * Without numbers it can be a panel that the user opened. Marks elsewhere say
+ * nothing.
  *
  * How far in the mark stands says what else the list could be:
  * - in column 0 a draft, whose further lines are indented, so there a number below
@@ -308,9 +312,10 @@ function findDialog(
 	const list = optionsAround(lines, row, floor, end);
 	const owner = list && ownerOf(lines, list.first, floor);
 	if (list && owner !== "reply") {
-		const { mark, text, last, goesOn, isOne } = list;
+		const { mark, text, last, isNumbered, goesOn, isOne } = list;
 		const inLine = (l: string) => indentOf(l) === mark;
-		const below = lines.slice(last + 1, end + 1).filter((l) => l.trim());
+		const rest = lines.slice(last + 1, end + 1);
+		const below = rest.filter((l) => l.trim());
 		const hint = below.findIndex((l) => inLine(l) && DIALOG_HINT.test(l));
 		const heading = lines.slice(top, list.first).filter(inLine);
 		const onboarding =
@@ -327,12 +332,17 @@ function findDialog(
 					hasSpinner([l]) ||
 					(RULE_LINE.test(l) && i === below.length - 1),
 			);
+		// Text that a prompt wraps has no blank line above it.
+		const gap = rest.findIndex((l) => !l.trim());
+		const isFramed =
+			gap >= 0 &&
+			rest.slice(gap).some((l) => l.trim() && inLine(l) && !RULE_LINE.test(l));
 		const isWhole = isOne
 			? hint >= 0 && below.slice(0, hint).every((l) => indentOf(l) > text)
 			: hint >= 0 ||
-				isParked ||
 				(mark > 0 && onboarding) ||
-				(goesOn && (mark > 0 || isRuled));
+				(isNumbered &&
+					(isParked || isFramed || (goesOn && (mark > 0 || isRuled))));
 		const isUnder =
 			(cursor?.row ?? end) >= last && below.every((l) => DIALOG_HINT.test(l));
 		const isPlaced = onOption

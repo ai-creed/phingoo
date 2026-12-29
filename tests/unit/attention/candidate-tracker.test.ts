@@ -269,6 +269,58 @@ describe("CandidateTracker waits", () => {
 		}
 	});
 
+	it.each([
+		[
+			"background tasks",
+			[
+				" Background tasks",
+				" 2 active shells",
+				"",
+				" ❯ npm run dev (running)",
+				"   npm test (running)",
+				"",
+				" ↑/↓ to select · Enter to view · x to stop · Esc to close",
+			],
+		],
+		[
+			"MCP servers",
+			[
+				" Manage MCP servers",
+				" 2 servers",
+				"",
+				" ❯ github · connected",
+				"   linear · failed",
+			],
+		],
+		[
+			"sessions",
+			[
+				" Resume session",
+				"",
+				" ❯ Fix the login test",
+				"   2 hours ago · 14 messages",
+				"",
+				"   Add a dark theme",
+				"   yesterday · 80 messages",
+				"",
+				" Type to search",
+			],
+		],
+	])("Claude: a panel of %s is no wait, whenever it is opened", (_, panel) => {
+		const lines = ["● Working on it.", "", "─".repeat(120), ...panel];
+		const cursorRow = lines.findIndex((line) => line.includes("❯"));
+		const opened = { ...BLANK, lines, cursorRow, cursorCol: 1 };
+		for (const before of [[], [WORKING], [IDLE], [WORKING, IDLE]]) {
+			const h = harness("claude");
+			for (const screen of before) h.paint(screen.claude);
+			h.paint(opened);
+			h.clock.advanceTo(h.clock.now() + 60_000);
+			const states = h.verdicts.map((v) => v.state);
+			expect(states).not.toContain("explicit-waiting");
+			expect(h.tracker.current().state).toBe("unknown");
+		}
+	});
+
 	it("a start-up dialog opens no turn", () => {
 		const h = harness("claude");
 		expect(h.paint(UNNAMED_DIALOG)).toMatchObject({

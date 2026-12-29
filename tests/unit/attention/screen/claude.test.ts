@@ -809,12 +809,15 @@ describe("claudeReader", () => {
 			/^\s*(?:❯\s*)?\d\./.test(line)
 				? [line, "     when the table grows to a size of", "     > 10 GB"]
 				: [line];
-		for (const form of [
-			flush,
+		const withoutHint = [
 			flush.filter((line) => !KEY_HINT.test(line)),
 			flush.slice(0, lastOption + 1),
-			flush.flatMap(wrapped),
 			flush.slice(0, lastOption + 1).flatMap(wrapped),
+		];
+		for (const form of [
+			flush,
+			flush.flatMap(wrapped),
+			...(dialog === TRUST ? [] : withoutHint),
 		]) {
 			for (const by of [0, 1, 2, 3]) {
 				const options = eachSelected(indented(form, by));
@@ -843,6 +846,63 @@ describe("claudeReader", () => {
 						expect(read([], from), `${from} cut, ${at}`).toMatch(
 							/waiting|menu/,
 						);
+				}
+			}
+		}
+	});
+
+	it("a list without numbers and without its key hint is not a wait, wherever on it the cursor is", () => {
+		const rule = "─".repeat(80);
+		const withoutHint = TRUST.slice(0, 4);
+		for (const list of [
+			withoutHint,
+			[...withoutHint, "", "↑/↓ to select · x to stop · Esc to close"],
+			["> The old dialog asked:", "  whether to go on"],
+		]) {
+			for (const by of [0, 1, 2, 3]) {
+				const row = list.findIndex((line) => /^[❯>]/.test(line));
+				for (const above of [[], [rule]]) {
+					// A quotation right under a rule can also pass for an input box.
+					if (row === 0 && above.length > 0) continue;
+					const lines = [...above, ...indented(list, by)];
+					for (const col of [by, by + 2, by + 9]) {
+						const frame = boxless(lines, above.length + row);
+						const { state } = claudeReader.read({ ...frame, cursorCol: col });
+						expect(state, `${col} on\n${lines.join("\n")}`).toBe("unknown");
+					}
+				}
+			}
+		}
+	});
+
+	it("a plan is a wait with the cursor in the text of its last option, as long as it goes on below", () => {
+		const rule = "─".repeat(80);
+		const option = "❯ 3. Tell Claude what to change";
+		const typed = "❯ 3. Keep the old name of the table";
+		for (const text of [[option], [typed], [typed, "     and its index"]]) {
+			for (const by of [0, 1, 2, 3]) {
+				const head = [
+					...PLAN.slice(0, 4),
+					"  1. Yes, and auto-accept edits",
+					"  2. Yes, manually approve edits",
+				];
+				const own = indented([...head, ...text], by);
+				const rest = indented(PLAN.slice(7), by);
+				const row = head.length;
+				const read = (lines: readonly string[], cursorCol: number) =>
+					claudeReader.read({ ...boxless(lines, row + 1), cursorCol }).state;
+				for (const col of [by + 2, by + 5, by + text[0].length]) {
+					const at = `${by} in, column ${col} of ${text.join(" / ")}`;
+					expect(read([rule, ...own, ...rest], col), at).toBe("waiting");
+					// Without its own lines below, it is a prompt under a quoted list.
+					for (const other of [
+						[],
+						["", rule],
+						["and the rest"],
+						["", "", `${" ".repeat(by + 1)}and other text`],
+					]) {
+						expect(read([rule, ...own, ...other], col), at).toBe("unknown");
+					}
 				}
 			}
 		}
