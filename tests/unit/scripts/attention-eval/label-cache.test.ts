@@ -522,6 +522,7 @@ describe("history score with labels", () => {
 				{ reply: "The session status page is fixed.", report: "ready" },
 				{ reply: "z".repeat(MAX_EXCERPT_CHARS), report: "waiting" },
 				{ reply: `[request]\n\n${ASKS}` },
+				{ reply: `${DONE} It wrote {"cursorRow":3}.`, report: "ready" },
 			],
 			[{ reply: "The session status page is fixed.", report: "ready" }],
 		);
@@ -535,26 +536,26 @@ describe("history score with labels", () => {
 
 		// Refusals are counted beyond the draw too.
 		expect(tableOf(early.input)?.rows[0]).toEqual([
-			...["claude", "all", "all", 6, 1, 4, 1, 1, 1, 1],
+			...["claude", "all", "all", 7, 1, 5, 1, 1, 1, 1, 1],
 		]);
 		const table = tableOf(input);
 		expect(table?.columns).toEqual([
 			...["CLI", "Split by", "Value", "Replies", "Labelled", "Refused"],
-			...["Length", "Status mention", "State word", "Other"],
+			...["Length", "Recording", "Status mention", "State word", "Other"],
 		]);
 		expect(table?.rows).toEqual([
-			["claude", "all", "all", 6, 2, 4, 1, 1, 1, 1],
-			["claude", "self-report", "waiting", 2, 1, 1, 1, 0, 0, 0],
-			["claude", "self-report", "ready", 3, 1, 2, 0, 1, 1, 0],
-			["claude", "self-report", "no report", 1, 0, 1, 0, 0, 0, 1],
-			["claude", "verdict", "waiting", 2, 1, 1, 0, 0, 0, 1],
-			["claude", "verdict", "ready", 3, 1, 2, 0, 1, 1, 0],
-			["claude", "verdict", "unknown", 1, 0, 1, 1, 0, 0, 0],
+			["claude", "all", "all", 7, 2, 5, 1, 1, 1, 1, 1],
+			["claude", "self-report", "waiting", 2, 1, 1, 1, 0, 0, 0, 0],
+			["claude", "self-report", "ready", 4, 1, 3, 0, 1, 1, 1, 0],
+			["claude", "self-report", "no report", 1, 0, 1, 0, 0, 0, 0, 1],
+			["claude", "verdict", "waiting", 2, 1, 1, 0, 0, 0, 0, 1],
+			["claude", "verdict", "ready", 4, 1, 3, 0, 1, 1, 1, 0],
+			["claude", "verdict", "unknown", 1, 0, 1, 1, 0, 0, 0, 0],
 		]);
 		expect(input.limitations.join("\n")).toMatch(
 			/refused .*never sent, so the model rows leave them out/,
 		);
-		expect(markdown).toContain("| claude | blinding | 4 |");
+		expect(markdown).toContain("| claude | blinding | 5 |");
 		expect((await score(false)).markdown).not.toMatch(/refused/i);
 	});
 

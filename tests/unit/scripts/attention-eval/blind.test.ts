@@ -1,3 +1,6 @@
+// @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -158,8 +161,53 @@ describe("blindExcerpt", () => {
 		"The intent is clear. Ready when you are.",
 		"I set the status page to the ready template.",
 		"Each candidate waits for an interview.",
+		"I added cursorRow and altScreen to the frame type.",
+		"cursorRow: number; altScreen: boolean; lines: string[]",
+		'{"type":"report","name":"a zebra"}',
+		"The type is snapshot now. The events are kept.",
+		'The lines: [1, 2] and ["a", "b"].',
+		'[1, "a", "b"]',
+		"The capability is not ready yet.",
+		"This capability waits for the working group.",
 	])("sends a text that only uses such words: %j", (text) => {
 		expect(excerptOf(text, text)).toContain(text);
+	});
+
+	it("names recorded data as the cause, and cuts none of it out", () => {
+		// Its state alone would have it cut out as a status report.
+		const verdict = '{"type":"candidate","ts":17,"state":"ready"}';
+
+		expect(
+			blindExcerpt(example("Do it.", `Done.\n${verdict}\nWhich pen?`)),
+		).toEqual({ ok: false, cause: "recording" });
+	});
+
+	it("cuts out every rule name of the detector", () => {
+		const root = resolve(__dirname, "../../../../services/attention");
+		const rules = new Set<string>();
+		for (const file of readdirSync(root, { recursive: true }) as string[]) {
+			if (!file.endsWith(".ts")) continue;
+			const source = readFileSync(join(root, file), "utf8");
+			for (const [, name] of source.matchAll(
+				/"([a-z]+(?:-[a-z]+)*\.[a-z-]+)"/g,
+			))
+				rules.add(name);
+		}
+		// The only such name that is a file's.
+		rules.delete("writer.lock");
+
+		expect(rules.size).toBeGreaterThan(35);
+		for (const rule of rules)
+			expect(excerptOf("Do it.", `Done: ${rule}!`), rule).toContain("Done: !");
+	});
+
+	it("looks for recorded data without slowing down", () => {
+		const started = performance.now();
+
+		for (const unit of ["\\", "[1", "lines: ", "type\\\\\\", "[ \\n", "ts:\\n"])
+			blindExcerpt(example("Do it.", unit.repeat(59_000 / unit.length)));
+
+		expect(performance.now() - started).toBeLessThan(900);
 	});
 
 	const trace = '{"state": "ready"}';

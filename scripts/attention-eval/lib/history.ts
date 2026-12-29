@@ -952,7 +952,7 @@ export async function historyScore(o: {
 				: [
 						"Model labels are one model's reading of a request and its final reply, not verified truth. It sees no earlier turns.",
 						"Model labels and self-reports are scored apart and never merged.",
-						"Replies refused for naming a status or a state, or for their length or form, are never sent, so the model rows leave them out. What those rows cover is not a random part of the side: see Refused and labelled replies.",
+						"Replies refused for naming a status or a state, for holding recorded data, or for their length or form, are never sent, so the model rows leave them out. What those rows cover is not a random part of the side: see Refused and labelled replies.",
 					]),
 		],
 		labellingTokens,
@@ -977,8 +977,10 @@ export async function historyScore(o: {
 							note: "Every reply of the side is counted, drawn or not: whether it is refused does not depend on the draw. Where the refused split differently from the labelled, the model rows do not speak for the whole side.",
 							columns: [
 								...["CLI", "Split by", "Value", "Replies", "Labelled"],
-								...["Refused", "Length", "Status mention", "State word"],
-								"Other",
+								"Refused",
+								...REFUSAL_CAUSES.map(
+									(cause) => cause[0].toUpperCase() + cause.slice(1),
+								),
 							],
 							rows: refusedRows,
 						},

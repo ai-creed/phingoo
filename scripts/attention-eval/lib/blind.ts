@@ -9,6 +9,7 @@ export const MAX_EXCERPT_CHARS = 60_000;
 /** Why an example is refused; the first that applies counts. */
 export const REFUSAL_CAUSES = [
 	"length",
+	"recording",
 	"status mention",
 	"state word",
 	"other",
@@ -34,10 +35,44 @@ const STATE_WORD = new RegExp(
 	].join(GAP),
 	"i",
 );
+/** The same for what our reports say of an example, which can also be a stage. */
+const CAPABILITY = new RegExp(
+	`capability(?![a-z])${GAP}(?:(?:explicit|conversational)[-_ ])?(?:active|waiting|ready|failed|unknown|uncertain|working|turn[-_ ]end)(?![a-z])`,
+	"i",
+);
+
+// JSON also comes pretty-printed, as code, or escaped once more for each text
+// that it was put into.
+const SPACE = "(?:\\s|\\\\{1,8}[nrt]){0,200}";
+const MARK = "\\\\{0,8}[\"'`]";
+const value = (names: string, values: string) =>
+	new RegExp(
+		`(?<![A-Za-z0-9_])(?:${names})(?:${MARK})?${SPACE}[:=]${SPACE}${values}`,
+	);
+const RECORD_TYPE = value(
+	"type",
+	`(?:${MARK})?(?:candidate|report|shown|snapshot|gap|dropped)(?![A-Za-z0-9_-])`,
+);
+const RECORD_TIME = value("ts", "\\d");
+/** A captured screen, and an event line of a terminal recording. */
+const SCREEN = [
+	value("cursorRow|cursorCol", "\\d"),
+	value("altScreen", "(?:true|false)"),
+	value("lines", `\\[${SPACE}${MARK}`),
+	new RegExp(
+		`\\[${SPACE}\\d{1,12}(?:\\.\\d{1,20})?${SPACE},${SPACE}${MARK}[oirmx]${MARK}${SPACE},${SPACE}${MARK}`,
+	),
+];
+
+/** Whether a text holds a record of the shadow's capture or a recorded screen. */
+const isRecorded = (text: string) =>
+	(RECORD_TYPE.test(text) && RECORD_TIME.test(text)) ||
+	SCREEN.some((pattern) => pattern.test(text));
+
 /** The status tool's name, or words built from it. */
 const STATUS_MENTION = /session[\s_-]*status/i;
 const DETECTOR_WORDS =
-	/\b(?:intent\.[a-z-]+|claude\.(?:api-error|background-agent|dialog|exited|idle-prompt|permission-behind-popup|popup|press-enter|spinner-behind-popup|spinner|unidentified-dialog|user-menu)|codex\.(?:approval|config-error|error-cell|exited|footer-interrupt|idle-composer|prompt-pending|question|reconnecting|startup-dialog|status-line-truncated|status-line|title-spinner|unread-dialog|user-menu|waiting-for-startup)|terminal\.exit|(?:explicit|conversational)[-_ ]waiting)\b|\bverdict\s*[=:]\s*[a-z-]+/gi;
+	/\b(?:intent\.[a-z-]+|claude\.(?:api-error|background-agent|dialog|exited|idle-prompt|permission-behind-popup|popup|press-enter|spinner-behind-popup|spinner|unidentified-dialog|user-menu)|codex\.(?:approval|config-error|error-cell|exited|footer-interrupt|idle-composer|prompt-pending|question|reconnecting|startup-dialog|status-line-truncated|status-line|title-spinner|unread-dialog|user-menu|waiting-for-startup)|conversation\.rebound|reply\.api-error|terminal\.exit|tracking\.ended|turn-end\.unverified|(?:explicit|conversational)[-_ ]waiting)\b|\bverdict\s*[=:]\s*[a-z-]+/gi;
 /** A line that would pass for the start of a part of the excerpt. */
 const SECTION_LINE = /^[ \t]*\[(?:request|final reply)\][ \t]*$/im;
 /** An `@` the CLI could read as a mention; one inside an address stays. */
@@ -94,7 +129,9 @@ function dropDetectorWords(text: string): string {
 function causeIn(texts: readonly string[]): RefusalCause | null {
 	const any = (pattern: RegExp) => texts.some((text) => pattern.test(text));
 	if (any(STATUS_MENTION)) return "status mention";
-	if (any(STATE_PAIR) || any(STATE_WORD)) return "state word";
+	if (any(STATE_PAIR) || any(STATE_WORD) || any(CAPABILITY)) {
+		return "state word";
+	}
 	// The delimiters' own word could close the data block early.
 	if (any(SECTION_LINE) || any(/^$|EXCERPT-DATA/)) return "other";
 	return null;
@@ -106,6 +143,10 @@ export function blindExcerpt(
 	// Refused before any pattern runs over it.
 	if (e.request.length + e.reply.length > MAX_EXCERPT_CHARS) {
 		return { ok: false, cause: "length" };
+	}
+	// Before anything is cut: what a cut leaves of a record is not known as one.
+	if (isRecorded(e.request) || isRecorded(e.reply)) {
+		return { ok: false, cause: "recording" };
 	}
 	const kept = [e.request, e.reply].map(dropReports);
 	const [request, reply] = kept.map(dropDetectorWords);

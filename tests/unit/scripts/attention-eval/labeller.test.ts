@@ -608,6 +608,84 @@ describe("labelExample", () => {
 		},
 	);
 
+	const FRAME = {
+		cols: 80,
+		rows: 24,
+		lines: ["a zebra on the screen"],
+		cursorRow: 3,
+		cursorCol: 0,
+		altScreen: false,
+		title: null,
+	};
+	const SNAPSHOT = {
+		type: "snapshot",
+		ts: 1_773_144_000_000,
+		terminalSessionId: "t",
+		reason: "random",
+		frame: FRAME,
+	};
+	const PREDICTED = {
+		sessionId: "s",
+		turn: 1,
+		capability: "ready",
+		atMs: 5,
+		rule: "intent.completion",
+	};
+	const plain = JSON.stringify;
+	const pretty = (value: unknown) => JSON.stringify(value, null, 2);
+	const escaped = (value: unknown) => plain(plain(value));
+	const { frame: _, ...bare } = SNAPSHOT;
+
+	describe.each(["request", "reply"] as const)(
+		"nothing is sent of an example whose %s holds",
+		(part) => {
+			it.each([
+				["a snapshot", plain(SNAPSHOT)],
+				["a pretty snapshot", pretty(SNAPSHOT)],
+				["an escaped snapshot", escaped(SNAPSHOT)],
+				["an escaped pretty snapshot", plain(pretty(SNAPSHOT))],
+				["a twice escaped snapshot", plain(escaped(SNAPSHOT))],
+				["a fenced snapshot", `\`\`\`json\n${pretty(SNAPSHOT)}\n\`\`\``],
+				["a snapshot as code", "{ type: 'snapshot', ts: 17, frame }"],
+				["a snapshot as a list", "- type: snapshot\n- ts: 17"],
+				["a snapshot with sorted keys", plain({ ts: 17, type: "snapshot" })],
+				["a snapshot cut short", plain(SNAPSHOT).slice(0, 60)],
+				["only the frame", plain(FRAME)],
+				["only the frame's lines", plain({ lines: FRAME.lines })],
+				["only the frame's lines, escaped", escaped({ lines: FRAME.lines })],
+				["only the cursor", plain({ cursorRow: 3 })],
+				["the frame as code", "{ altScreen: true, title: null }"],
+				["a gap", plain({ ...bare, type: "gap", kind: "late-wake" })],
+				["a shown state", plain({ ...bare, type: "shown", source: "x" })],
+				["a count", plain({ type: "dropped", ts: 17, count: 2 })],
+				["a verdict", plain({ ...bare, type: "candidate", state: "ready" })],
+				["a report", plain({ ...bare, type: "report", state: "ready" })],
+				["recorded output", '[1.25, "o", "a zebra\\r\\n"]'],
+				["recorded input", '[0,"i","y"]'],
+				["recorded output, escaped", plain('[1.25,"o","a zebra"]')],
+				["a prediction", plain(PREDICTED)],
+				["a pretty prediction", pretty(PREDICTED)],
+				["an escaped prediction", escaped(PREDICTED)],
+				[
+					"a prediction of work",
+					plain({ ...PREDICTED, capability: "working" }),
+				],
+				["a prediction in words", "capability: explicit-waiting"],
+				["a prediction of an end", "capability=turn-end"],
+				["a prediction in a table", "| capability | ready |"],
+			])("%s", async (_what, text) => {
+				const { outcome, calls } = await label(
+					{},
+					{},
+					{ ...example, [part]: `${example[part]}\n${text}` },
+				);
+
+				expect(outcome).toEqual({ ok: false, reason: "blinding" });
+				expect(calls).toEqual([]);
+			});
+		},
+	);
+
 	it("what is sent holds the request and reply as they were", async () => {
 		const one = {
 			...example,
