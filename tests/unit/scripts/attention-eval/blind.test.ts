@@ -358,22 +358,27 @@ describe("blindExcerpt", () => {
 		...["\\", "[1", "lines: ", "type\\\\\\", "[ \\n", "ts:\\n", "label "],
 		...["[", '["', '{"a":', '["\\"', "[],", '{"state":', "[[1],"],
 		...["['", "{a:", "[a,", "['\\'", "[a", "{a:`"],
-	])("looks through a text of only %j without slowing down", (unit) => {
-		const text = unit.repeat(59_000 / unit.length);
-		const half = text.slice(0, 29_000);
-		const closing = [...half]
-			.reverse()
-			.map((char) => ({ "[": "]", "{": "}" })[char] ?? char)
-			.join("");
-		// The time of this process alone: a busy machine adds none.
-		const before = process.cpuUsage();
+	])(
+		"looks through a text of only %j without slowing down",
+		(unit) => {
+			const text = unit.repeat(59_000 / unit.length);
+			const half = text.slice(0, 29_000);
+			const closing = [...half]
+				.reverse()
+				.map((char) => ({ "[": "]", "{": "}" })[char] ?? char)
+				.join("");
+			const before = process.cpuUsage();
 
-		blindExcerpt(example("Do it.", text));
-		blindExcerpt(example("Do it.", half + closing));
+			blindExcerpt(example("Do it.", text));
+			blindExcerpt(example("Do it.", half + closing));
 
-		const { user, system } = process.cpuUsage(before);
-		expect((user + system) / 1000).toBeLessThan(900);
-	});
+			const { user, system } = process.cpuUsage(before);
+			expect((user + system) / 1000).toBeLessThan(900);
+		},
+		// On a busy machine the clock runs on without this process, so only its
+		// CPU time above can tell whether it slowed down.
+		60_000,
+	);
 
 	const trace = '{"state": "ready"}';
 
