@@ -1048,6 +1048,88 @@ describe("AttentionShadowService shared conversation", () => {
 		await h.advance(500);
 		expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
 	});
+
+	/** T2 names T1's conversation, and the app has not said what runs there. */
+	const NAMED: [string, (h: Shadow) => void][] = [
+		["a registration", (h) => h.register(T2)],
+		["a launch line", (h) => h.service.noteInput(T2, `${RESUME.claude}\n`)],
+	];
+
+	it.each(NAMED)(
+		"%s in an unpublished terminal makes the other one abstain",
+		async (_, name) => {
+			const h = await running();
+			expect(await turn(h)).toMatchObject({ state: "ready" });
+			h.open(T2);
+			name(h);
+			expect(h.latest()).toMatchObject({ rule: "conversation.rebound" });
+			await h.advance(1_000);
+			expect(h.latest()).toMatchObject(DUPLICATE);
+			expect(await turn(h)).toMatchObject(DUPLICATE);
+		},
+	);
+
+	it.each(NAMED)(
+		"an open turn never takes a reply of a terminal that %s named and that left unpublished",
+		async (_, name) => {
+			const h = await running();
+			await h.show(WORKING.claude);
+			h.claude.prompt();
+			h.open(T2);
+			name(h);
+			h.claude.reply(h.claude.prompt(), QUESTION);
+			await h.advance(1_000);
+			h.exit(T2);
+			await h.show(IDLE.claude);
+			expect(h.latest()).toMatchObject(DUPLICATE);
+			expect(await turn(h)).toMatchObject({ state: "ready" });
+		},
+	);
+
+	it.each<[string, (h: Shadow) => void]>([
+		["a fresh start", (h) => h.service.noteInput(T2, "claude\n")],
+		[
+			"a line for another conversation",
+			(h) => h.service.noteInput(T2, `claude --resume ${OTHER_ID}\n`),
+		],
+		["another provider's publication", (h) => h.publish(T2, "codex")],
+		["the terminal's exit", (h) => h.exit(T2)],
+	])("%s ends an unpublished terminal's claim", async (_, end) => {
+		const h = await running();
+		h.open(T2);
+		h.service.noteInput(T2, `${RESUME.claude}\n`);
+		await h.advance(100);
+		expect(await turn(h)).toMatchObject(DUPLICATE);
+		end(h);
+		await h.advance(100);
+		expect(await turn(h)).toMatchObject({ state: "ready" });
+	});
+
+	it("a claim outlasts the tracker of another provider's agent that left", async () => {
+		const h = await running();
+		h.open(T2);
+		h.publish(T2, "codex");
+		await h.show(WORKING.codex, T2);
+		await h.show(EXITED.codex, T2);
+		h.service.noteInput(T2, `${RESUME.claude}\n`);
+		expect(await turn(h)).toMatchObject(DUPLICATE);
+		h.publish(T2, null, { agentDetected: false });
+		expect(await turn(h)).toMatchObject(DUPLICATE);
+		h.publish(T2);
+		expect(await turn(h)).toMatchObject(DUPLICATE);
+		h.exit(T1);
+		expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
+	});
+
+	it("a line for another provider's conversation ends the claim of an agent not seen yet", async () => {
+		const h = await running();
+		h.open(T2);
+		h.publish(T2);
+		h.register(T2);
+		h.service.noteInput(T2, `${RESUME.codex}\n`);
+		await h.advance(100);
+		expect(await turn(h)).toMatchObject({ state: "ready" });
+	});
 });
 
 describe("AttentionShadowService report age", () => {

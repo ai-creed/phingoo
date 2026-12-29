@@ -26,8 +26,16 @@ function sameRef(a: ConversationRef, b: ConversationRef): boolean {
 	return a.provider === b.provider && a.conversationId === b.conversationId;
 }
 
+function keyOf(ref: ConversationRef): string {
+	return `${ref.provider}:${ref.conversationId}`;
+}
+
 export class ConversationBindings {
 	private readonly claims = new Map<string, Claim>();
+	/** By conversation, when two terminals last stopped claiming it. */
+	private readonly sharedUntil = new Map<string, number>();
+
+	constructor(private readonly now: () => number) {}
 
 	claim(i: TerminalInstance, ref: ConversationRef): { changed: boolean } {
 		const held = this.claims.get(i.terminalSessionId);
@@ -38,6 +46,7 @@ export class ConversationBindings {
 		) {
 			return { changed: false };
 		}
+		if (held && !sameRef(held.ref, ref)) this.release(i.terminalSessionId);
 		this.claims.set(i.terminalSessionId, {
 			instance: { ...i },
 			ref: { ...ref },
@@ -46,7 +55,21 @@ export class ConversationBindings {
 	}
 
 	release(terminalSessionId: string): void {
+		const held = this.claims.get(terminalSessionId);
+		if (!held) return;
+		if (this.claimants(held.ref).length > 1) {
+			this.sharedUntil.set(keyOf(held.ref), this.now());
+		}
 		this.claims.delete(terminalSessionId);
+	}
+
+	/**
+	 * When a turn of `ref` can begin that is its claimant's own, no earlier than
+	 * `from`: one begun while two terminals claimed it may be either's.
+	 */
+	ownFrom(ref: ConversationRef, from: number): number {
+		const until = this.sharedUntil.get(keyOf(ref));
+		return until === undefined ? from : Math.max(from, until + 1);
 	}
 
 	resolve(

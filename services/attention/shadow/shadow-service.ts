@@ -64,7 +64,7 @@ type Terminal = {
 	/** Counted on over the terminal's trackers, so no two turns share a name. */
 	generation: number;
 	lastExitAt: number | null;
-	/** A conversation named before its agent was published. */
+	/** A conversation named, and claimed, before its agent was published. */
 	waiting: ConversationRef | null;
 };
 
@@ -98,16 +98,16 @@ export class AttentionShadowService {
 		random?: () => number;
 	}) {
 		this.store = d.store;
+		const clock = d.clock ?? {
+			now: Date.now,
+			setTimer: (fn, delayMs) => setTimeout(fn, delayMs),
+			clearTimer: (handle) => clearTimeout(handle as NodeJS.Timeout),
+		};
 		this.context = {
 			home: d.home,
-			clock: d.clock ?? {
-				now: Date.now,
-				setTimer: (fn, delayMs) => setTimeout(fn, delayMs),
-				clearTimer: (handle) => clearTimeout(handle as NodeJS.Timeout),
-			},
+			clock,
 			random: d.random ?? Math.random,
-			bindings: new ConversationBindings(),
-			sharedUntil: new Map(),
+			bindings: new ConversationBindings(() => clock.now()),
 			usedCalls: new Set(),
 			mirrorOf: (id) => this.source?.getMirror(id),
 			append: (record) => this.append(record),
@@ -130,7 +130,10 @@ export class AttentionShadowService {
 
 	noteTerminalExit(id: string): void {
 		this.safely(() => {
-			this.terminals.get(id)?.agent?.end();
+			const terminal = this.terminals.get(id);
+			if (!terminal) return;
+			terminal.agent?.end();
+			this.dropWaiting(id, terminal);
 			this.terminals.delete(id);
 		});
 	}
@@ -160,16 +163,17 @@ export class AttentionShadowService {
 			const line = ONE_LINE.exec(data)?.[1];
 			const program = line && /^\s*(\S+)/.exec(line)?.[1];
 			if (program !== "claude" && program !== "codex") return;
-			if (!this.running(id)) return;
+			const listed = this.running(id);
+			if (!listed) return;
 			const terminal = this.terminal(id);
 			// Typed to a running agent, it is a message and not a command.
 			if (terminal.agent?.running) return;
 			if (terminal.agent?.provider === program) terminal.agent.noteLaunch();
 			const ref = parseResumeForm(line as string);
 			if (ref) {
-				this.offer(terminal, ref);
+				this.offer(terminal, listed, ref);
 			} else {
-				terminal.waiting = null;
+				this.dropWaiting(id, terminal);
 				terminal.agent?.unclaim();
 			}
 		});
@@ -186,7 +190,7 @@ export class AttentionShadowService {
 			const { agent } = terminal;
 			if (agent && !agent.exited && agent.provider !== ref.provider) return;
 			if (agent?.provider === ref.provider) agent.noteLaunch();
-			this.offer(terminal, ref);
+			this.offer(terminal, listed, ref);
 		});
 	}
 
@@ -283,29 +287,53 @@ export class AttentionShadowService {
 			generation: terminal.generation,
 			onExit: (since) => {
 				terminal.lastExitAt = since;
-				terminal.waiting = null;
+				this.dropWaiting(listed.id, terminal);
 			},
 		});
 		terminal.agent = agent;
 		terminal.hadAgent = true;
 		const { waiting } = terminal;
-		terminal.waiting = null;
-		if (waiting?.provider === provider) this.bind(agent, waiting);
+		if (waiting?.provider === provider) this.offer(terminal, listed, waiting);
+		else this.dropWaiting(listed.id, terminal);
 		// The screen may already show something, and stay as it is.
 		agent.sampleWhenParsed();
 	}
 
 	/** Binds now if the terminal's agent is that provider's, else keeps it. */
-	private offer(terminal: Terminal, ref: ConversationRef): void {
-		if (terminal.agent?.provider === ref.provider) {
-			this.bind(terminal.agent, ref);
-		} else {
-			terminal.waiting = ref;
+	private offer(
+		terminal: Terminal,
+		listed: ListedTerminal,
+		ref: ConversationRef,
+	): void {
+		const { agent } = terminal;
+		if (agent?.provider === ref.provider) {
+			terminal.waiting = null;
+			if (agent.claim(ref)) this.withdrawIfShared(ref);
+			return;
 		}
+		agent?.unclaim();
+		terminal.waiting = ref;
+		// Claimed at once: its agent can finish a turn before it is published.
+		this.context.bindings.claim(
+			{
+				workspaceId: listed.workspaceId,
+				worktreeId: listed.worktreeId,
+				terminalSessionId: listed.id,
+				provider: ref.provider,
+				generation: terminal.generation,
+			},
+			ref,
+		);
+		this.withdrawIfShared(ref);
 	}
 
-	private bind(agent: ShadowAgent, ref: ConversationRef): void {
-		if (!agent.claim(ref)) return;
+	private dropWaiting(id: string, terminal: Terminal): void {
+		if (!terminal.waiting) return;
+		terminal.waiting = null;
+		this.context.bindings.release(id);
+	}
+
+	private withdrawIfShared(ref: ConversationRef): void {
 		const claimants = this.context.bindings.claimants(ref);
 		if (claimants.length < 2) return;
 		for (const id of claimants) {

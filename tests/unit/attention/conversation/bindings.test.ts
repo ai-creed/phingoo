@@ -25,7 +25,7 @@ const NONE = { ok: false, reason: "none" };
 
 describe("ConversationBindings", () => {
 	it("a claim resolves only for its own workspace, worktree, terminal, provider and generation", () => {
-		const bindings = new ConversationBindings();
+		const bindings = new ConversationBindings(() => 0);
 		expect(bindings.claim(instance(), REF)).toEqual({ changed: true });
 
 		expect(bindings.resolve(instance())).toEqual({ ok: true, ref: REF });
@@ -41,7 +41,7 @@ describe("ConversationBindings", () => {
 	});
 
 	it("reports a change only when the ref or instance differs", () => {
-		const bindings = new ConversationBindings();
+		const bindings = new ConversationBindings(() => 0);
 		bindings.claim(instance(), REF);
 
 		expect(bindings.claim(instance(), REF)).toEqual({ changed: false });
@@ -51,7 +51,7 @@ describe("ConversationBindings", () => {
 	});
 
 	it("a newer generation replaces the older claim and not the reverse", () => {
-		const bindings = new ConversationBindings();
+		const bindings = new ConversationBindings(() => 0);
 		bindings.claim(instance(), REF);
 		const newer = instance({ generation: 3 });
 
@@ -62,7 +62,7 @@ describe("ConversationBindings", () => {
 	});
 
 	it("release removes whatever the terminal held", () => {
-		const bindings = new ConversationBindings();
+		const bindings = new ConversationBindings(() => 0);
 		bindings.claim(instance(), REF);
 		bindings.release("s1");
 
@@ -71,7 +71,7 @@ describe("ConversationBindings", () => {
 	});
 
 	it("a duplicate claim makes both abstain", () => {
-		const bindings = new ConversationBindings();
+		const bindings = new ConversationBindings(() => 0);
 		const second = instance({ terminalSessionId: "s2", worktreeId: "t2" });
 		bindings.claim(instance(), REF);
 		bindings.claim(second, REF);
@@ -85,8 +85,29 @@ describe("ConversationBindings", () => {
 		expect(bindings.resolve(second)).toEqual({ ok: true, ref: REF });
 	});
 
+	it.each<[string, (b: ConversationBindings) => void]>([
+		["is released", (b) => b.release("s2")],
+		[
+			"moves to another conversation",
+			(b) => b.claim(instance({ terminalSessionId: "s2" }), OTHER),
+		],
+	])("a turn begun before a second claim %s is nobody's own", (_, end) => {
+		let at = 100;
+		const bindings = new ConversationBindings(() => at);
+		bindings.claim(instance(), REF);
+		expect(bindings.ownFrom(REF, 50)).toBe(50);
+		bindings.claim(instance({ terminalSessionId: "s2" }), REF);
+		at = 200;
+		end(bindings);
+		at = 300;
+		expect(bindings.ownFrom(REF, 50)).toBe(201);
+		expect(bindings.ownFrom(REF, 250)).toBe(250);
+		expect(bindings.ownFrom({ ...REF, provider: "codex" }, 50)).toBe(50);
+		expect(bindings.ownFrom(OTHER, 50)).toBe(50);
+	});
+
 	it("the same id under two providers is not a duplicate", () => {
-		const bindings = new ConversationBindings();
+		const bindings = new ConversationBindings(() => 0);
 		const codex = instance({ terminalSessionId: "s2", provider: "codex" });
 		const ref: ConversationRef = { ...REF, provider: "codex" };
 		bindings.claim(instance(), REF);
@@ -97,7 +118,7 @@ describe("ConversationBindings", () => {
 	});
 
 	it("ignores a claim for another provider than the terminal runs", () => {
-		const bindings = new ConversationBindings();
+		const bindings = new ConversationBindings(() => 0);
 
 		expect(bindings.claim(instance(), { ...REF, provider: "codex" })).toEqual({
 			changed: false,

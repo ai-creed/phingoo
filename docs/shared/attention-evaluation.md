@@ -239,6 +239,9 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
   until the agent is first seen idle or working, unless its launch was recognized: a `claude` or `codex` line sent whole,
   or a registration. A line typed key by key or an alias is not recognized. A recognized line that starts no agent, such
   as `claude --version`, or a printed screen of an agent idle or working, lets a dialog printed later read as a wait.
+- **A resume line counts from the moment it is sent**, before the app says which agent runs there. If the line fails, the
+  terminal keeps its claim on the conversation, and another terminal holding it reads `unknown` until the first one
+  exits or starts something else.
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
 - **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
   not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form

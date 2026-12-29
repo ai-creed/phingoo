@@ -30,11 +30,6 @@ export type ShadowContext = {
 	clock: AttentionClock;
 	random: () => number;
 	bindings: ConversationBindings;
-	/**
-	 * By conversation id, when two terminals last stopped claiming it. A turn
-	 * begun by then may be either's, so it is neither's.
-	 */
-	sharedUntil: Map<string, number>;
 	/** Status calls that have confirmed a report. */
 	usedCalls: Set<string>;
 	mirrorOf: (terminalSessionId: string) => ShadowMirror | undefined;
@@ -151,15 +146,15 @@ export class ShadowAgent {
 	/** Claims `ref` for this agent; another one while it runs is a rebinding. */
 	claim(ref: ConversationRef): boolean {
 		if (this.ref?.conversationId === ref.conversationId) return false;
-		this.noteShared();
 		if (this.ref && this.running) this.tracker.noteRebound();
 		this.ref = ref;
 		this.context.bindings.claim(this.instance(), ref);
 		return true;
 	}
 
+	/** Leaves alone a claim that the terminal holds for its next agent. */
 	unclaim(): void {
-		this.noteShared();
+		if (!this.ref) return;
 		this.ref = null;
 		this.context.bindings.release(this.identity.terminalSessionId);
 	}
@@ -181,23 +176,25 @@ export class ShadowAgent {
 		atMs: number,
 		after: number | undefined,
 	): Promise<ReportAttribution> {
+		const { bindings } = this.context;
 		const instance = this.instance();
-		const bound = this.context.bindings.resolve(instance);
+		const bound = bindings.resolve(instance);
 		if (!bound.ok) return { kind: "ambiguous", reason: "unbound" };
 		const open = this.tracker.openTurn();
 		if (!open) return { kind: "ambiguous", reason: "no-open-turn" };
 		const { ref } = bound;
 		const result = await this.lookups.find({
 			ref,
-			notBefore: this.ownFrom(ref, open.notBefore),
+			notBefore: bindings.ownFrom(ref, open.notBefore),
 			state,
 			atMs,
 			after,
 			stillBound: () => {
 				if (this.disposed) return false;
-				if (this.ownFrom(ref, open.startedAt) > open.startedAt) return false;
+				if (bindings.ownFrom(ref, open.startedAt) > open.startedAt)
+					return false;
 				if (this.tracker.current().generation !== open.generation) return false;
-				const now = this.context.bindings.resolve(instance);
+				const now = bindings.resolve(instance);
 				return now.ok && now.ref.conversationId === ref.conversationId;
 			},
 		});
@@ -265,27 +262,14 @@ export class ShadowAgent {
 		};
 	}
 
-	/** When this terminal's own turns of `ref` can begin, no earlier than `from`. */
-	private ownFrom(ref: ConversationRef, from: number): number {
-		const until = this.context.sharedUntil.get(ref.conversationId);
-		return until === undefined ? from : Math.max(from, until + 1);
-	}
-
-	/** Called before a claim goes, while the other one can still be counted. */
-	private noteShared(): void {
-		const { bindings, clock, sharedUntil } = this.context;
-		if (this.ref && bindings.claimants(this.ref).length > 1) {
-			sharedUntil.set(this.ref.conversationId, clock.now());
-		}
-	}
-
 	private async readReply(window: TurnWindow): Promise<ReplyEvidence> {
+		const { bindings } = this.context;
 		const instance = this.instance(window.generation);
 		const unusable = (reason: "none" | "duplicate-claim"): ReplyEvidence => ({
 			kind: "unusable",
 			reason: reason === "none" ? "unbound" : reason,
 		});
-		const before = this.context.bindings.resolve(instance);
+		const before = bindings.resolve(instance);
 		if (!before.ok) return unusable(before.reason);
 		const read = (notBefore: number) =>
 			readTurnReply({
@@ -294,7 +278,7 @@ export class ShadowAgent {
 				window: { ...window, notBefore },
 			});
 		let reply = await read(window.notBefore);
-		const from = this.ownFrom(before.ref, window.notBefore);
+		const from = bindings.ownFrom(before.ref, window.notBefore);
 		if (
 			from > window.notBefore &&
 			(reply.kind === "completed" || reply.kind === "failed")
@@ -304,7 +288,7 @@ export class ShadowAgent {
 			if (own.kind === "pending" && own.reason === "writing") reply = own;
 			else if (own.kind !== reply.kind) reply = unusable("duplicate-claim");
 		}
-		const after = this.context.bindings.resolve(instance);
+		const after = bindings.resolve(instance);
 		if (!after.ok) return unusable(after.reason);
 		return after.ref.conversationId === before.ref.conversationId
 			? reply
