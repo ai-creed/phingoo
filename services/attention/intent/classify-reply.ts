@@ -1,4 +1,4 @@
-export const INTENT_RULES_VERSION = 5;
+export const INTENT_RULES_VERSION = 6;
 
 type Verdict = { intent: "waiting" | "ready" | "unknown"; rule: string };
 
@@ -92,20 +92,27 @@ const masked = (quoted: string) =>
 // the words have to touch both marks, and a straight mark, which does not say
 // which end it is, has to end a sentence as well. Between a curly mark and the
 // words may stand bold marks, a bracket, an ellipsis or inline code.
-const CURLY_OVER_LINES = new RegExp(
+// The same holds for a quotation longer than these.
+const LOOSE_LIMIT = 500;
+const LOOSE_SINGLE_LIMIT = 200;
+const CURLY_QUOTATION = new RegExp(
 	[
 		`“(?=(?:(?:…|\\.{3}) ?)?[^\\s"'“”‘’)\\].,;:!?]{0,4}(?:[\\p{L}\\p{N}]| ${QUOTE}))`,
-		"[^“”\\v]{0,500}",
+		"[^“”\\v]*",
 		`(?<=(?:[^\\s\\p{N}"'‘*_([]|${QUOTE} )[*_]{0,3})”`,
 	].join(""),
 	"gu",
 );
-const QUOTATION =
-	/"[^"\n]{0,500}"|(?<![\p{L}\p{N}])"(?=[\p{L}\p{N}])[^"]{0,500}(?<=[.?!…])"(?![\p{L}\p{N}])/gu;
-const SINGLE_QUOTATION =
-	/(?<![\p{L}\p{N}])'(?:(?=\S)[^'\n]{0,200}(?<=\S)|(?=\p{L})[^']{0,200}(?<=[.?!…]))'(?![\p{L}\p{N}])/gu;
+const QUOTATION = new RegExp(
+	`"[^"\\n]{0,${LOOSE_LIMIT}}"|(?<![\\p{L}\\p{N}])"(?=[\\p{L}\\p{N}])[^"]{0,${LOOSE_LIMIT}}(?<=[.?!…])"(?![\\p{L}\\p{N}])`,
+	"gu",
+);
+const SINGLE_QUOTATION = new RegExp(
+	`(?<![\\p{L}\\p{N}])'(?:(?=\\S)[^'\\n]{0,${LOOSE_SINGLE_LIMIT}}(?<=\\S)|(?=\\p{L})[^']{0,${LOOSE_SINGLE_LIMIT}}(?<=[.?!…]))'(?![\\p{L}\\p{N}])`,
+	"gu",
+);
 
-/** Each block's text without inline code and curly quotations over lines. */
+/** Each block's text without inline code and long or wrapped curly quotations. */
 function unquoted(blocks: Block[]): string[] {
 	return blocks
 		.map(({ lines, removed }) =>
@@ -114,10 +121,110 @@ function unquoted(blocks: Block[]): string[] {
 				: lines.join("\n").split(NEW_ITEM).map(stripInlineCode).join("\n"),
 		)
 		.join(PARAGRAPH)
-		.replace(CURLY_OVER_LINES, (quoted) =>
-			/[\n\f]/.test(quoted) ? masked(quoted) : quoted,
+		.replace(CURLY_QUOTATION, (quoted) =>
+			quoted.length > LOOSE_LIMIT + 2 || /[\n\f]/.test(quoted)
+				? masked(quoted)
+				: quoted,
 		)
 		.split(PARAGRAPH);
+}
+
+/** Long quotations whose marks may as well be two strays. */
+type Doubt = {
+	/** Whether they are taken out, or left in as the reply's own words. */
+	hide: boolean;
+	found: boolean;
+};
+
+const longQuotation = (
+	open: string,
+	close: string,
+	limit: number,
+	first: string,
+	/** What the closing mark does not follow, as it would not be one. */
+	never: string,
+) => ({
+	limit,
+	directed: open !== close,
+	// A single mark inside a word is an apostrophe, a double one a stray.
+	marks:
+		open === '"'
+			? /"/g
+			: new RegExp(
+					`(?<![\\p{L}\\p{N}])[${open}${close}]|[${open}${close}](?![\\p{L}\\p{N}])`,
+					"gu",
+				),
+	opens: new RegExp(
+		`(?<![^\\s([{*_—–-])${open}(?=[*_([…]{0,3}${first}| ${QUOTE})`,
+		"uy",
+	),
+	closes: new RegExp(
+		`(?<=(?:[^\\s*_([{${never}]|${QUOTE} )[*_]{0,3})${close}(?![\\p{L}\\p{N}])`,
+		"uy",
+	),
+});
+// Not a left-out letter: "let 'em", "'til noon".
+const FULL_WORD =
+	"(?!(?:em|til|cause|twas|tis|bout|round|n|cos)(?![\\p{L}\\p{N}]))\\p{L}";
+// After a digit a mark can stand for inches or feet.
+const LONG_QUOTATIONS = [
+	longQuotation('"', '"', LOOSE_LIMIT, "[\\p{L}\\p{N}]", "\\p{N}"),
+	longQuotation("'", "'", LOOSE_SINGLE_LIMIT, FULL_WORD, "\\p{N}sS"),
+	longQuotation("‘", "’", LOOSE_SINGLE_LIMIT, FULL_WORD, "\\p{N}sS"),
+];
+// A possessive has its noun behind it, so before a pause it is more likely the
+// end of a quotation, though not surely.
+const MAY_CLOSE_AFTER_S =
+	/(?<=[sS][*_]{0,3})['’](?=[*_]{0,3}(?:[.,;:!?)\]]|[ \t]*(?:\n|$)))/uy;
+
+const holds = (end: RegExp, text: string, at: number) => {
+	end.lastIndex = at;
+	return end.test(text);
+};
+
+/**
+ * Takes out the quotations too long for the loose patterns. That needs every
+ * mark of the text to be plainly one end of a pair, or a stray one would hide
+ * what the reply itself asks. A mark that does not say which end it is has to
+ * end a sentence too, or the quotation is in doubt.
+ */
+function withoutLongQuotations(text: string, doubt: Doubt): string {
+	let rest = text;
+	for (const kind of LONG_QUOTATIONS) {
+		if (rest.length <= kind.limit) break;
+		const pairs: { start: number; end: number; sure: boolean }[] = [];
+		let start: number | null = null;
+		let paired = true;
+		for (const { index } of rest.matchAll(kind.marks)) {
+			const opens = holds(kind.opens, rest, index);
+			const sure = holds(kind.closes, rest, index);
+			const closes = sure || holds(MAY_CLOSE_AFTER_S, rest, index);
+			paired = start === null ? opens && !closes : closes && !opens;
+			if (!paired) break;
+			if (start === null) start = index;
+			else {
+				pairs.push({ start, end: index + 1, sure });
+				start = null;
+			}
+		}
+		if (!paired || start !== null) continue;
+		const kept: string[] = [];
+		let from = 0;
+		for (const { start, end, sure } of pairs) {
+			if (end - start - 2 <= kind.limit) continue;
+			const quoted = rest.slice(start, end);
+			const whole =
+				sure && (kind.directed || /[.?!…][*_)]{0,3}.$/.test(quoted.slice(-5)));
+			doubt.found ||= !whole;
+			kept.push(
+				rest.slice(from, start),
+				whole || doubt.hide ? masked(quoted) : quoted,
+			);
+			from = end;
+		}
+		rest = kept.join("") + rest.slice(from);
+	}
+	return rest;
 }
 
 function stripInlineCode(text: string): string {
@@ -163,10 +270,9 @@ function maskIdentifier(token: string): string {
 const MARKERS = /^[ \t]*(?:(?:[-*+]|\d{1,3}[.)]|#{1,6})[ \t]+)+/gm;
 
 /** One paragraph or list item reduced to the words the reply itself is saying. */
-function proseOf(unquoted: string): string {
-	const text = unquoted
-		// Before masking, which would take "##" and "1." for identifiers.
-		.replace(MARKERS, "")
+function proseOf(unquoted: string, doubt: Doubt): string {
+	// Before masking, which would take "##" and "1." for identifiers.
+	const text = withoutLongQuotations(unquoted.replace(MARKERS, ""), doubt)
 		.replace(/[‘’]/g, "'")
 		.replace(/\[([^[\]\n]{0,300})\]\([^()\n]{0,500}\)/g, "$1")
 		.replace(QUOTATION, masked)
@@ -253,8 +359,11 @@ function sentencesOf(
 	block: string[],
 	text: string,
 	isLast: boolean,
+	doubt: Doubt,
 ): Sentence[] {
-	const lines = text.split(NEW_ITEM).flatMap((t) => proseOf(t).split("\n"));
+	const lines = text
+		.split(NEW_ITEM)
+		.flatMap((t) => proseOf(t, doubt).split("\n"));
 	type Unit = Pick<Sentence, "list" | "item" | "intro"> & {
 		parts: string[];
 		closed: boolean;
@@ -793,6 +902,14 @@ const NO_ANSWER =
 export function classifyReply(text: string): Verdict {
 	const blocks = blocksOf(text.normalize("NFC").replace(/[\r\f\v]/g, ""));
 	if (!blocks) return unknown("intent.open-fence");
+	const doubt = { hide: false, found: false };
+	const verdict = judge(blocks, doubt);
+	if (verdict.intent !== "waiting" || !doubt.found) return verdict;
+	const outside = judge(blocks, { hide: true, found: false });
+	return outside.intent === "waiting" ? outside : unknown("intent.long-quote");
+}
+
+function judge(blocks: Block[], doubt: Doubt): Verdict {
 	const texts = unquoted(blocks);
 
 	const paragraphs: Sentence[][] = [];
@@ -809,6 +926,7 @@ export function classifyReply(text: string): Verdict {
 			block.lines,
 			texts[i] as string,
 			block === last,
+			doubt,
 		);
 		const found = wordsOf(sentences.map((s) => s.text).join(" "));
 		// Checked per block: one foreign question can end a long English reply.

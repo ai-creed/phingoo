@@ -167,6 +167,135 @@ describe("classifyReply", () => {
 		expect(intent(t)).not.toBe("ready"),
 	);
 
+	describe("a quotation longer than its marks are matched over loosely", () => {
+		const LONG = "The report lists every file of the run. ".repeat(20);
+		const ASKS = "Which database should it target?";
+		const NEEDS = "I need your approval before I can go on.";
+		const MARKS = [
+			["straight", '"', '"'],
+			["curly", "“", "”"],
+			["single", "'", "'"],
+			["curly single", "‘", "’"],
+		] as const;
+		const DIRECTED = MARKS.filter(([kind]) => kind.startsWith("curly"));
+		const UNDIRECTED = MARKS.filter(([kind]) => !kind.startsWith("curly"));
+
+		describe.each(MARKS)("in %s marks", (_, open, close) => {
+			it.each([
+				["ends a sentence", `${LONG}${ASKS}`],
+				["ends a sentence in bold", `${LONG}**${ASKS}**`],
+				["asks before its end", `${ASKS} ${LONG}It can change later.`],
+				["goes on over a line break", `${LONG}\n${ASKS}`],
+				["opens with code", `\`main\` is protected. ${LONG}${ASKS}`],
+				["holds an apostrophe", `It can't be undone. ${LONG}${ASKS}`],
+			])("is one where it %s", (_name, quoted) => {
+				for (const reply of [
+					`Done. The dialog now says ${open}${quoted}${close}`,
+					`Done. The dialog now says ${open}${quoted}${close} on start.`,
+					`Done. Changes:\n- The dialog now says ${open}${quoted}${close}\n- Tests pass.`,
+				]) {
+					expect(intent(reply)).toBe("ready");
+				}
+			});
+
+			it("hides no request beside it", () => {
+				const short = `${open}ok${close}`;
+				for (const inner of [ASKS, `${NEEDS} The default is set`]) {
+					const quoted = `${open}${LONG}${inner}${close}`;
+					for (const reply of [
+						`Done. It says ${quoted} now. Which store should I use?`,
+						`Done. It says ${quoted} now. ${NEEDS} It said ${short} before.`,
+						`Done. It said ${short} before. ${NEEDS} It says ${quoted} now.`,
+						`${NEEDS} It says ${quoted}.`,
+					]) {
+						expect(intent(reply)).toBe("waiting");
+					}
+				}
+			});
+
+			it("is none without its other mark", () => {
+				for (const reply of [
+					`Done. The ${open}old text is gone. ${LONG}${ASKS}`,
+					`Done. The old text${close} is gone. ${LONG}${ASKS}`,
+					`Done. It says ${open}ok${close} and the ${open}old text is gone. ${LONG}${ASKS}`,
+				]) {
+					expect(intent(reply)).toBe("waiting");
+				}
+			});
+		});
+
+		it.each(DIRECTED)(
+			"need not end a sentence in %s marks",
+			(_, open, close) => {
+				for (const after of [".", " on start."]) {
+					expect(
+						intent(
+							`Done. The dialog now says ${open}${LONG}${NEEDS} It can be set later${close}${after}`,
+						),
+					).toBe("ready");
+				}
+			},
+		);
+
+		it.each(UNDIRECTED)(
+			"leaves a doubt in %s marks where it ends no sentence",
+			(_, mark) => {
+				for (const after of [".", " on start."]) {
+					const reply = (inner: string) =>
+						`Done. The dialog now says ${mark}${LONG}${inner}The default is set${mark}${after}`;
+					expect(classifyReply(reply(`${NEEDS} `))).toEqual({
+						intent: "unknown",
+						rule: "intent.long-quote",
+					});
+					// Where nothing in it asks there is no doubt to raise.
+					expect(intent(reply(""))).toBe("ready");
+				}
+			},
+		);
+
+		it.each([
+			["'", "'"],
+			["‘", "’"],
+		])("leaves a doubt where %s…s%s may be a possessive", (open, close) => {
+			const quoted = `${open}${LONG}${NEEDS} The default is Postgres${close}`;
+			expect(classifyReply(`Done. The dialog now says ${quoted}.`)).toEqual({
+				intent: "unknown",
+				rule: "intent.long-quote",
+			});
+			expect(intent(`Done. The dialog now says ${quoted} disks.`)).toBe(
+				"waiting",
+			);
+		});
+
+		it.each([
+			["the '90s", "the users' data"],
+			["the ’90s", "the users’ data"],
+			["the ‘90s", "the users’ data"],
+			["let 'em through", "the disk' now"],
+			["wait 'til noon", "the disk' now"],
+			["reads 'Can't connect!'", "the users' data"],
+			["reads ‘Can’t connect!’", "the users’ data"],
+			["reads 'Save", "the users' data"],
+			["reads ‘Save", "the users’ data"],
+			['a 5" pipe', 'the 6" one'],
+			['The "old pipe', 'the 5"'],
+			["reads “Save", "the 5”"],
+			["reads 'Save", "the 5'"],
+			['reads "Save', 'the "Load" one'],
+			['reads "Save or x"y', 'reads Load."'],
+			["A “ was missing", "the ” back"],
+			['The mark is "“"', 'the "”" too'],
+			["The mark is **“** now", "the **”** too"],
+			["The mark is (“) now", "the (”) too"],
+		])("two strays far apart hide nothing: %s … %s", (first, second) => {
+			expect(
+				intent(
+					`Done. It was ${first}. ${LONG}I need your approval before I can move on. ${LONG}It is ${second}.`,
+				),
+			).toBe("waiting");
+		});
+	});
+
 	it("a closing question after 20,000 characters", () => {
 		const filler = "The parser reads one token at a time. ".repeat(600);
 		expect(filler.length).toBeGreaterThan(20_000);
@@ -1432,7 +1561,7 @@ describe("classifyReply", () => {
 			expect(classifyReply(text).rule).toMatch(/^intent\.[a-z-]+$/);
 			expect(classifyReply(text).rule).not.toContain("zebra");
 		}
-		expect(INTENT_RULES_VERSION).toBe(5);
+		expect(INTENT_RULES_VERSION).toBe(6);
 	});
 
 	it.each([
@@ -1443,6 +1572,13 @@ describe("classifyReply", () => {
 		["quotes", "Done ", "“\"'([`", ""],
 		["ticks", "Done ", "` `` ", ""],
 		["open quotes", "Done ", '“a\n\n"b\nc ', ""],
+		["opening curly marks", "Done ", "“a ", ""],
+		["opening curly single marks", "Done ", "‘a ", ""],
+		["opening straight marks", "Done ", '"a ', ""],
+		["opening single marks", "Done ", "'a ", ""],
+		["one curly quotation", "Done “a", " b", "”"],
+		["one straight quotation", 'Done "a', " b", '" c?'],
+		["pairs over the limit", "Done ", `"${"a ".repeat(300)}b" `, ""],
 		["quoted paragraphs", "Done ", "“a\n\nb”\n\n", ""],
 		["wrapped quotes in items", "Done.\n", '- "a\nb" `c\n', ""],
 		["lines", "", "- Fixed it\n> no\n\n", ""],
