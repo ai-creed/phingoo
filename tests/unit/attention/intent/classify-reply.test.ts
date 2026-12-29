@@ -313,7 +313,7 @@ describe("classifyReply", () => {
 			);
 		});
 
-		const SINGLE_STRAYS = [
+		const SINGLE_STRAYS: [string, string][] = [
 			["the '90s", "the users' data"],
 			["the ’90s", "the users’ data"],
 			["the ‘90s", "the users’ data"],
@@ -324,7 +324,7 @@ describe("classifyReply", () => {
 			["reads 'Save", "the users' data"],
 			["reads ‘Save", "the users’ data"],
 			["reads 'Save", "the 5'"],
-		] as const;
+		];
 
 		// Two double marks this near always count as a pair.
 		it.each(SINGLE_STRAYS)(
