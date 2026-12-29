@@ -48,6 +48,74 @@ describe("classifyReply", () => {
 		expect(intent(t)).toBe("ready"),
 	);
 
+	it.each([
+		"Done.\n“Which database should the migration target?\nPlease choose one.”",
+		"Done. The dialog now says “Which\ndatabase should\nthe migration target?”",
+		'Done. The dialog now says "Which\ndatabase should the migration target?"',
+		"Done. The dialog now says 'Which\ndatabase should the migration target?' on start.",
+		"Done. The dialog now says ‘Which\ndatabase should the migration target?’ on start.",
+		"Done. The field now says “I need your\napproval before I can continue.”",
+		'Done. It says "Which\nregion?" and then "Which store?"',
+		'Done.\n- The wizard says "Which\n  region should I use?"\n- Tests pass.',
+		"Done. The wizard now asks:\n- `a\n  b`\n- Which region?",
+		"Done. The prompt is now:\n\n> Which database\nshould the migration target?",
+		"Done.\n\n> I need your approval\nbefore I can continue.",
+		paragraphs(
+			"Done. The dialog now says “Pick a store.",
+			"It can change later.",
+			"Which database should the migration target?”",
+		),
+		paragraphs(
+			"Done. The dialog now says “Pick one:\n- EU\n- US",
+			"Which region should I use?”",
+		),
+	])("a quotation goes on over a line break: %s", (t) =>
+		expect(intent(t)).toBe("ready"),
+	);
+
+	it.each([
+		"Done. The dialog says “Which\nregion.\nWhich store should I use?",
+		'Done. The dialog says "Which region.\nWhich store should I use?',
+		"Done. The dialog says “Which\n\nregion?”\n\nWhich store should I use?",
+		"Done. The dialog says “Which\n\nregion?” Which store should I use?",
+		'Done. The wizard now asks:\n- "Which\n  region?" Which store should I use?',
+		'Done. Changes:\n- The "a key works.\n- Which store should I use?\n- The b" key too.',
+		"Done. Changes:\n- The ` key works.\n- Which store should I use?\n- The ` key is tested.",
+		"Done.\n\n> The old text.\nWhich store should I use?",
+		"Done.\n\n> The old text\n- Which store should I use?",
+		"Done.\n\n> The old text\nWhich store should I use?",
+		paragraphs(
+			"Done. A “ was missing.",
+			"Which store should I use?",
+			"It says “ok” now.",
+		),
+		paragraphs(
+			"Done. A “ was missing.",
+			"```\na”\n```",
+			"Which store should I use?",
+		),
+		paragraphs(
+			"Done. A “ was missing.",
+			"Which store should I use?",
+			"```\na\n```",
+			"The ” is there.",
+		),
+		paragraphs(
+			"Done. I replaced `“` first.",
+			"Which store should I use?",
+			"Then I replaced `”`.",
+		),
+	])("a stray mark hides no question of its own: %s", (t) =>
+		expect(intent(t)).toBe("waiting"),
+	);
+
+	it.each([
+		'Done. Cut the 5" pipe.\nWhich store should I use? The 6" one is gone.',
+		"Done. It is from the '90s.\nWhich store should I use? It's the users' call.",
+	])("inches and apostrophes open no quotation: %s", (t) =>
+		expect(intent(t)).not.toBe("ready"),
+	);
+
 	it("a closing question after 20,000 characters", () => {
 		const filler = "The parser reads one token at a time. ".repeat(600);
 		expect(filler.length).toBeGreaterThan(20_000);
@@ -1313,7 +1381,7 @@ describe("classifyReply", () => {
 			expect(classifyReply(text).rule).toMatch(/^intent\.[a-z-]+$/);
 			expect(classifyReply(text).rule).not.toContain("zebra");
 		}
-		expect(INTENT_RULES_VERSION).toBe(4);
+		expect(INTENT_RULES_VERSION).toBe(5);
 	});
 
 	it.each([
@@ -1323,6 +1391,9 @@ describe("classifyReply", () => {
 		["unbroken", "Done ", "a", ""],
 		["quotes", "Done ", "“\"'([`", ""],
 		["ticks", "Done ", "` `` ", ""],
+		["open quotes", "Done ", '“a\n\n"b\nc ', ""],
+		["quoted paragraphs", "Done ", "“a\n\nb”\n\n", ""],
+		["wrapped quotes in items", "Done.\n", '- "a\nb" `c\n', ""],
 		["lines", "", "- Fixed it\n> no\n\n", ""],
 		["questions", "", "Why? Because. ", ""],
 		["waiting", "", "I am waiting ", ""],

@@ -216,7 +216,8 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
 - An empty completion is retried, then unknown. Truncated, refused, interrupted and aborted replies are unknown.
 - `ready` needs a statement of completion and nothing that could ask, block or wait. Courtesies are recognized only from
   a closed list, as whole sentences. In doubt the answer is `unknown`.
-- Code blocks, quotes and introduced examples are ignored. An earlier unanswered question blocks `ready`.
+- Code blocks, quotes and introduced examples are ignored. A quote may go on over a line break, and over a blank line if
+  it has curly marks. An earlier unanswered question blocks `ready`.
 - A report is confirmed only if its worktree has one live agent, that agent's conversation is bound, and the transcript
   holds the matching status call, made within 5 seconds before the report and after the worktree's previous report of
   that state.
@@ -249,7 +250,8 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
 - **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
   not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form
-  next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too.
+  next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too. A quote of
+  more than 500 characters counts as the reply's own words, and what stands between two stray curly marks as a quote.
 - **Codex** sessions registered with `codex resume --last` have no conversation ID, so their replies are not read.
 
 ## Fresh evidence decides

@@ -1,4 +1,4 @@
-export const INTENT_RULES_VERSION = 4;
+export const INTENT_RULES_VERSION = 5;
 
 type Verdict = { intent: "waiting" | "ready" | "unknown"; rule: string };
 
@@ -24,6 +24,14 @@ type Block = {
 	nested: boolean;
 };
 
+/**
+ * Whether an unmarked line still belongs to the block quote above it. Markdown
+ * says so of any line; here only where the quoted sentence plainly goes on,
+ * because the agent may as well have gone back to its own words.
+ */
+const goesOnQuoting = (quoted: string, bare: string) =>
+	/[\p{L}\p{N},]$/u.test(quoted) && /^\p{Ll}/u.test(bare);
+
 /** Blocks of prose, with a marker wherever something else was taken out. */
 function blocksOf(text: string): Block[] | null {
 	const blocks: Block[] = [];
@@ -31,6 +39,8 @@ function blocksOf(text: string): Block[] | null {
 	let inList = false;
 	let blank = true;
 	let joined = false;
+	/** The line above, if it is part of a block quote. */
+	let quoted = "";
 	for (const line of text.split("\n")) {
 		const bare = line.trim();
 		const mark = FENCE.exec(bare)?.[1];
@@ -38,6 +48,8 @@ function blocksOf(text: string): Block[] | null {
 			if (mark?.startsWith(fence) && mark.length === bare.length) fence = "";
 			continue;
 		}
+		if (bare.startsWith(">") || goesOnQuoting(quoted, bare)) quoted = bare;
+		else quoted = "";
 		if (!bare) {
 			blank = true;
 			joined = false;
@@ -48,7 +60,7 @@ function blocksOf(text: string): Block[] | null {
 		blank = false;
 		const nested = INDENTED.test(line) || LIST_ITEM.test(line);
 		const code = starts && !inList && CODE_INDENT.test(line);
-		if (mark || code || /^[>|]/.test(bare)) {
+		if (mark || code || quoted || bare.startsWith("|")) {
 			fence = mark ?? "";
 			if (!last?.removed)
 				blocks.push({ lines: [], removed: true, joined, nested });
@@ -66,6 +78,31 @@ function blocksOf(text: string): Block[] | null {
 
 /** Stands for a quoted span or inline code until sentences are cut. */
 const QUOTE = "\uFFFC";
+/** Between two blocks, and in place of a removed one. No reply holds either. */
+const PARAGRAPH = "\f";
+const REMOVED = "\v";
+const NEW_ITEM = /\n(?=[ \t]*(?:[-*+]|\d{1,3}[.)]|#{1,6})[ \t])/;
+
+/** Keeps the line breaks: a sentence is judged by the line it stands on. */
+const masked = (quoted: string) =>
+	` ${QUOTE} ${quoted.replace(/[^\n\f]+/g, "")}`;
+
+/** Each block's text without inline code and curly quotations. */
+function unquoted(blocks: Block[]): string[] {
+	return (
+		blocks
+			.map(({ lines, removed }) =>
+				removed
+					? REMOVED
+					: lines.join("\n").split(NEW_ITEM).map(stripInlineCode).join("\n"),
+			)
+			.join(PARAGRAPH)
+			// Unlike the others these marks say which end they are, so a pair can be
+			// trusted over several paragraphs.
+			.replace(/“[^“”\v]{0,500}”/g, masked)
+			.split(PARAGRAPH)
+	);
+}
 
 function stripInlineCode(text: string): string {
 	const runs = [...text.matchAll(/`+/g)];
@@ -84,8 +121,9 @@ function stripInlineCode(text: string): string {
 		while ((same.at[same.next] ?? Infinity) <= run.index) same.next++;
 		const close = same.at[same.next];
 		if (close === undefined) continue;
-		kept.push(text.slice(from, run.index), ` ${QUOTE} `);
-		from = close + run[0].length;
+		const end = close + run[0].length;
+		kept.push(text.slice(from, run.index), masked(text.slice(run.index, end)));
+		from = end;
 	}
 	kept.push(text.slice(from));
 	return kept.join("");
@@ -108,18 +146,22 @@ function maskIdentifier(token: string): string {
 
 const MARKERS = /^[ \t]*(?:(?:[-*+]|\d{1,3}[.)]|#{1,6})[ \t]+)+/gm;
 
-/** A block reduced to the words the reply itself is saying. */
-function proseOf(block: string[]): string {
-	const text = stripInlineCode(block.join("\n"))
+/** One paragraph or list item reduced to the words the reply itself is saying. */
+function proseOf(unquoted: string): string {
+	const text = unquoted
 		// Before masking, which would take "##" and "1." for identifiers.
 		.replace(MARKERS, "")
 		.replace(/[‘’]/g, "'")
 		.replace(/\[([^[\]\n]{0,300})\]\([^()\n]{0,500}\)/g, "$1")
-		.replace(/"[^"\n]{0,500}"/g, ` ${QUOTE} `)
-		.replace(/“[^“”\n]{0,500}”/g, ` ${QUOTE} `)
+		// Over a line break a mark has to look like the end it is taken for: it
+		// may as well stand for inches.
 		.replace(
-			/(?<![\p{L}\p{N}])'(?=\S)[^'\n]{0,200}(?<=\S)'(?![\p{L}\p{N}])/gu,
-			` ${QUOTE} `,
+			/"[^"\n]{0,500}"|(?<![\p{L}\p{N}])"(?=\S)[^"]{0,500}(?<=\S)"(?![\p{L}\p{N}])/gu,
+			masked,
+		)
+		.replace(
+			/(?<![\p{L}\p{N}])'(?=\S)[^']{0,200}(?<=\S)'(?![\p{L}\p{N}])/gu,
+			masked,
 		)
 		.replace(/\b(?:e\.g|i\.e|etc|vs)\./gi, "eg")
 		.replace(/\*/g, "")
@@ -197,8 +239,13 @@ const QUOTES = `${QUOTE}(?:[\\s,]*(?:(?:and|or|then)\\s+)?${QUOTE})*`;
 const QUOTED_LINE = new RegExp(`^${QUOTES}[ ,;]*$`);
 
 /** Sentences of one block, with hard-wrapped lines joined back together. */
-function sentencesOf(block: string[], isLast: boolean): Sentence[] {
-	const lines = proseOf(block).split("\n");
+/** `text` is what `unquoted` made of `block`, line for line. */
+function sentencesOf(
+	block: string[],
+	text: string,
+	isLast: boolean,
+): Sentence[] {
+	const lines = text.split(NEW_ITEM).flatMap((t) => proseOf(t).split("\n"));
 	type Unit = Pick<Sentence, "list" | "item" | "intro"> & {
 		parts: string[];
 		closed: boolean;
@@ -735,20 +782,25 @@ const NO_ANSWER =
  * question and a wrong `waiting` nags, so anything doubtful is `unknown`.
  */
 export function classifyReply(text: string): Verdict {
-	const blocks = blocksOf(text.normalize("NFC").replace(/\r/g, ""));
+	const blocks = blocksOf(text.normalize("NFC").replace(/[\r\f\v]/g, ""));
 	if (!blocks) return unknown("intent.open-fence");
+	const texts = unquoted(blocks);
 
 	const paragraphs: Sentence[][] = [];
 	let english = false;
 	let cover: Cover | null = null;
 	const last = blocks.filter((block) => !block.removed).at(-1);
-	for (const block of blocks) {
+	for (const [i, block] of blocks.entries()) {
 		if (block.removed) {
 			// What an introduction opened was this, unless it sits inside an item.
 			if (cover?.span !== "list" || !block.nested) cover = null;
 			continue;
 		}
-		const sentences = sentencesOf(block.lines, block === last);
+		const sentences = sentencesOf(
+			block.lines,
+			texts[i] as string,
+			block === last,
+		);
 		const found = wordsOf(sentences.map((s) => s.text).join(" "));
 		// Checked per block: one foreign question can end a long English reply.
 		if (looksForeign(found)) return unknown("intent.language");
