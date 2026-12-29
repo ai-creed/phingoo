@@ -69,6 +69,12 @@ describe("classifyReply", () => {
 			"Done. The dialog now says “Pick one:\n- EU\n- US",
 			"Which region should I use?”",
 		),
+		"Done. The prompt now reads “**Which database should the migration target?**\nPlease choose one.”",
+		"Done. The prompt now reads “(Optional) Which database should the migration target?\nPlease choose one.”",
+		"Done. The prompt now reads “… which database should the migration target?\nPlease choose one.”",
+		"Done. The prompt now reads “`main` is protected. Which branch should I use?\nPlease choose one.”",
+		"Done. The prompt now reads “Which database should the migration target?\nPlease choose `eu` or `us`”",
+		"Done. The prompt now reads “Please choose one.\n**Which database should the migration target?**”",
 	])("a quotation goes on over a line break: %s", (t) =>
 		expect(intent(t)).toBe("ready"),
 	);
@@ -126,6 +132,10 @@ describe("classifyReply", () => {
 		["The label reads “Save", "the 5” pipe"],
 		["A “ was missing", "the ” back"],
 		['The first mark is "“"', 'the "”" too'],
+		["The first mark is **“** now", "the **”** too"],
+		["The first mark is (“) now", "the (”) too"],
+		["The first mark “ `a` is gone", "the `b` ” too"],
+		["The label reads “Save", "the ‘”’ too"],
 	])("marks that are no pair hide no request: %s … %s", (first, second) => {
 		for (const gap of ["\n", "\n\n"]) {
 			const [done, moved] = [`Done. ${first}.${gap}`, `move ${second}.`];
@@ -152,7 +162,8 @@ describe("classifyReply", () => {
 		'Done. The field says "I need your\napproval" when empty.',
 		"Done. The field says 'I need your\napproval' when empty.",
 		"Done. The dialog says 'It can't be undone.\nWhich store should I use?' on start.",
-	])("a straight quotation in doubt is left to the agent: %s", (t) =>
+		"Done. The prompt now reads “Which port should I use?\nPlease choose 1 or 2”.",
+	])("a quotation in doubt is left to the agent: %s", (t) =>
 		expect(intent(t)).not.toBe("ready"),
 	);
 

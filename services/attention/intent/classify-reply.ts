@@ -90,8 +90,16 @@ const masked = (quoted: string) =>
 // Over a line break two marks are easily no pair at all: one is a stray, or
 // stands for inches or a left-out letter ("the '90s … the users'"). So there
 // the words have to touch both marks, and a straight mark, which does not say
-// which end it is, has to end a sentence as well.
-const CURLY_OVER_LINES = /“(?=[\p{L}\p{N}])[^“”\v]{0,500}(?<=[^\s\p{N}"'])”/gu;
+// which end it is, has to end a sentence as well. Between a curly mark and the
+// words may stand bold marks, a bracket, an ellipsis or inline code.
+const CURLY_OVER_LINES = new RegExp(
+	[
+		`“(?=(?:(?:…|\\.{3}) ?)?[^\\s"'“”‘’)\\].,;:!?]{0,4}(?:[\\p{L}\\p{N}]| ${QUOTE}))`,
+		"[^“”\\v]{0,500}",
+		`(?<=(?:[^\\s\\p{N}"'‘*_([]|${QUOTE} )[*_]{0,3})”`,
+	].join(""),
+	"gu",
+);
 const QUOTATION =
 	/"[^"\n]{0,500}"|(?<![\p{L}\p{N}])"(?=[\p{L}\p{N}])[^"]{0,500}(?<=[.?!…])"(?![\p{L}\p{N}])/gu;
 const SINGLE_QUOTATION =
