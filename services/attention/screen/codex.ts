@@ -1,5 +1,5 @@
 import type { ScreenFrame, ScreenReader, ScreenReading } from "../types.js";
-import { lastContentRow, reading, UNKNOWN } from "./lines.js";
+import { lastContentRow, readBelowExit, reading, UNKNOWN } from "./lines.js";
 
 // OpenAI Codex CLI screen reader, calibrated on recordings of 0.150.0,
 // 0.160.0 and 0.172.0.
@@ -65,26 +65,9 @@ const PROMPT_CONTINUATION = /^\s{2}\S/;
 // text are indented, which tells them apart.
 const EXIT_LINE =
 	/^(?:To continue this session, run codex resume\b|Disconnected from this task\.)/;
-/** Drawn only by a running Codex, so an exit line above one is left over. */
-const LIVE_LINES: readonly RegExp[] = [
-	COMPOSER,
-	STATUS_LINE,
-	FOOTER_INTERRUPT,
-	WAITING_FOR_STARTUP,
-	RECONNECTING,
-];
 
 function isBlank(line: string): boolean {
 	return line.trim() === "";
-}
-
-/** True when the exit line Codex prints is the last word on the screen. */
-function hasQuit(lines: readonly string[], end: number): boolean {
-	for (let i = end; i >= Math.max(0, end - 11); i--) {
-		if (EXIT_LINE.test(lines[i])) return true;
-		if (LIVE_LINES.some((re) => re.test(lines[i]))) return false;
-	}
-	return false;
 }
 
 /**
@@ -185,6 +168,19 @@ function readDialog(
 }
 
 function readCodexScreen(frame: ScreenFrame): ScreenReading {
+	const exit = frame.lines.map((l) => EXIT_LINE.test(l)).lastIndexOf(true);
+	if (exit < 0) return readLiveScreen(frame);
+	return readBelowExit(frame, exit, "codex.exited", (below) => {
+		const found = readLiveScreen(below);
+		// Where a shell leaves the cursor below what it prints. No recorded Codex
+		// has it there, but another version could, so it decides only here.
+		return frame.cursorRow > 0 && frame.cursorCol === 0
+			? { ...found, shellLike: true }
+			: found;
+	});
+}
+
+function readLiveScreen(frame: ScreenFrame): ScreenReading {
 	const { lines } = frame;
 	const end = lastContentRow(frame);
 	if (end < 0) return UNKNOWN;
@@ -193,23 +189,21 @@ function readCodexScreen(frame: ScreenFrame): ScreenReading {
 	const dialog =
 		readQuestion(lines, end, hasCursor ? frame.cursorRow : null) ??
 		readDialog(lines, end);
-	// Ahead of everything else: the exit screen can still show the error cell
-	// or a prompt of the session that just ended.
-	if (!dialog && hasQuit(lines, end)) {
-		return reading("exited", "codex.exited");
-	}
 	if (dialog) return dialog;
 
 	// The composer is the last `›` line near the bottom; below it only the
 	// footer (or a slash-command popup) may follow.
 	let composer = -1;
-	for (let i = end; i >= Math.max(0, end - 14); i--) {
-		if (COMPOSER.test(lines[i]) && !OPTION_CURSOR.test(lines[i])) {
-			composer = i;
-			break;
-		}
+	let isUnread = false;
+	for (let i = end; i >= Math.max(0, end - 14) && composer < 0; i--) {
+		if (!COMPOSER.test(lines[i])) continue;
+		// A numbered draft, or a dialog whose key hint is not there.
+		if (!OPTION_CURSOR.test(lines[i])) composer = i;
+		else isUnread ||= isWholeComposer(frame, i, end);
 	}
-	if (composer < 0) return UNKNOWN;
+	if (composer < 0) {
+		return isUnread ? reading("unknown", "codex.unread-dialog") : UNKNOWN;
+	}
 
 	if (/^› Error loading configuration\b/.test(lines[composer])) {
 		// Codex prints this where the composer would be, then exits.

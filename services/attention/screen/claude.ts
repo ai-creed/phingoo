@@ -1,5 +1,5 @@
 import type { ScreenFrame, ScreenReader, ScreenReading } from "../types.js";
-import { lastContentRow, reading, UNKNOWN } from "./lines.js";
+import { lastContentRow, readBelowExit, reading, UNKNOWN } from "./lines.js";
 
 // Claude Code screen reader, calibrated on recordings of 2.1.118, 2.1.217,
 // 2.1.301 and 2.1.352.
@@ -177,17 +177,13 @@ function optionAt(line: string) {
  * The numbered option that a form's marked `Submit` or `Next` at `row` belongs
  * to: it has no number and stands in line with the labels above it.
  */
-function optionAbove(
-	lines: readonly string[],
-	row: number,
-	floor: number,
-): number | null {
+function optionAbove(lines: readonly string[], row: number): number | null {
 	const { mark, text, number } = optionAt(lines[row]);
 	if (mark < 0 || !Number.isNaN(number)) return null;
 	const isBetween = (l: string) => !l.trim() || optionAt(l).text >= text;
 	let i = row - 1;
-	while (i > floor && isBetween(lines[i])) i--;
-	const option = optionAt(i < floor ? "" : lines[i]);
+	while (i > 0 && isBetween(lines[i])) i--;
+	const option = optionAt(lines[i] ?? "");
 	return option.number > 0 && option.label === text && option.text > mark
 		? i
 		: null;
@@ -217,16 +213,15 @@ type OptionList = {
 function optionsAround(
 	lines: readonly string[],
 	row: number,
-	floor: number,
 	end: number,
 ): OptionList | null {
-	const above = optionAbove(lines, row, floor);
+	const above = optionAbove(lines, row);
 	const own = optionAt(lines[above ?? row]);
 	const rows = [above ?? row];
 	for (const step of [-1, 1]) {
 		// Stays NaN for options without numbers.
 		let wanted = own.number + step;
-		for (let i = rows[0] + step; i >= floor && i <= end; i += step) {
+		for (let i = rows[0] + step; i >= 0 && i <= end; i += step) {
 			if (lines[i].trim() === "" || RULE_LINE.test(lines[i])) continue;
 			const { text, number } = optionAt(lines[i]);
 			if (text > own.text) continue;
@@ -261,16 +256,13 @@ function optionsAround(
 
 /**
  * What stands above `row`: a reply's bullet, or the full-width rule in column 0
- * that Claude draws between a dialog and the transcript. A reply above the line
- * that a Claude printed as it quit owns nothing below it.
+ * that Claude draws between a dialog and the transcript.
  */
 function ownerOf(
 	lines: readonly string[],
 	row: number,
-	floor: number,
 ): "reply" | "dialog" | null {
-	for (let i = row - 1; i >= floor; i--) {
-		if (RESUME_HINT.test(lines[i])) return null;
+	for (let i = row - 1; i >= 0; i--) {
 		if (TRANSCRIPT_BULLET.test(lines[i])) return "reply";
 		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) {
 			const isBox = i + 1 < row && PROMPT.test(lines[i + 1]);
@@ -299,7 +291,6 @@ function ownerOf(
  */
 function findDialog(
 	lines: readonly string[],
-	floor: number,
 	end: number,
 	cursor: Cursor | null,
 ): "press-enter" | "onboarding" | "options" | null {
@@ -308,13 +299,13 @@ function findDialog(
 	if (!onOption && cursorLine.trim() !== "" && !DIALOG_HINT.test(cursorLine)) {
 		return null;
 	}
-	const top = Math.max(floor, end - 29);
+	const top = Math.max(0, end - 29);
 	let row = cursor !== null && onOption ? cursor.row : end;
 	while (!onOption && row > top && !CURSOR_OPTION.test(lines[row])) row--;
-	const list = optionsAround(lines, row, floor, end);
+	const list = optionsAround(lines, row, end);
 	const isSelected =
 		cursor === null || (cursor.row === list?.row && cursor.col >= list.mark);
-	const owner = list && ownerOf(lines, list.first, floor);
+	const owner = list && ownerOf(lines, list.first);
 	if (list && isSelected && owner !== "reply") {
 		const { mark, text, last, isNumbered, goesOn, isOne } = list;
 		const inLine = (l: string) => indentOf(l) === mark;
@@ -355,7 +346,7 @@ function findDialog(
 	}
 	return !onOption &&
 		PRESS_ENTER.test(lines[end]) &&
-		ownerOf(lines, end, floor) !== "reply"
+		ownerOf(lines, end) !== "reply"
 		? "press-enter"
 		: null;
 }
@@ -436,69 +427,69 @@ function readBehindPopup(lines: readonly string[], end: number): ScreenReading {
 	return reading("unknown", "claude.popup");
 }
 
+const hasCursor = (frame: ScreenFrame) =>
+	frame.cursorRow > 0 || frame.cursorCol > 0;
+
 /**
- * True when the resume hint Claude prints as it quits is the last word on the
- * screen. Above a live input box or dialog it is left over from an earlier run;
- * inside the box it is part of the user's draft.
+ * Claude Code draws inline, so after it quits its last frame (input box
+ * included) stays on screen above the shell prompt. That frame says nothing
+ * about any agent: Claude prints how to resume as it leaves.
  */
-function hasQuit(
-	lines: readonly string[],
-	end: number,
-	box: Chrome,
-	cursor: Cursor | null,
-): boolean {
-	let hint = end;
-	const floor = Math.max(0, end - 12);
-	while (hint >= floor && !RESUME_HINT.test(lines[hint])) hint--;
-	if (hint < floor) return false;
-	if (hint <= Math.max(box.bottom, box.prompt)) return false;
-	return findDialog(lines, hint + 1, end, cursor) === null;
+function readClaudeScreen(frame: ScreenFrame): ScreenReading {
+	const { lines } = frame;
+	if (!lines.some((line) => RESUME_HINT.test(line)))
+		return readLiveScreen(frame);
+	const box = findInputBox(
+		lines,
+		lastContentRow(frame),
+		hasCursor(frame) ? frame.cursorRow : null,
+	);
+	// Inside the box it is part of the user's draft.
+	const isExit = (line: string, row: number) =>
+		RESUME_HINT.test(line) && (row < box.prompt || row > box.bottom);
+	const exit = lines.map(isExit).lastIndexOf(true);
+	if (exit < 0) return readLiveScreen(frame);
+	return readBelowExit(frame, exit, "claude.exited", (below) => {
+		const found = readLiveScreen(below);
+		// A shell leaves its cursor below what it prints, too.
+		return found.rule === "claude.press-enter"
+			? { ...found, shellLike: true }
+			: found;
+	});
 }
 
-function readClaudeScreen(frame: ScreenFrame): ScreenReading {
+function readLiveScreen(frame: ScreenFrame): ScreenReading {
 	const end = lastContentRow(frame);
 	if (end < 0) return UNKNOWN;
 	const lines = frame.lines;
-	const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
+	const isPlaced = hasCursor(frame);
 	// The first cell is also where the cursor is when its position is not known,
 	// unless the selected option of a tall dialog has scrolled up to it.
 	const cursor =
-		hasCursor || /^[❯>›]/.test(lines[0])
+		isPlaced || /^[❯>›]/.test(lines[0])
 			? { row: frame.cursorRow, col: frame.cursorCol }
 			: null;
-	const found = findInputBox(lines, end, hasCursor ? frame.cursorRow : null);
-	// Claude Code draws inline, so after it quits its last frame (input box
-	// included) stays on screen above the shell prompt. That frame says
-	// nothing about any agent: Claude prints how to resume as it leaves.
-	if (hasQuit(lines, end, found, cursor)) {
-		return reading("exited", "claude.exited");
-	}
+	const found = findInputBox(lines, end, isPlaced ? frame.cursorRow : null);
 	// A live Claude Code keeps the terminal cursor inside its input box (on
 	// every recorded frame). With the cursor on a line under the box, that
 	// box is not the live one: a dialog is up below it (cursor on the
 	// selected option), or the frame is dead and a shell prompt, which
 	// starts in column 0 unlike Claude's indented footer, sits under it.
-	const cursorLine = hasCursor ? (lines[frame.cursorRow] ?? "") : "";
-	const boxEnd = Math.max(found.bottom, found.prompt);
-	const underBox = found.prompt >= 0 && frame.cursorRow > boxEnd;
-	if (underBox && /^\S/.test(cursorLine) && !CURSOR_OPTION.test(cursorLine)) {
+	const cursorLine = isPlaced ? (lines[frame.cursorRow] ?? "") : "";
+	const underBox =
+		found.prompt >= 0 && frame.cursorRow > Math.max(found.bottom, found.prompt);
+	const onOption = CURSOR_OPTION.test(cursorLine);
+	if (underBox && /^\S/.test(cursorLine) && !onOption) {
 		return reading("exited", "claude.exited");
 	}
-	// However much a shell has printed since, a box above the resume hint is one
-	// that Claude left. A cursor on an empty line says nothing about that.
-	const quitBelow =
-		found.prompt >= 0 &&
-		lines.slice(boxEnd + 1, end + 1).some((l) => RESUME_HINT.test(l));
-	const box =
-		quitBelow || (underBox && CURSOR_OPTION.test(cursorLine)) ? NO_BOX : found;
+	const box = underBox && onOption ? NO_BOX : found;
 
 	if (box.prompt < 0) {
 		// No input box: a dialog owns the bottom of the screen, or the CLI is
 		// still starting / has exited.
-		const floor = quitBelow ? boxEnd + 1 : 0;
-		const dialog = findDialog(lines, floor, end, cursor);
+		const dialog = findDialog(lines, end, cursor);
 		if (dialog) {
-			const tail = lines.slice(Math.max(floor, end - 29), end + 1);
+			const tail = lines.slice(Math.max(0, end - 29), end + 1);
 			if (tail.some((l) => POPUP.test(l))) return readBehindPopup(lines, end);
 			if (isUserMenu(lines, frame.cursorRow, end)) {
 				return reading("unknown", "claude.user-menu");
@@ -512,14 +503,15 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 				? reading("waiting", "claude.dialog")
 				: reading("menu", "claude.unidentified-dialog");
 		}
+		// Without a box or an option under the cursor a shell can print both.
 		// A panel the user opened that has no options to choose (/help).
 		if (isUserMenu(lines, 0, end)) {
-			return reading("unknown", "claude.user-menu");
+			return { ...reading("unknown", "claude.user-menu"), shellLike: true };
 		}
 		// A turn can run with the box hidden for an instant (compaction,
 		// redraw): trust an explicit interrupt hint on the last lines.
 		if (hasSpinner(lines.slice(Math.max(0, end - 2), end + 1))) {
-			return reading("working", "claude.spinner");
+			return { ...reading("working", "claude.spinner"), shellLike: true };
 		}
 		return UNKNOWN;
 	}
@@ -527,7 +519,7 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	const live = readBox(lines, box, end);
 	// A shell can prompt with `❯ ` under a rule, but it closes no box around
 	// the cursor.
-	const whole = hasCursor
+	const whole = isPlaced
 		? frame.cursorRow >= box.prompt && frame.cursorRow < box.bottom
 		: box.bottom >= 0;
 	return whole ? live : { ...live, shellLike: true };

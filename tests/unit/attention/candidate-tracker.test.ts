@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readerFor } from "../../../services/attention/screen/index.js";
-import type { ScreenFrame } from "../../../services/attention/types.js";
+import type {
+	AttentionProvider,
+	ScreenFrame,
+} from "../../../services/attention/types.js";
 import {
 	loadIndex,
 	loadScreen,
@@ -699,6 +702,162 @@ function shell(text: string): ScreenFrame {
 		cursorCol: lines[lines.length - 1].length,
 	};
 }
+
+describe("CandidateTracker exits that come together with a shell's output", () => {
+	const EXIT_LINE = {
+		claude: "claude --resume 0f9a1c2e-1234-4abc-8def-0123456789ab",
+		codex:
+			"To continue this session, run codex resume 0f9a1c2e-1234-4abc-8def-0123456789ab",
+	};
+	const ROWS = 60;
+	const textOf = ({ lines }: ScreenFrame) =>
+		lines.join("\n").trimEnd().split("\n");
+
+	/** The last rows of everything printed so far, on a terminal of one size. */
+	function view(lines: readonly string[], cursor?: ScreenFrame): ScreenFrame {
+		const top = Math.max(0, lines.length - ROWS);
+		const last = lines.length - 1;
+		const own = cursor ? textOf(cursor).length - 1 - cursor.cursorRow : 0;
+		return {
+			...BLANK,
+			cols: 100,
+			rows: ROWS,
+			lines: lines.slice(top),
+			cursorRow: last - top - own,
+			cursorCol: cursor ? cursor.cursorCol : lines[last].length,
+		};
+	}
+
+	const TAILS: [string, (p: AttentionProvider) => string[]][] = [
+		["nothing", () => [""]],
+		["a prompt", () => ["$ "]],
+		["Codex's mark as the prompt", () => ["› "]],
+		["Codex's mark and a command", () => ["› npm test"]],
+		["Claude's mark as the prompt", () => ["❯ "]],
+		["Claude's mark under a rule", () => ["─".repeat(80), "❯ "]],
+		[
+			"a printed status line",
+			() => ["• Working (3s • esc to interrupt)", "✽ Crafting… (6s)", "$ "],
+		],
+		["a printed dialog", (p) => ["$ cat a", ...textOf(APPROVAL[p]), ""]],
+		["a printed idle screen", (p) => ["$ cat a", ...textOf(IDLE[p]), ""]],
+	];
+
+	it.each(PROVIDERS)(
+		"%s that leaves a prompt of its own mark behind has left",
+		(provider) => {
+			const h = harness(provider);
+			h.paint(IDLE[provider]);
+			const text = [...textOf(EXITED[provider]), "› "].join("\n");
+			expect(h.paint(shell(text)).rule).toBe(`${provider}.exited`);
+			h.paint(printed(BLANK, APPROVAL[provider], ""));
+			expect(h.tracker.current().rule).toBe(`${provider}.exited`);
+		},
+	);
+
+	it.each(
+		PROVIDERS.flatMap((p) =>
+			TAILS.map(([name, tail]) => [p, name, tail] as const),
+		),
+	)("%s has left, whatever came with its exit: %s", (provider, _, tail) => {
+		const resumed = [EXIT_LINE[provider], "$ resume it"];
+		let seen = 0;
+		for (const old of [[], resumed, [...resumed, ...resumed]]) {
+			for (const between of [0, 1, 10, 11, 12, 13, 30, 50]) {
+				const h = harness(provider);
+				const live = [...old, ...textOf(IDLE[provider])];
+				expect(h.paint(view(live, IDLE[provider])).state).toBe("idle");
+				const output = Array.from({ length: between }, (_, i) => `file ${i}`);
+				const left = [
+					...live,
+					EXIT_LINE[provider],
+					"$ ls",
+					...output,
+					...tail(provider),
+				];
+				const at = `${old.length} old lines, ${between} between`;
+				// An exit line that no sample saw cannot tell anything.
+				if (live.length < left.length - ROWS) continue;
+				seen++;
+				expect(h.paint(view(left)), at).toMatchObject({
+					state: "unknown",
+					rule: `${provider}.exited`,
+					generation: 2,
+				});
+				const later = [...left, "$ cat b", ...textOf(APPROVAL[provider]), ""];
+				h.paint(view(later));
+				h.clock.advanceTo(h.clock.now() + 60_000);
+				expect(h.verdicts, at).toHaveLength(2);
+
+				const again = [...later, "$ resume it", ...textOf(IDLE[provider])];
+				expect(h.paint(view(again, IDLE[provider])), at).toMatchObject({
+					state: "idle",
+					generation: 2,
+				});
+			}
+		}
+		expect(seen).toBeGreaterThan(5);
+	});
+
+	it.each(PROVIDERS)(
+		"%s has left when an old exit line scrolls away as the new one comes",
+		(provider) => {
+			// The line below is the same each time: a prompt of two lines.
+			const exit = [EXIT_LINE[provider], "~/work on main", "› resume it"];
+			const live = textOf(IDLE[provider]);
+			for (const output of [40, 45, 50]) {
+				const h = harness(provider);
+				h.paint(view([...exit, ...live], IDLE[provider]));
+				const more = Array.from({ length: output }, (_, i) => `file ${i}`);
+				const left = [...exit, ...live, ...exit, ...more];
+				expect(left.length).toBeGreaterThan(ROWS);
+				expect(h.paint(view(left)).rule).toBe(`${provider}.exited`);
+			}
+		},
+	);
+
+	it.each(PROVIDERS)(
+		"%s started again before its exit was sampled is a new agent",
+		(provider) => {
+			const h = harness(provider);
+			const live = textOf(IDLE[provider]);
+			h.paint(view(live, IDLE[provider]));
+			const again = [...live, EXIT_LINE[provider], "$ resume it", ...live];
+			expect(h.paint(view(again, IDLE[provider]))).toMatchObject({
+				state: "idle",
+				generation: 2,
+			});
+			expect(h.verdicts[1].rule).toBe(`${provider}.exited`);
+		},
+	);
+
+	it.each(PROVIDERS)(
+		"an old exit line does not end %s while its screen cannot be read",
+		(provider) => {
+			for (const between of [0, 5, 20]) {
+				const h = harness(provider);
+				const old = [
+					EXIT_LINE[provider],
+					"$ resume it",
+					...Array.from({ length: between }, () => "welcome"),
+				];
+				const live = [...old, ...textOf(IDLE[provider])];
+				h.paint(view(live, IDLE[provider]));
+				const unread = view([...old, "", "redrawing"]);
+				h.paint(unread);
+				// A smaller terminal breaks its command's line in two.
+				const broken = [EXIT_LINE[provider], "$ resume", " it", ...old];
+				h.paint({ ...view(broken), rows: 40 });
+				h.paint({ ...unread, rows: 50 });
+				// A line above it breaks elsewhere, and the old line is far up.
+				const redrawn = Array.from({ length: 20 }, () => "redrawing");
+				h.paint({ ...view(["~/work", ...old, ...redrawn]), cols: 90 });
+				h.paint({ ...view(["~/wo", "rk", ...old, ...redrawn]), cols: 4 });
+				expect(h.verdicts.map((v) => v.generation)).toEqual([1]);
+			}
+		},
+	);
+});
 
 describe("CandidateTracker shell prompts that look like a composer", () => {
 	const PROMPTS = [

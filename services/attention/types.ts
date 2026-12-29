@@ -28,6 +28,14 @@ export type ScreenReading = {
 	rule: string;
 	/** A shell's prompt can look the same: it is no proof of an agent. */
 	shellLike?: true;
+	/** Set when the last words of a CLI are on the screen: this agent's or an earlier one's. */
+	exit?: {
+		rule: string;
+		/** The screen down to the line after them, which tells the two apart. */
+		upTo: string;
+		/** What the rest of the screen says. */
+		otherwise: ScreenReading;
+	};
 };
 
 /** How long a screen reading must hold before it is believed (ms). */

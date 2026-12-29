@@ -102,6 +102,8 @@ export class CandidateTracker {
 	private exitCounted = false;
 	private terminalGone = false;
 	private disposed = false;
+	/** Of the last frame sampled. */
+	private size: Pick<ScreenFrame, "cols" | "rows"> | null = null;
 	private sampleAt: number | null = null;
 	private timer: { handle: unknown; dueAt: number } | null = null;
 	private turnEnd: TurnEnd | null = null;
@@ -251,6 +253,7 @@ export class CandidateTracker {
 		if (this.stopped()) return;
 		// onSample may have rebound the terminal: the frame is then stale.
 		if (generation === this.generation) {
+			if (frame) this.noteSize(frame);
 			const reading = this.judge(frame);
 			if (frame && !reading) this.requestSample(UNREADABLE_RETRY_MS);
 			// Before anything settles: a late reply must not speak for this screen.
@@ -271,10 +274,18 @@ export class CandidateTracker {
 		}
 	}
 
+	private noteSize({ cols, rows }: ScreenFrame): void {
+		const { size } = this;
+		if (size && (size.cols !== cols || size.rows !== rows)) {
+			this.stabilizer.noteResize();
+		}
+		this.size = { cols, rows };
+	}
+
 	private judge(frame: ScreenFrame | null): ScreenReading | null {
 		if (!frame) return null;
 		try {
-			return this.deps.reader.read(frame);
+			return this.stabilizer.resolve(this.deps.reader.read(frame));
 		} catch {
 			return null;
 		}

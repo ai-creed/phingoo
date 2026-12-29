@@ -224,7 +224,11 @@ tools removed. The files of live captures and recordings are never sent.
 - Runtime code is in `services/attention/`, tools are in `scripts/attention-eval/`.
 - The screen readers say `idle`, and the tracker decides whether that ends a turn. A user-opened menu reads `unknown`.
   Question text is never kept in a verdict.
-- A live dialog outranks an old exit line above it. Codex exit is recognized by its closing lines with no composer below.
+- An exit is the CLI's closing line, and only what stands below the last one on the screen is read. An exit line that was
+  not there with the agent ends it, however much output has followed. One that was there already is an earlier agent's
+  and says nothing. On a screen seen for the first time, or after a resize, the line counts if it is among the last 12
+  rows and nothing below it is an agent's own. Prompt marks, status lines and half an input box are not: a shell can
+  print them. A dialog below it counts if the cursor is not where a shell leaves it (Codex: column 0).
 - A dialog quoted in a reply or typed into a draft is no prompt: the option that the cursor is on has to belong to it.
   For Claude that means one list with one mark, the cursor on the marked option (on the mark or behind it), and the key
   hint below the list in line with the mark. Below a reply's bullet, however far up it stands, a list is a quotation. A
@@ -306,7 +310,8 @@ tools removed. The files of live captures and recordings are never sent.
   or is missed. An unlisted screen reached from a known menu can read as a wait. A CLI version whose screens are never
   recognized leaves no random snapshot either.
 - **Exits** can be missed or misread with a named session, a very narrow pane, a shell prompt that looks like the CLI's
-  own, or old rows left below the exit hint.
+  own, or old rows left below the exit hint. An exit line that is cleared or scrolls away before the screen is sampled
+  (at most 100 ms) is missed too, and a dialog printed after it can read as a wait.
 - **An agent started again** in a terminal that another one left may open on a dialog or an error. That reads `unknown`
   until the agent is first seen idle or working, unless its launch was recognized: a `claude` or `codex` line sent whole,
   or a registration. A line typed key by key or an alias is not recognized. A recognized line that starts no agent, such

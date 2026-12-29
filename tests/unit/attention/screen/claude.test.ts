@@ -52,6 +52,8 @@ function insertAt(
 	return { ...frame, lines, rows: lines.length, cursorRow };
 }
 
+const ruled = (...lines: string[]) => ["─".repeat(80), ...lines];
+
 /** The last prompt-looking line is the box; earlier ones are history. */
 function boxRow(frame: ScreenFrame): number {
 	return frame.lines.map((l) => l.startsWith("❯")).lastIndexOf(true);
@@ -100,10 +102,12 @@ describe("claudeReader", () => {
 	it.each(["2-1-352-done-hook-sessionstart", "2-1-352-idle-draft"])(
 		"an old resume hint above a relaunched Claude is not an exit: %s",
 		(name) => {
-			expect(claudeReader.read(relaunched(screen(name)))).toEqual({
+			const found = claudeReader.read(relaunched(screen(name)));
+			expect(found).toMatchObject({
 				state: "idle",
 				rule: "claude.idle-prompt",
 			});
+			expect(found.shellLike).toBeUndefined();
 		},
 	);
 
@@ -203,7 +207,7 @@ describe("claudeReader", () => {
 		);
 		const expected = { state: "waiting", rule: "claude.dialog" };
 		expect(claudeReader.read(dialog)).toEqual(expected);
-		expect(claudeReader.read(insertAt(dialog, 0, RESUME_LINE))).toEqual(
+		expect(claudeReader.read(insertAt(dialog, 0, RESUME_LINE))).toMatchObject(
 			expected,
 		);
 	});
@@ -211,9 +215,8 @@ describe("claudeReader", () => {
 	it.each(CLAUDE_SCREENS)(
 		"readers match every selected Claude screen: %s",
 		(_name, fixture) => {
-			expect(claudeReader.read(loadScreen("claude", fixture))).toEqual(
-				fixture.expect,
-			);
+			const { state, rule } = claudeReader.read(loadScreen("claude", fixture));
+			expect({ state, rule }).toEqual(fixture.expect);
 		},
 	);
 
@@ -292,24 +295,35 @@ describe("claudeReader", () => {
 		}
 	});
 
+	it("a dialog under the box of a Claude that quit is read", () => {
+		const dialog = compact(
+			screen("2-1-352-waiting-driver-forced-dialog-trust"),
+		);
+		const frame = afterExit([...dialog.lines, ""]);
+		const { cursorCol } = dialog;
+		const cursorRow = frame.cursorRow - dialog.lines.length + dialog.cursorRow;
+		expect(claudeReader.read({ ...frame, cursorRow, cursorCol })).toMatchObject(
+			{ state: "waiting", rule: "claude.dialog" },
+		);
+		// The exit line is too far up to say it alone.
+		expect(claudeReader.read(frame).state).toBe("unknown");
+	});
+
 	it.each([
-		["2-1-352-waiting-driver-forced-dialog-security", "claude.press-enter"],
-		["2-1-352-waiting-driver-forced-dialog-trust", "claude.dialog"],
+		["a box without its end", [...ruled("❯ "), ""]],
+		["a spinner", ["✽ Crafting… (6s · ↓ 777 tokens)"]],
+		["a panel without options", ["  Settings  Status  Config  Usage"]],
+		[
+			"a press-enter hint",
+			[" Security notes:", " Press Enter to continue", ""],
+		],
 	])(
-		"a dialog under the box of a Claude that quit is read: %s",
-		(name, rule) => {
-			const dialog = compact(screen(name));
-			const frame = afterExit([...dialog.lines, ""]);
-			// The security notes keep the cursor on the empty line below them.
-			const { cursorCol } = dialog;
-			const cursorRow =
-				dialog.cursorRow < 0
-					? frame.cursorRow
-					: frame.cursorRow - dialog.lines.length + dialog.cursorRow;
-			expect(claudeReader.read({ ...frame, cursorRow, cursorCol })).toEqual({
-				state: "waiting",
-				rule,
-			});
+		"below an exit line, what a shell can print is no agent: %s",
+		(_, text) => {
+			const lines = [RESUME_LINE, ...text];
+			const cursorRow = lines.length - 1;
+			const frame = { ...boxless(lines, cursorRow), cursorCol: 0 };
+			expect(claudeReader.read(frame).state).toBe("exited");
 		},
 	);
 
@@ -549,10 +563,9 @@ describe("claudeReader", () => {
 			[["  Do you want to proceed?", "  ❯ 1. Yes", "    2. No", ""], []],
 		]) {
 			const lines = [...above, ...dialog, ...below];
-			expect(claudeReader.read(boxless(lines, above.length + 1))).toEqual({
-				state: "waiting",
-				rule: "claude.dialog",
-			});
+			expect(claudeReader.read(boxless(lines, above.length + 1))).toMatchObject(
+				{ state: "waiting", rule: "claude.dialog" },
+			);
 		}
 	});
 

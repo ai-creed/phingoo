@@ -1,4 +1,5 @@
 import type { ScreenReading, ScreenState, SettleTimes } from "../types.js";
+import { isAgents } from "./lines.js";
 
 export const UNRECOGNIZED_WITHDRAW_MS = 10_000;
 
@@ -29,8 +30,38 @@ export class ScreenStabilizer {
 	// Work or an idle screen was believed since the start or the last exit. A
 	// launch does not count: a program that fails to start leaves the shell.
 	private agentSeen = false;
+	// The screen down to the exit line that was there with an agent, so not its
+	// own, or that was reported last. Empty without one, null before both.
+	private oldExit: string | null = null;
+	// Lines break at other places now and more of them can be in view, so an old
+	// exit line can look like a new one.
+	private resized = false;
 
 	constructor(private readonly settle: SettleTimes) {}
+
+	noteResize(): void {
+		this.resized = true;
+	}
+
+	/**
+	 * What the screen says of the agent last seen on it. An exit line that was not
+	 * there with it is its own, however much stands below; an older one says
+	 * nothing.
+	 */
+	resolve(reading: ScreenReading): ScreenReading {
+		const { exit } = reading;
+		const { oldExit, resized } = this;
+		if (!exit || oldExit === null) return reading;
+		const { rule, upTo, otherwise } = exit;
+		// Above an agent's own rows the screen changes only as it scrolls away.
+		const isOld =
+			oldExit.endsWith(upTo) ||
+			(resized && oldExit !== "" && upTo.endsWith(oldExit)) ||
+			(resized && reading.state !== "exited");
+		return this.reported !== "exited" && !isOld
+			? { state: "exited", rule, exit }
+			: { ...otherwise, exit };
+	}
 
 	/** An agent was started, so the next dialog or error can be its own. */
 	noteLaunch(): void {
@@ -48,13 +79,23 @@ export class ScreenStabilizer {
 	}
 
 	/** `null` means no frame could be read. */
-	observe(reading: ScreenReading | null, at: number): ScreenChange | null {
-		if (reading === null) {
+	observe(found: ScreenReading | null, at: number): ScreenChange | null {
+		if (found === null) {
 			// Nothing is known about the gap, so no run continues across it.
 			this.pending = null;
 			this.unrecognizedSince = null;
 			return null;
 		}
+		const reading = this.resolve(found);
+		const below = reading.exit?.otherwise ?? reading;
+		if (
+			isAgents(below) ||
+			reading.state === "exited" ||
+			(this.resized && this.oldExit !== null)
+		) {
+			this.oldExit = reading.exit?.upTo ?? "";
+		}
+		this.resized = false;
 		const state = this.stateOf(reading);
 		if (state === "unknown") return this.observeUnrecognized(reading.rule, at);
 
@@ -63,7 +104,15 @@ export class ScreenStabilizer {
 			this.pending = null;
 			return null;
 		}
-		if (state === "exited") return this.report(state, reading.rule, at, at);
+		if (state === "exited") {
+			const change = this.report(state, reading.rule, at, at);
+			const next = this.stateOf(below);
+			// Another agent was started before this one was seen to have left.
+			if (next !== "unknown" && next !== "exited") {
+				this.pending = { state: next, since: at };
+			}
+			return change;
+		}
 		if (this.pending?.state !== state) this.pending = { state, since: at };
 		const { since } = this.pending;
 		if (at - since < this.settle[state]) return null;

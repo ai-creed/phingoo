@@ -63,7 +63,8 @@ describe("codexReader", () => {
 	it.each(CODEX_SCREENS)(
 		"readers match every selected Codex screen: %s",
 		(_n, f) => {
-			expect(codexReader.read(loadScreen("codex", f))).toEqual(f.expect);
+			const { state, rule } = codexReader.read(loadScreen("codex", f));
+			expect({ state, rule }).toEqual(f.expect);
 		},
 	);
 
@@ -163,7 +164,16 @@ describe("codexReader", () => {
 			const lines = f.lines.filter((l) => l.trim() !== "");
 			const title = lines.findIndex((l) => l.includes("Would you like"));
 			lines.splice(title, 0, exit);
-			expect(codexReader.read(withLines(f, lines))).toEqual({
+			const found = codexReader.read(withLines(f, lines));
+			expect(found).toMatchObject({ state: "waiting", rule: "codex.approval" });
+			expect(found.shellLike).toBeUndefined();
+			// Below what a shell printed the cursor is in column 0. That tells only
+			// where an exit line stands above, as a version could leave it there.
+			const cursorRow = lines.length;
+			const { state } = codexReader.read({ ...withLines(f, lines), cursorRow });
+			expect(state).toBe("exited");
+			lines.splice(title, 1);
+			expect(codexReader.read({ ...withLines(f, lines), cursorRow })).toEqual({
 				state: "waiting",
 				rule: "codex.approval",
 			});
@@ -171,16 +181,22 @@ describe("codexReader", () => {
 	);
 
 	it.each(EXIT_LINES)(
-		"an exit line above a status line is not an exit: %s",
+		"below an exit line, what a shell can print is no agent: %s",
 		(exit) => {
-			const f = frameOf(exit, "", "• Working (2s • esc to interrupt)");
-			expect(codexReader.read(f).state).not.toBe("exited");
+			for (const text of [
+				"• Working (2s • esc to interrupt)",
+				"  esc to interrupt",
+				"› ",
+				"› npm test",
+				"• Reconnecting to server… (2s)",
+			])
+				expect(codexReader.read(frameOf(exit, "", text)).state).toBe("exited");
 		},
 	);
 
 	it("an exit line wins over a title still spinning", () => {
 		const f = { ...screen("exited-0.150.0"), title: "⠋ codex-delta-flags" };
-		expect(codexReader.read(f)).toEqual({
+		expect(codexReader.read(f)).toMatchObject({
 			state: "exited",
 			rule: "codex.exited",
 		});
