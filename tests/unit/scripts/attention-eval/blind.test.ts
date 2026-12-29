@@ -135,6 +135,12 @@ describe("blindExcerpt", () => {
 		"model_label: uncertain",
 		"labelled as waiting",
 		"state = unknown",
+		"intent: waiting",
+		"Intent = conversational-waiting",
+		"candidate: ready",
+		'{"candidate": {"intent": "ready"}}',
+		"The status is set to waiting.",
+		"Status set to `waiting`",
 	])("is not blindable with a field that gives the answer: %j", (field) => {
 		const refused = { ok: false, cause: "state word" };
 
@@ -149,6 +155,9 @@ describe("blindExcerpt", () => {
 		"I predicted this. It is ready.",
 		"The verdict of the reviewer is in.",
 		"The statuses array is unknown to the client.",
+		"The intent is clear. Ready when you are.",
+		"I set the status page to the ready template.",
+		"Each candidate waits for an interview.",
 	])("sends a text that only uses such words: %j", (text) => {
 		expect(excerptOf(text, text)).toContain(text);
 	});

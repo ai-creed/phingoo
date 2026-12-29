@@ -192,11 +192,12 @@ Proxy labels (self-report, model) never make a row eligible.
 **What is sent to a model.** Only `history label --cli claude` sends anything. It sends Claude excerpts to Claude and to
 no one else: for up to `--max` replies drawn in a fixed random order, the preceding request and the final reply. Blocks
 that hold a status call and the detector's own rule names are cut out. Nothing is sent if the request or the reply still
-mentions the status tool, or names a state right after a field such as `state`, `status`, `self-report`, `prediction`,
-`verdict` or `label`; this covers the known forms, not every possible one. Each excerpt goes to a fresh headless session
-(`opus`) with no tools, no MCP servers, no persistence and an empty working folder. The session first answers a fixed
-probe, and the excerpt follows only if that turn shows it is clean. A sign that isolation failed stops the run. **Codex
-text is never sent**, because Codex cannot be run with its tools removed. Live captures and recordings are never sent.
+mentions the status tool, or names a state right after a field such as `state`, `status`, `intent`, `candidate`,
+`self-report`, `prediction`, `verdict` or `label`; this covers the known forms, not every possible one. Each excerpt goes
+to a fresh headless session (`opus`) with no tools, no MCP servers, no persistence and an empty working folder. The
+session first answers a fixed probe, and the excerpt follows only if that turn shows it is clean. A sign that isolation
+failed stops the run. **Codex text is never sent**, because Codex cannot be run with its tools removed. Live captures and
+recordings are never sent.
 
 ## Decisions
 
@@ -240,7 +241,8 @@ text is never sent**, because Codex cannot be run with its tools removed. Live c
 ## Known limits
 
 - **Screen readers** know the layouts of the recorded CLI versions. A new version or an unlisted dialog reads `unknown`
-  or is missed. An unlisted screen reached from a known menu can read as a wait.
+  or is missed. An unlisted screen reached from a known menu can read as a wait. So can a dialog that a Claude reply
+  quotes, if the reply is longer than the screen, no input box is drawn and the cursor rests on an empty line.
 - **Exits** can be missed or misread with a named session, a very narrow pane, a shell prompt that looks like the CLI's
   own, or old rows left below the exit hint.
 - **An agent started again** in a terminal that another one left may open on a dialog or an error. That reads `unknown`
@@ -249,7 +251,8 @@ text is never sent**, because Codex cannot be run with its tools removed. Live c
   as `claude --version`, or a printed screen of an agent idle or working, lets a dialog printed later read as a wait.
 - **A resume line counts from the moment it is sent**, before the app says which agent runs there. If the line fails, the
   terminal keeps its claim on the conversation, and another terminal holding it reads `unknown` until the first one
-  exits or starts something else.
+  exits, is sent a `claude` or `codex` line that does not name it, or the app sees the other CLI's agent there. An agent
+  of the same CLI takes the claim over; any other command leaves it standing.
 - **An old turn can be taken for the first new one** when a conversation last used outside the app, or in a terminal that
   never named it, is resumed by a line that is not recognized, in a terminal older than that turn.
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.

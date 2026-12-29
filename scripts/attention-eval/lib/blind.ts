@@ -28,8 +28,8 @@ const GAP = "[^a-z0-9]{0,24}";
  */
 const STATE_WORD = new RegExp(
 	[
-		"(?:state|status|verdict|self[\\s_-]*report(?:s|ed)?|predict(?:ions?|ed)|label(?:s|l?ed)?)(?![a-z])",
-		`(?:(?:as|is|are|was|were|be|now)(?![a-z])${GAP}){0,2}`,
+		"(?:state|status|verdict|intent|candidate|self[\\s_-]*report(?:s|ed)?|predict(?:ions?|ed)|label(?:s|l?ed)?)(?![a-z])",
+		`(?:(?:as|is|are|was|were|be|now|set|to)(?![a-z])${GAP}){0,3}`,
 		"(?:(?:explicit|conversational)[-_ ])?(?:active|waiting|ready|failed|unknown|uncertain)(?![a-z])",
 	].join(GAP),
 	"i",
