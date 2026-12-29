@@ -193,17 +193,28 @@ describe("AttentionShadowService terminals", () => {
 	});
 
 	it("never takes or disposes the mirror", async () => {
-		const h = await running();
-		const mirror = h.mirrors.get(T1)!;
-		const dispose = vi.spyOn(mirror, "dispose");
-		await h.show(WORKING.claude);
+		const h = shadow();
+		const mirrors = [h.open(), h.open(T2)];
+		const disposals = mirrors.map((mirror) => vi.spyOn(mirror, "dispose"));
+		h.publish();
+		await turn(h);
+		await h.show(EXITED.claude);
+		h.publish(T1, "codex");
+		await h.show(APPROVAL.codex);
+		h.publish(T1, null, { agentDetected: false });
+		h.publish(T2);
+		await h.show(WORKING.claude, T2);
 		h.service.noteTerminalExit(T1);
 		h.service.dispose();
-		expect(h.source).not.toHaveProperty("takeMirror");
-		expect(dispose).not.toHaveBeenCalled();
-		mirror.write("\x1bcstill here");
-		await mirror.drained();
-		expect(mirror.snapshotLineText(0)).toBe("still here");
+		await h.advance(1_000);
+		expect(h.latest(T2)).toMatchObject({ state: "working" });
+		expect(h.source.takeMirror).not.toHaveBeenCalled();
+		for (const dispose of disposals) expect(dispose).not.toHaveBeenCalled();
+		for (const mirror of mirrors) {
+			mirror.write("\x1bcstill here");
+			await mirror.drained();
+			expect(mirror.snapshotLineText(0)).toBe("still here");
+		}
 	});
 
 	it("the last parsed frame is always sampled", async () => {

@@ -62,8 +62,10 @@ export function shadow(o: { random?: () => number } = {}) {
 		},
 		stop,
 	};
+	/** Like the terminal service, it can also hand a mirror over for good. */
 	const source = {
 		getMirror: (id: string) => mirrors.get(id),
+		takeMirror: vi.fn((id: string) => mirrors.get(id)),
 		listSessions: () => [...sessions.values()],
 	};
 	const service = new AttentionShadowService({

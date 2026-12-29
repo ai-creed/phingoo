@@ -338,8 +338,9 @@ export class TerminalService {
 			// lifetime — neither entry is needed by this service once the PTY has
 			// exited. `takeMirror()` is only ever called with the terminalSessionId
 			// of a session that is still live (initial adoption or a rebind onto a
-			// NEW terminal), never with an id that has already exited, and
-			// `getMirror()` has no caller today; an adopted mirror's own object
+			// NEW terminal), never with an id that has already exited, and the
+			// one caller of `getMirror()`, the attention shadow, stops watching
+			// a terminal in `onExit` above; an adopted mirror's own object
 			// reference lives on independently inside the catalog's Entry (handed
 			// off at `takeMirror()` time), so dropping this service's map entry
 			// does not affect the catalog's post-exit drain/disposal.
