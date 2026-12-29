@@ -110,9 +110,49 @@ describe("classifyReply", () => {
 	);
 
 	it.each([
-		'Done. Cut the 5" pipe.\nWhich store should I use? The 6" one is gone.',
-		"Done. It is from the '90s.\nWhich store should I use? It's the users' call.",
-	])("inches and apostrophes open no quotation: %s", (t) =>
+		["It is from the '90s", "the users' data"],
+		["It is from the ’90s", "the users’ data"],
+		["It is from the ‘90s", "the users’ data"],
+		["I let 'em through", "the hosts' disks"],
+		["It waits 'til noon", "the users' data"],
+		["The label reads 'Can't connect!'", "the users' data"],
+		["The label reads ‘Can’t connect!’", "the users’ data"],
+		["The label reads 'Save", "the users' data"],
+		['I cut the 5" pipe', 'the 6" one'],
+		['The "old pipe is gone', 'the 5" one'],
+		['The "a key works', 'the b" key'],
+		['The label reads "Save', 'the "Load" one'],
+		['The label reads "Save', 'the Load" one'],
+		["The label reads “Save", "the 5” pipe"],
+		["A “ was missing", "the ” back"],
+		['The first mark is "“"', 'the "”" too'],
+	])("marks that are no pair hide no request: %s … %s", (first, second) => {
+		for (const gap of ["\n", "\n\n"]) {
+			const [done, moved] = [`Done. ${first}.${gap}`, `move ${second}.`];
+			expect(
+				intent(`${done}I need your approval before I can ${moved}`),
+				JSON.stringify(gap),
+			).toBe("waiting");
+			expect(
+				intent(`${done}Which store should I use? I will ${moved}`),
+				JSON.stringify(gap),
+			).not.toBe("ready");
+		}
+	});
+
+	it("curly marks that are quoted themselves are no pair", () => {
+		expect(
+			intent(
+				'Done. I replaced "“" first. I need your approval before I touch the "”" too.',
+			),
+		).toBe("waiting");
+	});
+
+	it.each([
+		'Done. The field says "I need your\napproval" when empty.',
+		"Done. The field says 'I need your\napproval' when empty.",
+		"Done. The dialog says 'It can't be undone.\nWhich store should I use?' on start.",
+	])("a straight quotation in doubt is left to the agent: %s", (t) =>
 		expect(intent(t)).not.toBe("ready"),
 	);
 

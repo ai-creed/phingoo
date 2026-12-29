@@ -87,21 +87,29 @@ const NEW_ITEM = /\n(?=[ \t]*(?:[-*+]|\d{1,3}[.)]|#{1,6})[ \t])/;
 const masked = (quoted: string) =>
 	` ${QUOTE} ${quoted.replace(/[^\n\f]+/g, "")}`;
 
-/** Each block's text without inline code and curly quotations. */
+// Over a line break two marks are easily no pair at all: one is a stray, or
+// stands for inches or a left-out letter ("the '90s … the users'"). So there
+// the words have to touch both marks, and a straight mark, which does not say
+// which end it is, has to end a sentence as well.
+const CURLY_OVER_LINES = /“(?=[\p{L}\p{N}])[^“”\v]{0,500}(?<=[^\s\p{N}"'])”/gu;
+const QUOTATION =
+	/"[^"\n]{0,500}"|(?<![\p{L}\p{N}])"(?=[\p{L}\p{N}])[^"]{0,500}(?<=[.?!…])"(?![\p{L}\p{N}])/gu;
+const SINGLE_QUOTATION =
+	/(?<![\p{L}\p{N}])'(?:(?=\S)[^'\n]{0,200}(?<=\S)|(?=\p{L})[^']{0,200}(?<=[.?!…]))'(?![\p{L}\p{N}])/gu;
+
+/** Each block's text without inline code and curly quotations over lines. */
 function unquoted(blocks: Block[]): string[] {
-	return (
-		blocks
-			.map(({ lines, removed }) =>
-				removed
-					? REMOVED
-					: lines.join("\n").split(NEW_ITEM).map(stripInlineCode).join("\n"),
-			)
-			.join(PARAGRAPH)
-			// Unlike the others these marks say which end they are, so a pair can be
-			// trusted over several paragraphs.
-			.replace(/“[^“”\v]{0,500}”/g, masked)
-			.split(PARAGRAPH)
-	);
+	return blocks
+		.map(({ lines, removed }) =>
+			removed
+				? REMOVED
+				: lines.join("\n").split(NEW_ITEM).map(stripInlineCode).join("\n"),
+		)
+		.join(PARAGRAPH)
+		.replace(CURLY_OVER_LINES, (quoted) =>
+			/[\n\f]/.test(quoted) ? masked(quoted) : quoted,
+		)
+		.split(PARAGRAPH);
 }
 
 function stripInlineCode(text: string): string {
@@ -153,16 +161,9 @@ function proseOf(unquoted: string): string {
 		.replace(MARKERS, "")
 		.replace(/[‘’]/g, "'")
 		.replace(/\[([^[\]\n]{0,300})\]\([^()\n]{0,500}\)/g, "$1")
-		// Over a line break a mark has to look like the end it is taken for: it
-		// may as well stand for inches.
-		.replace(
-			/"[^"\n]{0,500}"|(?<![\p{L}\p{N}])"(?=\S)[^"]{0,500}(?<=\S)"(?![\p{L}\p{N}])/gu,
-			masked,
-		)
-		.replace(
-			/(?<![\p{L}\p{N}])'(?=\S)[^']{0,200}(?<=\S)'(?![\p{L}\p{N}])/gu,
-			masked,
-		)
+		.replace(QUOTATION, masked)
+		.replace(/“[^“”\n]{0,500}”/g, masked)
+		.replace(SINGLE_QUOTATION, masked)
 		.replace(/\b(?:e\.g|i\.e|etc|vs)\./gi, "eg")
 		.replace(/\*/g, "")
 		// A question in parentheses is still asked.
