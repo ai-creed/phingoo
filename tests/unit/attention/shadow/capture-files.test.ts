@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { isCaptureStart } from "../../../../services/attention/shadow/capture-files";
-import type { Stored } from "../../../../services/attention/shadow/capture-schema";
+import type { Shown } from "../../../../services/attention/shadow/capture-schema";
 import type { WorktreeAttentionDisplay as Displayed } from "../../../../src/features/workspace/logic/sidebar-shell-summary";
 import { EVERY_RECORD } from "./capture-records";
 
@@ -15,6 +15,24 @@ const TELLING = {
 };
 
 const cases = EVERY_RECORD.map((record) => [record.type, record] as const);
+
+/** The object with one field, at any depth, missing or of another kind. */
+function changesOf(value: object): object[] {
+	return Object.entries(value).flatMap(([name, held]) => {
+		const wrong = [undefined, typeof held === "number" ? String(held) : 5];
+		// Only these fields and the lines of a screen may hold any text.
+		if (!/^(?:worktreeId|conversationId|title|\d+)$/.test(name)) {
+			wrong.push("a zebra", "z".repeat(65));
+		}
+		if (held !== null && typeof held === "object") {
+			wrong.push(...(changesOf(held) as never[]));
+		}
+		return wrong.map((other) => {
+			const changed: object = Array.isArray(value) ? [...value] : { ...value };
+			return Object.assign(changed, { [name]: other });
+		});
+	});
+}
 
 describe("isCaptureStart", () => {
 	it.each(cases)("knows a whole %s record", (_, record) => {
@@ -40,19 +58,20 @@ describe("isCaptureStart", () => {
 	);
 
 	it.each(cases)("knows no %s record that is changed", (_, record) => {
-		for (const [name, value] of Object.entries(record)) {
-			const wrong = typeof value === "number" ? String(value) : 5;
-			// A field that is `undefined` is not written.
-			for (const other of [undefined, wrong]) {
-				const line = JSON.stringify({ ...record, [name]: other });
-				expect(isCaptureStart(line), line).toBe(false);
-				expect(isCaptureStart(`${line}\n`), line).toBe(false);
-			}
+		for (const changed of changesOf(record)) {
+			const line = JSON.stringify(changed);
+			expect(isCaptureStart(line), line).toBe(false);
+			expect(isCaptureStart(`${line}\n`), line).toBe(false);
 		}
 		// Whole records, but not at the start of a line of their own.
 		const line = JSON.stringify(record);
 		for (const text of [`[${line}]`, `x${line}`, `${line}${line}\n`])
 			expect(isCaptureStart(text), text).toBe(false);
+	});
+
+	it("knows no record of a type that is only a name in the language", () => {
+		for (const type of ["toString", "constructor", "__proto__"])
+			expect(isCaptureStart(`{"type":"${type}","ts":1}\n`), type).toBe(false);
 	});
 
 	it("knows no cut-off record with its fields in another order", () => {
@@ -71,7 +90,6 @@ describe("isCaptureStart", () => {
 	});
 
 	it("names just the states and sources that the app can show", () => {
-		type Shown = Pick<Stored<"shown">, "state" | "source">;
 		expectTypeOf<Shown>().toEqualTypeOf<{
 			state: Displayed["state"] | "none";
 			source: Displayed["source"] | "none";

@@ -24,6 +24,21 @@ export const EVERY_RECORD: CaptureRecord[] = [
 		state: "ready",
 		attribution: { kind: "ambiguous", reason: "unbound" },
 	},
+	{
+		type: "report",
+		ts,
+		worktreeId: "w",
+		state: "waiting",
+		attribution: {
+			kind: "confirmed",
+			terminalSessionId: "t",
+			provider: "codex",
+			conversationId: "c",
+			generation: 1,
+			turn: 1,
+			turnStartedAt: ts,
+		},
+	},
 	{ type: "shown", ts, worktreeId: "w", state: "ready", source: "session" },
 	{
 		type: "snapshot",

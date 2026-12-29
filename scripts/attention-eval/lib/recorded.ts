@@ -2,7 +2,8 @@
 // text. The labeller loads this, so it must load nothing that reads either.
 import {
 	captureRecordOf,
-	type Stored,
+	type ReportedState,
+	type Shown,
 } from "../../../services/attention/shadow/capture-schema.js";
 import type { JsonObject } from "../../../services/attention/transcript/types.js";
 import type {
@@ -21,9 +22,9 @@ export const STATES: Record<
 	| Label
 	| LabelState
 	| PredictedEntry["capability"]
+	| ReportedState
 	| ScreenState
-	| Stored<"report">["state"]
-	| Stored<"shown">["state"],
+	| Shown["state"],
 	true
 > = {
 	actionRequired: true,
