@@ -53,12 +53,14 @@ the folder as sensitive.
 - Candidate state changes, with the rule that gave them, the terminal ID and the worktree path.
 - The agents' status reports, and the terminal, turn and conversation ID each was matched to, or why none was.
 - The states the app showed, per worktree.
-- Screen snapshots: at state changes, at disagreements with a report, and at random 5 to 15 minutes apart per terminal.
+- Screen snapshots: at state changes, at disagreements with a report, and at random 5 to 15 minutes apart per terminal,
+  the random ones only while an agent is known to run there.
 - Timing gaps, unreadable screens and a count of dropped records.
 
 The folder is created with mode `0700` and its files with `0600`. Files are named `events-<date>.<n>.jsonl`; the only
 other file is `writer.lock`. The store removes only regular files that have that event name and begin with one of its
-own records; anything else in the folder stays, whatever its name.
+own records; anything else in the folder stays, whatever its name. That holds for a file put in place of the one being
+written too: it stays, and the store goes on in a new file.
 
 - **Cap.** The oldest files are removed to stay under the cap. Only files named `events-*` count towards it. One that
   the store did not write is never removed; if such files exceed the cap on their own, nothing is written.
@@ -191,13 +193,18 @@ Proxy labels (self-report, model) never make a row eligible.
 
 **What is sent to a model.** Only `history label --cli claude` sends anything. It sends Claude excerpts to Claude and to
 no one else: for up to `--max` replies drawn in a fixed random order, the preceding request and the final reply. Blocks
-that hold a status call and the detector's own rule names are cut out. Nothing is sent if the request or the reply still
-mentions the status tool, or names a state right after a field such as `state`, `status`, `intent`, `candidate`,
-`self-report`, `prediction`, `verdict` or `label`; this covers the known forms, not every possible one. Each excerpt goes
-to a fresh headless session (`opus`) with no tools, no MCP servers, no persistence and an empty working folder. The
-session first answers a fixed probe, and the excerpt follows only if that turn shows it is clean. A sign that isolation
-failed stops the run. **Codex text is never sent**, because Codex cannot be run with its tools removed. Live captures and
-recordings are never sent.
+that hold a status call and the detector's own rule names are cut out. Nothing is sent if the request or the reply
+
+- holds a record of the capture, a field of a captured screen or a line of a terminal recording, also as code or escaped;
+- still mentions the status tool; or
+- names a state right after a field such as `state`, `status`, `intent`, `candidate`, `self-report`, `prediction`,
+  `verdict`, `label` or `capability`.
+
+This covers the known forms, not every possible one. A terminal screen pasted as plain text cannot be told from other
+text and is sent. Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP servers, no persistence
+and an empty working folder. The session first answers a fixed probe, and the excerpt follows only if that turn shows it
+is clean. A sign that isolation failed stops the run. **Codex text is never sent**, because Codex cannot be run with its
+tools removed. The files of live captures and recordings are never sent.
 
 ## Decisions
 
@@ -216,14 +223,18 @@ recordings are never sent.
 - A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal, the
   last exit and the last whole `claude` or `codex` line sent to its shell; later ones none older than the previous turn
   end. A turn begun before another terminal let go of the conversation does not count and reads `unknown`.
-- The reply is read for up to two seconds after a settled end; the read due at two seconds may start up to 250 ms late,
-  and past that nothing is read or accepted. A turn starting more than 16 MiB from the end of its transcript is unknown.
+- The reply is read for up to two seconds after a settled end: no read starts later, and the last one is due at 1.9
+  seconds, so that a slightly late timer still counts. An answer may take 250 ms more. The status call behind a report is
+  looked up under the same rule. A turn starting more than 16 MiB from the end of its transcript is unknown.
 - An empty completion is retried, then unknown. Truncated, refused, interrupted and aborted replies are unknown.
 - `ready` needs a statement of completion and nothing that could ask, block or wait. Courtesies are recognized only from
   a closed list, as whole sentences. In doubt the answer is `unknown`.
 - Code blocks, quotes and introduced examples are ignored. A quote may go on over a line break. In curly double marks it
   may also span blank lines, and its text has to touch both marks; in other marks it has to end a sentence. An earlier
   unanswered question blocks `ready`.
+- A quote of more than 500 characters (200 in single marks) is ignored too if its text touches both marks and all such
+  marks of its paragraph or list item pair up. In straight marks it also has to end a sentence. If it does not, and only
+  its text would make the reply a wait, the reply is `unknown`.
 - A report is confirmed only if its worktree has one live agent, that agent's conversation is bound, and the transcript
   holds the matching status call, made within 5 seconds before the report and after the worktree's previous report of
   that state.
@@ -231,8 +242,10 @@ recordings are never sent.
 - Recordings: a `done` label cannot separate ready from a question, so it feeds only a turn-end diagnostic. A failure
   known only from the exit code belongs to the process lifecycle. Only real-model sessions are scored; scripted-model
   and no-login sessions are listed apart.
-- History: only interactive terminal conversations. Conversations sharing a copied prompt stay on one side, and a copied
-  reply counts once.
+- History: only interactive terminal conversations. Conversations that share a copied prompt or come from one another by
+  a fork stay on one side, and a copied reply counts once.
+- A Codex fork repeats its parent's turns at the start of its own file. Those are never its replies, and the file of a
+  Codex subagent is not read as a conversation.
 - Outcomes: a measured failure is *below threshold*; anything unmeasurable, untimed or without an agreed minimum is
   *insufficient evidence*. No minimum is agreed yet.
 - Capture: one writer per folder; 200 MiB; 7 days; a wake more than one second late is a timing gap; only records
@@ -241,8 +254,8 @@ recordings are never sent.
 ## Known limits
 
 - **Screen readers** know the layouts of the recorded CLI versions. A new version or an unlisted dialog reads `unknown`
-  or is missed. An unlisted screen reached from a known menu can read as a wait. So can a dialog that a Claude reply
-  quotes, if the reply is longer than the screen, no input box is drawn and the cursor rests on an empty line.
+  or is missed. An unlisted screen reached from a known menu can read as a wait. A CLI version whose screens are never
+  recognized leaves no random snapshot either.
 - **Exits** can be missed or misread with a named session, a very narrow pane, a shell prompt that looks like the CLI's
   own, or old rows left below the exit hint.
 - **An agent started again** in a terminal that another one left may open on a dialog or an error. That reads `unknown`
@@ -253,17 +266,22 @@ recordings are never sent.
   terminal keeps its claim on the conversation, and another terminal holding it reads `unknown` until the first one
   exits, is sent a `claude` or `codex` line that does not name it, or the app sees the other CLI's agent there. An agent
   of the same CLI takes the claim over; any other command leaves it standing.
+- **A message can be taken for a shell line.** A line that reads like a `claude` or `codex` command is a message only
+  where an agent of either CLI is known to run or its screen is seen. It counts as a launch or resume line if it is sent
+  before the agent has drawn anything, to another program such as Cursor or Antigravity, or to an agent that was started
+  by an alias or key by key after another one left and has not yet been recognized.
 - **An old turn can be taken for the first new one** when a conversation last used outside the app, or in a terminal that
   never named it, is resumed by a line that is not recognized, in a terminal older than that turn.
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
 - **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
   not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form
-  next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too. A quote of
-  more than 500 characters counts as the reply's own words. So do these if they go on over a line break: a quote in
-  curly double marks that begins with a symbol and a space (`- `, `? `) or with another quotation mark, ends in a
-  straight mark or a digit (it could be inches), or holds a code block, a block quote, a table or another curly double
-  mark; one in straight or single marks that does not end a sentence; one in single marks that holds an apostrophe. What
-  stands between two stray marks can count as a quote.
+  next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too.
+- **Some quotes count as the reply's own words** if they are longer than 500 characters (200 in single marks) or go on
+  over a line break. In curly double marks: one that begins with a symbol and a space (`- `, `? `) or with another
+  quotation mark, ends in a straight mark or a digit (it could be inches), or holds a code block, a block quote, a table
+  or another curly double mark. In other marks: one that spans blank lines or list items or ends in a digit; a shorter
+  one that does not end a sentence; and in single marks one that holds an apostrophe, a long one only if it stands at the
+  start or end of a word (`the users' data`). What stands between two stray marks can count as a quote.
 - **Codex** sessions registered with `codex resume --last` have no conversation ID, so their replies are not read.
 
 ## Fresh evidence decides
