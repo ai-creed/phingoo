@@ -548,6 +548,351 @@ describe("claudeReader", () => {
 		}
 	});
 
+	const RULES = ["─", "▔"].map((char) => char.repeat(80));
+	/** What can stand above a quoted dialog whose bullet has scrolled away. */
+	const ABOVE_QUOTE = [
+		[],
+		["  the old version asked:", ""],
+		...RULES.flatMap((rule) => [
+			[rule],
+			["  the old version asked:", rule],
+			[rule, "❯ show it", ""],
+		]),
+	];
+	/** The question form of 2.1.118 to 2.1.301; 2.1.352 draws it two spaces in. */
+	const QUESTION_FORM = [
+		"☐ Database",
+		"",
+		"Which database should the migration target?",
+		"",
+		"❯ 1. Postgres",
+		"     Runs in production already",
+		"  2. SQLite",
+		"     One file, no server",
+		"  3. Type something.",
+		"─".repeat(80),
+		"  4. Chat about this",
+		"",
+		"Enter to select · ↑/↓ to navigate · Esc to cancel",
+	];
+	const indented = (lines: readonly string[], by: number) =>
+		lines.map((line) => (/^─|^$/.test(line) ? line : " ".repeat(by) + line));
+
+	it.each([
+		...QUOTED.slice(0, 2),
+		["a question form", indented(QUESTION_FORM, 2)] as [string, string[]],
+	])(
+		"%s in a reply is not a wait under any rule while the cursor is below it",
+		(_, quoted) => {
+			for (const above of ABOVE_QUOTE) {
+				for (const gap of [[], [""]]) {
+					const further = ["  ❯ fix the dialog", "  ❯ 5. fix the dialog"];
+					for (const prompt of [...OTHER_PROMPTS, ...further, ""]) {
+						const lines = [...above, ...quoted, ...gap, prompt];
+						const { state } = claudeReader.read(
+							boxless(lines, lines.length - 1),
+						);
+						// Between two rules it can also pass for an input box.
+						expect(["unknown", "idle"], lines.join("\n")).toContain(state);
+					}
+				}
+			}
+		},
+	);
+
+	it("a prompt under a numbered list of a reply is not a wait", () => {
+		for (const above of ABOVE_QUOTE) {
+			for (const list of [
+				["  1. Fix the test", "  2. Run it"],
+				["  1. Fix the test", "", "  2. Run it", ""],
+				["   1. Fix the test", "   2. Run it"],
+			]) {
+				for (const prompt of ["❯ 3. do both", " ❯ 3. do both"]) {
+					const lines = [...above, ...list, prompt];
+					const { state } = claudeReader.read(boxless(lines, lines.length - 1));
+					expect(state, lines.join("\n")).toBe("unknown");
+				}
+			}
+		}
+	});
+
+	it("a list in a draft whose box is cut off above is not a wait", () => {
+		const rule = "─".repeat(80);
+		for (const draft of [
+			["❯ 1. Fix the test", "  2. Run it"],
+			["❯ 1. Fix the test", "  2. Run it", "  Enter to select"],
+			[...indented(QUOTED[0][1], 2).slice(1), "  thanks"],
+			indented(QUOTED[0][1], 2).slice(1),
+		]) {
+			const lines = [...draft, rule, "  ? for shortcuts"];
+			for (const [row, line] of draft.entries()) {
+				for (let col = 2; col <= line.length; col++) {
+					const frame = { ...boxless(lines, row), cursorCol: col };
+					const { state } = claudeReader.read(frame);
+					expect(state, `${line} at ${col}`).toBe("unknown");
+				}
+			}
+		}
+	});
+
+	/** What a shell shows before Claude is started; ` >` can also be printed. */
+	const SHELL_LINES = [
+		["❯ claude"],
+		[" ❯ claude"],
+		[" > claude"],
+		["> claude"],
+		[" ❯ 1. claude", ""],
+		[" >  NX   Successfully ran target build", "$ claude"],
+		["─".repeat(80), "❯ claude"],
+		["─".repeat(80), " ❯ claude", ""],
+	];
+
+	it.each([
+		["2-1-352-waiting-driver-forced-dialog-theme", "claude.dialog"],
+		["2-1-352-waiting-driver-forced-dialog-security", "claude.press-enter"],
+		["2-1-352-waiting-driver-forced-dialog-trust", "claude.dialog"],
+		[
+			"2-1-118-waiting-driver-forced-dialog-login",
+			"claude.unidentified-dialog",
+		],
+		["2-1-352-waiting-hook-permissionrequest-bash", "claude.dialog"],
+	])("marks above a live dialog say nothing of it: %s", (name, rule) => {
+		const frame = compact(screen(name));
+		// The security notes keep the cursor on the empty line below them.
+		const cursorRow =
+			frame.cursorRow < 0 ? frame.lines.length : frame.cursorRow;
+		const dialog = { ...frame, lines: [...frame.lines, ""], cursorRow };
+		for (const shell of SHELL_LINES) {
+			const { rule: found } = claudeReader.read(insertAt(dialog, 0, ...shell));
+			expect(found, shell.join("\n")).toBe(rule);
+		}
+	});
+
+	it.each([0, 1, 2, 3])(
+		"a question form %i spaces in is a wait with and without its top rows",
+		(by) => {
+			const form = ["─".repeat(80), ...indented(QUESTION_FORM, by)];
+			const mark = form.findIndex((line) => line.includes("❯"));
+			for (let cut = 0; cut <= mark; cut++) {
+				const lines = form.slice(cut);
+				// Without its rule its first rows have left the screen, and with
+				// them all that stood above.
+				for (const above of cut > 0 ? [[]] : [[], ...SHELL_LINES]) {
+					const frame = boxless(
+						[...above, ...lines],
+						above.length + mark - cut,
+					);
+					expect(
+						claudeReader.read({ ...frame, cursorCol: by }),
+						`${cut} rows cut, below ${above.join(" / ")}`,
+					).toEqual({ state: "waiting", rule: "claude.dialog" });
+				}
+			}
+		},
+	);
+
+	it("any option of a live list can be the selected one", () => {
+		const rule = "─".repeat(80);
+		const texts = ["Postgres", "SQLite", "Type something."];
+		for (const by of [0, 1, 2, 3]) {
+			const pad = " ".repeat(by);
+			for (const selected of texts.keys()) {
+				const lines = [
+					...(by < 2 ? [] : [rule]),
+					`${pad}Which database?`,
+					...texts.map(
+						(text, i) =>
+							`${pad}${i === selected ? "❯" : " "} ${i + 1}. ${text}`,
+					),
+					"",
+					`${pad}Enter to select · Esc to cancel`,
+				];
+				const first = lines.length - 5;
+				// The cursor can be drawn on another option for a moment.
+				for (const row of texts.keys()) {
+					const { state } = claudeReader.read(boxless(lines, first + row));
+					expect(state, `${by} in, ${selected} selected, on ${row}`).toBe(
+						"waiting",
+					);
+				}
+			}
+		}
+	});
+
+	it("two or more spaces in and without a rule, only the cursor on its mark tells a dialog from a reply", () => {
+		const quoted = QUOTED[0][1];
+		for (let by = 0; by <= 2; by++) {
+			const lines = indented(quoted, by);
+			for (let col = 0; col <= 20; col++) {
+				const frame = { ...boxless(lines, 1), cursorCol: col };
+				expect(claudeReader.read(frame).state, `${by} further, ${col}`).toBe(
+					col === 2 + by ? "waiting" : "unknown",
+				);
+				const more = boxless([...lines, "", "  Removed it."], 1);
+				if (by > 0)
+					expect(claudeReader.read({ ...more, cursorCol: col }).state).toBe(
+						"unknown",
+					);
+				const { state } = claudeReader.read({
+					...boxless(["● It asked:", ...lines], 2),
+					cursorCol: col,
+				});
+				expect(state).toBe("unknown");
+			}
+		}
+	});
+
+	it("a dialog that is still being drawn is a wait one space in, with the cursor below it", () => {
+		const permission = [
+			" Do you want to proceed?",
+			" ❯ 1. Yes",
+			"   2. Yes, and don’t ask again",
+			"      in this folder",
+			"   3. No",
+		];
+		const theme = [
+			" Let's get started.",
+			"",
+			" Choose the text style that looks best with your terminal",
+			"",
+			" ❯   Auto (match terminal)",
+			"     Dark mode",
+		];
+		const ruled = ["─".repeat(80)];
+		for (const above of [[], ruled, ["❯ go", ...ruled], ...SHELL_LINES]) {
+			for (const dialog of [permission, theme]) {
+				const lines = [...above, ...dialog];
+				// Only first-run dialogs have no rule; else a program printed it.
+				const isLive = dialog === theme || above.at(-1) === ruled[0];
+				for (const below of [0, 1]) {
+					const frame = boxless(lines, lines.length + below);
+					expect(claudeReader.read(frame), lines.join("\n")).toEqual(
+						isLive
+							? { state: "waiting", rule: "claude.dialog" }
+							: { state: "unknown", rule: "none" },
+					);
+				}
+				// Anything that follows shows that it is over.
+				const { state } = claudeReader.read(
+					boxless([...lines, "done"], lines.length + 1),
+				);
+				expect(state, lines.join("\n")).toBe("unknown");
+			}
+		}
+	});
+
+	it("what Claude draws below a dialog without its rule does not make it a quotation", () => {
+		const form = indented(QUESTION_FORM, 2).slice(2);
+		const read = (...below: string[]) =>
+			claudeReader.read({ ...boxless([...form, ...below], 2), cursorCol: 2 })
+				.state;
+		expect(read()).toBe("waiting");
+		expect(read("─".repeat(80))).toBe("waiting");
+		expect(read("", "✽ Crafting… (6s · ↓ 777 tokens)")).toBe("waiting");
+		for (const below of [
+			["─".repeat(80), "  ? for shortcuts"],
+			["", "● Removed it."],
+			["thanks"],
+			[" thanks"],
+		]) {
+			expect(read(...below), below.join("\n")).toBe("unknown");
+		}
+	});
+
+	it("the last option of a dialog that is cut off above it needs its hint right below", () => {
+		for (const [mark, by] of [
+			["❯", 0],
+			[" ❯", 1],
+			["  ❯", 2],
+		] as const) {
+			const pad = " ".repeat(by);
+			const read = (...below: string[]) =>
+				claudeReader.read({
+					...boxless([`${mark} No, exit`, ...below], 0),
+					cursorCol: by,
+				}).state;
+			expect(read("", `${pad}Enter to confirm · Esc to cancel`)).toBe("menu");
+			expect(read("", `${pad} Enter to confirm · Esc to cancel`)).toBe(
+				"unknown",
+			);
+			expect(read(`${pad}Removed it.`, `${pad}Esc to cancel`)).toBe("unknown");
+			expect(read()).toBe("unknown");
+		}
+	});
+
+	it("an option that a resized terminal broke in two is still one option", () => {
+		const rest = ["st ./... and the rest", " st ./... and the rest"];
+		for (const by of [0, 1, 2, 3]) {
+			for (const broken of rest) {
+				const lines = [
+					"─".repeat(80),
+					...indented(
+						[
+							"Do you want to proceed?",
+							"❯ 1. Yes, and don’t ask again for: go te",
+						],
+						by,
+					),
+					broken,
+					...indented(["  2. No", "", "Esc to cancel"], by),
+				];
+				expect(claudeReader.read(boxless(lines, 2)).state, `${by} in`).toBe(
+					"waiting",
+				);
+			}
+		}
+	});
+
+	it.each<[string, string[], number]>([
+		[
+			"a mark in the text of an option",
+			[
+				" 1. Fix the test",
+				"      > go test",
+				" 2. Run it",
+				"",
+				" Esc to cancel",
+			],
+			0,
+		],
+		["a prompt of two lines", [" ❯ fix the dialog", "   and the test"], 0],
+		["a numbered one", [" ❯ 1. fix the dialog", "   and the test"], 0],
+		[
+			"a dialog with the cursor on an empty line above it",
+			["", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"],
+			0,
+		],
+		[
+			"a press-enter hint with the cursor on a prompt above it",
+			[" ❯ claude", " Security notes:", "", " Press Enter to continue"],
+			0,
+		],
+	])("%s is not a wait, under a rule or not", (_, lines, row) => {
+		for (const above of [[], ["─".repeat(80)]]) {
+			const frame = boxless([...above, ...lines], above.length + row);
+			// Under a rule a prompt can also pass for an input box.
+			expect(["unknown", "idle"]).toContain(claudeReader.read(frame).state);
+		}
+	});
+
+	it("a press-enter hint one space in below a reply's bullet is not a wait", () => {
+		const lines = ["● It asks:", " Press Enter to continue"];
+		expect(claudeReader.read(boxless(lines, 2)).state).toBe("unknown");
+	});
+
+	it("a list with two marks is no dialog", () => {
+		const lines = [
+			" Do you want to proceed?",
+			" ❯ 1. Yes",
+			" ❯ 2. No",
+			"",
+			" Esc to cancel",
+		];
+		for (const row of [1, 2]) {
+			expect(claudeReader.read(boxless(lines, row)).state).toBe("unknown");
+		}
+	});
+
 	it("a blank screen is unknown", () => {
 		expect(claudeReader.read(blank(80, 24))).toEqual({
 			state: "unknown",

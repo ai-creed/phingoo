@@ -37,9 +37,9 @@ const DIALOG_HINT =
 const PRESS_ENTER = /^ press enter to (?:continue|retry)[ .…]*$/i;
 const TRANSCRIPT_BULLET = /^[●⏺]\s/;
 const CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
-const SELECTED = /^ [❯>›]\s+(?=\S)/;
 const NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
-const CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
+/** Its indent, its mark, a tick for the present choice, and its number. */
+const OPTION = /^(\s*)([❯>›](?:\s+|(?=\d)))?(?:✔\s+)?(\d+\.\s+)?(?=\S)/u;
 // First-run theme picker: on a short terminal its key hint is cut off, so
 // it is recognised by its heading and the menu cursor.
 const ONBOARDING = /^\s*Let's get started\.?\s*$/i;
@@ -90,6 +90,8 @@ type Chrome = {
 };
 
 const NO_BOX: Chrome = { prompt: -1, top: -1, bottom: -1 };
+
+type Cursor = { row: number; col: number };
 
 function findInputBox(
 	lines: readonly string[],
@@ -156,87 +158,155 @@ function lastBlockHead(lines: readonly string[], top: number): string | null {
 	return lines[head].replace(/^\s*[●⏺∷⎿*·]\s*/u, "").trim();
 }
 
-/**
- * `cursorLine` is the line the terminal cursor is on, or null when the frame
- * carries no cursor position. On every recorded live dialog (all versions
- * and TERM values) Claude Code parks the terminal cursor on the selected
- * option, so menu-like text that merely sits in the transcript, in tool
- * output or in a dead frame is not a dialog. (A cursor resting on another
- * option, on the dialog's key-hint line or on an empty line is tolerated.)
- */
-function readDialog(
-	tail: readonly string[],
-	cursorLine: string | null,
-): "press-enter" | "onboarding" | "options" | null {
-	if (
-		cursorLine !== null &&
-		cursorLine.trim() !== "" &&
-		!CURSOR_OPTION.test(cursorLine) &&
-		!NUMBERED_OPTION.test(cursorLine) &&
-		!DIALOG_HINT.test(cursorLine)
-	) {
-		return null;
-	}
-	const hint = tail.slice(-3).some((l) => DIALOG_HINT.test(l));
-	const cursor = tail.some((l) => CURSOR_OPTION.test(l));
-	const numbered = tail.filter((l) => NUMBERED_OPTION.test(l)).length;
-	const cursorNumbered = tail.some((l) => CURSOR_NUMBERED.test(l));
-	if (!cursor && PRESS_ENTER.test(tail.at(-1) ?? "")) return "press-enter";
-	if (
-		cursor &&
-		tail.some((l) => THEME_PICKER.test(l)) &&
-		tail.some((l) => ONBOARDING.test(l))
-	) {
-		return "onboarding";
-	}
-	return (hint && cursor) || (cursorNumbered && numbered >= 2)
-		? "options"
-		: null;
+const indentOf = (line: string) => line.search(/\S|$/);
+
+/** A line as an option: the columns of its mark, or -1, and of its text. */
+function optionAt(line: string) {
+	const [all, indent, mark, number = ""] = OPTION.exec(line) ?? ["", ""];
+	return {
+		mark: mark === undefined ? -1 : indent.length,
+		text: all.length - number.length,
+		numbered: number !== "",
+	};
 }
 
+type OptionList = {
+	/** Column of the mark of the selected option. */
+	mark: number;
+	first: number;
+	last: number;
+	/** Whether the options are numbered and go on below the selected one. */
+	goesOn: boolean;
+	/** Whether the selected option is the only one on the screen. */
+	isOne: boolean;
+};
+
 /**
- * Whether the dialog that `tail` holds is text in a reply or a draft. One that
- * Claude draws has a full-width rule in column 0 between it and the transcript,
- * so an option that the cursor is on belongs to what stands under that rule.
- * Where the rule is the input box's, or none is on the screen, the cursor has to
- * be on an option, and the dialog is what stands in line with it.
+ * The options around `row`. Their texts share a column, and only blank lines, a
+ * rule and what stands further in come between them. One of them has the mark.
  */
-function isQuoted(
+function optionsAround(
 	lines: readonly string[],
-	cursorRow: number,
+	row: number,
+	floor: number,
 	end: number,
-	tail: readonly string[],
-	dialog: "press-enter" | "onboarding" | "options",
-): boolean {
-	const from = cursorRow > 0 ? Math.min(cursorRow, end) : end;
-	const option = lines[cursorRow] ?? "";
-	let own = inLineWith(option, tail);
-	for (let i = from; i >= Math.max(0, from - 60); i--) {
-		if (TRANSCRIPT_BULLET.test(lines[i])) return true;
-		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) {
-			const isBox = i + 1 < from && PROMPT.test(lines[i + 1]);
-			if (isBox) break;
-			if (!CURSOR_OPTION.test(option)) return false;
-			own = lines.slice(i, end + 1);
-			break;
+): OptionList | null {
+	const own = optionAt(lines[row]);
+	const rows = [row];
+	const marks = own.mark < 0 ? [] : [row];
+	for (const step of [-1, 1]) {
+		for (let i = row + step; i >= floor && i <= end; i += step) {
+			if (lines[i].trim() === "" || RULE_LINE.test(lines[i])) continue;
+			const { mark, text, numbered } = optionAt(lines[i]);
+			if (text < own.text) {
+				// A terminal that is resized breaks an option's line in two, and the
+				// rest of it can start anywhere. The next number tells.
+				const next = optionAt(lines[i + 1] ?? "");
+				const goesOn = own.numbered && next.numbered && next.text === own.text;
+				if (step === 1 && goesOn) continue;
+				break;
+			}
+			if (mark >= 0) marks.push(i);
+			if (text > own.text) continue;
+			if (numbered !== own.numbered) break;
+			rows.push(i);
 		}
 	}
-	return dialog !== "press-enter" && readDialog(own, option) === null;
+	const [selected] = marks;
+	if (marks.length !== 1 || !rows.includes(selected)) return null;
+	const last = Math.max(...rows);
+	return {
+		mark: optionAt(lines[selected]).mark,
+		first: Math.min(...rows),
+		last,
+		goesOn: own.numbered && last > selected,
+		isOne: rows.length === 1,
+	};
 }
 
 /**
- * The lines of a dialog whose selected option is `option`, which Claude draws
- * one space in: text one space in, and options that start where its own does.
+ * What stands above `row`: a reply's bullet, or the full-width rule in column 0
+ * that Claude draws between a dialog and the transcript.
  */
-function inLineWith(option: string, tail: readonly string[]): string[] {
-	const text = SELECTED.exec(option)?.[0].length;
-	// A dialog has one selected option, so with another mark this is a prompt.
-	const marks = tail.filter((l) => SELECTED.test(l)).length;
-	if (text === undefined || marks !== 1) return [];
-	return tail.filter(
-		(l) =>
-			/^ \S/.test(l) || (NUMBERED_OPTION.test(l) && l.search(/\S/) === text),
-	);
+function ownerOf(
+	lines: readonly string[],
+	row: number,
+	floor: number,
+): "reply" | "dialog" | null {
+	for (let i = row - 1; i >= Math.max(floor, row - 60); i--) {
+		if (TRANSCRIPT_BULLET.test(lines[i])) return "reply";
+		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) {
+			const isBox = i + 1 < row && PROMPT.test(lines[i + 1]);
+			return isBox ? null : "dialog";
+		}
+	}
+	return null;
+}
+
+/**
+ * The live dialog at the bottom of the screen, if there is one. The cursor is on
+ * an option of its list. Below the selected one stands the key hint, in line with
+ * its mark, or another numbered option. Marks elsewhere say nothing.
+ *
+ * How far in the mark stands says what else the list could be:
+ * - in column 0 a draft, whose further lines are indented, so its hint has to
+ *   stand in column 0 too;
+ * - one space in no text of Claude's, so there the cursor may also rest on the
+ *   empty line below a dialog, as it does while Claude draws;
+ * - further in a quotation, unless a dialog's rule is above it, or the cursor is
+ *   right on the mark, where Claude parks it, and no other text stands below.
+ */
+function findDialog(
+	lines: readonly string[],
+	floor: number,
+	end: number,
+	cursor: Cursor | null,
+): "press-enter" | "onboarding" | "options" | null {
+	const cursorLine = cursor === null ? "" : (lines[cursor.row] ?? "");
+	const onOption =
+		CURSOR_OPTION.test(cursorLine) || NUMBERED_OPTION.test(cursorLine);
+	if (!onOption && cursorLine.trim() !== "" && !DIALOG_HINT.test(cursorLine)) {
+		return null;
+	}
+	const top = Math.max(floor, end - 29);
+	let row = cursor !== null && onOption ? cursor.row : end;
+	while (!onOption && row > top && !CURSOR_OPTION.test(lines[row])) row--;
+	const list = optionsAround(lines, row, floor, end);
+	const owner = list && ownerOf(lines, list.first, floor);
+	if (list && owner !== "reply") {
+		const { mark, last, goesOn, isOne } = list;
+		const inLine = (l: string) => indentOf(l) === mark;
+		const below = lines.slice(last + 1, end + 1).filter((l) => l.trim());
+		const hint = below.findIndex((l) => inLine(l) && DIALOG_HINT.test(l));
+		const heading = lines.slice(top, list.first).filter(inLine);
+		const onboarding =
+			!isOne &&
+			heading.some((l) => THEME_PICKER.test(l)) &&
+			heading.some((l) => ONBOARDING.test(l));
+		const isWhole = isOne
+			? hint === 0
+			: hint >= 0 || (mark > 0 && (goesOn || onboarding));
+		const isRuled = owner === "dialog";
+		const isParked =
+			cursor?.col === mark &&
+			below.every(
+				(l, i) =>
+					indentOf(l) >= mark ||
+					hasSpinner([l]) ||
+					(RULE_LINE.test(l) && i === below.length - 1),
+			);
+		const isUnder =
+			(cursor?.row ?? end) >= last && below.every((l) => DIALOG_HINT.test(l));
+		const isPlaced = onOption
+			? mark < 2 || isRuled || isParked
+			: mark === 1 && (isRuled || onboarding) && isUnder;
+		if (isWhole && isPlaced) return onboarding ? "onboarding" : "options";
+	}
+	return !onOption &&
+		PRESS_ENTER.test(lines[end]) &&
+		ownerOf(lines, end, floor) !== "reply"
+		? "press-enter"
+		: null;
 }
 
 /**
@@ -324,16 +394,14 @@ function hasQuit(
 	lines: readonly string[],
 	end: number,
 	box: Chrome,
-	cursorRow: number | null,
+	cursor: Cursor | null,
 ): boolean {
 	let hint = end;
 	const floor = Math.max(0, end - 12);
 	while (hint >= floor && !RESUME_HINT.test(lines[hint])) hint--;
 	if (hint < floor) return false;
 	if (hint <= Math.max(box.bottom, box.prompt)) return false;
-	const below = lines.slice(Math.max(hint + 1, end - 29), end + 1);
-	const cursorLine = cursorRow === null ? null : (lines[cursorRow] ?? "");
-	return readDialog(below, cursorLine) === null;
+	return findDialog(lines, hint + 1, end, cursor) === null;
 }
 
 function readClaudeScreen(frame: ScreenFrame): ScreenReading {
@@ -341,11 +409,17 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	if (end < 0) return UNKNOWN;
 	const lines = frame.lines;
 	const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
+	// The first cell is also where the cursor is when its position is not known,
+	// unless the selected option of a tall dialog has scrolled up to it.
+	const cursor =
+		hasCursor || /^[❯>›]/.test(lines[0])
+			? { row: frame.cursorRow, col: frame.cursorCol }
+			: null;
 	const found = findInputBox(lines, end, hasCursor ? frame.cursorRow : null);
 	// Claude Code draws inline, so after it quits its last frame (input box
 	// included) stays on screen above the shell prompt. That frame says
 	// nothing about any agent: Claude prints how to resume as it leaves.
-	if (hasQuit(lines, end, found, hasCursor ? frame.cursorRow : null)) {
+	if (hasQuit(lines, end, found, cursor)) {
 		return reading("exited", "claude.exited");
 	}
 	// A live Claude Code keeps the terminal cursor inside its input box (on
@@ -370,12 +444,10 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	if (box.prompt < 0) {
 		// No input box: a dialog owns the bottom of the screen, or the CLI is
 		// still starting / has exited.
-		const tail = lines.slice(
-			Math.max(quitBelow ? boxEnd + 1 : 0, end - 29),
-			end + 1,
-		);
-		const dialog = readDialog(tail, hasCursor ? cursorLine : null);
-		if (dialog && !isQuoted(lines, frame.cursorRow, end, tail, dialog)) {
+		const floor = quitBelow ? boxEnd + 1 : 0;
+		const dialog = findDialog(lines, floor, end, cursor);
+		if (dialog) {
+			const tail = lines.slice(Math.max(floor, end - 29), end + 1);
 			if (tail.some((l) => POPUP.test(l))) return readBehindPopup(lines, end);
 			if (isUserMenu(lines, frame.cursorRow, end)) {
 				return reading("unknown", "claude.user-menu");

@@ -226,6 +226,13 @@ tools removed. The files of live captures and recordings are never sent.
   Question text is never kept in a verdict.
 - A live dialog outranks an old exit line above it. Codex exit is recognized by its closing lines with no composer below.
 - A dialog quoted in a reply or typed into a draft is no prompt: the option that the cursor is on has to belong to it.
+  For Claude that means one list with one mark, with the key hint in line with that mark or another numbered option
+  below it. Marks elsewhere on the screen, such as a shell's `❯`, say nothing. A list two or more spaces in, where a
+  reply's text stands too, needs its full-width rule above it or the cursor exactly on the mark, where Claude parks it.
+- Two screens look the same live and copied, and read as a wait: a quoted dialog with no bullet, input box or rule in
+  sight and the cursor exactly on its mark, and a dialog that a program prints one space in under a full-width rule,
+  with the cursor on the empty line below. The reverse is a dialog two or more spaces in whose cursor is on the empty
+  line below while Claude draws it: that reads `unknown` until the cursor is on an option.
 - After an exit a dialog or an error may be text that a shell command printed, so neither counts until an agent is known
   to be there again.
 - A shell prompt can look like an input box. One counts by itself only with its footer (Codex) or closing rule (Claude)
