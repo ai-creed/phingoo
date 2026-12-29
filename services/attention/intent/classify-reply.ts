@@ -191,7 +191,8 @@ const holds = (end: RegExp, text: string, at: number) => {
 function withoutLongQuotations(text: string, doubt: Doubt): string {
 	let rest = text;
 	for (const kind of LONG_QUOTATIONS) {
-		if (rest.length <= kind.limit) break;
+		// Not the end of the search: the next kind has a lower limit.
+		if (rest.length <= kind.limit) continue;
 		const pairs: { start: number; end: number; sure: boolean }[] = [];
 		let start: number | null = null;
 		let paired = true;

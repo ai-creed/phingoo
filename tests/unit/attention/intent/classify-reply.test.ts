@@ -224,6 +224,52 @@ describe("classifyReply", () => {
 			});
 		});
 
+		describe.each([
+			["straight", '"', '"', 500],
+			["curly", "“", "”", Infinity],
+			["single", "'", "'", 200],
+			["curly single", "‘", "’", Infinity],
+		] as const)("in %s marks of any length", (_, open, close, sureUpTo) => {
+			/** Exactly `length` characters that hold a request. */
+			const holding = (length: number, end: string) => {
+				const rest = `${NEEDS}${end}`;
+				const room = length - rest.length;
+				const word = "schema".padEnd(6 + (room % 21), "s");
+				const filler = "The schema is ready. ".repeat(Math.floor(room / 21));
+				return `${filler.replace("schema", word)}${rest}`;
+			};
+			const FORMS = [
+				(quotation: string) => `Done. The old prompt read ${quotation}`,
+				(quotation: string) => `Done. The old prompt read ${quotation}.`,
+				(quotation: string) =>
+					`Done. Changes:\n- It read ${quotation}\n- It runs.`,
+			];
+
+			it.each([199, 200, 201, 202, 300, 400, 498, 499, 500, 501, 502, 503])(
+				"none of %i characters asks for the agent",
+				(length) => {
+					for (const end of ["", " It is set then"]) {
+						const inner = holding(length, end);
+						expect(inner).toHaveLength(length);
+						const quotation = `${open}${inner}${close}`;
+						const sure = end === "" || length <= sureUpTo;
+						for (const reply of FORMS) {
+							expect(intent(reply(quotation)), reply(`…${end}`)).toBe(
+								sure ? "ready" : "unknown",
+							);
+						}
+						for (const reply of [
+							`Done. It read ${quotation} before. ${ASKS}`,
+							`${NEEDS} It read ${quotation} before.`,
+							`Done. Changes:\n- It read ${quotation} before. ${NEEDS}\n- It runs.`,
+						]) {
+							expect(intent(reply), end).toBe("waiting");
+						}
+					}
+				},
+			);
+		});
+
 		it.each(DIRECTED)(
 			"need not end a sentence in %s marks",
 			(_, open, close) => {
@@ -267,7 +313,7 @@ describe("classifyReply", () => {
 			);
 		});
 
-		it.each([
+		const SINGLE_STRAYS = [
 			["the '90s", "the users' data"],
 			["the ’90s", "the users’ data"],
 			["the ‘90s", "the users’ data"],
@@ -277,10 +323,25 @@ describe("classifyReply", () => {
 			["reads ‘Can’t connect!’", "the users’ data"],
 			["reads 'Save", "the users' data"],
 			["reads ‘Save", "the users’ data"],
+			["reads 'Save", "the 5'"],
+		] as const;
+
+		// Two double marks this near always count as a pair.
+		it.each(SINGLE_STRAYS)(
+			"two single strays in a short paragraph hide nothing: %s … %s",
+			(first, second) => {
+				const filler = LONG.slice(0, 120);
+				const reply = `Done. It was ${first}. ${filler}${NEEDS} ${filler}It is ${second}.`;
+				expect(reply.length).toBeLessThan(500);
+				expect(intent(reply)).toBe("waiting");
+			},
+		);
+
+		it.each([
+			...SINGLE_STRAYS,
 			['a 5" pipe', 'the 6" one'],
 			['The "old pipe', 'the 5"'],
 			["reads “Save", "the 5”"],
-			["reads 'Save", "the 5'"],
 			['reads "Save', 'the "Load" one'],
 			['reads "Save or x"y', 'reads Load."'],
 			["A “ was missing", "the ” back"],
