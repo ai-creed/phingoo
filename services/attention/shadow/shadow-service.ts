@@ -7,7 +7,8 @@ import {
 import { isEmptyPrompt } from "../screen/codex.js";
 import { frameFromMirror } from "../screen/frame.js";
 import { readerFor } from "../screen/index.js";
-import type { AttentionProvider } from "../types.js";
+import { isAgents } from "../screen/lines.js";
+import type { AttentionProvider, ScreenReading } from "../types.js";
 import type {
 	CaptureRecord,
 	CaptureStore,
@@ -73,6 +74,13 @@ type Terminal = {
 	published: AgentNotice | null;
 	agent: ShadowAgent | null;
 	hadAgent: boolean;
+	/**
+	 * Whether an agent registered or was seen here, by a tracker since replaced,
+	 * and nothing has said since that it left.
+	 */
+	holdsAgent: boolean;
+	/** The number of the last time a tracker of each CLI was closed. */
+	closed: Partial<Record<AttentionProvider, number>>;
 	/** When the last agent left, if it had when it was replaced. */
 	replacedLeftAt: number | null;
 	/** Counted on over the terminal's trackers, so no two turns share a name. */
@@ -163,11 +171,15 @@ export class AttentionShadowService {
 			const terminal = this.terminal(id);
 			terminal.published = { ...n };
 			const provider = trackedProvider(n);
-			if ((terminal.agent?.provider ?? null) === provider) return;
-			if (terminal.agent) {
-				terminal.replacedLeftAt = terminal.agent.leftAt;
-				terminal.generation = terminal.agent.close() + 1;
+			const { agent } = terminal;
+			if ((agent?.provider ?? null) === provider) return;
+			if (agent) {
+				terminal.replacedLeftAt = agent.leftAt;
+				terminal.holdsAgent ||= agent.running;
+				terminal.closed[agent.provider] = ++this.events;
+				terminal.generation = agent.close() + 1;
 			}
+			if (!n.agentDetected) terminal.holdsAgent = false;
 			terminal.agent = null;
 			if (!provider) return;
 			this.track(terminal, listed, provider);
@@ -186,8 +198,12 @@ export class AttentionShadowService {
 			if (terminal.agent?.running) return;
 			const { leftAt } = terminal.agent ?? { leftAt: terminal.replacedLeftAt };
 			const left = leftAt !== null && terminal.newest.event === "exit";
-			if (this.showsAgent(id, left)) return;
+			const shown = this.onScreen(id, left, terminal.agent?.exited ?? false);
+			if (shown === "agent" || (terminal.holdsAgent && shown !== "exit")) {
+				return;
+			}
 			const now = this.context.clock.now();
+			terminal.holdsAgent = false;
 			terminal.launchedAt = now;
 			terminal.newest = { event: "launch", number: ++this.events };
 			if (terminal.agent?.provider === program) terminal.agent.noteLaunch(now);
@@ -211,10 +227,12 @@ export class AttentionShadowService {
 				const listed = this.running(n.terminalSessionId);
 				if (listed?.worktreeId !== n.worktreeId) return;
 				const terminal = this.terminal(n.terminalSessionId);
-				if (number < terminal.newest.number) return;
+				const closed = terminal.closed[ref.provider] ?? 0;
+				if (number < Math.max(terminal.newest.number, closed)) return;
 				const { agent } = terminal;
 				if (agent && !agent.exited && agent.provider !== ref.provider) return;
 				terminal.newest = { event: "registration", number };
+				terminal.holdsAgent = true;
 				if (agent?.provider === ref.provider) agent.noteLaunch();
 				this.offer(terminal, listed, ref);
 			});
@@ -280,23 +298,31 @@ export class AttentionShadowService {
 	}
 
 	/**
-	 * Whether either CLI is on the screen now. A tracker believes a screen only
+	 * What the screen says now of either CLI. A tracker believes a screen only
 	 * once it has settled, and a terminal may be published late or as another's.
 	 * An input box that a shell could have drawn is one that is being drawn, but
-	 * where the agent `left` it is the shell's, or what the agent left there.
+	 * where the agent `left` it is the shell's, or what the agent left there. Below
+	 * an exit that its tracker has `counted`, another one can be drawing its own.
 	 */
-	private showsAgent(id: string, left: boolean): boolean {
+	private onScreen(
+		id: string,
+		left: boolean,
+		counted: boolean,
+	): "agent" | "exit" | null {
 		try {
 			const mirror = this.source?.getMirror(id);
 			const frame = mirror && frameFromMirror(mirror);
-			if (!frame) return false;
-			return PROVIDERS.some((provider) => {
-				const { state, shellLike } = readerFor(provider).read(frame);
-				if (state === "unknown" || state === "exited") return false;
-				return !shellLike || (!left && !isEmptyPrompt(frame));
-			});
+			if (!frame) return null;
+			const readings = PROVIDERS.map((p) => readerFor(p).read(frame));
+			const isDrawing = !left && !isEmptyPrompt(frame);
+			const isAgentIn = (reading: ScreenReading) => {
+				const found = (counted && reading.exit?.otherwise) || reading;
+				return isAgents(found) || (found.shellLike && isDrawing);
+			};
+			if (readings.some(isAgentIn)) return "agent";
+			return readings.some((r) => r.state === "exited") ? "exit" : null;
 		} catch {
-			return false;
+			return null;
 		}
 	}
 
@@ -310,6 +336,8 @@ export class AttentionShadowService {
 				published: null,
 				agent: null,
 				hadAgent: false,
+				holdsAgent: false,
+				closed: {},
 				replacedLeftAt: null,
 				generation: 1,
 				waiting: null,
@@ -336,6 +364,7 @@ export class AttentionShadowService {
 			generation: terminal.generation,
 			onExit: () => {
 				terminal.newest = { event: "exit", number: ++this.events };
+				terminal.holdsAgent = false;
 				this.dropWaiting(listed.id, terminal);
 			},
 		});
