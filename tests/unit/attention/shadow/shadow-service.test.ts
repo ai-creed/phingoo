@@ -406,7 +406,9 @@ describe("AttentionShadowService bindings", () => {
 				const { h, later } = await two();
 				if (provider) h.publish(T2, provider);
 				h.mirrors.get(T2)!.resize(IDLE.codex.cols, IDLE.codex.rows);
-				h.write(T2, drawing({ ...IDLE.codex, ...part }));
+				// The fixture has none, and that alone would tell it from a prompt.
+				const cursor = { cursorRow: composer, cursorCol: 2 };
+				h.write(T2, drawing({ ...IDLE.codex, ...cursor, ...part }));
 				await h.advance(0);
 				h.service.noteInput(T2, `${RESUME.claude}\r`);
 				await h.advance(1_000);

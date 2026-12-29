@@ -284,7 +284,9 @@ tools removed. The files of live captures and recordings are never sent.
   quotation mark, ends in a straight mark or a digit (it could be inches), or holds a code block, a block quote, a table
   or another curly double mark. In other marks: one that spans blank lines or list items or ends in a digit; a shorter
   one that does not end a sentence; and in single marks one that holds an apostrophe, a long one only if it stands at the
-  start or end of a word (`the users' data`). What stands between two stray marks can count as a quote.
+  start or end of a word (`the users' data`), and a long one that ends in `s` with a word right behind it
+  (`'… the disks' on start`), since its mark could be a possessive's. What stands between two stray marks can count as a
+  quote.
 - **Codex** sessions registered with `codex resume --last` have no conversation ID, so their replies are not read.
 
 ## Fresh evidence decides
