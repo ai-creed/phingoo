@@ -43,8 +43,8 @@ export type ShadowAgentIdentity = {
 	provider: AttentionProvider;
 	startedAt: number;
 	generation: number;
-	/** The agent was seen to leave, at `since`. */
-	onExit: (since: number) => void;
+	/** The agent was seen to leave. */
+	onExit: () => void;
 };
 
 /** One terminal's candidate, and what is written down about it. */
@@ -322,7 +322,7 @@ export class ShadowAgent {
 			this.leftAt = verdict.since;
 			this.running = false;
 			this.unclaim();
-			this.identity.onExit(verdict.since);
+			this.identity.onExit();
 		} else if (!rebound) {
 			this.leftAt = null;
 			this.running = true;

@@ -129,51 +129,56 @@ describe("startAttentionShadow", () => {
 
 describe("noteRegistrations", () => {
 	function wrapped(sent: Promise<void>) {
-		const noteRegistration = vi.fn();
+		const taken = vi.fn();
+		const registrationSent = vi.fn(() => taken);
 		const bridge = { report: vi.fn(() => sent) };
 		return {
-			noteRegistration,
+			taken,
+			registrationSent,
 			bridge,
-			observed: noteRegistrations(bridge, { noteRegistration } as never),
+			observed: noteRegistrations(bridge, { registrationSent } as never),
 		};
 	}
 
-	it("forwards a registration only once the app has taken it", async () => {
-		let taken!: () => void;
+	it("tells of a registration as it is sent, and again once the app has taken it", async () => {
+		let accept!: () => void;
 		const sent = new Promise<void>((resolve) => {
-			taken = resolve;
+			accept = resolve;
 		});
-		const { observed, bridge, noteRegistration } = wrapped(sent);
+		const { observed, bridge, registrationSent, taken } = wrapped(sent);
 		const result = observed.report(registration);
 		expect(result).toBe(sent);
 		expect(bridge.report).toHaveBeenCalledWith(registration);
-		await Promise.resolve();
-		expect(noteRegistration).not.toHaveBeenCalled();
-		taken();
-		await result;
-		expect(noteRegistration.mock.calls).toEqual([
+		expect(registrationSent.mock.calls).toEqual([
 			[
 				{
 					worktreeId: "wt-1",
 					terminalSessionId: "term-1",
 					provider: "claude",
 					resumeCommand: "claude --resume x",
-					reportedAt: 1234,
 				},
 			],
 		]);
+		expect(registrationSent.mock.invocationCallOrder[0]).toBeLessThan(
+			bridge.report.mock.invocationCallOrder[0],
+		);
+		await Promise.resolve();
+		expect(taken).not.toHaveBeenCalled();
+		accept();
+		await result;
+		expect(taken).toHaveBeenCalledTimes(1);
 	});
 
 	it("forwards nothing the app refused, and keeps the refusal", async () => {
 		const refusal = new Error("renderer not ready");
-		const { observed, noteRegistration } = wrapped(Promise.reject(refusal));
+		const { observed, taken } = wrapped(Promise.reject(refusal));
 		await expect(observed.report(registration)).rejects.toBe(refusal);
-		expect(noteRegistration).not.toHaveBeenCalled();
+		expect(taken).not.toHaveBeenCalled();
 	});
 
 	it("keeps a throwing shadow from the caller", async () => {
-		const { observed, noteRegistration } = wrapped(Promise.resolve());
-		noteRegistration.mockImplementation(() => {
+		const { observed, taken } = wrapped(Promise.resolve());
+		taken.mockImplementation(() => {
 			throw new Error("boom");
 		});
 		await expect(observed.report(registration)).resolves.toBeUndefined();

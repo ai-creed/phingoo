@@ -45,7 +45,6 @@ export type RegistrationNotice = {
 	/** Free text from the agent, by convention the name of its program. */
 	provider: string;
 	resumeCommand: string;
-	reportedAt: number;
 };
 
 /** What is read of an `AttentionLogEvent`. */
@@ -63,8 +62,14 @@ type Terminal = {
 	createdAt: number;
 	/** When a line that starts an agent was last sent to its shell. */
 	launchedAt: number | null;
-	/** When the last registration that counted was sent. */
-	registeredAt: number | null;
+	/**
+	 * The last thing to say which conversation it holds. Numbered as the service
+	 * hears of them, since several can fall into one millisecond.
+	 */
+	newest: {
+		event: "creation" | "exit" | "launch" | "registration";
+		number: number;
+	};
 	published: AgentNotice | null;
 	agent: ShadowAgent | null;
 	hadAgent: boolean;
@@ -72,7 +77,6 @@ type Terminal = {
 	replacedLeftAt: number | null;
 	/** Counted on over the terminal's trackers, so no two turns share a name. */
 	generation: number;
-	lastExitAt: number | null;
 	/** A conversation named, and claimed, before its agent was published. */
 	waiting: ConversationRef | null;
 };
@@ -99,6 +103,8 @@ export class AttentionShadowService {
 	/** The time of each worktree's last report of each state. */
 	private readonly lastReports = new Map<string, number>();
 	private source: TerminalSource | null = null;
+	/** How many creations, exits, launches and registrations there were. */
+	private events = 0;
 	private disposed = false;
 
 	constructor(d: {
@@ -178,12 +184,12 @@ export class AttentionShadowService {
 			const terminal = this.terminal(id);
 			// Typed to an agent, it is a message and not a command.
 			if (terminal.agent?.running) return;
-			// One seen to leave may still be drawn, until a line starts the next.
 			const { leftAt } = terminal.agent ?? { leftAt: terminal.replacedLeftAt };
-			const left = leftAt !== null && leftAt >= (terminal.launchedAt ?? 0);
-			if (!left && this.showsAgent(id)) return;
+			const left = leftAt !== null && terminal.newest.event === "exit";
+			if (this.showsAgent(id, left)) return;
 			const now = this.context.clock.now();
 			terminal.launchedAt = now;
+			terminal.newest = { event: "launch", number: ++this.events };
 			if (terminal.agent?.provider === program) terminal.agent.noteLaunch(now);
 			const ref = parseResumeForm(line as string);
 			if (ref) {
@@ -195,26 +201,23 @@ export class AttentionShadowService {
 		});
 	}
 
-	noteRegistration(n: RegistrationNotice): void {
-		this.safely(() => {
-			const ref = parseResumeForm(n.resumeCommand);
-			if (ref?.provider !== n.provider.trim().toLowerCase()) return;
-			const listed = this.running(n.terminalSessionId);
-			if (listed?.worktreeId !== n.worktreeId) return;
-			const terminal = this.terminal(n.terminalSessionId);
-			// It is told of once the app has taken it, which can be out of order.
-			const newest = Math.max(
-				terminal.lastExitAt ?? terminal.createdAt,
-				terminal.launchedAt ?? 0,
-				terminal.registeredAt ?? 0,
-			);
-			if (n.reportedAt < newest) return;
-			const { agent } = terminal;
-			if (agent && !agent.exited && agent.provider !== ref.provider) return;
-			terminal.registeredAt = n.reportedAt;
-			if (agent?.provider === ref.provider) agent.noteLaunch();
-			this.offer(terminal, listed, ref);
-		});
+	/** Told as one is sent. It counts once the result is called: the app took it. */
+	registrationSent(n: RegistrationNotice): () => void {
+		const number = ++this.events;
+		return () =>
+			this.safely(() => {
+				const ref = parseResumeForm(n.resumeCommand);
+				if (ref?.provider !== n.provider.trim().toLowerCase()) return;
+				const listed = this.running(n.terminalSessionId);
+				if (listed?.worktreeId !== n.worktreeId) return;
+				const terminal = this.terminal(n.terminalSessionId);
+				if (number < terminal.newest.number) return;
+				const { agent } = terminal;
+				if (agent && !agent.exited && agent.provider !== ref.provider) return;
+				terminal.newest = { event: "registration", number };
+				if (agent?.provider === ref.provider) agent.noteLaunch();
+				this.offer(terminal, listed, ref);
+			});
 	}
 
 	noteReportedEvent(e: ReportedEvent): void {
@@ -279,15 +282,18 @@ export class AttentionShadowService {
 	/**
 	 * Whether either CLI is on the screen now. A tracker believes a screen only
 	 * once it has settled, and a terminal may be published late or as another's.
+	 * An input box that a shell could have drawn is one that is being drawn, but
+	 * where the agent `left` it is the shell's, or what the agent left there.
 	 */
-	private showsAgent(id: string): boolean {
+	private showsAgent(id: string, left: boolean): boolean {
 		try {
 			const mirror = this.source?.getMirror(id);
 			const frame = mirror && frameFromMirror(mirror);
-			if (!frame || isEmptyPrompt(frame)) return false;
+			if (!frame) return false;
 			return PROVIDERS.some((provider) => {
-				const { state } = readerFor(provider).read(frame);
-				return state !== "unknown" && state !== "exited";
+				const { state, shellLike } = readerFor(provider).read(frame);
+				if (state === "unknown" || state === "exited") return false;
+				return !shellLike || (!left && !isEmptyPrompt(frame));
 			});
 		} catch {
 			return false;
@@ -300,13 +306,12 @@ export class AttentionShadowService {
 			terminal = {
 				createdAt: this.context.clock.now(),
 				launchedAt: null,
-				registeredAt: null,
+				newest: { event: "creation", number: ++this.events },
 				published: null,
 				agent: null,
 				hadAgent: false,
 				replacedLeftAt: null,
 				generation: 1,
-				lastExitAt: null,
 				waiting: null,
 			};
 			this.terminals.set(id, terminal);
@@ -329,8 +334,8 @@ export class AttentionShadowService {
 			provider,
 			startedAt: Math.max(freeSince, terminal.launchedAt ?? freeSince),
 			generation: terminal.generation,
-			onExit: (since) => {
-				terminal.lastExitAt = since;
+			onExit: () => {
+				terminal.newest = { event: "exit", number: ++this.events };
 				this.dropWaiting(listed.id, terminal);
 			},
 		});

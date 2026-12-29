@@ -33,31 +33,22 @@ export function reportObserver(
 /** `bridge` itself without a shadow. */
 export function noteRegistrations<B extends RegistrationNotice>(
 	bridge: { report(body: B): Promise<void> },
-	shadow: Pick<AttentionShadowService, "noteRegistration"> | undefined,
+	shadow: Pick<AttentionShadowService, "registrationSent"> | undefined,
 ): { report(body: B): Promise<void> } {
 	if (!shadow) return bridge;
 	return {
 		report(body) {
-			const sent = bridge.report(body);
-			const {
+			const { worktreeId, terminalSessionId, provider, resumeCommand } = body;
+			// Told before it is sent, since answers can come in another order.
+			const taken = shadow.registrationSent({
 				worktreeId,
 				terminalSessionId,
 				provider,
 				resumeCommand,
-				reportedAt,
-			} = body;
+			});
+			const sent = bridge.report(body);
 			// The caller handles a refusal; this branch only must not add one.
-			void sent
-				.then(() =>
-					shadow.noteRegistration({
-						worktreeId,
-						terminalSessionId,
-						provider,
-						resumeCommand,
-						reportedAt,
-					}),
-				)
-				.catch(() => {});
+			void sent.then(taken).catch(() => {});
 			return sent;
 		},
 	};

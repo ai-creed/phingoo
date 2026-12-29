@@ -132,25 +132,25 @@ export function shadow(o: { random?: () => number } = {}) {
 		await advance(1_000);
 	}
 
-	function register(
+	/** Sends a registration; calling the result says that the app took it. */
+	function send(
 		id: string = T1,
 		provider: AttentionProvider = "claude",
 		extra: {
 			worktreeId?: string;
-			reportedAt?: number;
 			provider?: string;
 			resumeCommand?: string;
 		} = {},
 	) {
-		service.noteRegistration({
+		return service.registrationSent({
 			worktreeId: WORKTREE,
 			terminalSessionId: id,
 			provider,
 			resumeCommand: RESUME[provider],
-			reportedAt: clock.now(),
 			...extra,
 		});
 	}
+	const register = (...sent: Parameters<typeof send>) => send(...sent)();
 
 	function exit(id: string = T1) {
 		const listed = sessions.get(id);
@@ -271,6 +271,7 @@ export function shadow(o: { random?: () => number } = {}) {
 		publish,
 		write,
 		show,
+		send,
 		register,
 		exit,
 		claude,

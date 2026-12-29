@@ -18,7 +18,6 @@ import {
 	TRUST,
 	WORKING,
 } from "../tracker-harness";
-import { ms } from "../transcript/lines";
 import {
 	drawing,
 	IDS,
@@ -406,9 +405,7 @@ describe("AttentionShadowService bindings", () => {
 				const { h, later } = await two();
 				if (provider) h.publish(T2, provider);
 				h.mirrors.get(T2)!.resize(IDLE.codex.cols, IDLE.codex.rows);
-				// The fixture has none, and that alone would tell it from a prompt.
-				const cursor = { cursorRow: composer, cursorCol: 2 };
-				h.write(T2, drawing({ ...IDLE.codex, ...cursor, ...part }));
+				h.write(T2, drawing({ ...IDLE.codex, ...part }));
 				await h.advance(0);
 				h.service.noteInput(T2, `${RESUME.claude}\r`);
 				await h.advance(1_000);
@@ -416,16 +413,44 @@ describe("AttentionShadowService bindings", () => {
 			}
 		});
 
-		it("in a terminal whose last agent left, a second one was launched", async () => {
-			const { h, later } = await two();
-			h.publish(T2);
-			await h.show(IDLE.claude, T2);
-			await h.show(EXITED.claude, T2);
-			h.service.noteInput(T2, "claude\r");
-			await draw(h, 150);
-			h.service.noteInput(T2, `${RESUME.claude}\r`);
-			await h.advance(1_000);
-			expect(later()).toEqual([]);
+		describe("after the last agent left and another was started", () => {
+			const STARTS: [string, (h: Shadow, p: AttentionProvider) => void][] = [
+				["by a line", (h, p) => h.service.noteInput(T2, `${p}\r`)],
+				[
+					"by an alias, then registered",
+					(h, p) => h.register(T2, p, p === "claude" ? OTHER : {}),
+				],
+				["by an alias", (h) => h.service.noteInput(T2, "cc\r")],
+			];
+
+			it.each(
+				PROVIDERS.flatMap((p) =>
+					STARTS.map(([how, start]) => [p, how, start] as const),
+				),
+			)("%s %s: a resume line is a message", async (provider, how, start) => {
+				const idle = IDLE[provider];
+				const screens = [idle, WORKING[provider], APPROVAL[provider]];
+				// Without word of a start, a shell could have drawn this much.
+				if (how !== "by an alias") {
+					const lines = idle.lines.slice(0, idle.cursorRow + 1);
+					screens.push({ ...idle, lines });
+				}
+				for (const [i, screen] of screens.entries()) {
+					for (const wait of [0, 150, 350]) {
+						const { h, later } = await two();
+						h.publish(T2, provider);
+						await h.show(idle, T2);
+						await h.show(EXITED[provider], T2);
+						start(h, provider);
+						h.mirrors.get(T2)!.resize(screen.cols, screen.rows);
+						h.write(T2, drawing(screen));
+						await h.advance(wait);
+						h.service.noteInput(T2, `${RESUME.claude}\r`);
+						await h.advance(1_000);
+						expect(later(), `screen ${i}, ${wait} ms`).toEqual([]);
+					}
+				}
+			});
 		});
 
 		it("still is one when the agent's screen can no longer be read", async () => {
@@ -442,6 +467,14 @@ describe("AttentionShadowService bindings", () => {
 	});
 
 	describe("a resume line sent to a bare shell binds", () => {
+		/** `prompt` below what is left of `screen`, with the cursor at its end. */
+		function under(screen: ScreenFrame, prompt: string): ScreenFrame {
+			const left = screen.lines.join("\n").trimEnd();
+			const lines = `${left}\n${prompt}`.split("\n");
+			const cursorRow = lines.length - 1;
+			const cursorCol = lines[cursorRow].length;
+			return { ...screen, lines, cursorRow, cursorCol, title: null };
+		}
 		const PROMPT = "\x1bc~/repo on main\r\n❯ ";
 		const typed = (h: Shadow) => {
 			h.write(T1, RESUME.claude);
@@ -487,11 +520,26 @@ describe("AttentionShadowService bindings", () => {
 					h.publish();
 					await h.show(IDLE.claude);
 					await h.show(EXITED.claude);
-					h.write(T1, drawing(IDLE.claude));
+					h.write(T1, drawing(under(IDLE.claude, "$ ")));
 					await h.advance(0);
 					h.service.noteInput(T1, `${RESUME.claude}\r`);
 				},
 			],
+			...["$ ", "❯ ", "❯ claude", "› ", "", `${"─".repeat(100)}\n❯ `].flatMap(
+				(prompt) =>
+					PROVIDERS.map((provider): [string, (h: Shadow) => Promise<void>] => [
+						`at ${JSON.stringify(prompt.slice(-10))} under the composer that ${provider} left`,
+						async (h) => {
+							h.publish(T1, provider);
+							await h.show(IDLE[provider]);
+							await h.show(EXITED[provider]);
+							h.write(T1, drawing(under(IDLE[provider], prompt)));
+							await h.advance(0);
+							h.service.noteInput(T1, `${RESUME.claude}\r`);
+							h.publish(T1, "claude");
+						},
+					]),
+			),
 			[
 				"after an agent left and the shell was cleared",
 				async (h) => {
@@ -528,7 +576,9 @@ describe("AttentionShadowService bindings", () => {
 				["claude", undefined],
 				["claude", "claude"],
 				["claude", "cursor"],
+				["claude", "codex"],
 				["codex", undefined],
+				["codex", "codex"],
 			] as const) {
 				const h = shadow();
 				h.open();
@@ -632,30 +682,114 @@ describe("AttentionShadowService bindings", () => {
 		expect(h.latest()).toMatchObject({ rule: "reply.not-found" });
 	});
 
-	it.each([
-		["older than the terminal", { reportedAt: ms(0) - 1 }],
-		["for a dead terminal", { dead: true }],
-	])("a registration %s is ignored", async (_, o) => {
+	it("a registration for a dead terminal is ignored", async () => {
 		const h = shadow();
 		h.open();
-		if ("dead" in o) h.sessions.get(T1)!.status = "exited";
-		h.register(T1, "claude", "dead" in o ? {} : o);
+		h.sessions.get(T1)!.status = "exited";
+		h.register();
 		h.sessions.get(T1)!.status = "running";
 		h.publish();
 		await h.advance(500);
 		expect(await turn(h)).toMatchObject(UNBOUND);
 	});
 
+	it.each([
+		["before a terminal's", UNBOUND],
+		["after a terminal's", { state: "ready" }],
+	])(
+		"a registration sent in the millisecond %s exit and new start",
+		async (when, verdict) => {
+			const h = await running({ bound: false });
+			const early = h.send();
+			h.exit();
+			h.open();
+			const taken = when.startsWith("before") ? early : h.send();
+			taken();
+			h.publish();
+			await h.advance(500);
+			expect(await turn(h)).toMatchObject(verdict);
+		},
+	);
+
+	describe("exit, resume line and registration within one millisecond", () => {
+		/** What a turn says when the newest of the three was this one. */
+		const NEWEST = {
+			exit: UNBOUND,
+			line: { state: "unknown", rule: "reply.not-found" },
+			registration: { state: "ready" },
+		};
+		type Event = keyof typeof NEWEST;
+		const orders: Event[][] = [
+			["exit", "line", "registration"],
+			["exit", "registration", "line"],
+			["line", "exit", "registration"],
+			["line", "registration", "exit"],
+			["registration", "exit", "line"],
+			["registration", "line", "exit"],
+		];
+
+		it.each(
+			orders.flatMap((order) =>
+				["at once", "last"].map((taken) => [order.join(", "), taken, order]),
+			) as [string, string, Event[]][],
+		)("%s, the registration taken %s", async (_, taken, order) => {
+			const h = await running({ bound: false });
+			await h.show(IDLE.claude);
+			let accept = () => {};
+			const events = {
+				line: () => h.service.noteInput(T1, `claude --resume ${OTHER_ID}\r`),
+				registration: () => {
+					accept = h.send();
+					if (taken === "at once") accept();
+				},
+				exit: () => {},
+			};
+			const at = order.indexOf("exit");
+			// The exit is heard as the screen is sampled, 100 ms after it is drawn.
+			// Timers of one time run in the order they were set.
+			for (const event of order.slice(0, at)) {
+				h.clock.setTimer(events[event], 100);
+			}
+			h.write(T1, drawing(EXITED.claude));
+			await h.settle();
+			const heard = h.clock.now() + 100;
+			h.clock.advanceTo(heard);
+			for (const event of order.slice(at)) events[event]();
+			if (taken === "last") accept();
+			expect(h.clock.now()).toBe(heard);
+			expect(
+				h.candidates().find((c) => c.rule === "claude.exited"),
+			).toMatchObject({ emittedAt: heard });
+			await turn(h);
+			await giveUp(h);
+			expect(h.latest()).toMatchObject(NEWEST[order[2]]);
+		});
+	});
+
+	it("of two registrations sent in one millisecond the second one counts", async () => {
+		for (const acknowledged of [
+			[0, 1],
+			[1, 0],
+		]) {
+			const h = await running({ bound: false });
+			const other = { resumeCommand: `claude --resume ${OTHER_ID}` };
+			const sent = [h.send(), h.send(T1, "claude", other)];
+			for (const i of acknowledged) sent[i]();
+			await turn(h, QUESTION);
+			await giveUp(h);
+			expect(h.latest()).toMatchObject({ rule: "reply.not-found" });
+		}
+	});
+
 	describe("a registration that arrives late", () => {
 		/** Sent before `newer` happened, and acknowledged after it. */
-		async function late(newer: (h: Shadow) => void, gap = 25) {
+		async function late(newer: (h: Shadow) => void) {
 			const h = await running({ bound: false });
-			const reportedAt = h.clock.now();
-			h.clock.advanceTo(reportedAt + gap);
+			const accept = h.send();
 			newer(h);
 			await h.advance(500);
 			await h.show(WORKING.claude);
-			h.register(T1, "claude", { reportedAt });
+			accept();
 			return h;
 		}
 		const resume = `claude --resume ${OTHER_ID}`;
@@ -685,21 +819,13 @@ describe("AttentionShadowService bindings", () => {
 			await h.show(IDLE.claude);
 			expect(h.latest()).toMatchObject({ state: "ready" });
 		});
-
-		it("counts as the later one within a millisecond", async () => {
-			const h = await late(
-				(h) => h.register(T1, "claude", { resumeCommand: resume }),
-				0,
-			);
-			expect(h.latest()).toMatchObject({ rule: "conversation.rebound" });
-		});
 	});
 
 	it("a registration older than the last exit is ignored", async () => {
 		const h = await running({ bound: false });
-		const before = h.clock.now();
+		const accept = h.send();
 		await h.show(EXITED.claude);
-		h.register(T1, "claude", { reportedAt: before });
+		accept();
 		expect(await turn(h)).toMatchObject(UNBOUND);
 	});
 

@@ -224,6 +224,8 @@ tools removed. The files of live captures and recordings are never sent.
 - A conversation is bound by a `register_agent_session` call seen while running, or a whole resume command typed into a
   terminal with no running agent. The call's `provider` has to be the program its command starts (`claude` or `codex`);
   under any other name it is ignored. Saved registrations are not trusted.
+- Which conversation a terminal holds follows the newest of its exit, its resume or launch line and its registration, in
+  the order they happened, not the order in which the app confirmed them.
 - A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal, the
   last exit and the last whole `claude` or `codex` line sent to its shell; later ones none older than the previous turn
   end. A turn begun before another terminal let go of the conversation does not count and reads `unknown`.
@@ -272,11 +274,12 @@ tools removed. The files of live captures and recordings are never sent.
   of the same CLI takes the claim over; any other command leaves it standing.
 - **A message can be taken for a shell line.** A line that reads like a `claude` or `codex` command is a message only
   where an agent of either CLI is known to run or its screen is seen. It counts as a launch or resume line if it is sent
-  before the agent has drawn anything, to another program such as Cursor or Antigravity, or to an agent that was started
-  by an alias or key by key after another one left and has not yet been recognized.
+  before the agent has drawn anything, or to another program such as Cursor or Antigravity. After an agent left it also
+  counts as one until the next agent has drawn its whole input box, if that one was started by an alias or key by key and
+  has not registered.
 - **A shell prompt of only `› `** looks like Codex's composer. A `claude` or `codex` line sent there counts as a launch or
-  resume line as long as the prompt is empty, with nothing beside or below it. It is taken for a message if more is drawn
-  there, such as a right-hand prompt, or if the app already lists the terminal as Codex's.
+  resume line as long as the prompt is empty, with nothing beside or below it, or once an agent has left the terminal. In
+  a terminal where none has left yet it is taken for a message if more is drawn there, such as a right-hand prompt.
 - **An old turn can be taken for the first new one** when a conversation last used outside the app, or in a terminal that
   never named it, is resumed by a line that is not recognized, in a terminal older than that turn.
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
