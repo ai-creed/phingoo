@@ -243,7 +243,12 @@ tools removed. The files of live captures and recordings are never sent.
   - a dialog that a program prints one space in under a full-width rule, with the cursor on the empty line below. No
     recording has a live dialog one space in that stands like this for 25 ms or longer;
   - a dialog quoted less than two spaces in or under a rule, with the cursor on a line that continues its list
-    (`  3. go` under `  2. No`).
+    (`  3. go` under `  2. No`);
+  - a shell prompt in column 0 with the number that comes next (`❯ 3. go`), below a quoted numbered list in the same
+    column whose bullet is out of sight, if behind a blank line a further line stands in line with the prompt, such as a
+    status line or a program's output.
+- A numbered panel of Claude's own without a known key hint reads as a wait if the user opens it during a turn. After an
+  idle screen it reads `unknown`.
 - Another program's numbered menu can read as a wait too, but only in a terminal that the app has as Claude's, before the
   agent was seen or after a line such as `claude --version`. After a recognized exit there is no verdict, and after an
   idle agent it reads `unknown`.
