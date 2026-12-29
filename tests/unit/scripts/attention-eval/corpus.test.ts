@@ -11,6 +11,9 @@ import {
 	storeSession,
 } from "./make-session";
 
+/** The ID of a session stored under the helper's default CLI and version. */
+const claude = (id: string) => `claude/2.1.352/${id}`;
+
 describe("loadCorpus", () => {
 	it("loads a corpus from the given folder", () => {
 		const root = corpusRoot();
@@ -31,7 +34,7 @@ describe("loadCorpus", () => {
 
 		expect(sessions).toEqual([
 			{
-				id: "session-1",
+				id: claude("session-1"),
 				provider: "claude",
 				cliVersion: "2.1.352",
 				split: "corpus",
@@ -49,7 +52,32 @@ describe("loadCorpus", () => {
 				rows: 30,
 			},
 		]);
-		expect(skipped).toEqual([{ id: "other-cli", reason: "unsupported CLI" }]);
+		expect(skipped).toEqual([
+			{ id: "gemini/2.1.352/other-cli", reason: "unsupported CLI" },
+		]);
+	});
+
+	it("names each session apart from its namesakes", () => {
+		const root = corpusRoot();
+		for (const cli of ["claude", "codex", "gemini"]) {
+			for (const version of ["1.0.0", "2.0.0"]) {
+				storeSession(root, { cli, version, id: "s1" });
+				storeSession(root, { cli, version, id: "s2", tier: null });
+			}
+		}
+
+		const { sessions, skipped } = loadCorpus(root, {});
+
+		expect(sessions.map((s) => s.id)).toEqual([
+			"claude/1.0.0/s1",
+			"claude/2.0.0/s1",
+			"codex/1.0.0/s1",
+			"codex/2.0.0/s1",
+		]);
+		const names = skipped.map((s) => s.id);
+		expect(names).toHaveLength(8);
+		expect(new Set(names).size).toBe(8);
+		expect(names).toContain("claude/2.0.0/s2");
 	});
 
 	it("filters by split and provider", () => {
@@ -61,9 +89,10 @@ describe("loadCorpus", () => {
 		const ids = (f: Parameters<typeof loadCorpus>[1]) =>
 			loadCorpus(root, f).sessions.map((s) => s.id);
 
-		expect(ids({})).toEqual(["a", "b", "c"]);
-		expect(ids({ split: "corpus" })).toEqual(["a", "b"]);
-		expect(ids({ provider: "codex" })).toEqual(["b"]);
+		const [a, b, c] = [claude("a"), "codex/0.172.0/b", claude("c")];
+		expect(ids({})).toEqual([a, b, c]);
+		expect(ids({ split: "corpus" })).toEqual([a, b]);
+		expect(ids({ provider: "codex" })).toEqual([b]);
 		expect(loadCorpus(root, { provider: "claude" }).skipped).toEqual([]);
 	});
 
@@ -93,12 +122,12 @@ describe("loadCorpus", () => {
 		const { sessions, skipped } = loadCorpus(root, {});
 
 		expect(sessions.map((s) => s.id)).toEqual([
-			"at-limit",
-			"uncounted-at-limit",
+			claude("at-limit"),
+			claude("uncounted-at-limit"),
 		]);
 		expect(skipped).toEqual(
 			["end", "start", "uncounted"].map((id) => ({
-				id,
+				id: claude(id),
 				reason: "host load above twice the CPU count",
 			})),
 		);
@@ -125,7 +154,10 @@ describe("loadCorpus", () => {
 
 		expect(sessions.map((s) => s.tier)).toEqual(["scripted-model", "no-login"]);
 		expect(skipped).toEqual(
-			["c", "d"].map((id) => ({ id, reason: "unknown recording tier" })),
+			["c", "d"].map((id) => ({
+				id: claude(id),
+				reason: "unknown recording tier",
+			})),
 		);
 	});
 
@@ -147,15 +179,15 @@ describe("loadCorpus", () => {
 
 		expect(sessions).toEqual([]);
 		expect(skipped).toEqual([
-			{ id: "a-no-events", reason: "missing events.jsonl" },
-			{ id: "b-meta", reason: "damaged meta.json" },
-			{ id: "c-meta-fields", reason: "damaged meta.json" },
-			{ id: "d-torn-cast", reason: "damaged session.cast" },
-			{ id: "e-cast-version", reason: "unsupported cast version" },
-			{ id: "f-cast-code", reason: "unsupported cast event" },
-			{ id: "g-events", reason: "damaged events.jsonl" },
-			{ id: "h-driver", reason: "driver error (labels untrusted)" },
-			{ id: "i-resize", reason: "damaged session.cast" },
+			{ id: claude("a-no-events"), reason: "missing events.jsonl" },
+			{ id: claude("b-meta"), reason: "damaged meta.json" },
+			{ id: claude("c-meta-fields"), reason: "damaged meta.json" },
+			{ id: claude("d-torn-cast"), reason: "damaged session.cast" },
+			{ id: claude("e-cast-version"), reason: "unsupported cast version" },
+			{ id: claude("f-cast-code"), reason: "unsupported cast event" },
+			{ id: claude("g-events"), reason: "damaged events.jsonl" },
+			{ id: claude("h-driver"), reason: "driver error (labels untrusted)" },
+			{ id: claude("i-resize"), reason: "damaged session.cast" },
 		]);
 	});
 

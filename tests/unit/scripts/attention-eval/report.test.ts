@@ -345,7 +345,9 @@ describe("evaluateCorpus", () => {
 		expect(result.combinedWaits["claude candidate labelled"]).toBe(1);
 		expect(result.combinedWaits["claude candidate matched"]).toBe(1);
 		expect(markdown).toContain("not evidence of accuracy");
-		expect(markdown).toContain("| broken | unknown recording tier |");
+		expect(markdown).toContain(
+			"| claude/2.1.352/broken | unknown recording tier |",
+		);
 		expect(result.limitations.join("\n")).toContain("1 scripted-model");
 	});
 
@@ -375,7 +377,7 @@ describe("evaluateCorpus", () => {
 
 		for (const variant of ["candidate", "regex-shipped", "regex-last-only"]) {
 			expect(lines).toContain(
-				`| claude | real-model | ${variant} | real-1#1 |`,
+				`| claude | real-model | ${variant} | claude/2.1.352/real-1#1 |`,
 			);
 		}
 		for (const [tier, id] of [
@@ -384,7 +386,7 @@ describe("evaluateCorpus", () => {
 		]) {
 			expect(lines).toContainEqual(
 				expect.stringMatching(
-					`^\\| claude \\| ${tier} \\| candidate \\| explicit-waiting \\|.*\\| ${id} \\|$`,
+					`^\\| claude \\| ${tier} \\| candidate \\| explicit-waiting \\|.*\\| claude/2\\.1\\.352/${id} \\|$`,
 				),
 			);
 		}
@@ -507,7 +509,7 @@ describe("evaluateCorpus", () => {
 		const { markdown } = buildReport(await evaluate(root));
 
 		expect(markdown).toContain(
-			"| claude | session-1#1 | failed | hook.StopFailure | held nothing |",
+			"| claude | claude/2.1.352/session-1#1 | failed | hook.StopFailure | held nothing |",
 		);
 	});
 

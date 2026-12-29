@@ -222,12 +222,14 @@ export function loadCorpus(
 		for (const cli of folders(join(root, split))) {
 			if (f.provider && cli !== f.provider) continue;
 			for (const version of folders(join(root, split, cli))) {
-				for (const id of folders(join(root, split, cli, version))) {
+				for (const name of folders(join(root, split, cli, version))) {
+					// Another version may have a recording of the same name.
+					const id = `${cli}/${version}/${name}`;
 					if (!isProvider(cli)) {
 						skipped.push({ id, reason: "unsupported CLI" });
 						continue;
 					}
-					const dir = join(root, split, cli, version, id);
+					const dir = join(root, split, cli, version, name);
 					try {
 						const cpus = f.recordingCpus ?? RECORDING_HOST_CPUS;
 						sessions.push(readSession(dir, id, cli, split, cpus));

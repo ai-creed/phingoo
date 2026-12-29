@@ -93,6 +93,54 @@ describe("evaluateCorpus limitations", () => {
 	});
 });
 
+describe("evaluateCorpus sessions of one name", () => {
+	it("judges a claim only by the recording it was made in", async () => {
+		const dialog = screen(
+			"claude",
+			"2-1-352-waiting-hook-permissionrequest-bash",
+		);
+		const size = { cols: dialog.cols, rows: dialog.rows, id: "s1" };
+		const root = corpusRoot();
+		storeSession(root, {
+			...size,
+			version: "1.0.0",
+			events: [label(500, "waiting", "hook.PermissionRequest")],
+		});
+		storeSession(root, {
+			...size,
+			version: "2.0.0",
+			events: [label(500, "working", "hook.UserPromptSubmit")],
+			cast: [[1, "o", paint(dialog)]],
+		});
+
+		const { rows, combinedWaits, tables } = await evaluateCorpus({
+			corpus: root,
+			split: "corpus",
+			provider: "claude",
+		});
+
+		const wait = rows.find(
+			(r) => r.variant === "candidate" && r.capability === "explicit-waiting",
+		);
+		expect(wait?.score).toMatchObject({
+			truePositives: 0,
+			falsePositives: 1,
+			misses: 1,
+			missedCaseIds: ["claude/1.0.0/s1#1"],
+		});
+		expect(combinedWaits).toMatchObject({
+			"claude candidate matched": 0,
+			"claude candidate false positives": 1,
+			"claude candidate missed": 1,
+		});
+		const misses = tables?.find((t) => t.title === "Candidate misses");
+		expect(misses?.rows.map((r) => r[1])).toEqual([
+			"claude/1.0.0/s1#1",
+			"claude/2.0.0/s1#1",
+		]);
+	});
+});
+
 describe("evaluateCorpus timing", () => {
 	it("does not time a label that was read off the screen", async () => {
 		const working = screen("claude", "2-1-352-working-hook-userpromptsubmit");
