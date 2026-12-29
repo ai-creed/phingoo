@@ -160,70 +160,68 @@ test("approval, working and ready are observed for Claude and for Codex", async 
 	}
 });
 
-/**
- * What the sidebar says of the main worktree. Recent output reads as activity for
- * a few seconds only, so that and its absence are both "quiet" here: how slow the
- * machine is must not show in what is compared.
- */
+/** What the sidebar says of the main worktree. */
 const sidebar = () =>
-	worktreeCard(page, "main").evaluate((card) => {
-		const lasting = (value: string | null | undefined) =>
-			value === "activity" || value === "active" || value === "idle"
-				? "quiet"
-				: value;
-		return {
-			attention: lasting(
-				card.querySelector("[data-attention]")?.getAttribute("data-attention"),
-			),
-			processes: [
-				...card.querySelectorAll('[data-testid="process-state-indicator"]'),
-			].map((indicator) => {
-				const row = indicator.parentElement!;
-				return {
-					state: lasting(indicator.getAttribute("data-state")),
-					badge:
-						row
-							.querySelector(".shell-sidebar__provider-badge")
-							?.getAttribute("data-provider") ?? null,
-					label: row.querySelector(".shell-sidebar__process-label")
-						?.textContent,
-				};
-			}),
-			task:
-				card.querySelector('[data-testid="sidebar-task"]')?.textContent ?? null,
-		};
-	});
+	worktreeCard(page, "main").evaluate((card) => ({
+		attention: card
+			.querySelector("[data-attention]")
+			?.getAttribute("data-attention"),
+		processes: [
+			...card.querySelectorAll('[data-testid="process-state-indicator"]'),
+		].map((indicator) => {
+			const row = indicator.parentElement!;
+			return {
+				state: indicator.getAttribute("data-state"),
+				badge:
+					row
+						.querySelector(".shell-sidebar__provider-badge")
+						?.getAttribute("data-provider") ?? null,
+				label: row.querySelector(".shell-sidebar__process-label")?.textContent,
+			};
+		}),
+		task:
+			card.querySelector('[data-testid="sidebar-task"]')?.textContent ?? null,
+	}));
 
-/** The sidebar once it has reached `expected`, however long that takes. */
+/**
+ * The sidebar once it has reached `expected`. Output makes a process "active"
+ * for ten seconds, so "idle" is what it comes to rest on: how slow the machine is
+ * must not show in what is compared.
+ */
 async function checkpoint(expected: {
 	attention: string;
-	state: string;
+	state: "actionRequired" | "idle";
 	task: string | null;
 }) {
 	let seen: Awaited<ReturnType<typeof sidebar>> | undefined;
 	await expect
-		.poll(async () => {
-			seen = await sidebar();
-			return {
-				attention: seen.attention,
-				state: seen.processes[0]?.state,
-				task: seen.task,
-			};
-		})
+		.poll(
+			async () => {
+				seen = await sidebar();
+				return {
+					attention: seen.attention,
+					state: seen.processes[0]?.state,
+					task: seen.task,
+				};
+			},
+			{ timeout: 30_000 },
+		)
 		.toEqual(expected);
 	return seen!;
 }
 
 /**
- * The sidebar after a window in which a verdict of the candidate, had it reached
- * the app, would have shown. Nothing can be waited for here: the claim is that
- * nothing changes.
+ * The sidebar at rest, after a window in which a verdict of the candidate, had it
+ * reached the app, would have shown. That window cannot be waited out by a
+ * condition: the claim is that nothing changes.
  */
 async function unchanged() {
 	await page.waitForTimeout(3_000);
-	const reading = await sidebar();
-	expect(reading.attention).toBe("ready");
-	return reading;
+	return checkpoint({
+		attention: "ready",
+		state: "idle",
+		task: "Shadow task",
+	});
 }
 
 async function sidebarScript(shadow: boolean) {
@@ -253,7 +251,7 @@ async function sidebarScript(shadow: boolean) {
 	seen.push(
 		await checkpoint({
 			attention: "actionRequired",
-			state: "quiet",
+			state: "idle",
 			task: "Shadow task",
 		}),
 	);
@@ -261,7 +259,7 @@ async function sidebarScript(shadow: boolean) {
 	seen.push(
 		await checkpoint({
 			attention: "ready",
-			state: "quiet",
+			state: "idle",
 			task: "Shadow task",
 		}),
 	);
@@ -290,6 +288,8 @@ async function sidebarScript(shadow: boolean) {
 }
 
 test("the sidebar is identical with the shadow off and on", async () => {
+	// Two whole runs of the app, a minute of which is waiting for it to rest.
+	test.setTimeout(240_000);
 	const off = await sidebarScript(false);
 	const on = await sidebarScript(true);
 	expect(on).toEqual(off);
