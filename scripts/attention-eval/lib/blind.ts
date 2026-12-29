@@ -1,7 +1,7 @@
 // What a labeller may see of an example: its own request and final reply,
 // without the agent's status reports or our detector's words.
 import type { HistoricalExample } from "./history.js";
-import { jsonIn, withEscapesUndone } from "./json-in-text.js";
+import { jsonAt, withEscapesUndone } from "./json-in-text.js";
 import { isRecorded, STATES } from "./recorded.js";
 
 export const EXCERPT_OPEN = "<<<EXCERPT-DATA";
@@ -18,10 +18,6 @@ export const REFUSAL_CAUSES = [
 ] as const;
 export type RefusalCause = (typeof REFUSAL_CAUSES)[number];
 
-const FENCE = /^[ \t]*(`{3,}|~{3,})/;
-const FENCE_MARK = /`{3}|~{3}/;
-/** An object with no object inside it. */
-const OBJECT = /\{[^{}]*\}/g;
 const STATE_PAIR =
 	/\\?["']state\\?["']\s*:\s*\\?["']|\bstate\s*:\s*["'](?:active|waiting|ready|failed)["']/;
 const statePattern = (states: string[]) =>
@@ -31,36 +27,92 @@ const GAP = "[^a-z0-9]{0,24}";
 const LINK = `(?:(?:as|is|are|was|were|be|now|set|to)(?![a-z])${GAP}){0,3}`;
 /** The fields that only our own tools fill in. */
 const OWN_FIELD = `(?:verdict|intent|candidate|self[\\s_-]*report(?:s|ed)?|predict(?:ions?|ed)|label(?:s|l?ed)?|capability)(?:${GAP}(?:state|status|capability|value))?(?![a-z])`;
+const inWords = (name: string) => name.replace(/([a-z])([A-Z])/g, "$1_$2");
 /** The fields that give the answer away, each with the states it may hold. */
 const ANSWERS = [
-	{ field: OWN_FIELD, state: statePattern(ALL_STATES) },
+	{ field: OWN_FIELD, state: statePattern(ALL_STATES), isOwn: true },
 	{
 		field: "(?:state|status)(?![a-z])",
 		// Agents end many a reply with "Status: done".
 		state: statePattern(ALL_STATES.filter((state) => state !== "done")),
+		isOwn: false,
 	},
-].map(({ field, state }) => ({
+].map(({ field, state, isOwn }) => ({
+	isOwn,
 	/** The state right after the field, however the two are punctuated. */
-	near: new RegExp(`${field}${GAP}${LINK}(?:${state})(?![a-z])`, "i"),
+	near: new RegExp(
+		`${field}(?:${GAP}${LINK}|[^a-z0-9\\s]{0,8}\\s*[:=]\\s*[^a-z0-9\\s]{0,8})(?:${state})(?![a-z])`,
+		"i",
+	),
 	field: new RegExp(field, "i"),
 	state: new RegExp(`^[^a-z0-9]*(?:${state})[^a-z0-9]*$`, "i"),
 }));
 
-/** Whether such a field is followed by a state or, in JSON, holds one at any depth. */
+const OWN_STATE = statePattern(ALL_STATES);
+/** A field of our own with an object or a list behind it. */
+const OWN_OPENING = new RegExp(
+	`${OWN_FIELD}[\\w$-]{0,40}["'\`]?\\s*[:=]\\s*(?=[[{(])`,
+	"gi",
+);
+/** A state that stands alone as a value or a name, as in JSON or code. */
+const STATE_VALUE = new RegExp(
+	`["'\`:=,[({]\\s*(?:${OWN_STATE})\\s*(?:["'\`:,}\\])]|$)`,
+	"im",
+);
+/** A line of YAML whose value is in the lines indented under it. */
+const YAML_PARENT = /^[ \t]*(?:- +)?["']?([\w-]+)["']?[ \t]*:[ \t]*$/;
+
+/** Whether a line indented under a field of our own ends with a state. */
+function blockHoldsState(text: string): boolean {
+	const [{ field, state }] = ANSWERS;
+	let under = Infinity;
+	for (const line of text.split("\n")) {
+		const indent = line.search(/[^ \t]/);
+		if (indent < 0) continue;
+		if (indent > under) {
+			if (state.test(line.trimEnd().split(/[ \t]/).at(-1)!)) return true;
+			continue;
+		}
+		const name = YAML_PARENT.exec(line)?.[1];
+		under = name && field.test(inWords(name)) ? indent : Infinity;
+	}
+	return false;
+}
+
+/** Whether a value of ours that is cut off or broken goes on to hold a state. */
+function brokenHoldsState(text: string, whole: Map<number, object>): boolean {
+	for (const { 0: name, index } of text.matchAll(OWN_OPENING)) {
+		const start = index + name.length;
+		// Where it ends is not known, so it reaches to the end of the text.
+		if (!whole.has(start)) return STATE_VALUE.test(text.slice(start));
+	}
+	return false;
+}
+
+/**
+ * Whether such a field is followed by a state or, in JSON, holds one at any
+ * depth. For a field of our own any state in the same object will do.
+ */
 function namesState(text: string): boolean {
-	const json = jsonIn(text);
-	return ANSWERS.some(({ near, field, state }) => {
+	const json = jsonAt(text);
+	if (blockHoldsState(text) || brokenHoldsState(text, json)) return true;
+	return ANSWERS.some(({ near, field, state, isOwn }) => {
 		if (near.test(text)) return true;
+		const named = new Set<unknown>();
 		const holding = new Set<unknown>();
-		const holds = (value: unknown) =>
+		const isState = (value: unknown) =>
 			holding.has(value) || (typeof value === "string" && state.test(value));
-		return json.some((outer) =>
-			Object.entries(outer).some(([name, value]) => {
-				if (holds(value) || holds(name)) holding.add(outer);
-				const words = name.replace(/([a-z])([A-Z])/g, "$1_$2");
-				return holds(value) && field.test(words);
-			}),
-		);
+		const isNamed = (value: unknown) =>
+			named.has(value) ||
+			(typeof value === "string" && field.test(inWords(value)));
+		return [...json.values()].some((outer) => {
+			for (const [name, value] of Object.entries(outer)) {
+				if (isState(value) || isState(name)) holding.add(outer);
+				if (isNamed(name) || isNamed(value)) named.add(outer);
+				if (isNamed(name) && isState(value)) return true;
+			}
+			return isOwn && holding.has(outer) && named.has(outer);
+		});
 	});
 }
 
@@ -73,54 +125,14 @@ const SECTION_LINE = /^[ \t]*\[(?:request|final reply)\][ \t]*$/im;
 /** An `@` the CLI could read as a mention; one inside an address stays. */
 const MENTION = /(?<![A-Za-z0-9])@(?=\S)|@(?![A-Za-z0-9\s])/g;
 
-const traced = (text: string) =>
-	STATE_PAIR.test(text) || STATUS_MENTION.test(text);
-
-/**
- * Drops each fenced block that holds a trace. Null if there is one and it is
- * not sure where every block ends, as the reply's own words could go with it.
- */
-function dropTracedBlocks(text: string): string | null {
-	const lines = text.split("\n");
-	const kept: string[] = [];
-	let cut = false;
-	// A mark inside a line, as in a list, can open or close a block unseen here.
-	let sure = !lines.some((line) => FENCE_MARK.test(line.replace(FENCE, "")));
-	for (let i = 0; i < lines.length; i++) {
-		const mark = FENCE.exec(lines[i])?.[1];
-		if (!mark) {
-			kept.push(lines[i]);
-			continue;
-		}
-		// The first line that could be the closing one has to be exactly that.
-		let end = i + 1;
-		while (
-			end < lines.length &&
-			!FENCE.exec(lines[end])?.[1].startsWith(mark)
-		) {
-			end++;
-		}
-		sure &&= lines[end]?.trim() === mark;
-		const block = lines.slice(i, end + 1).join("\n");
-		if (traced(block)) cut = true;
-		else kept.push(block);
-		i = end;
-	}
-	return cut && !sure ? null : kept.join("\n");
-}
-
-function dropReports(text: string): string {
-	const kept = dropTracedBlocks(text);
-	// The trace still in it is what refuses it.
-	if (kept === null) return text;
-	return kept.replace(OBJECT, (match) => (STATE_PAIR.test(match) ? "" : match));
-}
-
 function dropDetectorWords(text: string): string {
 	return text.replace(DETECTOR_WORDS, "").replace(MENTION, "@ ").trim();
 }
 
-/** What is left of a status report is not cut to pieces: it refuses the text. */
+/**
+ * A status report refuses the text and is not cut out of it: the cut could take
+ * apart what tells that something around it gives the answer away.
+ */
 function causeIn(texts: readonly string[]): RefusalCause | null {
 	const all = texts.flatMap(withEscapesUndone);
 	const any = (pattern: RegExp) => all.some((text) => pattern.test(text));
@@ -142,10 +154,9 @@ export function blindExcerpt(
 	if (isRecorded(e.request) || isRecorded(e.reply)) {
 		return { ok: false, cause: "recording" };
 	}
-	const kept = [e.request, e.reply].map(dropReports);
-	const [request, reply] = kept.map(dropDetectorWords);
+	const [request, reply] = [e.request, e.reply].map(dropDetectorWords);
 	// Also as it was before our words were cut: a verdict could go with them.
-	const cause = causeIn([...kept, request, reply]);
+	const cause = causeIn([e.request, e.reply, request, reply]);
 	if (cause) return { ok: false, cause };
 	// One that is left was escaped, and nothing is cut out of an escaped text.
 	const plain = [request, reply].flatMap(withEscapesUndone);
