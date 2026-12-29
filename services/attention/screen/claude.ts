@@ -37,6 +37,7 @@ const DIALOG_HINT =
 const PRESS_ENTER = /^ press enter to (?:continue|retry)[ .…]*$/i;
 const TRANSCRIPT_BULLET = /^[●⏺]\s/;
 const CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
+const LIVE_OPTION = /^\s?[❯>›]\s*\S/;
 const NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
 const CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
 // First-run theme picker: on a short terminal its key hint is cut off, so
@@ -180,18 +181,23 @@ function readDialog(
 /**
  * A dialog that Claude draws has a full-width rule in column 0 between it and
  * the transcript, so one that belongs to a reply's bullet is text in the reply.
+ * Where neither is on the screen, the selected option tells them apart: a live
+ * one has the cursor on it and is indented by less than a reply's text.
  */
 function isQuoted(
 	lines: readonly string[],
 	cursorRow: number,
 	end: number,
+	dialog: "press-enter" | "onboarding" | "options",
 ): boolean {
 	const from = cursorRow > 0 ? Math.min(cursorRow, end) : end;
 	for (let i = from; i >= Math.max(0, from - 60); i--) {
 		if (TRANSCRIPT_BULLET.test(lines[i])) return true;
 		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) return false;
 	}
-	return false;
+	return (
+		dialog !== "press-enter" && !LIVE_OPTION.test(lines[cursorRow] ?? "")
+	);
 }
 
 /**
@@ -330,7 +336,7 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 			end + 1,
 		);
 		const dialog = readDialog(tail, hasCursor ? cursorLine : null);
-		if (dialog && !isQuoted(lines, frame.cursorRow, end)) {
+		if (dialog && !isQuoted(lines, frame.cursorRow, end, dialog)) {
 			if (tail.some((l) => POPUP.test(l))) return readBehindPopup(lines, end);
 			if (isUserMenu(lines, frame.cursorRow, end)) {
 				return reading("unknown", "claude.user-menu");

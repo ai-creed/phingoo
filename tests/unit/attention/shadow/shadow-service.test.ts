@@ -243,6 +243,24 @@ describe("AttentionShadowService terminals", () => {
 		expect(h.latest()).toMatchObject({ state: "explicit-waiting" });
 	});
 
+	it("a dialog quoted in a reply longer than the screen is no wait", async () => {
+		const h = await running();
+		await h.show(WORKING.claude);
+		await h.show({
+			...BLANK,
+			lines: [
+				"  Do you want to proceed?",
+				"  ❯ 1. Yes",
+				"    2. No",
+				"  Enter to confirm · Esc to cancel",
+			],
+			cursorRow: 4,
+			cursorCol: 0,
+		});
+		await h.advance(11_000);
+		expect(h.candidates().map((c) => c.state)).toEqual(["working", "unknown"]);
+	});
+
 	it("waits again for output that arrived during a wait", async () => {
 		const h = await running();
 		const parsed: (() => void)[] = [];

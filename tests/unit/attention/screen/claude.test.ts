@@ -334,6 +334,28 @@ describe("claudeReader", () => {
 	});
 
 	it.each([
+		["a permission", [" Do you want to proceed?", " ❯ 1. Yes", "   2. No"], 1],
+		[
+			"the first-run theme picker",
+			[
+				" Let's get started.",
+				" Choose the text style that looks best with your terminal",
+				" ❯ 1. Dark mode",
+				"   2. Light mode",
+			],
+			2,
+		],
+	])(
+		"%s drawn without a rule is a wait with the cursor on its option",
+		(_, lines, cursorRow) => {
+			expect(claudeReader.read(boxless(lines, cursorRow))).toEqual({
+				state: "waiting",
+				rule: "claude.dialog",
+			});
+		},
+	);
+
+	it.each([
 		[
 			"a permission",
 			[
@@ -364,12 +386,19 @@ describe("claudeReader", () => {
 	])(
 		"%s quoted in a reply is not a wait, wherever the cursor rests",
 		(_, quoted) => {
-			const lines = ["● The log holds:", ...quoted, "● Removed it."];
-			for (let row = 0; row <= lines.length; row++) {
-				expect(claudeReader.read(boxless(lines, row)), `row ${row}`).toEqual({
-					state: "unknown",
-					rule: "none",
-				});
+			for (const lines of [
+				["● The log holds:", ...quoted, "● Removed it."],
+				// The bullet they belong to has scrolled off.
+				quoted,
+				[...quoted, "", "● Removed it."],
+				["  the dialog of the old version:", "", ...quoted],
+			]) {
+				for (let row = 0; row <= lines.length; row++) {
+					expect(
+						claudeReader.read(boxless(lines, row)),
+						`row ${row} of ${lines.length}`,
+					).toEqual({ state: "unknown", rule: "none" });
+				}
 			}
 		},
 	);
