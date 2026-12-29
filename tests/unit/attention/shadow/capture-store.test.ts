@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
@@ -152,6 +153,7 @@ function fsWriting(
 			return {
 				chmod: (m) => handle.chmod(m),
 				writeFile: (data) => write(data, (d) => handle.writeFile(d)),
+				stat: () => handle.stat(),
 				close: () => handle.close(),
 			};
 		},
@@ -835,6 +837,116 @@ describe("CaptureStore", () => {
 		]);
 	});
 
+	describe("a file put in place of the open one", () => {
+		const OPEN = "events-2026-03-10.1.jsonl";
+
+		/** As an editor or a sync tool saves: a new file under the old name. */
+		function replace(path: string, text: string): void {
+			writeFileSync(`${path}.new`, text);
+			renameSync(`${path}.new`, path);
+		}
+
+		async function opened(
+			maxBytes: number,
+			deps: Parameters<typeof mustOpen>[2] = {},
+		) {
+			const dir = folder();
+			const store = mustOpen(dir, maxBytes, deps);
+			store.append(record("first"));
+			await store.flush();
+			expect(eventFiles(dir)).toEqual([OPEN]);
+			return { dir, store, path: join(dir, OPEN) };
+		}
+
+		it("stays when the cap is reached", async () => {
+			const { dir, store, path } = await opened(1024);
+			replace(path, "m".repeat(1024));
+			store.append(record("second"));
+			await store.flush();
+			expect(readFileSync(path, "utf8")).toBe("m".repeat(1024));
+			expect(eventFiles(dir)).toEqual([OPEN]);
+		});
+
+		it("stays past its time", async () => {
+			let now = START;
+			const { store, path } = await opened(MIB, { now: () => now });
+			replace(path, "mine");
+			now += 8 * DAY;
+			store.append(record("second"));
+			await store.flush();
+			expect(readFileSync(path, "utf8")).toBe("mine");
+		});
+
+		it.each([
+			["someone else's", "mine"],
+			["another run's", captured()],
+		])("gets no record and loses none: %s", async (_, text) => {
+			const { dir, store, path } = await opened(MIB);
+			replace(path, text);
+			store.append(record("second"));
+			store.append(record("third"));
+			await store.flush();
+			expect(readFileSync(path, "utf8")).toBe(text);
+			const next = readFileSync(join(dir, "events-2026-03-10.2.jsonl"), "utf8");
+			expect(next).toContain('"second"');
+			expect(next).toContain('"third"');
+		});
+
+		it("gets no record when it was written over in place", async () => {
+			const { dir, store, path } = await opened(MIB);
+			writeFileSync(path, "m".repeat(statSync(path).size));
+			store.append(record("second"));
+			await store.flush();
+			expect(readFileSync(path, "utf8")).toMatch(/^m+$/);
+			expect(
+				readFileSync(join(dir, "events-2026-03-10.2.jsonl"), "utf8"),
+			).toContain('"second"');
+		});
+
+		it("leaves the store a file it can still remove", async () => {
+			const { dir, store, path } = await opened(1024);
+			replace(path, "m".repeat(500));
+			for (let i = 0; i < 20; i++) store.append(record(`r${i}`, 200));
+			await store.flush();
+			expect(readFileSync(path, "utf8")).toBe("m".repeat(500));
+			expect(folderBytes(dir)).toBeLessThanOrEqual(1024);
+			expect(allText(dir)).toContain('"r19"');
+			expect(allText(dir)).not.toContain('"r0"');
+		});
+
+		it.each([
+			["the cap", 1024, 0],
+			["its age", MIB, 8 * DAY],
+		])(
+			"stays if it came just before the removal for %s",
+			async (_, maxBytes, wait) => {
+				let now = START;
+				let looks = -1;
+				const mine = "m".repeat(1000);
+				const { dir, store, path } = await opened(maxBytes, {
+					now: () => now,
+					fs: {
+						...realFs,
+						lstat: async (at) => {
+							const stats = await lstat(at);
+							// Between the listing and the removal of what it listed.
+							if (looks >= 0 && at === path && looks++ === 0) {
+								replace(path, mine);
+							}
+							return stats;
+						},
+					},
+				});
+				now += wait;
+				looks = 0;
+				store.append(record("second", 950));
+				await store.flush();
+				expect(readFileSync(path, "utf8")).toBe(mine);
+				expect(folderBytes(dir)).toBeLessThanOrEqual(maxBytes);
+			},
+		);
+	});
+
 	it("gives a new file a number that nothing in the folder has", async () => {
 		const dir = folder();
 		mkdirSync(dir);
@@ -888,11 +1000,12 @@ describe("CaptureStore", () => {
 		const close = vi.fn(async () => {});
 		const fs: CaptureFs = {
 			...realFs,
-			open: async () => ({
+			open: async (path) => ({
 				chmod: async () => {
 					throw Object.assign(new Error(), { code: "EPERM" });
 				},
 				writeFile: async () => {},
+				stat: () => lstat(path),
 				close,
 			}),
 		};
@@ -976,6 +1089,22 @@ describe("removeExpiredCaptures", () => {
 		const before = names(dir);
 		await sweep(dir);
 		expect(names(dir)).toEqual(before.filter((name) => name !== OLD));
+	});
+
+	it("leaves a file that came in place of one it had looked into", async () => {
+		const dir = leftovers();
+		const path = join(dir, OLD);
+		await sweep(dir, {
+			fs: {
+				...realFs,
+				readHead: async (at) => {
+					const head = await realFs.readHead(at);
+					if (at === path) writeFileSync(path, "mine now");
+					return head;
+				},
+			},
+		});
+		expect(readFileSync(path, "utf8")).toBe("mine now");
 	});
 
 	it("sweeps the folder the environment names, not the default one", async () => {

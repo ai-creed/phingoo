@@ -91,10 +91,12 @@ export type CaptureRecord =
 type CaptureFile = {
 	chmod(mode: number): Promise<void>;
 	writeFile(data: Uint8Array): Promise<void>;
+	stat(): Promise<FileStats>;
 	close(): Promise<void>;
 };
 
 type FileStats = {
+	dev: number;
 	ino: number;
 	size: number;
 	mtimeMs: number;
@@ -136,8 +138,17 @@ const QUEUE_LIMIT = 1000;
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
+/** The same for as long as the file is, whatever its name and content. */
+const idOf = (stats: FileStats) => `${stats.dev}:${stats.ino}`;
+
+/** The same for as long as the file and its content are. */
+const versionOf = (stats: FileStats) =>
+	`${idOf(stats)}:${stats.size}:${stats.mtimeMs}`;
+
 type EventFile = {
 	name: string;
+	id: string;
+	version: string;
 	size: number;
 	/** Set only for a file the store itself wrote, so only these are removed. */
 	own: CaptureName | null;
@@ -164,6 +175,23 @@ function unlessMissing(error: unknown): void {
 	if (errorCode(error) !== "ENOENT") throw error;
 }
 
+/**
+ * Removes the file at `path` unless it changed or another one took its place.
+ * A file cannot be removed by its identity, so nothing may come between this
+ * check and the removal. Returns the size of what is left there.
+ */
+async function removeUnchanged(
+	fs: CaptureFs,
+	path: string,
+	version: string,
+): Promise<number> {
+	const stats = await fs.lstat(path).catch(unlessMissing);
+	if (!stats) return 0;
+	if (versionOf(stats) !== version) return stats.isFile() ? stats.size : 0;
+	await fs.unlink(path).catch(unlessMissing);
+	return 0;
+}
+
 function isExpired(date: string, now: number, retentionDays: number): boolean {
 	return now - Date.parse(date) > retentionDays * DAY;
 }
@@ -187,8 +215,11 @@ export async function removeExpiredCaptures(
 			if (!date || !isExpired(date, now, RETENTION_DAYS)) continue;
 			try {
 				const path = join(dir, name);
-				if (!(await fs.lstat(path)).isFile()) continue;
-				if (isCaptureHead(await fs.readHead(path))) await fs.unlink(path);
+				const stats = await fs.lstat(path);
+				if (!stats.isFile() || !isCaptureHead(await fs.readHead(path))) {
+					continue;
+				}
+				await removeUnchanged(fs, path, versionOf(stats));
 			} catch {
 				// The other files are still to be removed.
 			}
@@ -293,10 +324,14 @@ export class CaptureStore {
 	private draining = false;
 	private writing = false;
 	private expiryCheckedAt = -Infinity;
-	private current: { name: string; date: string; file: CaptureFile } | null =
-		null;
+	private current: {
+		name: string;
+		id: string;
+		date: string;
+		file: CaptureFile;
+	} | null = null;
 	private lastNumber = { date: "", n: 0 };
-	/** What the beginnings said, so that a write does not read them all again. */
+	/** Whose each file is, so that a write does not read them all again. */
 	private readonly looked = new Map<
 		string,
 		{ version: string; own: boolean }
@@ -428,15 +463,15 @@ export class CaptureStore {
 			if (!stats) continue;
 			const isFile = stats.isFile();
 			const named = isFile ? parseCaptureName(name) : null;
-			const own = named && (await this.isOwn(name, stats)) ? named : null;
-			files.push({ name, size: isFile ? stats.size : 0, own });
+			const version = versionOf(stats);
+			const own = named && (await this.isOwn(name, version)) ? named : null;
+			const size = isFile ? stats.size : 0;
+			files.push({ name, id: idOf(stats), version, size, own });
 		}
 		return files;
 	}
 
-	private async isOwn(name: string, stats: FileStats): Promise<boolean> {
-		if (name === this.current?.name) return true;
-		const version = `${stats.ino}:${stats.size}:${stats.mtimeMs}`;
+	private async isOwn(name: string, version: string): Promise<boolean> {
 		const known = this.looked.get(name);
 		if (known?.version === version) return known.own;
 		const head = await this.fs
@@ -456,10 +491,12 @@ export class CaptureStore {
 			.sort((a, b) => byAge(a.own, b.own));
 	}
 
-	private async remove(name: string): Promise<void> {
-		if (this.current?.name === name) await this.closeCurrent();
-		await this.fs.unlink(join(this.config.dir, name)).catch(unlessMissing);
-		this.looked.delete(name);
+	/** Returns the size of what is left under the name. */
+	private async remove(file: OwnFile): Promise<number> {
+		if (this.current?.id === file.id) await this.closeCurrent();
+		this.looked.delete(file.name);
+		const path = join(this.config.dir, file.name);
+		return removeUnchanged(this.fs, path, file.version);
 	}
 
 	private async expireIfDue(): Promise<void> {
@@ -469,7 +506,7 @@ export class CaptureStore {
 		for (const file of this.ownFiles(await this.listFiles())) {
 			if (this.stopped) return;
 			if (isExpired(file.own.date, now, this.config.retentionDays)) {
-				await this.remove(file.name);
+				await this.remove(file);
 			}
 		}
 	}
@@ -484,14 +521,17 @@ export class CaptureStore {
 		await this.evict(files, this.config.maxBytes);
 	}
 
-	/** Removes the oldest own files until the folder holds at most `limit`. */
-	private async evict(files: EventFile[], limit: number): Promise<void> {
+	/**
+	 * Removes the oldest own files until the folder holds at most `limit`.
+	 * Returns whether it does.
+	 */
+	private async evict(files: EventFile[], limit: number): Promise<boolean> {
 		let total = files.reduce((sum, f) => sum + f.size, 0);
 		for (const file of this.ownFiles(files)) {
-			if (total <= limit || this.stopped) return;
-			await this.remove(file.name);
-			total -= file.size;
+			if (total <= limit || this.stopped) break;
+			total += (await this.remove(file)) - file.size;
 		}
+		return total <= limit;
 	}
 
 	private async write(line: Buffer): Promise<void> {
@@ -499,7 +539,9 @@ export class CaptureStore {
 		if (line.length > cap) return;
 		const files = await this.listFiles();
 		const date = new Date(this.now()).toISOString().slice(0, 10);
-		const written = files.find((f) => f.own && f.name === this.current?.name);
+		const written = files.find(
+			(f) => f.own && f.name === this.current?.name && f.id === this.current.id,
+		);
 		const fileLimit = Math.min(FILE_LIMIT, Math.floor(cap / 4));
 		if (
 			!written ||
@@ -511,12 +553,13 @@ export class CaptureStore {
 
 		// `stop()` may have come during any of the waits above and below.
 		if (this.stopped || foreignBytes(files) + line.length > cap) return;
-		await this.evict(files, cap - line.length);
-
-		if (this.stopped) return;
+		if (!(await this.evict(files, cap - line.length)) || this.stopped) return;
 		this.current ??= await this.createFile(date, files);
 		if (this.stopped) return;
-		await this.current.file.writeFile(line);
+		const { name, file } = this.current;
+		await file.writeFile(line);
+		const version = versionOf(await file.stat());
+		this.looked.set(name, { version, own: true });
 	}
 
 	private async createFile(date: string, existing: EventFile[]) {
@@ -532,10 +575,10 @@ export class CaptureStore {
 		this.lastNumber = { date, n };
 		try {
 			await file.chmod(0o600);
+			return { name, id: idOf(await file.stat()), date, file };
 		} catch (error) {
 			await file.close().catch(() => {});
 			throw error;
 		}
-		return { name, date, file };
 	}
 }
