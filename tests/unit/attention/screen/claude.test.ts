@@ -284,6 +284,96 @@ describe("claudeReader", () => {
 		},
 	);
 
+	/** `lines` at the top of a small screen without an input box. */
+	function boxless(lines: readonly string[], cursorRow: number): ScreenFrame {
+		const frame = blank(80, 24);
+		return {
+			...frame,
+			lines: [...lines, ...frame.lines.slice(lines.length)],
+			cursorRow,
+			cursorCol: 3,
+		};
+	}
+
+	const QUOTED_SENTENCE = "● The old dialog said “Press Enter to continue”.";
+
+	it.each<[string, string[], number]>([
+		[
+			"inside a sentence with text below",
+			[QUOTED_SENTENCE, "  Removed this message."],
+			1,
+		],
+		["inside the last sentence", [QUOTED_SENTENCE], 1],
+		["under an earlier prompt", ["❯ fix the dialog", "", QUOTED_SENTENCE], 3],
+		["as a line of a reply", ["● It asks:", "  Press Enter to continue"], 2],
+		["as a program's own line", ["Press Enter to continue"], 1],
+		[
+			"with the cursor on other text",
+			["● Done.", " Press Enter to continue"],
+			0,
+		],
+		["above the last row", [" Press Enter to continue", "  1 file"], 2],
+	])("a press-enter hint %s is not a wait", (_, lines, cursorRow) => {
+		expect(claudeReader.read(boxless(lines, cursorRow))).toEqual({
+			state: "unknown",
+			rule: "none",
+		});
+	});
+
+	it("a live press-enter hint is a wait with the cursor under it or on it", () => {
+		for (const cursorRow of [2, 3]) {
+			expect(
+				claudeReader.read(
+					boxless(
+						[" Security notes:", "", " Press Enter to continue"],
+						cursorRow,
+					),
+				),
+			).toEqual({ state: "waiting", rule: "claude.press-enter" });
+		}
+	});
+
+	it.each([
+		[
+			"a permission",
+			[
+				"  Do you want to proceed?",
+				"  ❯ 1. Yes",
+				"    2. No",
+				"  Enter to confirm · Esc to cancel",
+			],
+		],
+		[
+			"the theme picker",
+			[
+				"  Let's get started.",
+				"  Choose the text style that looks best with your terminal",
+				"  ❯ 1. Dark mode",
+				"    2. Light mode",
+			],
+		],
+		[
+			"a permission with its rule",
+			[
+				`  ${"─".repeat(40)}`,
+				"  Do you want to proceed?",
+				"  ❯ 1. Yes",
+				"    2. No",
+			],
+		],
+	])(
+		"%s quoted in a reply is not a wait, wherever the cursor rests",
+		(_, quoted) => {
+			const lines = ["● The log holds:", ...quoted, "● Removed it."];
+			for (let row = 0; row <= lines.length; row++) {
+				expect(claudeReader.read(boxless(lines, row)), `row ${row}`).toEqual({
+					state: "unknown",
+					rule: "none",
+				});
+			}
+		},
+	);
+
 	it("a blank screen is unknown", () => {
 		expect(claudeReader.read(blank(80, 24))).toEqual({
 			state: "unknown",

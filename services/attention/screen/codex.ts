@@ -30,6 +30,8 @@ const STATUS_CUT_TIMER = /\((?:\d+[hms] ?){1,3} • e[sc tointerup]*…?$/;
 const COMPOSER = /^› ?/;
 const OPTION = /^\s{0,3}(?:[›>] )?\d+\. \S/;
 const OPTION_CURSOR = /^\s{0,3}[›>] ?\d+\. \S/;
+/** In column 0 in every dialog but the question form; a reply is indented. */
+const DIALOG_CURSOR = /^[›>] ?\d+\. \S/;
 const DIALOG_HINT =
 	/^\s*(?:Press enter to (?:confirm|continue)\b.*|enter(?:\/esc)? (?:confirm|continue)\b.*|.*\besc to (?:cancel|go back)\s*)$/i;
 /** Start-up dialogs that are not phrased as a question. */
@@ -37,7 +39,7 @@ const KNOWN_BLOCKING_TITLE =
 	/^(?:Hooks need review|Meet [A-Z][\w.-]*(?: [\w.-]+){0,3}|Sign in with ChatGPT.*|Welcome to Codex.*|Folder access|Update available.*)$/;
 const QUESTION = /\?\s*$/;
 const QUESTION_HEADER = /^\s*Question \d+\/\d+\b/;
-const QUESTION_HINT = /\benter to submit (?:answer|all)\b/;
+const QUESTION_HINT = /^\s*(?:.*\| )?enter to submit (?:answer|all)\b/;
 /**
  * An unrecovered turn error. "Conversation interrupted" is the user's Esc and
  * "Usage: /cmd" a mistyped slash command: neither is a failed turn.
@@ -104,16 +106,19 @@ function promptPending(lines: readonly string[], above: number): boolean {
  *   Which database should the migration target?
  *   › 1. Postgres (Recommended)  …
  *   tab to add notes | enter to submit answer | esc to interrupt
+ * It is indented like a reply that quotes one, but keeps the cursor inside.
  */
 function readQuestion(
 	lines: readonly string[],
 	end: number,
+	cursorRow: number | null,
 ): ScreenReading | null {
 	if (!QUESTION_HINT.test(lines[end])) return null;
 	for (let i = end - 1; i >= Math.max(0, end - 16); i--) {
-		if (QUESTION_HEADER.test(lines[i])) {
-			return reading("waiting", "codex.question");
-		}
+		if (!QUESTION_HEADER.test(lines[i])) continue;
+		return cursorRow === null || (cursorRow >= i && cursorRow <= end)
+			? reading("waiting", "codex.question")
+			: null;
 	}
 	return null;
 }
@@ -135,7 +140,7 @@ function readDialog(
 		if (OPTION.test(line)) {
 			firstOption = i;
 			options++;
-			if (OPTION_CURSOR.test(line)) hasCursor = true;
+			if (DIALOG_CURSOR.test(line)) hasCursor = true;
 		} else if (options > 0 && !isBlank(line) && !/^\s{3,}\S/.test(line)) {
 			// First non-option, non-continuation line above the options.
 			break;
@@ -182,7 +187,10 @@ function readCodexScreen(frame: ScreenFrame): ScreenReading {
 	const end = lastContentRow(frame);
 	if (end < 0) return UNKNOWN;
 
-	const dialog = readQuestion(lines, end) ?? readDialog(lines, end);
+	const hasCursor = frame.cursorRow > 0 || frame.cursorCol > 0;
+	const dialog =
+		readQuestion(lines, end, hasCursor ? frame.cursorRow : null) ??
+		readDialog(lines, end);
 	// Ahead of everything else: the exit screen can still show the error cell
 	// or a prompt of the session that just ended.
 	if (!dialog && hasQuit(lines, end)) {

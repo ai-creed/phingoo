@@ -193,6 +193,40 @@ describe("codexReader", () => {
 		expect(codexReader.read(after(12)).state).toBe("unknown");
 	});
 
+	it.each([
+		[
+			"an approval",
+			[
+				"  Would you like to run the following command?",
+				"",
+				"  › 1. Yes, proceed (y)",
+				"    2. No, and tell Codex what to do differently (esc)",
+				"",
+				"  Press enter to confirm or esc to cancel",
+			],
+		],
+		[
+			"a question form",
+			[
+				"  Question 1/1 (1 unanswered)",
+				"  Which database should the migration target?",
+				"  › 1. Postgres",
+				"  tab to add notes | enter to submit answer | esc to interrupt",
+			],
+		],
+		[
+			"a question form's hint in a sentence",
+			[
+				"  Question 1/1 (1 unanswered)",
+				"  Its last line says enter to submit answer",
+			],
+		],
+	])("%s quoted in a reply is not a wait", (_, quoted) => {
+		const f = frameOf("• The log holds:", "", ...quoted, "");
+		const cursorRow = f.lines.length - 1;
+		expect(codexReader.read({ ...f, cursorRow }).state).toBe("unknown");
+	});
+
 	it("Codex settle times", () => {
 		expect(codexReader.settle).toEqual({
 			working: 50,

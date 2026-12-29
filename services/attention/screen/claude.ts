@@ -32,7 +32,10 @@ const BACKGROUND_WAIT = /^\S\sWaiting for \d+ background agents? to finish/u;
 const SPINNER_HINTED = /^[·✢✳✶✻✽*∗+]\s\S.*\besc to interrupt\b/iu;
 const DIALOG_HINT =
 	/\b(?:esc to (?:cancel|exit|go back)|enter to (?:confirm|select|continue|submit)|press enter to (?:continue|retry)|tab to amend)\b/i;
-const PRESS_ENTER = /press enter to (?:continue|retry)/i;
+// The last line of its screen, one space in. A reply is indented by two or more
+// and a program's own output starts in column 0.
+const PRESS_ENTER = /^ press enter to (?:continue|retry)[ .…]*$/i;
+const TRANSCRIPT_BULLET = /^[●⏺]\s/;
 const CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
 const NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
 const CURSOR_NUMBERED = /^\s*[❯>›]\s*\d+\.\s+\S/;
@@ -148,19 +151,6 @@ function readDialog(
 	tail: readonly string[],
 	cursorLine: string | null,
 ): "press-enter" | "onboarding" | "options" | null {
-	const hint = tail.slice(-3).find((l) => DIALOG_HINT.test(l)) ?? null;
-	const cursor = tail.some((l) => CURSOR_OPTION.test(l));
-	const numbered = tail.filter((l) => NUMBERED_OPTION.test(l)).length;
-	const cursorNumbered = tail.some((l) => CURSOR_NUMBERED.test(l));
-	if (hint && PRESS_ENTER.test(hint) && !cursor) return "press-enter";
-	if (
-		cursor &&
-		tail.some((l) => THEME_PICKER.test(l)) &&
-		tail.some((l) => ONBOARDING.test(l))
-	) {
-		return "onboarding";
-	}
-	if (!((hint && cursor) || (cursorNumbered && numbered >= 2))) return null;
 	if (
 		cursorLine !== null &&
 		cursorLine.trim() !== "" &&
@@ -170,7 +160,38 @@ function readDialog(
 	) {
 		return null;
 	}
-	return "options";
+	const hint = tail.slice(-3).some((l) => DIALOG_HINT.test(l));
+	const cursor = tail.some((l) => CURSOR_OPTION.test(l));
+	const numbered = tail.filter((l) => NUMBERED_OPTION.test(l)).length;
+	const cursorNumbered = tail.some((l) => CURSOR_NUMBERED.test(l));
+	if (!cursor && PRESS_ENTER.test(tail.at(-1) ?? "")) return "press-enter";
+	if (
+		cursor &&
+		tail.some((l) => THEME_PICKER.test(l)) &&
+		tail.some((l) => ONBOARDING.test(l))
+	) {
+		return "onboarding";
+	}
+	return (hint && cursor) || (cursorNumbered && numbered >= 2)
+		? "options"
+		: null;
+}
+
+/**
+ * A dialog that Claude draws has a full-width rule in column 0 between it and
+ * the transcript, so one that belongs to a reply's bullet is text in the reply.
+ */
+function isQuoted(
+	lines: readonly string[],
+	cursorRow: number,
+	end: number,
+): boolean {
+	const from = cursorRow > 0 ? Math.min(cursorRow, end) : end;
+	for (let i = from; i >= Math.max(0, from - 60); i--) {
+		if (TRANSCRIPT_BULLET.test(lines[i])) return true;
+		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) return false;
+	}
+	return false;
 }
 
 /**
@@ -309,7 +330,7 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 			end + 1,
 		);
 		const dialog = readDialog(tail, hasCursor ? cursorLine : null);
-		if (dialog) {
+		if (dialog && !isQuoted(lines, frame.cursorRow, end)) {
 			if (tail.some((l) => POPUP.test(l))) return readBehindPopup(lines, end);
 			if (isUserMenu(lines, frame.cursorRow, end)) {
 				return reading("unknown", "claude.user-menu");
