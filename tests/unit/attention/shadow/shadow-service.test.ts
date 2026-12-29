@@ -2,7 +2,10 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toLiveState } from "../../../../services/attention/shadow/candidate-mapping";
 import { AttentionShadowService } from "../../../../services/attention/shadow/shadow-service";
-import type { AttentionProvider } from "../../../../services/attention/types";
+import type {
+	AttentionProvider,
+	ScreenFrame,
+} from "../../../../services/attention/types";
 import type { AttentionLogEvent } from "../../../../services/diagnostics/agent-attention-logger";
 import { importsOf, ROOT } from "../../helpers/source-scan";
 import {
@@ -381,6 +384,36 @@ describe("AttentionShadowService bindings", () => {
 			expect(later()).toEqual([]);
 		});
 
+		const composer = IDLE.codex.lines.findIndex((l) => l.startsWith("›"));
+		const upTo = (row: string) => [...IDLE.codex.lines.slice(0, composer), row];
+		it.each<[string, Partial<ScreenFrame>]>([
+			["its whole composer", {}],
+			["no footer yet", { lines: upTo(IDLE.codex.lines[composer]) }],
+			[
+				"no placeholder yet",
+				{ lines: [...upTo("› "), ...IDLE.codex.lines.slice(composer + 1)] },
+			],
+			[
+				"neither yet, the cursor still on its way",
+				{ lines: upTo("› "), cursorRow: 0, cursorCol: 2 },
+			],
+			[
+				"neither yet, the cursor short of its place",
+				{ lines: upTo("›"), cursorRow: composer, cursorCol: 1 },
+			],
+		])("from Codex with %s it is a message", async (_, part) => {
+			for (const provider of [undefined, "codex", "cursor"]) {
+				const { h, later } = await two();
+				if (provider) h.publish(T2, provider);
+				h.mirrors.get(T2)!.resize(IDLE.codex.cols, IDLE.codex.rows);
+				h.write(T2, drawing({ ...IDLE.codex, ...part }));
+				await h.advance(0);
+				h.service.noteInput(T2, `${RESUME.claude}\r`);
+				await h.advance(1_000);
+				expect(later(), provider).toEqual([]);
+			}
+		});
+
 		it("in a terminal whose last agent left, a second one was launched", async () => {
 			const { h, later } = await two();
 			h.publish(T2);
@@ -480,6 +513,40 @@ describe("AttentionShadowService bindings", () => {
 			});
 		});
 	});
+
+	it.each([
+		["alone", "› "],
+		["under the folder's line", "~/repo on main\r\n› "],
+		["under a command that printed nothing", "› cd ~/repo\r\n› "],
+		["under a command's output", "› ls\r\nREADME.md\r\n› "],
+	])(
+		"a resume line binds at a prompt like Codex's composer, %s",
+		async (_, prompt) => {
+			for (const [provider, published] of [
+				["claude", undefined],
+				["claude", "claude"],
+				["claude", "cursor"],
+				["codex", undefined],
+			] as const) {
+				const h = shadow();
+				h.open();
+				h.write(T1, `\x1bc${prompt}`);
+				if (published) h.publish(T1, published);
+				await h.advance(1_000);
+				h.service.noteInput(T1, `${RESUME[provider]}\r`);
+				h.write(T1, `${RESUME[provider]}\r\n`);
+				h.publish(T1, provider);
+				await h.advance(500);
+				await h.show(WORKING[provider]);
+				await h.show(IDLE[provider]);
+				await giveUp(h);
+				// Its claim was taken: only the transcript is missing.
+				expect(h.latest(), `${provider}, ${published}`).toMatchObject({
+					rule: "reply.not-found",
+				});
+			}
+		},
+	);
 
 	it("a line is still a launch when the screen cannot be looked at", async () => {
 		const h = shadow();

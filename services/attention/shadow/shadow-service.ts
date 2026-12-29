@@ -4,6 +4,7 @@ import {
 	type ConversationRef,
 	parseResumeForm,
 } from "../conversation/resume-form.js";
+import { isEmptyPrompt } from "../screen/codex.js";
 import { frameFromMirror } from "../screen/frame.js";
 import { readerFor } from "../screen/index.js";
 import type { AttentionProvider } from "../types.js";
@@ -283,7 +284,7 @@ export class AttentionShadowService {
 		try {
 			const mirror = this.source?.getMirror(id);
 			const frame = mirror && frameFromMirror(mirror);
-			if (!frame) return false;
+			if (!frame || isEmptyPrompt(frame)) return false;
 			return PROVIDERS.some((provider) => {
 				const { state } = readerFor(provider).read(frame);
 				return state !== "unknown" && state !== "exited";

@@ -279,6 +279,21 @@ function readCodexScreen(frame: ScreenFrame): ScreenReading {
 	return reading("idle", "codex.idle-composer");
 }
 
+/**
+ * A shell's empty `› ` prompt, which reads as Codex's composer. Codex can draw
+ * its composer before the placeholder or before the footer, but not with both
+ * missing and the cursor in place, other than for about 1 ms in a redraw.
+ */
+export function isEmptyPrompt(frame: ScreenFrame): boolean {
+	const end = lastContentRow(frame);
+	return (
+		end >= 0 &&
+		/^› ?$/.test(frame.lines[end]) &&
+		frame.cursorRow === end &&
+		frame.cursorCol === 2
+	);
+}
+
 export const codexReader: ScreenReader = {
 	provider: "codex",
 	// Codex keeps its status line (or the footer hint / title spinner) up for

@@ -270,6 +270,9 @@ tools removed. The files of live captures and recordings are never sent.
   where an agent of either CLI is known to run or its screen is seen. It counts as a launch or resume line if it is sent
   before the agent has drawn anything, to another program such as Cursor or Antigravity, or to an agent that was started
   by an alias or key by key after another one left and has not yet been recognized.
+- **A shell prompt of only `› `** looks like Codex's composer. A `claude` or `codex` line sent there counts as a launch or
+  resume line as long as the prompt is empty, with nothing beside or below it. It is taken for a message if more is drawn
+  there, such as a right-hand prompt, or if the app already lists the terminal as Codex's.
 - **An old turn can be taken for the first new one** when a conversation last used outside the app, or in a terminal that
   never named it, is resumed by a line that is not recognized, in a terminal older than that turn.
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
