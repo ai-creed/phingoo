@@ -550,18 +550,18 @@ function printed(
 	});
 }
 
-const DIALOGS = PROVIDERS.flatMap((provider) =>
+const DIALOGS_AND_FAILURES = PROVIDERS.flatMap((provider) =>
 	loadIndex(provider)
-		.filter(({ expect: { state } }) => state === "waiting" || state === "menu")
+		.filter((f) => ["waiting", "menu", "failed"].includes(f.expect.state))
 		.map(
 			(fixture) =>
 				[fixture.name, provider, loadScreen(provider, fixture)] as const,
 		),
 );
 
-describe("CandidateTracker dialogs after an exit", () => {
-	it.each(DIALOGS)(
-		"%s printed by a shell command is no wait: %s",
+describe("CandidateTracker dialogs and failures after an exit", () => {
+	it.each(DIALOGS_AND_FAILURES)(
+		"%s printed by a shell command is not believed: %s",
 		(_, provider, dialog) => {
 			for (const prompt of ["$ ", ""]) {
 				for (const before of [EXITED[provider], BLANK]) {
@@ -584,7 +584,7 @@ describe("CandidateTracker dialogs after an exit", () => {
 	it("the input box that Claude left does not make a printed dialog a wait", () => {
 		const left = loadIndex("claude").find((f) => f.name === "2-1-301-exited");
 		const exit = loadScreen("claude", left as ScreenFixture);
-		for (const [name, provider, dialog] of DIALOGS) {
+		for (const [name, provider, dialog] of DIALOGS_AND_FAILURES) {
 			if (provider !== "claude") continue;
 			const h = harness("claude");
 			h.paint(WORKING.claude);

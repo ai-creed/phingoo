@@ -23,14 +23,13 @@ export class ScreenStabilizer {
 	// Once a turn has finished or failed, a dialog that names no request is more
 	// likely one the user opened (to log in again, say) than the agent asking.
 	private restedSinceWork = false;
-	// Once the agent has left, a dialog is as likely one that a shell command
-	// printed, so none counts until an agent is known to be there again. A
-	// failure does not show one: Codex prints its config error and quits.
+	// Once the agent has left, a dialog or an error is as likely one that a shell
+	// command printed, so none counts until an agent is known to be there again.
 	private agentGone = false;
 
 	constructor(private readonly settle: SettleTimes) {}
 
-	/** An agent was started, so the next dialog can be its own. */
+	/** An agent was started, so the next dialog or error can be its own. */
 	noteLaunch(): void {
 		this.agentGone = false;
 	}
@@ -68,9 +67,12 @@ export class ScreenStabilizer {
 	}
 
 	private stateOf({ state }: ScreenReading): Exclude<ScreenState, "menu"> {
-		if (state !== "waiting" && state !== "menu") return state;
+		if (state !== "waiting" && state !== "menu" && state !== "failed") {
+			return state;
+		}
 		if (this.agentGone) return "unknown";
-		return state === "menu" && this.restedSinceWork ? "unknown" : "waiting";
+		if (state !== "menu") return state;
+		return this.restedSinceWork ? "unknown" : "waiting";
 	}
 
 	private observeUnrecognized(rule: string, at: number): ScreenChange | null {

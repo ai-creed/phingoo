@@ -282,7 +282,7 @@ describe("ScreenStabilizer exit", () => {
 	});
 });
 
-describe("ScreenStabilizer dialogs after an exit", () => {
+describe("ScreenStabilizer dialogs and failures after an exit", () => {
 	/** An agent that worked and left at 1,000. */
 	function exited(): ScreenStabilizer {
 		const s = stabilizer();
@@ -294,26 +294,29 @@ describe("ScreenStabilizer dialogs after an exit", () => {
 	it.each([
 		["request", A],
 		["menu", M],
-	])("a %s is no wait, however long it stays", (_, dialog) => {
+		["failure", F],
+	])("a %s is not believed, however long it stays", (_, printed) => {
 		const s = exited();
 		s.observe(U, 1_500);
-		for (const at of [2_000, 2_250, 12_000, 60_000]) {
-			expect(s.observe(dialog, at)).toBeNull();
+		for (const at of [2_000, 2_250, 2_500, 12_000, 60_000]) {
+			expect(s.observe(printed, at)).toBeNull();
 			expect(s.nextDeadline()).toBeNull();
 		}
 	});
 
 	it.each([
-		["idle", "request", I, A],
-		["working", "request", W, A],
-		["working", "menu", W, M],
+		["idle", "request", I, A, "waiting"],
+		["idle", "failure", I, F, "failed"],
+		["working", "request", W, A, "waiting"],
+		["working", "menu", W, M, "waiting"],
+		["working", "failure", W, F, "failed"],
 	])(
-		"after a settled %s screen a %s is a wait again",
-		(_, __, live, dialog) => {
+		"after a settled %s screen a %s is believed again",
+		(_, __, live, screen, state) => {
 			const s = exited();
 			expect(settle(s, live, 2_000, 400)).toMatchObject({ state: live.state });
-			expect(settle(s, dialog, 3_000, SETTLE.waiting)).toMatchObject({
-				state: "waiting",
+			expect(settle(s, screen, 3_000, 500)).toMatchObject({
+				state,
 				since: 3_000,
 			});
 		},
@@ -327,16 +330,6 @@ describe("ScreenStabilizer dialogs after an exit", () => {
 		expect(settle(s, A, 2_300, 1_000)).toBeNull();
 	});
 
-	it("a failure is reported but shows no agent that can ask", () => {
-		const s = exited();
-		expect(settle(s, F, 2_000, SETTLE.failed)).toMatchObject({
-			state: "failed",
-		});
-		expect(settle(s, A, 5_000, SETTLE.waiting)).toBeNull();
-		expect(s.observe(A, 15_000)).toMatchObject({ state: "withdrawn" });
-		expect(s.observe(A, 30_000)).toBeNull();
-	});
-
 	it("an unreadable screen shows no agent", () => {
 		const s = exited();
 		s.observe(null, 2_000);
@@ -344,16 +337,15 @@ describe("ScreenStabilizer dialogs after an exit", () => {
 	});
 
 	it.each([
-		["request", A],
-		["menu", M],
-	])("a %s after a launch is a wait", (_, dialog) => {
+		["request", A, "waiting"],
+		["menu", M, "waiting"],
+		["failure", F, "failed"],
+	])("a %s after a launch is believed", (_, screen, state) => {
 		const s = exited();
 		s.noteLaunch();
 		// The old exit stays on the screen until the new agent draws.
 		expect(s.observe(EXITED, 2_000)).toBeNull();
-		expect(settle(s, dialog, 3_000, SETTLE.waiting)).toMatchObject({
-			state: "waiting",
-		});
+		expect(settle(s, screen, 3_000, 500)).toMatchObject({ state });
 	});
 
 	it("each exit starts it again", () => {
