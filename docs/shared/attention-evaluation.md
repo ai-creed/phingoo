@@ -209,31 +209,31 @@ after that cut,
   line of a terminal recording (asciicast v1 to v3) or an event of the recorder;
 - holds a part of one that is cut off or written as code;
 - mentions the status tool or holds a status report;
-- names a state after `state`, `status` or a field of our own (`intent`, `candidate`, `self-report`, `prediction`,
-  `verdict`, `label`, `capability` and names built from them), right after it or, in JSON and in the same data written
-  as code, anywhere inside it; or
-- holds a field of our own used as a name and, anywhere in the request or the reply, a state that stands alone as a
-  value. A name is followed by `:`, `=` or `(`, or stands in quotes, in a cell or in a tag; a value is assigned, quoted,
-  or stands in a list, in a cell, between tags or alone in its line. How the two hang together is not asked, so no layout
-  can hide it.
+- names a state after `state`, `status`, `candidate`, `label` or `verdict`, right after it or, in JSON and in the same
+  data written as code, anywhere inside it; or
+- holds a field of our own and a state, wherever the two stand in the request and the reply.
 
-The states are all that the capture, the recorder, the screen readers and the reports use. Escapes are undone before
-each of these checks, up to eight times over.
+For the last rule the words `predict…`, `self-report…`, `intent…` and `capabilit…` with any state are enough, in
+sentences too. With `candidate…`, `label…` or `verdict…` the state has to stand as a value: after a colon, an equals
+sign, a dash or an arrow, or alone in quotes, in bold, in a list, in a cell or in its line. The states are all that the
+capture, the recorder, the screen readers and the reports use. Escapes are undone before each of these checks, up to
+eight times over. All of these checks together refuse about 420 of 6,100 saved Claude replies.
 
-The last rule alone refuses about 60 of 6,100 saved Claude replies. To keep it at that, three things are still sent:
+This covers the known forms, not every possible one. Still sent are:
 
-- `none` and `done` away from a `label` or a `verdict`, as in a table of review results. They count right after such a
-  field, inside its value, and anywhere in the text if a bracket or a block of lines follows the field;
-- the word `candidates`; `candidate` counts; and
-- a field or a state in a sentence, unless the state follows the field directly ("predicted ready").
+- a state in a sentence with `candidate`, `label` or `verdict`, unless it follows the word directly ("label is ready");
+- `none` and `done` elsewhere in a text with a `label` or a `verdict`, as in a table of review results. They count only
+  right after the word, inside its value, or if a bracket or a block of lines follows the word;
+- an answer in words of its own, such as "I expect a question here";
+- "Status: done", with which agents end many a reply;
+- a state further down under `state` or `status` in YAML, an event of the recorder as YAML, and text escaped in ways
+  other than those of JSON; and
+- a terminal screen pasted as plain text, which cannot be told from other text.
 
-This covers the known forms, not every possible one. `done` does not count after `state` or `status`: agents end many a
-reply with "Status: done", so that much is sent. So is a state further down under `state` or `status` in YAML, an event
-of the recorder as YAML, and text escaped in ways other than those of JSON. A terminal screen pasted as plain text cannot
-be told from other text and is sent. Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP
-servers, no persistence and an empty working folder. The session first answers a fixed probe, and the excerpt follows
-only if that turn shows it is clean. A sign that isolation failed stops the run. **Codex text is never sent**, because
-Codex cannot be run with its tools removed. The files of live captures and recordings are never sent.
+Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP servers, no persistence and an empty
+working folder. The session first answers a fixed probe, and the excerpt follows only if that turn shows it is clean. A
+sign that isolation failed stops the run. **Codex text is never sent**, because Codex cannot be run with its tools
+removed. The files of live captures and recordings are never sent.
 
 ## Decisions
 
@@ -331,7 +331,9 @@ Codex cannot be run with its tools removed. The files of live captures and recor
 - **Exits** can be missed or misread with a named session, a pane of fewer than 20 columns, a shell prompt that looks
   like the CLI's own, or old rows left below the exit hint. In wider panes an exit line that wraps is read whole. One
   that is cleared or scrolls away before the screen is sampled (at most 100 ms) is missed too, and a dialog printed after
-  it can read as a wait.
+  it can read as a wait. The reverse: a quoted resume command that a resize breaks exactly in front of `claude` or
+  `codex`, or an exit line in column 0 of a live agent's output, counts as an exit, and the agent then has no
+  conversation until it registers again.
 - **An agent started again** in a terminal that another one left may open on a dialog or an error. That reads `unknown`
   until the agent is first seen idle or working, unless its launch was recognized: a `claude` or `codex` line sent whole,
   or a registration. A line typed key by key or an alias is not recognized. A recognized line that starts no agent, such

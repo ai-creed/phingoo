@@ -27,15 +27,14 @@ const GAP = "[^a-z0-9]{0,24}";
 const LINK = `(?:(?:as|is|are|was|were|be|now|set|to)(?![a-z])${GAP}){0,3}`;
 const ownField = (names: string) =>
 	`(?:${names})(?:${GAP}(?:state|status|capability|value))?(?![a-z])`;
-/** The fields that our own tools fill in; "candidates" is in too many replies. */
-const RARE =
-	"intents?|candidate|capabilit(?:y|ies)|self[\\s_-]*report(?:s|ed)?|predict(?:ions?|ed)";
-/** Two more, which many a review and table has as well. */
 const COMMON = "verdicts?|label(?:s|l?ed)?";
 const inWords = (text: string) => text.replace(/([a-z])([A-Z])/g, "$1_$2");
-/** The fields that give the answer away, each with the states it may hold. */
+/** Fields that also stand in replies without an answer, each with its states. */
 const ANSWERS = [
-	{ field: ownField(`${RARE}|${COMMON}`), state: statePattern(ALL_STATES) },
+	{
+		field: ownField(`candidates?|${COMMON}`),
+		state: statePattern(ALL_STATES),
+	},
 	{
 		field: "(?:state|status)(?![a-z])",
 		// Agents end many a reply with "Status: done".
@@ -51,43 +50,36 @@ const ANSWERS = [
 	state: new RegExp(`^[^a-z0-9]*(?:${state})[^a-z0-9]*$`, "i"),
 }));
 
-/** Such a field as code, data, tables and markup name one. */
-function asName(names: string): RegExp {
-	const field = ownField(names);
-	const forms = [
-		`${field}(?:[\\w$.[\\]-]{0,40}["'\`*_)\\]]{0,4}|[^"'\`\\n]{0,40}["'\`])(?:\\s*[:=]|\\()`,
-		`["'\`][\\w$./-]{0,40}${field}[\\w$./-]{0,40}["'\`]`,
-		`[:=,({[]\\s*["'][^"'\\n]{0,30}${field}[^"'\\n]{0,30}["']`,
-		`(?:^|[|│]) *[\\w *\`-]{0,40}${field}[\\w *\`-]{0,40}[|│]`,
-		`[|│] *[\\w *\`-]{0,40}${field}[\\w *\`-]{0,40}\\r?$`,
-		`(?:^|[,;\\t]) *[\\w-]{0,30}${field}[\\w-]{0,30} *[,;\\t]`,
-		`[,;\\t] *[\\w-]{0,30}${field}[\\w-]{0,30} *\\r?$`,
-		`</?[\\w:.-]{0,30}${field}|> *${field} *<`,
-	];
-	return new RegExp(forms.join("|"), "im");
-}
-
 /** A state that stands alone as a value: assigned, quoted, in a list or a cell. */
 function asValue(states: string[]): RegExp {
 	const state = statePattern(states);
+	const arrow = "[-=]>|[\\u2190-\\u21ff\\u2794-\\u27be\\u27f0-\\u27ff]";
 	const forms = [
-		`[:=]\\s*["'\`*_]{0,3}(?:${state})(?![\\w-])`,
-		`(?:^(?:[ \\t]*[-*+])?|["'\`|│,;\\t[({>]) *["'\`*_]{0,3}(?:${state})["'\`*_]{0,3} *(?:["'\`|│,;:\\t\\])}<#]|//|\\r?$)`,
+		`(?:[:=–—]|${arrow})["'\`*_\\s]*(?:${state})(?![_-]*[a-z0-9])`,
+		`(?:^(?:[ \\t]*[-*+])?|["'\`|│,;\\t[({>*]) *["'\`*_]{0,3}(?:${state})["'\`*_]{0,3} *(?:["'\`|│,;:\\t\\])}<#*]|//|\\r?$)`,
 	];
 	return new RegExp(forms.join("|"), "im");
 }
 
 const COMMON_STATES = ["none", "done"];
 /**
- * A name and a value that are refused wherever the two stand in a text. How they
- * hang together is not asked: a text can be cut, quoted and laid out in more ways
- * than can be listed. Common names with common words are in too many replies, so
- * those count only if the name has a bracket or a block of lines behind it.
+ * A name of a field of ours and a state that are refused wherever the two stand
+ * in a text. What form the name has and how the two hang together is not asked:
+ * there are more ways to write a prediction than can be listed. Only for names
+ * and words that many other replies hold as well is there more to it, and each
+ * such condition lets something through.
  */
 const GIVEN_AWAY = [
-	{ name: asName(RARE), value: asValue(ALL_STATES) },
 	{
-		name: asName(COMMON),
+		name: /predict|self[^a-z0-9]{0,8}report|intent|capabilit/i,
+		value: new RegExp(
+			`(?<![a-z0-9])(?:${statePattern(ALL_STATES)})(?![a-z0-9])`,
+			"i",
+		),
+	},
+	{ name: /candidate/i, value: asValue(ALL_STATES) },
+	{
+		name: /label|verdict/i,
 		value: asValue(ALL_STATES.filter((s) => !COMMON_STATES.includes(s))),
 	},
 	{
