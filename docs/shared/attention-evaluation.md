@@ -209,16 +209,17 @@ after that cut,
   line of a terminal recording (asciicast v1 to v3) or an event of the recorder;
 - holds a part of one that is cut off or written as code;
 - mentions the status tool or holds a status report;
-- names a state after `state`, `status`, `candidate`, `label` or `verdict`, right after it or, in JSON and in the same
-  data written as code, anywhere inside it; or
+- names a state after `state`, `status`, `candidate`, `label` or `verdict`: right after it, or as a value inside such a
+  key of a whole object, in JSON or in the same data written as code; or
 - holds a field of our own and a state, wherever the two stand in the request and the reply.
 
 For the last rule the words `predict…`, `self-report…`, `intent…` and `capabilit…` with any state are enough, in
 sentences too. With `candidate…`, `label…` or `verdict…` the state has to stand as a value:
 
-- right after a colon, an equals sign, a long dash or an arrow, whatever follows it; or
-- with no word and no full stop beside it: alone in its line, a list, a cell, a column, quotes or bold. A sign, an emoji
-  or a number behind it changes nothing. A number in front of it is allowed at the end of a line or a column.
+- right after a colon, an equals sign, a long dash or an arrow; or
+- with no word beside it, and no full stop but that of a list number: alone in its line, a list, a cell, a column,
+  quotes or bold. A sign, an emoji or a number behind it changes nothing. A number in front of it is allowed at the end
+  of a line or a column.
 
 The states are all that the capture, the recorder, the screen readers and the reports use. Escapes are undone before
 each of these checks, up to eight times over. All of these checks together refuse about 440 of 6,100 saved Claude
@@ -226,15 +227,18 @@ replies.
 
 This covers the known forms, not every possible one. Still sent are:
 
-- a state with other words beside it, or with a full stop behind it, in a text with `candidate`, `label` or `verdict`,
-  unless it follows the word ("label is ready") or one of the signs above directly;
+- a state with other words, a full stop (but that of a list number), other digits than 0 to 9 or a no-break space beside
+  it, in a text with `candidate`, `label` or `verdict`, unless it follows the word ("label is ready") or one of the
+  signs above directly;
+- a state joined to another word by a hyphen or an underscore in such a text (`waiting-for-input`, `p_waiting`), unless
+  it follows the word directly ("verdict: waiting-for-input");
 - a state behind a number inside a line or a cell of such a text ("3 failed, 12 passed");
 - `none` and `done` elsewhere in a text with a `label` or a `verdict`, as in a table of review results. They count only
-  right after the word, inside its value, or if a bracket or a block of lines follows the word;
+  right after the word, inside its value, or if the word's colon or equals sign opens a bracket or ends the line;
 - an answer in words of its own, such as "I expect a question here";
 - "Status: done", with which agents end many a reply;
-- outside JSON and code, a state that does not follow `state` or `status` directly, as in "Status for turn 3: waiting",
-  in a list below such a heading, or further down in YAML;
+- a state that neither follows `state` or `status` directly nor is a value inside such a key of a whole object, as in
+  "Status for turn 3: waiting", further down in a list or in YAML, or in an object that is cut off;
 - an event of the recorder as YAML, unless a state follows its `state` directly;
 - text escaped in ways other than those of JSON; and
 - a terminal screen pasted as plain text, which cannot be told from other text.

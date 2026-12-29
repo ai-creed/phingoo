@@ -695,6 +695,99 @@ describe("blindExcerpt", () => {
 		},
 	);
 
+	/**
+	 * Each text below a heading with one of the three words. The line between
+	 * keeps the state from following the word directly, which refuses any form.
+	 */
+	const below = (...texts: string[]) =>
+		texts.flatMap((text) =>
+			["Candidate", "Label", "Verdict"].map(
+				(word) => `### ${word} of turn 3\n\nI looked again.\n\n${text}`,
+			),
+		);
+
+	/** What the guide says counts, and each "unless" of its list of what is sent. */
+	const REFUSED: Record<string, string[]> = {
+		"a state in a sentence with one of the rare names": [
+			"I predicted it. The server is ready.",
+			"My self-report of turn 3 says the pen was waiting for you.",
+			"It is my intent, and 3 failed, 12 passed.",
+			"The capabilities are in. It is p_waiting, or waiting-for-input.",
+		],
+		"a state right after a sign": below(
+			"pen: waiting for you",
+			"pen = waiting for you",
+			"pen — waiting for you",
+			"pen -> waiting for you",
+			"pen → waiting for you",
+			"pen: waiting. So it is.",
+			"pen: waiting.pen",
+			"pen: waiting¹",
+			"pen:\u00a0waiting",
+			"pen: waiting\u00a0(0.93)",
+		),
+		"a state with no word beside it": below(
+			"waiting",
+			"- waiting",
+			"1. waiting",
+			"| 3 | waiting |",
+			"pen  waiting  yes",
+			"pen\twaiting\tyes",
+			'the pen "waiting" is',
+			"the pen **waiting** is",
+		),
+		"a state with a sign, an emoji or a number behind it": below(
+			"waiting (0.93)",
+			"waiting ⏳",
+			"waiting 0.93",
+		),
+		"a state behind a number at the end of a line or a column": below(
+			"pen 3 waiting",
+			"pen 3 waiting  yes",
+		),
+		"a state right after the word": [
+			"The label is ready",
+			"The label is ready.",
+			"The label is ready for you.",
+			"The label waiting¹",
+			"The verdict is\u00a0waiting",
+			"The candidate waiting-for-input",
+			"verdict: waiting-for-input",
+			"label = waiting_for_input",
+			'{"candidate":"waiting-for-input"}',
+		],
+		"none and done as the answer": [
+			"verdict: none",
+			"The label is done",
+			'{"verdict":{"turn":3,"value":"done"}}',
+			"verdict: {\n  turn: 3,\n  value: none",
+			"label = [3]\n- none",
+			"label:\n  turn: 3\n  value: done",
+		],
+		"a state right after `state` or `status`": [
+			"status: waiting",
+			"The status is waiting",
+			"### State\n\n- waiting",
+			'{"status":"waiting"',
+		],
+		"a value inside such a key of a whole object": [
+			'{"status":{"turn":3,"value":"waiting"}}',
+			'{"state":["x",{"value":"waiting"}]}',
+			"const a = { status: { turn: 3, value: 'waiting' } };",
+		],
+		"an event of the recorder as YAML with a state after its `state`": [
+			"ts: 17\nkind: driver\nname: pen\ndata:\n  state: waiting",
+		],
+		"text with the escapes of JSON": [
+			"\\u0070rediction: waiting",
+			escaped("### Prediction\n\nwaiting", 8),
+		],
+	};
+
+	it.each(Object.keys(REFUSED))("refuses, as the guide says, %s", (kind) => {
+		for (const text of REFUSED[kind]!) refusedFor("state word", text);
+	});
+
 	/** What the guide names as sent, kind by kind. */
 	const SENT: Record<string, string[]> = {
 		"a state with other words beside it": [
@@ -714,10 +807,44 @@ describe("blindExcerpt", () => {
 			"### Label of turn 3\n\n**Waiting.** It asks for a pen.",
 			"### Label of turn 3\n\n1. Waiting.\n2. ⏳ Waiting.",
 			"1. candidate\n2. ready.",
+			...below("waiting.pen"),
+		],
+		"a state with a full stop in front of it": below(
+			"a. waiting",
+			"1.2. waiting",
+			"Turn 3 ........ waiting",
+			"It asks for a pen. Waiting",
+			"p.waiting",
+			"pen: p.waiting",
+		),
+		"a state beside other digits than 0 to 9": below(
+			"① waiting",
+			"３ waiting",
+			"waiting¹",
+			"waiting ３",
+		),
+		"a state beside a no-break space": below(
+			"-\u00a0waiting",
+			"⏳\u00a0waiting",
+			"| 3 |\u00a0waiting |",
+			"waiting\u00a0(0.93)",
+			"waiting\u00a0⏳",
+		),
+		"a state joined by a hyphen or an underscore": [
+			...below(
+				"waiting-for-input",
+				"p_waiting",
+				"pen: waiting-for-input",
+				'pen = "waiting_for_input"',
+				"pen → ready-to-merge",
+			),
+			"label: p_waiting",
 		],
 		"none and done elsewhere in the text": [
 			"| verdict | open |\n|---|---|\n| pass | none |",
 			"The label is on the page.\n\n- tests: done",
+			"verdict (3): none",
+			"verdict {\n  turn: 3\n  value: none\n}",
 		],
 		"an answer in words of its own": [
 			"Prediction: I expect a question here.",
@@ -728,6 +855,10 @@ describe("blindExcerpt", () => {
 			"Status for turn 3: waiting",
 			"### Status\n\n- turn 3: waiting",
 			"status:\n  turn: 3\n  value: waiting",
+			"status = { turn: 3, value: 'waiting' }",
+			'{"status":{"turn":3,"value":"waiting"',
+			'{"turn":3,"status":"x y","value":"waiting"}',
+			'{"status":{"value":"the pen is waiting for you"}}',
 		],
 		"an event of the recorder as YAML": ["ts: 17\nkind: hook\nname: Stop"],
 		"text escaped in other ways": [
