@@ -37,7 +37,6 @@ const DIALOG_HINT =
 const PRESS_ENTER = /^ press enter to (?:continue|retry)[ .…]*$/i;
 const TRANSCRIPT_BULLET = /^[●⏺]\s/;
 const CURSOR_OPTION = /^\s*[❯>›]\s+\S/;
-const NUMBERED_OPTION = /^\s*(?:[❯>›]\s*)?\d+\.\s+\S/;
 /** Its indent, its mark, a tick for the present choice, and its number. */
 const OPTION = /^(\s*)([❯>›](?:\s+|(?=\d)))?(?:✔\s+)?(\d+\.\s+)?(?=\S)/u;
 // First-run theme picker: on a short terminal its key hint is cut off, so
@@ -195,7 +194,9 @@ function optionAbove(
 }
 
 type OptionList = {
-	/** Column of the mark of the selected option. */
+	/** Row of the selected option, the one with the mark. */
+	row: number;
+	/** Column of its mark. */
 	mark: number;
 	/** Column that the options' texts share. */
 	text: number;
@@ -247,6 +248,7 @@ function optionsAround(
 	if (marks.length !== 1) return null;
 	const last = Math.max(...rows);
 	return {
+		row: marks[0],
 		mark: optionAt(lines[marks[0]]).mark,
 		text: own.text,
 		first: Math.min(...rows),
@@ -259,14 +261,16 @@ function optionsAround(
 
 /**
  * What stands above `row`: a reply's bullet, or the full-width rule in column 0
- * that Claude draws between a dialog and the transcript.
+ * that Claude draws between a dialog and the transcript. A reply above the line
+ * that a Claude printed as it quit owns nothing below it.
  */
 function ownerOf(
 	lines: readonly string[],
 	row: number,
 	floor: number,
 ): "reply" | "dialog" | null {
-	for (let i = row - 1; i >= Math.max(floor, row - 60); i--) {
+	for (let i = row - 1; i >= floor; i--) {
+		if (RESUME_HINT.test(lines[i])) return null;
 		if (TRANSCRIPT_BULLET.test(lines[i])) return "reply";
 		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) {
 			const isBox = i + 1 < row && PROMPT.test(lines[i + 1]);
@@ -278,21 +282,20 @@ function ownerOf(
 
 /**
  * The live dialog at the bottom of the screen, if there is one. The cursor is on
- * an option of its list. Below the list stands the key hint, in line with the
- * mark. Without that hint two or more numbered options are a list too, unless the
- * selected one can be a prompt below a quoted list, with the number that comes
- * next. It is none with the cursor right on the mark, where Claude parks it, with
- * another option below it, or with a further line of the dialog in line with it.
- * Without numbers it can be a panel that the user opened. Marks elsewhere say
- * nothing.
+ * the selected option of its list: on the mark, where Claude parks it, or in the
+ * text. Below the list stands the key hint, in line with the mark. Without that
+ * hint two or more numbered options are a list too, unless the selected one can be
+ * a prompt below a quoted list, with the number that comes next. It is none with
+ * the cursor right on the mark, with another option below it, or with a further
+ * line of the dialog in line with it. Without numbers it can be a panel that the
+ * user opened. Marks elsewhere say nothing.
  *
  * How far in the mark stands says what else the list could be:
  * - in column 0 a draft, whose further lines are indented, so there a number below
  *   counts only under a dialog's own rule;
- * - one space in no text of Claude's, so there the cursor may also rest on the
- *   empty line below a dialog;
+ * - one space in no text of Claude's;
  * - further in a quotation, unless a dialog's rule is above it, or the cursor is
- *   right on the mark, where Claude parks it, and no other text stands below.
+ *   right on the mark and no other text stands below.
  */
 function findDialog(
 	lines: readonly string[],
@@ -301,8 +304,7 @@ function findDialog(
 	cursor: Cursor | null,
 ): "press-enter" | "onboarding" | "options" | null {
 	const cursorLine = cursor === null ? "" : (lines[cursor.row] ?? "");
-	const onOption =
-		CURSOR_OPTION.test(cursorLine) || NUMBERED_OPTION.test(cursorLine);
+	const onOption = optionAt(cursorLine).mark >= 0;
 	if (!onOption && cursorLine.trim() !== "" && !DIALOG_HINT.test(cursorLine)) {
 		return null;
 	}
@@ -310,8 +312,10 @@ function findDialog(
 	let row = cursor !== null && onOption ? cursor.row : end;
 	while (!onOption && row > top && !CURSOR_OPTION.test(lines[row])) row--;
 	const list = optionsAround(lines, row, floor, end);
+	const isSelected =
+		cursor === null || (cursor.row === list?.row && cursor.col >= list.mark);
 	const owner = list && ownerOf(lines, list.first, floor);
-	if (list && owner !== "reply") {
+	if (list && isSelected && owner !== "reply") {
 		const { mark, text, last, isNumbered, goesOn, isOne } = list;
 		const inLine = (l: string) => indentOf(l) === mark;
 		const rest = lines.slice(last + 1, end + 1);
@@ -324,7 +328,6 @@ function findDialog(
 			heading.some((l) => ONBOARDING.test(l));
 		const isRuled = owner === "dialog";
 		const isParked =
-			onOption &&
 			cursor?.col === mark &&
 			below.every(
 				(l, i) =>
@@ -343,11 +346,11 @@ function findDialog(
 				(mark > 0 && onboarding) ||
 				(isNumbered &&
 					(isParked || isFramed || (goesOn && (mark > 0 || isRuled))));
-		const isUnder =
-			(cursor?.row ?? end) >= last && below.every((l) => DIALOG_HINT.test(l));
-		const isPlaced = onOption
+		const isPlaced = cursor
 			? mark < 2 || isRuled || isParked
-			: mark === 1 && (isRuled || onboarding) && isUnder;
+			: mark === 1 &&
+				(isRuled || onboarding) &&
+				below.every((l) => DIALOG_HINT.test(l));
 		if (isWhole && isPlaced) return onboarding ? "onboarding" : "options";
 	}
 	return !onOption &&

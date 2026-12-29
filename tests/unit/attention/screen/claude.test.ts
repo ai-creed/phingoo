@@ -299,7 +299,14 @@ describe("claudeReader", () => {
 		"a dialog under the box of a Claude that quit is read: %s",
 		(name, rule) => {
 			const dialog = compact(screen(name));
-			expect(claudeReader.read(afterExit([...dialog.lines, ""]))).toEqual({
+			const frame = afterExit([...dialog.lines, ""]);
+			// The security notes keep the cursor on the empty line below them.
+			const { cursorCol } = dialog;
+			const cursorRow =
+				dialog.cursorRow < 0
+					? frame.cursorRow
+					: frame.cursorRow - dialog.lines.length + dialog.cursorRow;
+			expect(claudeReader.read({ ...frame, cursorRow, cursorCol })).toEqual({
 				state: "waiting",
 				rule,
 			});
@@ -536,6 +543,7 @@ describe("claudeReader", () => {
 		const welcome = Array.from({ length: 13 }, (_, i) => `welcome ${i}`);
 		for (const [above, below] of [
 			[["❯ claude", ""], []],
+			[["● Done.", "", RESUME_LINE, "$ claude", ""], []],
 			[[rule, "❯ claude", ""], []],
 			[[rule, "❯ claude", ...welcome], [rule]],
 			[["  Do you want to proceed?", "  ❯ 1. Yes", "    2. No", ""], []],
@@ -708,11 +716,10 @@ describe("claudeReader", () => {
 					`${pad}Enter to select · Esc to cancel`,
 				];
 				const first = lines.length - 5;
-				// The cursor can be drawn on another option for a moment.
 				for (const row of texts.keys()) {
 					const { state } = claudeReader.read(boxless(lines, first + row));
 					expect(state, `${by} in, ${selected} selected, on ${row}`).toBe(
-						"waiting",
+						row === selected ? "waiting" : "unknown",
 					);
 				}
 			}
@@ -1008,6 +1015,53 @@ describe("claudeReader", () => {
 		}
 	});
 
+	it.each([
+		["below the mark", QUOTED[0][1], 2],
+		[
+			"on the mark, 62 rows below the reply's bullet",
+			[
+				"● It asked:",
+				...Array.from({ length: 61 }, (_, i) => `  line ${i}`),
+				...QUOTED[0][1],
+			],
+			63,
+		],
+	])("a quoted dialog with the cursor %s is not a wait", (_, lines, row) => {
+		const frame = { ...boxless(lines, row), rows: 80, cursorCol: 2 };
+		expect(claudeReader.read(frame).state).toBe("unknown");
+	});
+
+	it("a dialog waits only with the cursor on its selected option, and never under a bullet", () => {
+		const rule = "─".repeat(80);
+		for (const form of [QUESTION_FORM, SEVERAL_ANSWERS, PLAN, TRUST]) {
+			for (const by of [0, 1, 2, 3]) {
+				for (const { lines, row, col } of eachSelected(indented(form, by))) {
+					for (let at = 0; at <= lines.length; at++) {
+						for (const cursorCol of [0, 1, 2, 3, 4, 5, 6, 12]) {
+							const read = (...above: string[]) =>
+								claudeReader.read({
+									...boxless([...above, ...lines], above.length + at),
+									cursorCol,
+								}).state;
+							const isOn = at === row && cursorCol >= col;
+							const name = `${by} in, ${row} selected, on ${at}, ${cursorCol} of\n${lines.join("\n")}`;
+							if (isOn) expect(read(rule), name).toMatch(/waiting|menu/);
+							else expect(read(rule), name).toMatch(/unknown|idle/);
+							expect(read("● It asked:"), name).toBe("unknown");
+						}
+					}
+					for (const far of [59, 60, 61, 200]) {
+						const filler = Array.from({ length: far }, () => "  a line");
+						const above = ["● It asked:", ...filler];
+						const frame = boxless([...above, ...lines], above.length + row);
+						const { state } = claudeReader.read({ ...frame, cursorCol: col });
+						expect(state, `${by} in, ${far} rows below`).toBe("unknown");
+					}
+				}
+			}
+		}
+	});
+
 	it("the rule of a box that was left is no dialog's own", () => {
 		for (const before of [0, 5, 20]) {
 			const filler = Array.from({ length: before }, (_, i) => `  line ${i}`);
@@ -1045,7 +1099,7 @@ describe("claudeReader", () => {
 		}
 	});
 
-	it("a dialog that is still being drawn is a wait one space in, with the cursor below it", () => {
+	it("a dialog is no wait with the cursor on the empty line below it, under a rule or not", () => {
 		const permission = [
 			" Do you want to proceed?",
 			" ❯ 1. Yes",
@@ -1065,21 +1119,16 @@ describe("claudeReader", () => {
 		for (const above of [[], ruled, ["❯ go", ...ruled], ...SHELL_LINES]) {
 			for (const dialog of [permission, theme]) {
 				const lines = [...above, ...dialog];
-				// Only first-run dialogs have no rule; else a program printed it.
-				const isLive = dialog === theme || above.at(-1) === ruled[0];
+				const mark = lastRow(lines, /^ ❯/);
+				const live = { ...boxless(lines, mark), cursorCol: 1 };
+				expect(claudeReader.read(live).state, lines.join("\n")).toBe("waiting");
 				for (const below of [0, 1]) {
 					const frame = boxless(lines, lines.length + below);
-					expect(claudeReader.read(frame), lines.join("\n")).toEqual(
-						isLive
-							? { state: "waiting", rule: "claude.dialog" }
-							: { state: "unknown", rule: "none" },
-					);
+					expect(claudeReader.read(frame), lines.join("\n")).toEqual({
+						state: "unknown",
+						rule: "none",
+					});
 				}
-				// Anything that follows shows that it is over.
-				const { state } = claudeReader.read(
-					boxless([...lines, "done"], lines.length + 1),
-				);
-				expect(state, lines.join("\n")).toBe("unknown");
 			}
 		}
 	});

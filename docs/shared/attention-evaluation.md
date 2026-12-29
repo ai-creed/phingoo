@@ -226,10 +226,11 @@ tools removed. The files of live captures and recordings are never sent.
   Question text is never kept in a verdict.
 - A live dialog outranks an old exit line above it. Codex exit is recognized by its closing lines with no composer below.
 - A dialog quoted in a reply or typed into a draft is no prompt: the option that the cursor is on has to belong to it.
-  For Claude that means one list with one mark, with the key hint below it in line with the mark. A single option and a
-  list without numbers always need that hint (or the first-run heading): without it they can be a panel that the user
-  opened. Two or more options whose numbers follow each other can do without it, if one of these shows that the selected
-  one is no prompt below a quoted list:
+  For Claude that means one list with one mark, the cursor on the marked option (on the mark or behind it), and the key
+  hint below the list in line with the mark. Below a reply's bullet, however far up it stands, a list is a quotation. A
+  single option and a list without numbers always need that hint (or the first-run heading): without it they can be a
+  panel that the user opened. Two or more options whose numbers follow each other can do without it, if one of these
+  shows that the selected one is no prompt below a quoted list:
   - the cursor is exactly on the mark, where the recorded dialogs keep it;
   - another numbered option follows (in column 0 only under a full-width rule);
   - the dialog goes on below: behind a blank line, a line in line with the mark. So a plan still waits while feedback is
@@ -240,10 +241,6 @@ tools removed. The files of live captures and recordings are never sent.
 - Some screens look the same live and copied, and read as a wait:
   - a quoted dialog or marked numbered list with no bullet, input box or rule in sight and the cursor exactly on its
     mark;
-  - a dialog that a program prints one space in under a full-width rule, with the cursor on the empty line below. No
-    recording has a live dialog one space in that stands like this for 25 ms or longer;
-  - a dialog quoted less than two spaces in or under a rule, with the cursor on a line that continues its list
-    (`  3. go` under `  2. No`);
   - a shell prompt in column 0 with the number that comes next (`❯ 3. go`), below a quoted numbered list in the same
     column whose bullet is out of sight, if behind a blank line a further line stands in line with the prompt, such as a
     status line or a program's output.
@@ -252,8 +249,9 @@ tools removed. The files of live captures and recordings are never sent.
 - Another program's numbered menu can read as a wait too, but only in a terminal that the app has as Claude's, before the
   agent was seen or after a line such as `claude --version`. After a recognized exit there is no verdict, and after an
   idle agent it reads `unknown`.
-- The reverse is a dialog in column 0 or two or more spaces in whose cursor rests on the empty line below it: that reads
-  `unknown` until the cursor is on an option. It can last: a menu of 2.1.118 stood so for 8.9 seconds in a recording.
+- The reverse is a dialog whose cursor rests on the empty line below it, where a printed one leaves it: that reads
+  `unknown` until the cursor is on the marked option. It can last: a menu of 2.1.118 stood so for 8.9 seconds in a
+  recording. Only the screens that end on "Press Enter to continue" keep the cursor there.
 - When a short terminal leaves only one option of a list on the screen, and other text stands between it and the key
   hint, a Claude dialog reads `unknown`.
 - After an exit a dialog or an error may be text that a shell command printed, so neither counts until an agent is known

@@ -111,7 +111,9 @@ describe("AttentionShadowService terminals", () => {
 
 	it("samples a screen that was there before the publication", async () => {
 		const h = shadow();
-		h.open().write(drawing(APPROVAL.claude));
+		const mirror = h.open();
+		mirror.resize(APPROVAL.claude.cols, APPROVAL.claude.rows);
+		mirror.write(drawing(APPROVAL.claude));
 		await h.advance(100);
 		h.publish();
 		await h.advance(1_000);
