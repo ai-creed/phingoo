@@ -21,8 +21,8 @@ export type StatusCallQuery = {
 export type StatusCallResult = "found" | "not-found" | "unbound";
 
 /**
- * Looks for the transcript's record of one terminal's status reports, one
- * report at a time, so that each call in it answers for one report only.
+ * Looks for the transcript's record of one terminal's status reports. Each call
+ * in it answers for one report only.
  */
 export class StatusCallLookups {
 	private last: Promise<unknown> = Promise.resolve();
@@ -36,8 +36,14 @@ export class StatusCallLookups {
 		private readonly used: Set<string>,
 	) {}
 
+	/**
+	 * Searches overlap, since each has its two seconds from the report on. The
+	 * answers keep the order of the reports: the last one is what holds.
+	 */
 	find(query: StatusCallQuery): Promise<StatusCallResult> {
-		const result = this.last.then(() => this.search(query));
+		const result = Promise.all([this.search(query), this.last]).then(
+			([found]) => found,
+		);
 		this.last = result.catch(() => {});
 		return result;
 	}
@@ -63,11 +69,13 @@ export class StatusCallLookups {
 					...query,
 					home: this.home,
 					used: this.used,
+					mayRead: () => mayStartRead(elapsed()),
 				}).catch(() => null),
 			);
 			if (!stillBound()) return "unbound";
 			if (elapsed() >= READS_END_MS) return "not-found";
-			if (callId !== null) {
+			// Another search can have taken it since the file was read.
+			if (callId !== null && !this.used.has(callId)) {
 				this.used.add(callId);
 				return "found";
 			}

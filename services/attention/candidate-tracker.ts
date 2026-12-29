@@ -53,7 +53,11 @@ export type TrackerDeps = {
 	startedAt: number;
 	/** Where the count starts, for a tracker that replaces another. */
 	generation?: number;
-	readReply: (window: TurnWindow) => Promise<ReplyEvidence>;
+	/** No part of the read may start once `mayRead` says no. */
+	readReply: (
+		window: TurnWindow,
+		mayRead: () => boolean,
+	) => Promise<ReplyEvidence>;
 	onVerdict: (v: AttentionVerdict) => void;
 	onSample?: (s: SampleInfo) => void;
 };
@@ -407,8 +411,11 @@ export class CandidateTracker {
 			notBefore: this.turnNotBefore,
 			endedAt: end.endedAt,
 		};
+		// Copied: an interrupted end is given a new window of its own.
+		const { openedAt } = end;
+		const mayRead = () => mayStartRead(this.deps.clock.now() - openedAt);
 		// Async, so that a synchronous throw is a rejection too.
-		void (async () => this.deps.readReply(window))().then(
+		void (async () => this.deps.readReply(window, mayRead))().then(
 			(reply) => this.onReply(token, reply),
 			() => this.onReply(token, { kind: "pending", reason: "read-failed" }),
 		);

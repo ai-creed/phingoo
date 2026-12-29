@@ -92,8 +92,8 @@ function filler(bytes: number, id = CLAUDE_ID): string {
 }
 
 const window = { generation: 1, turn: 1, notBefore: ms(0), endedAt: ms(9) };
-const read = (home: string, ref = CLAUDE) =>
-	readTurnReply({ home, ref, window });
+const read = (home: string, ref = CLAUDE, mayRead = () => true) =>
+	readTurnReply({ home, ref, window, mayRead });
 const completed = (text: string) => ({
 	kind: "completed",
 	text,
@@ -275,6 +275,37 @@ describe("readTurnReply", () => {
 
 		expect(await read(home)).toEqual({ kind: "pending", reason: "writing" });
 	});
+
+	it.each([
+		// The folder of folders, the file, and two steps back from its end.
+		["claude", CLAUDE, 4],
+		// Four levels of folders, the file, its first line and two steps back.
+		["codex", CODEX, 8],
+	] as const)(
+		"%s: no part of a read starts once its time is up",
+		async (_, ref, parts) => {
+			const home = makeHome();
+			const [prompt, ...rest] = claudeTurn().split(/(?<=\n)/);
+			write(claudeFile(home), prompt + filler(3 * MIB) + rest.join(""));
+			const [start, end] = codexTurnLines().split(/(?<=\n)/);
+			const noise = jsonl(codexEvent(2, "noise", { data: "x".repeat(4000) }));
+			write(
+				codexFile(home),
+				jsonl(codexMeta()) + start + noise.repeat(600) + end,
+			);
+			for (let allowed = 0; allowed <= parts; allowed++) {
+				let asked = 0;
+				const mayRead = () => ++asked <= allowed;
+				const reply = await read(home, ref, mayRead);
+				expect(reply, `${allowed} parts`).toEqual(
+					allowed < parts
+						? { kind: "pending", reason: "read-timeout" }
+						: completed("Done."),
+				);
+				expect(asked).toBe(Math.min(allowed + 1, parts));
+			}
+		},
+	);
 });
 
 describe("findStatusCall", () => {
@@ -289,8 +320,17 @@ describe("findStatusCall", () => {
 			state: "ready",
 			atMs: ms(6),
 			used: new Set(),
+			mayRead: () => true,
 			...extra,
 		});
+
+	it("finds nothing once its time is up", async () => {
+		const home = makeHome();
+		write(claudeFile(home), claudeTurn());
+		let asked = 0;
+		expect(await find(home, { mayRead: () => ++asked <= 2 })).toBeNull();
+		expect(asked).toBe(3);
+	});
 
 	it("takes only a call made shortly before the report and after its last one", async () => {
 		const home = makeHome();

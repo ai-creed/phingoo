@@ -423,23 +423,33 @@ describe("AttentionShadowService bindings", () => {
 				["by an alias", (h) => h.service.noteInput(T2, "cc\r")],
 			];
 
+			const half = (p: AttentionProvider) => ({
+				...IDLE[p],
+				lines: IDLE[p].lines.slice(0, IDLE[p].cursorRow + 1),
+			});
+
 			it.each(
 				PROVIDERS.flatMap((p) =>
-					STARTS.map(([how, start]) => [p, how, start] as const),
+					STARTS.flatMap(([how, start]) => {
+						const screens = [
+							["its input box", IDLE[p]],
+							["work", WORKING[p]],
+							["a dialog", APPROVAL[p]],
+							["half its input box", half(p)],
+						] as const;
+						// Without word of a start, a shell could have drawn the half.
+						return screens
+							.slice(0, how === "by an alias" ? 3 : 4)
+							.map(([name, screen]) => [p, how, name, screen, start] as const);
+					}),
 				),
-			)("%s %s: a resume line is a message", async (provider, how, start) => {
-				const idle = IDLE[provider];
-				const screens = [idle, WORKING[provider], APPROVAL[provider]];
-				// Without word of a start, a shell could have drawn this much.
-				if (how !== "by an alias") {
-					const lines = idle.lines.slice(0, idle.cursorRow + 1);
-					screens.push({ ...idle, lines });
-				}
-				for (const [i, screen] of screens.entries()) {
+			)(
+				"%s %s: a resume line sent to %s is a message",
+				async (provider, _how, _name, screen, start) => {
 					for (const wait of [0, 150, 350]) {
 						const { h, later } = await two();
 						h.publish(T2, provider);
-						await h.show(idle, T2);
+						await h.show(IDLE[provider], T2);
 						await h.show(EXITED[provider], T2);
 						start(h, provider);
 						h.mirrors.get(T2)!.resize(screen.cols, screen.rows);
@@ -447,10 +457,10 @@ describe("AttentionShadowService bindings", () => {
 						await h.advance(wait);
 						h.service.noteInput(T2, `${RESUME.claude}\r`);
 						await h.advance(1_000);
-						expect(later(), `screen ${i}, ${wait} ms`).toEqual([]);
+						expect(later(), `${wait} ms`).toEqual([]);
 					}
-				}
-			});
+				},
+			);
 		});
 
 		it("still is one when the agent's screen can no longer be read", async () => {
@@ -1280,24 +1290,93 @@ describe("AttentionShadowService attribution", () => {
 		]);
 	});
 
-	it("two equal reports do not share one status call", async () => {
-		const { h, prompt } = await working();
-		const send = () =>
+	describe("reports close together", () => {
+		const send = (h: Shadow, state: string) =>
 			h.service.noteReportedEvent({
 				type: "mcp",
 				ts: h.clock.now(),
 				worktreeId: WORKTREE,
-				state: "waiting",
+				state,
 			});
-		const kinds = () => h.of("report").map((r) => r.attribution.kind);
-		send();
-		send();
-		await h.advance(5_000);
-		expect(kinds()).toEqual(["confirmed", "ambiguous"]);
-		h.claude.call(prompt, "waiting");
-		send();
-		await h.advance(500);
-		expect(kinds()).toEqual(["confirmed", "ambiguous", "confirmed"]);
+		const kinds = (h: Shadow) => h.of("report").map((r) => r.attribution.kind);
+
+		it("two equal reports do not share one status call", async () => {
+			const { h, prompt } = await working();
+			send(h, "waiting");
+			send(h, "waiting");
+			await h.advance(5_000);
+			expect(kinds(h)).toEqual(["confirmed", "ambiguous"]);
+			h.claude.call(prompt, "waiting");
+			send(h, "waiting");
+			await h.advance(500);
+			expect(kinds(h)).toEqual(["confirmed", "ambiguous", "confirmed"]);
+		});
+
+		describe.each([
+			["of one state", "ready", "ready"],
+			["of two states", "active", "ready"],
+		])("two %s", (_, first, second) => {
+			/** Two reports of one turn, `apart` ms after each other. */
+			async function two(apart: number) {
+				const h = await running();
+				await h.show(WORKING.claude);
+				const prompt = h.claude.prompt();
+				const at = h.clock.now();
+				send(h, first);
+				await h.advance(apart);
+				send(h, second);
+				const calls = () => {
+					h.claude.call(prompt, first, at);
+					h.claude.call(prompt, second, at + apart);
+				};
+				return { h, prompt, at, calls };
+			}
+
+			it.each([100, 700, 1_700])(
+				"%i ms apart are both confirmed, in their order",
+				async (apart) => {
+					const { h, at, calls } = await two(apart);
+					// Seen first by the later report's next try.
+					await h.advance(Math.max(0, 300 - apart));
+					calls();
+					await h.advance(500);
+					expect(h.of("report")).toMatchObject([
+						{ ts: at, state: first, attribution: { kind: "confirmed" } },
+						{
+							ts: at + apart,
+							state: second,
+							attribution: { kind: "confirmed" },
+						},
+					]);
+				},
+			);
+
+			it("the later one is compared with the turn's end", async () => {
+				const { h, prompt, calls } = await two(100);
+				await h.advance(200);
+				calls();
+				await h.advance(500);
+				h.claude.reply(prompt, DONE);
+				await h.show(IDLE.claude);
+				expect(h.latest()).toMatchObject({ state: "ready" });
+				// Only while the turn went on.
+				expect(h.snapshots("disagreement")).toHaveLength(1);
+			});
+
+			it("without a call each is given up two seconds after it arrived", async () => {
+				const { h, at, calls } = await two(100);
+				await h.advance(1_790);
+				expect(kinds(h)).toEqual([]);
+				await h.advance(10);
+				expect(kinds(h)).toEqual(["ambiguous"]);
+				await h.advance(100);
+				expect(h.clock.now()).toBe(at + 2_000);
+				expect(kinds(h)).toEqual(["ambiguous", "ambiguous"]);
+				calls();
+				await h.advance(5_000);
+				expect(kinds(h)).toHaveLength(2);
+			});
+		});
 	});
 
 	it.each([
@@ -1441,6 +1520,22 @@ describe("AttentionShadowService shared conversation", () => {
 			ambiguous("not-in-transcript"),
 		);
 	});
+
+	it.each([
+		[2_000, { state: "ready" }],
+		[2_001, { state: "unknown", rule: "reply.read-timeout" }],
+	])(
+		"%i ms after the end the second look at an own reply gives %j",
+		async (late, verdict) => {
+			const h = await running();
+			await intrude(h);
+			await h.show(WORKING.claude);
+			h.claude.reply(h.claude.prompt(), DONE);
+			reads.meanwhile = () => h.clock.jumpTo(h.clock.now() + late);
+			await h.show(IDLE.claude);
+			expect(h.latest()).toMatchObject(verdict);
+		},
+	);
 
 	it("an own reply still being written is read again, not discarded", async () => {
 		const h = await running();

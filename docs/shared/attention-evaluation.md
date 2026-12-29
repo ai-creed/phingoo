@@ -229,9 +229,11 @@ tools removed. The files of live captures and recordings are never sent.
 - A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal, the
   last exit and the last whole `claude` or `codex` line sent to its shell; later ones none older than the previous turn
   end. A turn begun before another terminal let go of the conversation does not count and reads `unknown`.
-- The reply is read for up to two seconds after a settled end: no read starts later, and the last one is due at 1.9
-  seconds, so that a slightly late timer still counts. An answer may take 250 ms more. The status call behind a report is
-  looked up under the same rule. A turn starting more than 16 MiB from the end of its transcript is unknown.
+- The reply is read for up to two seconds after a settled end. No read starts later, nor does any part of one: listing
+  the folders, opening the file, reading a further piece of it, or reading it again. The last read is due at 1.9 seconds,
+  so that a slightly late timer still counts. An answer may take 250 ms more. The status call behind a report is looked
+  up under the same rule, counted from the report's arrival, also while an earlier report is still being looked up. A
+  turn starting more than 16 MiB from the end of its transcript is unknown.
 - An empty completion is retried, then unknown. Truncated, refused, interrupted and aborted replies are unknown.
 - `ready` needs a statement of completion and nothing that could ask, block or wait. Courtesies are recognized only from
   a closed list, as whole sentences. In doubt the answer is `unknown`.

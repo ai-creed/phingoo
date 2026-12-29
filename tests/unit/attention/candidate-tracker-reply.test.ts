@@ -479,6 +479,28 @@ describe("CandidateTracker stale replies", () => {
 		},
 	);
 
+	it("a read may go on for two seconds after the start of its own window", async () => {
+		const { h, read } = turnEnd();
+		const mayRead = (at: number) => {
+			h.clock.jumpTo(at);
+			return h.reads.map((r) => r.mayRead());
+		};
+		await answer(read, NOT_YET);
+		await advance(h, DUE[1]!);
+		expect(mayRead(read.at + 1_000)).toEqual([true, true]);
+		h.show(PICKER.claude);
+		h.tracker.noteOutput();
+		await advance(h, 100);
+		h.show(IDLE.claude);
+		h.tracker.noteOutput();
+		await advance(h, 100);
+		const again = h.reads[2];
+		expect(mayRead(read.at + LAST_START)).toEqual([true, true, true]);
+		expect(mayRead(read.at + LAST_START + 1)).toEqual([false, false, true]);
+		expect(mayRead(again.at + LAST_START)).toEqual([false, false, true]);
+		expect(mayRead(again.at + LAST_START + 1)).toEqual([false, false, false]);
+	});
+
 	it("the new window has its own two seconds", async () => {
 		const h = harness("claude");
 		h.hooks.onRead = (read) => read.resolve(NOT_YET);

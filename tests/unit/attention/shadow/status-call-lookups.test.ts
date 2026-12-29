@@ -52,6 +52,9 @@ async function lookup() {
 		find,
 		advance,
 		answer,
+		answerAll(callId: string) {
+			for (const resolve of answers) resolve(callId);
+		},
 		leave() {
 			bound = false;
 			lookups.cancel();
@@ -108,15 +111,59 @@ describe("StatusCallLookups", () => {
 		},
 	);
 
-	it("a try that never answers holds up no later report", async () => {
+	it("a try may go on for two seconds after the report", async () => {
+		const h = await lookup();
+		await h.answer(null);
+		await h.advance(250);
+		const tries = vi.mocked(findStatusCall).mock.calls;
+		expect(tries).toHaveLength(2);
+		for (const [at, may] of [
+			[2_000, true],
+			[2_001, false],
+		] as const) {
+			h.clock.now = () => at;
+			for (const [query] of tries) expect(query.mayRead()).toBe(may);
+		}
+	});
+
+	it("each report has two seconds from its own arrival", async () => {
+		const h = await lookup();
+		await h.advance(1_000);
+		vi.mocked(findStatusCall).mockImplementation(async () => {
+			h.tries.push(h.clock.now());
+			return null;
+		});
+		void h.find().then((r) => h.results.push(r));
+		await h.advance(2_890);
+		expect(h.results).toEqual(["not-found"]);
+		await h.advance(10_000);
+		expect(h.tries).toEqual([
+			0, 1_000, 1_250, 1_500, 1_750, 2_000, 2_250, 2_500, 2_750, 2_900,
+		]);
+		expect(h.results).toEqual(["not-found", "not-found"]);
+		expect(h.clock.pendingTimers()).toBe(0);
+	});
+
+	it("answers in the order asked", async () => {
 		const h = await lookup();
 		vi.mocked(findStatusCall).mockResolvedValue("call-2");
-		const next = h.find();
-		await h.advance(2_240);
+		void h.find().then((r) => h.results.push(`second ${r}`));
+		await h.advance(100);
+		expect([...h.used]).toEqual(["call-2"]);
 		expect(h.results).toEqual([]);
-		await h.advance(2_250);
-		expect(h.results).toEqual(["not-found"]);
-		expect(await next).toBe("found");
+		await h.answer("call-1");
+		expect(h.results).toEqual(["found", "second found"]);
+	});
+
+	it("one call confirms one report, also when two see it at once", async () => {
+		const h = await lookup();
+		const next = h.find();
+		await flush();
+		vi.mocked(findStatusCall).mockResolvedValue(null);
+		h.answerAll("call-1");
+		await h.advance(3_000);
+		expect(h.results).toEqual(["found"]);
+		expect(await next).toBe("not-found");
 	});
 
 	it("a try that never answers ends with the terminal", async () => {

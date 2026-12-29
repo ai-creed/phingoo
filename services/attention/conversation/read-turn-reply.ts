@@ -36,7 +36,13 @@ function isAbsent(error: unknown): boolean {
 	return code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP";
 }
 
-async function entries(folder: string) {
+class OutOfTime extends Error {}
+
+/** Called before each access to the disk; throws once none may start. */
+type Limit = () => void;
+
+async function entries(folder: string, limit: Limit) {
+	limit();
 	try {
 		return await readdir(folder, { withFileTypes: true });
 	} catch (error) {
@@ -47,10 +53,14 @@ async function entries(folder: string) {
 
 // A symlink is neither a directory nor a file to these checks, so the search
 // never leaves the provider's folder.
-async function claudeFiles(home: string, id: string): Promise<string[]> {
+async function claudeFiles(
+	home: string,
+	id: string,
+	limit: Limit,
+): Promise<string[]> {
 	const root = path.join(home, ".claude", "projects");
 	const found = await Promise.all(
-		(await entries(root))
+		(await entries(root, limit))
 			.filter((project) => project.isDirectory())
 			.map(async (project) => {
 				const file = path.join(root, project.name, `${id}.jsonl`);
@@ -65,11 +75,15 @@ async function claudeFiles(home: string, id: string): Promise<string[]> {
 	return found.filter((file) => file !== null);
 }
 
-async function codexFiles(folder: string, id: string): Promise<string[]> {
+async function codexFiles(
+	folder: string,
+	id: string,
+	limit: Limit,
+): Promise<string[]> {
 	const found = await Promise.all(
-		(await entries(folder)).map(async (entry) => {
+		(await entries(folder, limit)).map(async (entry) => {
 			const file = path.join(folder, entry.name);
-			if (entry.isDirectory()) return codexFiles(file, id);
+			if (entry.isDirectory()) return codexFiles(file, id, limit);
 			return entry.isFile() && entry.name.endsWith(`-${id}.jsonl`)
 				? [file]
 				: [];
@@ -83,7 +97,9 @@ async function readBytes(
 	handle: FileHandle,
 	from: number,
 	to: number,
+	limit: Limit,
 ): Promise<Buffer> {
+	limit();
 	const bytes = Buffer.alloc(to - from);
 	let filled = 0;
 	while (filled < bytes.length) {
@@ -102,9 +118,10 @@ async function readBytes(
 async function firstLine(
 	handle: FileHandle,
 	size: number,
+	limit: Limit,
 ): Promise<string | null> {
 	for (const step of TAIL_STEPS) {
-		const bytes = await readBytes(handle, 0, Math.min(step, size));
+		const bytes = await readBytes(handle, 0, Math.min(step, size), limit);
 		const end = bytes.indexOf(NEWLINE);
 		if (end >= 0) return bytes.toString("utf8", 0, end + 1);
 		if (step >= size) break;
@@ -124,12 +141,13 @@ function rolloutOwner(line: string): unknown {
 async function readTail(
 	handle: FileHandle,
 	ref: ConversationRef,
+	limit: Limit,
 ): Promise<Transcript> {
 	const { size } = await handle.stat();
 	const id = ref.conversationId;
 	let head = "";
 	if (ref.provider === "codex") {
-		const line = await firstLine(handle, size);
+		const line = await firstLine(handle, size, limit);
 		if (line === null && size < MIB) {
 			return failure("pending", "no-first-line");
 		}
@@ -144,7 +162,7 @@ async function readTail(
 	for (const step of TAIL_STEPS) {
 		const from = Math.max(0, size - step);
 		// One byte early, so a step that lands on a line start keeps that line.
-		let bytes = await readBytes(handle, Math.max(0, from - 1), size);
+		let bytes = await readBytes(handle, Math.max(0, from - 1), size, limit);
 		const writing = bytes.length > 0 && bytes.at(-1) !== NEWLINE;
 		if (from > 0) {
 			const end = bytes.indexOf(NEWLINE);
@@ -182,25 +200,31 @@ async function readTail(
 async function readTranscript(
 	home: string,
 	ref: ConversationRef,
+	mayRead: () => boolean,
 ): Promise<Transcript> {
 	const id = ref.conversationId;
 	if (!isConversationId(id)) return failure("unusable", "invalid-id");
+	const limit = () => {
+		if (!mayRead()) throw new OutOfTime();
+	};
 	try {
 		const files =
 			ref.provider === "claude"
-				? await claudeFiles(home, id)
-				: await codexFiles(path.join(home, ".codex", "sessions"), id);
+				? await claudeFiles(home, id, limit)
+				: await codexFiles(path.join(home, ".codex", "sessions"), id, limit);
 		const [file, second] = files;
 		if (file === undefined) return failure("pending", "not-found");
 		if (second !== undefined) return failure("unusable", "ambiguous-file");
 
+		limit();
 		const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
 		try {
-			return await readTail(handle, ref);
+			return await readTail(handle, ref, limit);
 		} finally {
 			await handle.close();
 		}
 	} catch (error) {
+		if (error instanceof OutOfTime) return failure("pending", "read-timeout");
 		return isAbsent(error)
 			? failure("pending", "not-found")
 			: failure("unusable", "unreadable");
@@ -211,8 +235,10 @@ export async function readTurnReply(o: {
 	home: string;
 	ref: ConversationRef;
 	window: TurnWindow;
+	/** Asked before each access to the disk. */
+	mayRead: () => boolean;
 }): Promise<ReplyEvidence> {
-	const transcript = await readTranscript(o.home, o.ref);
+	const transcript = await readTranscript(o.home, o.ref, o.mayRead);
 	if (!transcript.ok) return transcript.failure;
 	const reply = selectReply(transcript.records, o.window);
 	return transcript.writing &&
@@ -240,8 +266,10 @@ export async function findStatusCall(o: {
 	atMs: number;
 	after?: number;
 	used: ReadonlySet<string>;
+	/** Asked before each access to the disk. */
+	mayRead: () => boolean;
 }): Promise<string | null> {
-	const transcript = await readTranscript(o.home, o.ref);
+	const transcript = await readTranscript(o.home, o.ref, o.mayRead);
 	if (!transcript.ok) return null;
 	const { records } = transcript;
 	const start = records.filter((r) => r.kind === "turn-start").at(-1);

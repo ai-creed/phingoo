@@ -98,7 +98,7 @@ export class ShadowAgent {
 			clock: context.clock,
 			startedAt: identity.startedAt,
 			generation: identity.generation,
-			readReply: (window) => this.readReply(window),
+			readReply: (window, mayRead) => this.readReply(window, mayRead),
 			onVerdict: (verdict) => this.onVerdict(verdict),
 			onSample: (sample) => this.onSample(sample),
 		});
@@ -264,7 +264,10 @@ export class ShadowAgent {
 		return this.context.bindings.ownFrom(ref, terminalSessionId, from);
 	}
 
-	private async readReply(window: TurnWindow): Promise<ReplyEvidence> {
+	private async readReply(
+		window: TurnWindow,
+		mayRead: () => boolean,
+	): Promise<ReplyEvidence> {
 		const { bindings } = this.context;
 		const instance = this.instance(window.generation);
 		const unusable = (reason: "none" | "duplicate-claim"): ReplyEvidence => ({
@@ -278,6 +281,7 @@ export class ShadowAgent {
 				home: this.context.home,
 				ref: before.ref,
 				window: { ...window, notBefore },
+				mayRead,
 			});
 		const finished = (r: ReplyEvidence) =>
 			r.kind === "completed" || r.kind === "failed";
@@ -286,9 +290,11 @@ export class ShadowAgent {
 		const from = ownFrom();
 		if (from > window.notBefore && finished(reply)) {
 			reply = await read(from);
-			// Half written says nothing yet about whose turn it is.
-			const writing = reply.kind === "pending" && reply.reason === "writing";
-			if (!finished(reply) && !writing) return unusable("duplicate-claim");
+			// Neither says anything yet about whose turn it is.
+			const open =
+				reply.kind === "pending" &&
+				["writing", "read-timeout"].includes(reply.reason);
+			if (!finished(reply) && !open) return unusable("duplicate-claim");
 		}
 		const after = bindings.resolve(instance);
 		if (!after.ok) return unusable(after.reason);

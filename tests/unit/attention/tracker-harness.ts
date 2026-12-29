@@ -16,6 +16,7 @@ import { loadIndex, loadScreen } from "./screen/load-screen.js";
 
 export type ReplyRead = {
 	window: TurnWindow;
+	mayRead: () => boolean;
 	at: number;
 	resolve: (reply: ReplyEvidence) => void;
 	reject: (error: Error) => void;
@@ -121,9 +122,9 @@ export function harness(
 		clock,
 		startedAt,
 		generation,
-		readReply: (window) =>
+		readReply: (window, mayRead) =>
 			new Promise((resolve, reject) => {
-				reads.push({ window, at: clock.now(), resolve, reject });
+				reads.push({ window, mayRead, at: clock.now(), resolve, reject });
 				hooks.onRead?.(reads[reads.length - 1]);
 			}),
 		onVerdict: (v) => {
