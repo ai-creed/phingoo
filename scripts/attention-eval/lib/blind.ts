@@ -50,15 +50,25 @@ const ANSWERS = [
 	state: new RegExp(`^[^a-z0-9]*(?:${state})[^a-z0-9]*$`, "i"),
 }));
 
-/** A state that stands alone as a value: assigned, quoted, in a list or a cell. */
+/**
+ * A state that stands as a value: assigned, or with no word and no full stop
+ * beside it. Signs, wide gaps and the ends of the line set it apart, whatever
+ * bullet, frame or emoji they are.
+ */
 function asValue(states: string[]): RegExp {
 	const state = statePattern(states);
 	const arrow = "[-=]>|[\\u2190-\\u21ff\\u2794-\\u27be\\u27f0-\\u27ff]";
+	// The last two also join words: "ready-made", "is_ready".
+	const sign = "[^\\p{L}\\p{N}\\s._-]";
+	const before = `(?:(?:^|${sign}|(?<!\\S)(?:[-_]|\\d{1,9}\\.))[ \\t]*|\\S(?: [ \\t]+|\\t[ \\t]*))_{0,3}`;
+	const after = `(?:_{1,3}(?![\\p{L}\\p{N}_])|[ \\t]*(?:${sign}|\\.{2}|$)|[ \\t]+[-\\d]| {2}|\\t)`;
 	const forms = [
 		`(?:[:=–—]|${arrow})["'\`*_\\s]*(?:${state})(?![_-]*[a-z0-9])`,
-		`(?:^(?:[ \\t]*[-*+])?|["'\`|│,;\\t[({>*]) *["'\`*_]{0,3}(?:${state})["'\`*_]{0,3} *(?:["'\`|│,;:\\t\\])}<#*]|//|\\r?$)`,
+		`${before}(?:${state})${after}`,
+		// Only here behind a number: many a reply says "3 failed, 12 passed".
+		`\\d[ \\t]+(?:${state})(?: {2}|[ \\t]*$)`,
 	];
-	return new RegExp(forms.join("|"), "im");
+	return new RegExp(forms.join("|"), "imu");
 }
 
 const COMMON_STATES = ["none", "done"];

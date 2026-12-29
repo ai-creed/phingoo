@@ -214,20 +214,29 @@ after that cut,
 - holds a field of our own and a state, wherever the two stand in the request and the reply.
 
 For the last rule the words `predict…`, `self-report…`, `intent…` and `capabilit…` with any state are enough, in
-sentences too. With `candidate…`, `label…` or `verdict…` the state has to stand as a value: after a colon, an equals
-sign, a dash or an arrow, or alone in quotes, in bold, in a list, in a cell or in its line. The states are all that the
-capture, the recorder, the screen readers and the reports use. Escapes are undone before each of these checks, up to
-eight times over. All of these checks together refuse about 420 of 6,100 saved Claude replies.
+sentences too. With `candidate…`, `label…` or `verdict…` the state has to stand as a value:
+
+- right after a colon, an equals sign, a long dash or an arrow, whatever follows it; or
+- with no word and no full stop beside it: alone in its line, a list, a cell, a column, quotes or bold. A sign, an emoji
+  or a number behind it changes nothing. A number in front of it is allowed at the end of a line or a column.
+
+The states are all that the capture, the recorder, the screen readers and the reports use. Escapes are undone before
+each of these checks, up to eight times over. All of these checks together refuse about 440 of 6,100 saved Claude
+replies.
 
 This covers the known forms, not every possible one. Still sent are:
 
-- a state in a sentence with `candidate`, `label` or `verdict`, unless it follows the word directly ("label is ready");
+- a state with other words beside it, or with a full stop behind it, in a text with `candidate`, `label` or `verdict`,
+  unless it follows the word ("label is ready") or one of the signs above directly;
+- a state behind a number inside a line or a cell of such a text ("3 failed, 12 passed");
 - `none` and `done` elsewhere in a text with a `label` or a `verdict`, as in a table of review results. They count only
   right after the word, inside its value, or if a bracket or a block of lines follows the word;
 - an answer in words of its own, such as "I expect a question here";
 - "Status: done", with which agents end many a reply;
-- a state further down under `state` or `status` in YAML, an event of the recorder as YAML, and text escaped in ways
-  other than those of JSON; and
+- outside JSON and code, a state that does not follow `state` or `status` directly, as in "Status for turn 3: waiting",
+  in a list below such a heading, or further down in YAML;
+- an event of the recorder as YAML, unless a state follows its `state` directly;
+- text escaped in ways other than those of JSON; and
 - a terminal screen pasted as plain text, which cannot be told from other text.
 
 Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP servers, no persistence and an empty
@@ -331,9 +340,8 @@ removed. The files of live captures and recordings are never sent.
 - **Exits** can be missed or misread with a named session, a pane of fewer than 20 columns, a shell prompt that looks
   like the CLI's own, or old rows left below the exit hint. In wider panes an exit line that wraps is read whole. One
   that is cleared or scrolls away before the screen is sampled (at most 100 ms) is missed too, and a dialog printed after
-  it can read as a wait. The reverse: a quoted resume command that a resize breaks exactly in front of `claude` or
-  `codex`, or an exit line in column 0 of a live agent's output, counts as an exit, and the agent then has no
-  conversation until it registers again.
+  it can read as a wait. The reverse: a quoted exit line that a resize breaks exactly at its start, or one in column 0
+  of a live agent's output, counts as an exit, and the agent then has no conversation until it registers again.
 - **An agent started again** in a terminal that another one left may open on a dialog or an error. That reads `unknown`
   until the agent is first seen idle or working, unless its launch was recognized: a `claude` or `codex` line sent whole,
   or a registration. A line typed key by key or an alias is not recognized. A recognized line that starts no agent, such

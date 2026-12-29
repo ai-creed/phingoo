@@ -361,6 +361,12 @@ describe("blindExcerpt", () => {
 			`candidate waiting${" ".repeat(20_000)}`,
 			`label:${"* ".repeat(10_000)}`,
 			`self${"-".repeat(20_000)}`,
+			...[" ", "  x", "7", "7 ", "1. ", "~", "~ ", "• ", "⏳ ", "🟡", "> "].map(
+				(part) => `label ${part.repeat(19_990 / part.length)}`,
+			),
+			...["label waiting  ", "label 7 waiting 7 ", "label ⏳ waiting "],
+			`label\n${" ".repeat(20_000)}waiting x`,
+			`label ~waiting${" ".repeat(20_000)}x`,
 			"- ",
 			"|",
 			'"a',
@@ -636,6 +642,106 @@ describe("blindExcerpt", () => {
 					expect(blindExcerpt(example(named, told)).ok, told).toBe(false);
 				}
 			}
+		}
+	});
+
+	/** Ways to write a state with no other word beside it. */
+	const ALONE: Record<string, (state: string) => string[]> = {
+		"a numbered list": (s) => [`1. ${s}`, `2) ${s}`, `  - 3. ${s}`],
+		"a checklist": (s) => [`- [x] ${s}`, `* [ ] ${s}`, `1. [X] ${s}`],
+		"other bullets": (s) => [`• ${s}`, `+ ${s}`, `◦ ${s}`, `> - ${s}`],
+		"a heading": (s) => [`#### ${s}`, `### ${s} ###`],
+		"an emoji": (s) => [
+			...[`| 3 | ⏳ ${s} |`, `Turn 3: ✅ ${s}`, `- ⚠️ ${s}`, `🟡${s}`],
+			...[`turn 3 🟢 ${s}`, `${s} ✅`, `3️⃣ ${s}`],
+		],
+		"another sign": (s) => [`~ ${s}`, `(turn 3) ${s}`, `& ${s} &`, `/ ${s} /`],
+		"a number behind it": (s) => [
+			...[`| 3 | ${s} (0.93) |`, `- ${s} 0.93`, `${s} (93%)`, `- ${s} 93%`],
+			...[`${s} - 0.93`, `- ${s} = 0.93`, `| ${s} ~0.9 |`],
+		],
+		"an emphasis of underscores": (s) => [`Now it is _${s}_ for good.`],
+		"columns made of tabs": (s) => [`three\t${s}`, `three\t${s}\tyes`],
+		"a number before it": (s) => [`turn 3 ${s}`, `0.93 ${s} `],
+		"no full stop but dots": (s) => [`${s}...`, `- ${s}…`, `${s}!`, `${s}?`],
+		"columns made of spaces": (s) => [
+			...[`turn  value\n3     ${s}`, `3  ${s}  yes`, `three  ${s}`],
+			...[`${s}  three`, `3 ${s}  yes`],
+		],
+		"tables drawn with lines": (s) => [
+			...[`║ 3 ║ ${s} ║`, `┃ 3 ┃ ${s} ┃`, `│ 3 │ ${s} │`, `┆${s}┆`],
+		],
+		"curly quotes": (s) => [
+			...[`It says “${s}” now.`, `It says ‘${s}’ now.`],
+			...[`It says „${s}“ now.`, `It says «${s}» now.`],
+		],
+	};
+
+	it.each(Object.keys(ALONE))(
+		"is not blindable with a candidate, label or verdict and a state in %s",
+		(form) => {
+			for (const field of ["candidate", "label", "verdict"]) {
+				for (const state of [...STATES, "done"]) {
+					if (isCommon(field, state)) continue;
+					for (const value of ALONE[form]!(state)) {
+						// Right below the name any form would do.
+						const text = `### ${field}s\n\nI looked again.\n\n${value}`;
+						for (const times of [0, 1]) {
+							refusedFor("state word", escaped(text, times), text);
+						}
+					}
+				}
+			}
+		},
+	);
+
+	/** What the guide names as sent, kind by kind. */
+	const SENT: Record<string, string[]> = {
+		"a state with other words beside it": [
+			"### Verdicts\n\n- turn 3 is waiting for a pen",
+			"Verdict (turn 3): probably waiting",
+			"Verdict (turn 3): the pen waiting",
+			"| verdict |\n|---|\n| 3 |\n| waiting for an answer |",
+			"The candidate of turn 3 is ready, as I said.",
+			"### Verdict of turn 3\n\nIt is non-working, isReady",
+		],
+		"a state behind a number inside a line or a cell": [
+			"The verdict is out.\n3 failed, 12 passed",
+			"| label | tests |\n|---|---|\n| pass | 3 failed |",
+		],
+		"a state with a full stop behind it": [
+			"### Verdict of turn 3\n\nWaiting.",
+			"### Label of turn 3\n\n**Waiting.** It asks for a pen.",
+			"### Label of turn 3\n\n1. Waiting.\n2. ⏳ Waiting.",
+			"1. candidate\n2. ready.",
+		],
+		"none and done elsewhere in the text": [
+			"| verdict | open |\n|---|---|\n| pass | none |",
+			"The label is on the page.\n\n- tests: done",
+		],
+		"an answer in words of its own": [
+			"Prediction: I expect a question here.",
+			"My forecast: waiting",
+		],
+		"a status that is done": ["Status: done", '{"status":"done"}'],
+		"a state that does not follow `state` or `status` directly": [
+			"Status for turn 3: waiting",
+			"### Status\n\n- turn 3: waiting",
+			"status:\n  turn: 3\n  value: waiting",
+		],
+		"an event of the recorder as YAML": ["ts: 17\nkind: hook\nname: Stop"],
+		"text escaped in other ways": [
+			"&#112;rediction: waiting",
+			"%70rediction: waiting",
+		],
+		"a terminal screen": [
+			"✽ Crafting… (6s · ↓ 777 tokens)\n\n────────\n❯ fix the pen\n────────",
+		],
+	};
+
+	it.each(Object.keys(SENT))("sends, as the guide says, %s", (kind) => {
+		for (const text of SENT[kind]!) {
+			expect(excerptOf(text, text), text).toContain(text);
 		}
 	});
 
