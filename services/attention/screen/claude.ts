@@ -195,9 +195,7 @@ function isQuoted(
 		if (TRANSCRIPT_BULLET.test(lines[i])) return true;
 		if (/^\S/.test(lines[i]) && RULE_LINE.test(lines[i])) return false;
 	}
-	return (
-		dialog !== "press-enter" && !LIVE_OPTION.test(lines[cursorRow] ?? "")
-	);
+	return dialog !== "press-enter" && !LIVE_OPTION.test(lines[cursorRow] ?? "");
 }
 
 /**
