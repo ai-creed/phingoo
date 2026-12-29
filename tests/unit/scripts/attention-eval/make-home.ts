@@ -113,11 +113,12 @@ export function codexText(
 		records.push({ timestamp: iso(at), type: "event_msg", payload });
 	turns.forEach((turn, i) => {
 		const at = BASE + i * 60_000;
-		const own = { turn_id: `t${i}`, root_turn_id: `t${i}` };
-		event(at, { type: "task_started", ...own });
+		const turn_id = `${id}-t${i}`;
+		const own = { turn_id, root_turn_id: turn_id };
+		event(at, { type: "task_started", ...own, started_at: at / 1000 });
 		event(at, {
 			type: "item_completed",
-			turn_id: `t${i}`,
+			turn_id,
 			item: {
 				type: "UserMessage",
 				content: [{ type: "text", text: `request ${i}` }],
@@ -126,7 +127,7 @@ export function codexText(
 		reportsOf(turn).forEach((state, k) => {
 			event(at + 1_000 + k, {
 				type: "item_completed",
-				turn_id: `t${i}`,
+				turn_id,
 				item: {
 					type: "McpToolCall",
 					id: `call-${i}-${k}`,
@@ -140,11 +141,35 @@ export function codexText(
 			event(at + 2_000, {
 				type: "task_complete",
 				...own,
+				completed_at: at / 1000 + 2,
 				last_agent_message: turn.reply,
 			});
 		}
 	});
 	return lines(records);
+}
+
+/**
+ * A rollout forked from `parent` 2.5 s after that one's first turn began, with
+ * turns of its own from a minute later on. The copied lines get the fork's time.
+ * One that is not `named` holds the parent's turns and nothing about the parent.
+ */
+export function codexFork(
+	id: string,
+	parent: { id: string; text: string },
+	turns: readonly Turn[],
+	named = true,
+): string {
+	const madeAt = iso(BASE + 2_500);
+	const [first, ...own] = codexText(id, [{}, ...turns], {
+		timestamp: madeAt,
+		...(named && { forked_from_id: parent.id }),
+	}).split(/(?<=\n)/);
+	const copied = parent.text
+		.replace(/(?<=^\{"timestamp":")[^"]+/gm, () => madeAt)
+		.split(/(?<=\n)/)
+		.slice(named ? 0 : 1);
+	return [first, ...copied, ...own.slice(2)].join("");
 }
 
 export const claudeFile = (home: string, id: string) =>

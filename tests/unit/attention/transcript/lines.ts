@@ -23,7 +23,7 @@ export function ms(s: number): number {
 	return Date.UTC(2026, 11, 1, 10, 0, s);
 }
 
-function iso(s: number): string {
+export function iso(s: number): string {
 	return new Date(ms(s)).toISOString();
 }
 

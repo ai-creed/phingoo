@@ -175,6 +175,8 @@ type Parsed =
 	| {
 			ok: true;
 			records: TranscriptRecord[];
+			/** This conversation and those it was forked from, where that is said. */
+			lineage: string[];
 			/** The CLI version of the turn that started with this prompt. */
 			versionOf: (turnId: string) => string | null;
 			/** Whether a terminal showed the turn; null when nothing says. */
@@ -191,6 +193,7 @@ function parseClaude(text: string, id: string): Parsed {
 	return {
 		ok: true,
 		records: parsed.records,
+		lineage: [],
 		versionOf: (turnId) => asString(lines.get(turnId)?.version),
 		// A resumed conversation can change hands, so each prompt says its own.
 		interactive: (turnId) => {
@@ -205,14 +208,12 @@ function parseCodex(text: string, id: string): Parsed {
 	const meta =
 		first?.type === "session_meta" ? asObject(first.payload) : undefined;
 	if (meta?.id !== id) return unverified;
-	if (
-		meta.thread_source === "subagent" ||
-		asObject(meta.source)?.subagent !== undefined
-	) {
-		return { ok: false, reason: "subagent transcript" };
-	}
 	const parsed = parseCodexRollout(text, id);
-	if (!parsed.ok) return unverified;
+	if (!parsed.ok) {
+		return parsed.reason === "subagent-transcript"
+			? { ok: false, reason: "subagent transcript" }
+			: unverified;
+	}
 	const version = asString(meta.cli_version);
 	// Turn records name no source: the one that started the rollout decides.
 	const originator = asString(meta.originator);
@@ -223,6 +224,13 @@ function parseCodex(text: string, id: string): Parsed {
 	return {
 		ok: true,
 		records: parsed.records,
+		// A fork repeats the opening line of each rollout it descends from.
+		lineage: jsonLines(text).flatMap((r) => {
+			const opening = r.type === "session_meta" ? asObject(r.payload) : null;
+			return [opening?.id, opening?.forked_from_id].flatMap(
+				(name) => asString(name) ?? [],
+			);
+		}),
 		versionOf: () => version,
 		interactive: () => shown,
 	};
@@ -299,11 +307,8 @@ type Found = { example: HistoricalExample; promptId: string };
 
 type Conversation = {
 	found: Found[];
-	/**
-	 * The prompts a copy of this conversation would hold too. Codex has none:
-	 * its parser already drops what a fork inherited.
-	 */
-	prompts: string[];
+	/** What a copy or a fork of this conversation names too: prompts and lineage. */
+	shares: string[];
 	/** When the file was created and last written. */
 	age: [number, number];
 	/** Why the file, or some of its turns, give no example. */
@@ -319,7 +324,7 @@ async function readConversation(
 	const leftOut: LeftOut = {};
 	const none = (reason: string) => {
 		count(leftOut, `conversation: ${reason}`);
-		return { found: [], prompts: [], age: [0, 0], leftOut } as Conversation;
+		return { found: [], shares: [], age: [0, 0], leftOut } as Conversation;
 	};
 	const [file, second] = files ?? [];
 	if (!file) return none("not found");
@@ -343,7 +348,7 @@ async function readConversation(
 	}
 	return {
 		found: examplesOf(provider, id, parsed, endedBeforeMs, leftOut),
-		prompts: provider === "claude" ? prompts : [],
+		shares: [...new Set([...prompts, ...parsed.lineage])],
 		age: [file.birthtimeMs, file.mtimeMs],
 		leftOut,
 	};
@@ -362,14 +367,14 @@ async function inBatches<T, R>(
 	}
 }
 
-/** The conversations that share each prompt more than one of them holds. */
-function sharing(prompts: ReadonlyMap<string, readonly string[]>): string[][] {
+/** The conversations that share each name more than one of them holds. */
+function sharing(shares: ReadonlyMap<string, readonly string[]>): string[][] {
 	const holders = new Map<string, Set<string>>();
-	for (const [id, of] of prompts) {
-		for (const prompt of of) {
-			const held = holders.get(prompt);
+	for (const [id, names] of shares) {
+		for (const name of names) {
+			const held = holders.get(name);
 			if (held) held.add(id);
-			else holders.set(prompt, new Set([id]));
+			else holders.set(name, new Set([id]));
 		}
 	}
 	const groups = new Map(
@@ -403,7 +408,7 @@ export async function discoverConversations(
 		([a, x], [b, y]) => newest(y) - newest(x) || a.localeCompare(b),
 	);
 	const conversations: string[] = [];
-	const prompts = new Map<string, string[]>();
+	const shares = new Map<string, string[]>();
 	const leftOut: LeftOut = {};
 	const lost =
 		listing.lostFolders +
@@ -416,7 +421,7 @@ export async function discoverConversations(
 				if (conversations.length >= o.limit) return true;
 				if (result.found.length > 0) {
 					conversations.push(result.id);
-					prompts.set(result.id, result.prompts);
+					shares.set(result.id, result.shares);
 					continue;
 				}
 				// The reason a whole file was passed over, not its turns' reasons.
@@ -435,7 +440,7 @@ export async function discoverConversations(
 			...(await readConversation(provider, id, files, o.endedBeforeMs)),
 		}),
 	);
-	return { conversations, leftOut, together: sharing(prompts) };
+	return { conversations, leftOut, together: sharing(shares) };
 }
 
 /**
@@ -478,8 +483,7 @@ export async function readHistory(
 		(a, b) => a.age[0] - b.age[0] || a.age[1] - b.age[1],
 	)) {
 		for (const one of found) {
-			const key = provider === "claude" ? one.promptId : one.example.caseId;
-			if (!originals.has(key)) originals.set(key, one);
+			if (!originals.has(one.promptId)) originals.set(one.promptId, one);
 		}
 	}
 	const kept = new Set(originals.values());

@@ -33,7 +33,7 @@ export type TranscriptRecord =
 
 export type ParsedTranscript =
 	| { ok: true; records: TranscriptRecord[] }
-	| { ok: false; reason: "identity-mismatch" };
+	| { ok: false; reason: "identity-mismatch" | "subagent-transcript" };
 
 export type JsonObject = Record<string, unknown>;
 

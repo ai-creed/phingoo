@@ -8,6 +8,7 @@ import {
 	codexMeta,
 	codexTurn,
 	fixture,
+	iso,
 	jsonl,
 	ms,
 } from "./lines";
@@ -98,25 +99,105 @@ describe("parseCodexRollout", () => {
 		]);
 	});
 
-	it("leaves out the turns a subagent inherits from its parent", () => {
-		const numbered = (ordinal: number, line: object) => ({ ...line, ordinal });
-		const records = parse(
-			jsonl(
-				codexMeta(CODEX_ID, {
-					forked_from_id: "parent",
-					subagent_history_start_ordinal: 4,
-				}),
-				numbered(1, codexMeta("parent")),
-				numbered(2, codexTurn(1, "task_started", "p1")),
-				numbered(
-					3,
-					codexTurn(2, "task_complete", "p1", { last_agent_message: "Old." }),
-				),
-				numbered(4, codexTurn(3, "task_started", "t1", { root_turn_id: "p1" })),
-			),
+	it.each([
+		["its thread source", { thread_source: "subagent" }],
+		["its source", { source: { subagent: { other: "review" } } }],
+		["where its own history begins", { subagent_history_start_ordinal: 0 }],
+	])("refuses a subagent's rollout, told by %s", (_, meta) => {
+		const text = jsonl(
+			codexMeta(CODEX_ID, meta),
+			codexTurn(1, "task_started", "t1"),
+			codexTurn(2, "task_complete", "t1", { last_agent_message: "Done." }),
 		);
 
-		expect(records.map((r) => r.kind)).toEqual(["activity"]);
+		expect(parseCodexRollout(text, CODEX_ID)).toEqual({
+			ok: false,
+			reason: "subagent-transcript",
+		});
+	});
+
+	describe("a fork made at second 4", () => {
+		const FORK = { forked_from_id: "parent", timestamp: iso(4) };
+		const seconds = (s: number) => Math.floor(ms(s) / 1000);
+		/** A turn begun at `began`, on lines written at `line`. */
+		const turnAt = (id: string, line: number, began?: number) => {
+			const times =
+				began === undefined
+					? {}
+					: { started_at: seconds(began), completed_at: seconds(began) + 1 };
+			return [
+				codexTurn(line, "task_started", id, times),
+				codexTurn(line, "task_complete", id, {
+					...times,
+					last_agent_message: `${id}.`,
+				}),
+			];
+		};
+		const kept = (...lines: object[]) =>
+			parse(jsonl(codexMeta(CODEX_ID, FORK), ...lines)).map((r) => [
+				r.kind,
+				r.turnId,
+			]);
+
+		it.each<[string, number, number | undefined]>([
+			["copied within the age of an own line", 4, 2],
+			["begun in the second the fork was made", 5, 4],
+			["without a time of its own", 60, undefined],
+		])("drops a turn %s", (_, line, began) => {
+			expect(
+				kept(...turnAt("p1", line, began), ...turnAt("t1", 61, 61)),
+			).toEqual([
+				["turn-start", "t1"],
+				["turn-end", "t1"],
+			]);
+		});
+
+		it("keeps a turn begun a second after it", () => {
+			expect(kept(...turnAt("t1", 5, 5))).toEqual([
+				["turn-start", "t1"],
+				["turn-end", "t1"],
+			]);
+		});
+
+		it("drops an end whose start was not seen", () => {
+			expect(kept(turnAt("p1", 5, 5)[1]!)).toEqual([]);
+		});
+
+		it("keeps nothing when it does not say when it was made", () => {
+			const undated = { ...codexMeta(CODEX_ID, { forked_from_id: "parent" }) };
+			const text = jsonl(
+				{ ...undated, timestamp: undefined },
+				...turnAt("t1", 61, 61),
+			);
+			expect(parse(text)).toEqual([]);
+		});
+	});
+
+	it("a turn whose items name another thread is not this conversation's", () => {
+		const item = (turn: string, thread: string) => ({
+			...report(2, "completed"),
+			payload: {
+				...report(2, "completed").payload,
+				turn_id: turn,
+				thread_id: thread,
+			},
+		});
+		const turn = (id: string, thread: string) => [
+			codexTurn(1, "task_started", id),
+			item(id, thread),
+			codexTurn(3, "task_complete", id, { last_agent_message: "Done." }),
+		];
+		const records = parse(
+			jsonl(codexMeta(), ...turn("p1", "parent"), ...turn("t1", CODEX_ID)),
+		);
+
+		expect(records.map((r) => [r.kind, r.turnId])).toEqual([
+			["activity", "p1"],
+			["turn-start", "t1"],
+			["activity", "t1"],
+			["self-report", "t1"],
+			["turn-end", "t1"],
+		]);
 	});
 
 	it("leaves out turns a fork copied without saying where its own begin", () => {

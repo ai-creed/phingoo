@@ -5,6 +5,7 @@ import {
 	chmodSync,
 	mkdirSync,
 	readFileSync,
+	rmSync,
 	truncateSync,
 	utimesSync,
 	writeFileSync,
@@ -28,6 +29,7 @@ import {
 	claudeText,
 	codex,
 	codexFile,
+	codexFork,
 	codexText,
 	forked,
 	hash,
@@ -398,6 +400,87 @@ describe("copied turns", () => {
 
 		expect(input.meta.counts["claude replies"]).toBe(2);
 		expect(lines[0]).toContain("tuning replies: 2,");
+	});
+
+	describe("of a Codex rollout", () => {
+		/** uuid(1), and uuid(2) forked from it with one more turn of its own. */
+		function forkedRollouts(named?: boolean) {
+			const home = makeHome();
+			const parent = { id: uuid(1), text: codexText(uuid(1), shared) };
+			write(codexFile(home, uuid(1)), parent.text);
+			write(
+				codexFile(home, uuid(2)),
+				codexFork(uuid(2), parent, [{ reply: ASKS }], named),
+			);
+			return home;
+		}
+		const read = async (home: string) => {
+			const ids = [uuid(1), uuid(2)];
+			const { examples, leftOut } = await readHistory(home, "codex", ids);
+			const replies = examples.map((e) => [e.conversationId, e.reply]);
+			return { replies, leftOut };
+		};
+		const REPLIES = [
+			[uuid(1), DONE],
+			[uuid(2), ASKS],
+		];
+
+		it("are not the fork's", async () => {
+			expect(await read(forkedRollouts())).toEqual({
+				replies: REPLIES,
+				leftOut: {},
+			});
+		});
+
+		it("count once where the copy does not say it is a fork", async () => {
+			expect(await read(forkedRollouts(false))).toEqual({
+				replies: REPLIES,
+				leftOut: { "turn: copied": 1 },
+			});
+		});
+
+		it.each([
+			["that names its parent", true],
+			["that shares a turn only", false],
+		])("keep a copy %s on its parent's side", async (_, named) => {
+			const home = forkedRollouts(named);
+
+			expect((await discover(home, "codex")).together).toEqual([
+				[uuid(1), uuid(2)],
+			]);
+		});
+
+		it("keep two forks of one rollout together without it", async () => {
+			const home = makeHome();
+			const parent = { id: uuid(1), text: codexText(uuid(1), shared) };
+			for (const n of [2, 3]) {
+				write(
+					codexFile(home, uuid(n)),
+					codexFork(uuid(n), parent, [{ reply: ASKS }]),
+				);
+			}
+
+			expect((await discover(home, "codex")).together).toEqual([
+				[uuid(2), uuid(3)],
+			]);
+		});
+
+		it("keep a fork of a fork with the first rollout", async () => {
+			const home = forkedRollouts();
+			const middle = {
+				id: uuid(2),
+				text: readFileSync(codexFile(home, uuid(2)), "utf8"),
+			};
+			rmSync(codexFile(home, uuid(2)));
+			write(
+				codexFile(home, uuid(3)),
+				codexFork(uuid(3), middle, [{ reply: ASKS }]),
+			);
+
+			expect((await discover(home, "codex")).together).toEqual([
+				[uuid(1), uuid(3)],
+			]);
+		});
 	});
 });
 
