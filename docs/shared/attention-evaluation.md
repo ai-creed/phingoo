@@ -198,6 +198,8 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
 - The screen readers say `idle`, and the tracker decides whether that ends a turn. A user-opened menu reads `unknown`.
   Question text is never kept in a verdict.
 - A live dialog outranks an old exit line above it. Codex exit is recognized by its closing lines with no composer below.
+- After an exit a dialog may be text that a shell command printed, so none is a wait until an agent is known to be there
+  again. A failure is still reported, but does not show one: Codex prints its configuration error and quits.
 - A settled failure counts as the agent having rested, so a later prompt starts a new turn. A turn end that an overlay
   withdrew is verified again when the composer returns.
 - A conversation is bound by a `register_agent_session` call seen while running, or a whole resume command typed into a
@@ -230,6 +232,10 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
   or is missed. An unlisted screen reached from a known menu can read as a wait.
 - **Exits** can be missed or misread with a named session, a very narrow pane, a shell prompt that looks like the CLI's
   own, or old rows left below the exit hint.
+- **An agent started again** in a terminal that another one left may open on a dialog. That dialog reads `unknown` until
+  the agent is first seen idle or working, unless its launch was recognized: a `claude` or `codex` line sent whole, or a
+  registration. A line typed key by key or an alias is not recognized. A recognized line that starts no agent, such as
+  `claude --version`, or a printed screen of an agent idle or working, lets a dialog printed later read as a wait.
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
 - **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
   not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form

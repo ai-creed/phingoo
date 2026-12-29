@@ -288,17 +288,26 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	// selected option), or the frame is dead and a shell prompt, which
 	// starts in column 0 unlike Claude's indented footer, sits under it.
 	const cursorLine = hasCursor ? (lines[frame.cursorRow] ?? "") : "";
-	const underBox =
-		found.prompt >= 0 && frame.cursorRow > Math.max(found.bottom, found.prompt);
+	const boxEnd = Math.max(found.bottom, found.prompt);
+	const underBox = found.prompt >= 0 && frame.cursorRow > boxEnd;
 	if (underBox && /^\S/.test(cursorLine) && !CURSOR_OPTION.test(cursorLine)) {
 		return reading("exited", "claude.exited");
 	}
-	const box = underBox && CURSOR_OPTION.test(cursorLine) ? NO_BOX : found;
+	// However much a shell has printed since, a box above the resume hint is one
+	// that Claude left. A cursor on an empty line says nothing about that.
+	const quitBelow =
+		found.prompt >= 0 &&
+		lines.slice(boxEnd + 1, end + 1).some((l) => RESUME_HINT.test(l));
+	const box =
+		quitBelow || (underBox && CURSOR_OPTION.test(cursorLine)) ? NO_BOX : found;
 
 	if (box.prompt < 0) {
 		// No input box: a dialog owns the bottom of the screen, or the CLI is
 		// still starting / has exited.
-		const tail = lines.slice(Math.max(0, end - 29), end + 1);
+		const tail = lines.slice(
+			Math.max(quitBelow ? boxEnd + 1 : 0, end - 29),
+			end + 1,
+		);
 		const dialog = readDialog(tail, hasCursor ? cursorLine : null);
 		if (dialog) {
 			if (tail.some((l) => POPUP.test(l))) return readBehindPopup(lines, end);

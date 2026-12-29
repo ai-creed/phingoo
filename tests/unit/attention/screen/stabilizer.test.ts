@@ -280,14 +280,95 @@ describe("ScreenStabilizer exit", () => {
 		expect(s.observe(I, 2_000)).toBeNull();
 		expect(s.observe(I, 2_400)).toMatchObject({ state: "idle", since: 2_000 });
 	});
+});
 
-	it("takes a new agent's first menu as a wait", () => {
+describe("ScreenStabilizer dialogs after an exit", () => {
+	/** An agent that worked and left at 1,000. */
+	function exited(): ScreenStabilizer {
 		const s = stabilizer();
-		settleIdle(s, 0);
-		s.observe(EXITED, 1_000);
-		expect(settle(s, M, 2_000, SETTLE.waiting)).toMatchObject({
+		settleWorking(s, 0);
+		expect(s.observe(EXITED, 1_000)).toMatchObject({ state: "exited" });
+		return s;
+	}
+
+	it.each([
+		["request", A],
+		["menu", M],
+	])("a %s is no wait, however long it stays", (_, dialog) => {
+		const s = exited();
+		s.observe(U, 1_500);
+		for (const at of [2_000, 2_250, 12_000, 60_000]) {
+			expect(s.observe(dialog, at)).toBeNull();
+			expect(s.nextDeadline()).toBeNull();
+		}
+	});
+
+	it.each([
+		["idle", "request", I, A],
+		["working", "request", W, A],
+		["working", "menu", W, M],
+	])(
+		"after a settled %s screen a %s is a wait again",
+		(_, __, live, dialog) => {
+			const s = exited();
+			expect(settle(s, live, 2_000, 400)).toMatchObject({ state: live.state });
+			expect(settle(s, dialog, 3_000, SETTLE.waiting)).toMatchObject({
+				state: "waiting",
+				since: 3_000,
+			});
+		},
+	);
+
+	it("a live screen that never settles shows no agent", () => {
+		const s = exited();
+		s.observe(I, 2_000);
+		s.observe(A, 2_100);
+		s.observe(W, 2_200);
+		expect(settle(s, A, 2_300, 1_000)).toBeNull();
+	});
+
+	it("a failure is reported but shows no agent that can ask", () => {
+		const s = exited();
+		expect(settle(s, F, 2_000, SETTLE.failed)).toMatchObject({
+			state: "failed",
+		});
+		expect(settle(s, A, 5_000, SETTLE.waiting)).toBeNull();
+		expect(s.observe(A, 15_000)).toMatchObject({ state: "withdrawn" });
+		expect(s.observe(A, 30_000)).toBeNull();
+	});
+
+	it("an unreadable screen shows no agent", () => {
+		const s = exited();
+		s.observe(null, 2_000);
+		expect(settle(s, A, 3_000, SETTLE.waiting)).toBeNull();
+	});
+
+	it.each([
+		["request", A],
+		["menu", M],
+	])("a %s after a launch is a wait", (_, dialog) => {
+		const s = exited();
+		s.noteLaunch();
+		// The old exit stays on the screen until the new agent draws.
+		expect(s.observe(EXITED, 2_000)).toBeNull();
+		expect(settle(s, dialog, 3_000, SETTLE.waiting)).toMatchObject({
 			state: "waiting",
 		});
+	});
+
+	it("each exit starts it again", () => {
+		const s = exited();
+		s.noteLaunch();
+		settleIdle(s, 2_000);
+		expect(s.observe(EXITED, 4_000)).toMatchObject({ state: "exited" });
+		expect(settle(s, A, 5_000, SETTLE.waiting)).toBeNull();
+	});
+
+	it("a launch in a terminal without an exit changes nothing", () => {
+		const s = stabilizer();
+		settleIdle(s, 0);
+		s.noteLaunch();
+		expect(settle(s, M, 1_000, SETTLE.waiting)).toBeNull();
 	});
 });
 

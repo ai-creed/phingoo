@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { readerFor } from "../../../services/attention/screen/index.js";
 import type { ScreenFrame } from "../../../services/attention/types.js";
 import {
+	loadIndex,
+	loadScreen,
+	type ScreenFixture,
+} from "./screen/load-screen.js";
+import {
 	APPROVAL,
 	below,
 	BLANK,
@@ -525,6 +530,108 @@ describe("CandidateTracker rebinding after an exit", () => {
 			generation: 4,
 		});
 		expect(h.clock.pendingTimers()).toBe(0);
+	});
+});
+
+/** What a shell shows once a command has printed `screen` under `before`. */
+function printed(
+	before: ScreenFrame,
+	screen: ScreenFrame,
+	prompt: string,
+): ScreenFrame {
+	const shown = screen.lines.join("\n").trimEnd().split("\n");
+	const lines = ["$ cat build.log", ...shown, prompt];
+	return below(before, {
+		...screen,
+		lines,
+		cursorRow: lines.length - 1,
+		cursorCol: prompt.length,
+		title: null,
+	});
+}
+
+const DIALOGS = PROVIDERS.flatMap((provider) =>
+	loadIndex(provider)
+		.filter(({ expect: { state } }) => state === "waiting" || state === "menu")
+		.map(
+			(fixture) =>
+				[fixture.name, provider, loadScreen(provider, fixture)] as const,
+		),
+);
+
+describe("CandidateTracker dialogs after an exit", () => {
+	it.each(DIALOGS)(
+		"%s printed by a shell command is no wait: %s",
+		(_, provider, dialog) => {
+			for (const prompt of ["$ ", ""]) {
+				for (const before of [EXITED[provider], BLANK]) {
+					const h = harness(provider);
+					h.paint(WORKING[provider]);
+					h.paint(EXITED[provider]);
+					h.paint(before);
+					h.paint(printed(before, dialog, prompt));
+					h.clock.advanceTo(h.clock.now() + 60_000);
+					expect(h.verdicts.map((v) => v.rule)).toEqual([
+						expect.any(String),
+						`${provider}.exited`,
+					]);
+					expect(h.clock.pendingTimers()).toBe(0);
+				}
+			}
+		},
+	);
+
+	it("the input box that Claude left does not make a printed dialog a wait", () => {
+		const left = loadIndex("claude").find((f) => f.name === "2-1-301-exited");
+		const exit = loadScreen("claude", left as ScreenFixture);
+		for (const [name, provider, dialog] of DIALOGS) {
+			if (provider !== "claude") continue;
+			const h = harness("claude");
+			h.paint(WORKING.claude);
+			h.paint(exit);
+			h.paint(printed(exit, dialog, ""));
+			h.paint(printed(BLANK, dialog, ""));
+			expect(
+				h.verdicts.map((v) => v.state),
+				name,
+			).toEqual(["working", "unknown"]);
+		}
+	});
+
+	it.each(
+		PROVIDERS.flatMap((p) => [
+			[p, "idle", IDLE[p]] as const,
+			[p, "working", WORKING[p]] as const,
+		]),
+	)(
+		"%s started again asks once its %s screen was seen",
+		(provider, state, live) => {
+			const h = harness(provider);
+			h.paint(WORKING[provider]);
+			h.paint(EXITED[provider]);
+			h.paint(BLANK);
+			expect(h.paint(live)).toMatchObject({ state, generation: 2 });
+			expect(h.paint(APPROVAL[provider])).toMatchObject({
+				state: "explicit-waiting",
+				generation: 2,
+				turn: 1,
+			});
+		},
+	);
+
+	it.each(PROVIDERS)("%s launched again may open on a dialog", (provider) => {
+		for (const before of [EXITED[provider], BLANK]) {
+			const h = harness(provider);
+			h.paint(WORKING[provider]);
+			h.paint(EXITED[provider]);
+			h.paint(before);
+			h.tracker.noteLaunch();
+			h.paint(before);
+			expect(h.paint(APPROVAL[provider])).toMatchObject({
+				state: "explicit-waiting",
+				generation: 2,
+			});
+		}
 	});
 });
 

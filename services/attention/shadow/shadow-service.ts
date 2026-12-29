@@ -164,6 +164,7 @@ export class AttentionShadowService {
 			const terminal = this.terminal(id);
 			// Typed to a running agent, it is a message and not a command.
 			if (terminal.agent?.running) return;
+			if (terminal.agent?.provider === program) terminal.agent.noteLaunch();
 			const ref = parseResumeForm(line as string);
 			if (ref) {
 				this.offer(terminal, ref);
@@ -184,6 +185,7 @@ export class AttentionShadowService {
 			if (n.reportedAt < (terminal.lastExitAt ?? terminal.createdAt)) return;
 			const { agent } = terminal;
 			if (agent && !agent.exited && agent.provider !== ref.provider) return;
+			if (agent?.provider === ref.provider) agent.noteLaunch();
 			this.offer(terminal, ref);
 		});
 	}

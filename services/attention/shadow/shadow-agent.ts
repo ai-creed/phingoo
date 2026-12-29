@@ -143,6 +143,11 @@ export class ShadowAgent {
 		return !this.exited && this.tracker.current().rule !== "none";
 	}
 
+	/** The terminal was told of an agent of this provider. */
+	noteLaunch(): void {
+		this.tracker.noteLaunch();
+	}
+
 	/** Claims `ref` for this agent; another one while it runs is a rebinding. */
 	claim(ref: ConversationRef): boolean {
 		if (this.ref?.conversationId === ref.conversationId) return false;

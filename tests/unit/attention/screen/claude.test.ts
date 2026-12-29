@@ -254,6 +254,36 @@ describe("claudeReader", () => {
 		).toEqual({ state: "exited", rule: "claude.exited" });
 	});
 
+	/** The exit screen, its input box included, with `added` printed under it. */
+	function afterExit(added: readonly string[]): ScreenFrame {
+		const lines = [...screen("2-1-301-exited").lines, ...added];
+		const cursorRow = lines.length - 1;
+		return { ...blank(100, lines.length), lines, cursorRow };
+	}
+
+	it("the box of a Claude that quit is never live, however much is printed under it", () => {
+		for (let printed = 1; printed <= 40; printed++) {
+			const output = Array.from({ length: printed }, (_, i) => `part ${i}`);
+			// A command that is still running leaves the cursor on an empty line.
+			const { state } = claudeReader.read(afterExit([...output, ""]));
+			expect(["exited", "unknown"], `${printed} lines`).toContain(state);
+		}
+	});
+
+	it.each([
+		["2-1-352-waiting-driver-forced-dialog-security", "claude.press-enter"],
+		["2-1-352-waiting-driver-forced-dialog-trust", "claude.dialog"],
+	])(
+		"a dialog under the box of a Claude that quit is read: %s",
+		(name, rule) => {
+			const dialog = compact(screen(name));
+			expect(claudeReader.read(afterExit([...dialog.lines, ""]))).toEqual({
+				state: "waiting",
+				rule,
+			});
+		},
+	);
+
 	it("a blank screen is unknown", () => {
 		expect(claudeReader.read(blank(80, 24))).toEqual({
 			state: "unknown",

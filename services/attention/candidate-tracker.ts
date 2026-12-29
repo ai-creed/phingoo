@@ -171,12 +171,18 @@ export class CandidateTracker {
 		// new stabilizer would report it as another exit.
 		if (this.exitOnScreen) {
 			this.stabilizer.observe(null, this.deps.clock.now());
+			this.stabilizer.noteLaunch();
 		} else {
 			this.stabilizer = new ScreenStabilizer(this.deps.reader.settle);
 		}
 		this.requestSample(SAMPLE_INTERVAL_MS);
 		this.schedule();
 		this.publish("unknown", "conversation.rebound", this.deps.clock.now());
+	}
+
+	/** The agent is being started again after it left. */
+	noteLaunch(): void {
+		this.stabilizer.noteLaunch();
 	}
 
 	current(): AttentionVerdict {

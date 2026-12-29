@@ -1,4 +1,4 @@
-import type { ScreenReading, SettleTimes } from "../types.js";
+import type { ScreenReading, ScreenState, SettleTimes } from "../types.js";
 
 export const UNRECOGNIZED_WITHDRAW_MS = 10_000;
 
@@ -23,8 +23,17 @@ export class ScreenStabilizer {
 	// Once a turn has finished or failed, a dialog that names no request is more
 	// likely one the user opened (to log in again, say) than the agent asking.
 	private restedSinceWork = false;
+	// Once the agent has left, a dialog is as likely one that a shell command
+	// printed, so none counts until an agent is known to be there again. A
+	// failure does not show one: Codex prints its config error and quits.
+	private agentGone = false;
 
 	constructor(private readonly settle: SettleTimes) {}
+
+	/** An agent was started, so the next dialog can be its own. */
+	noteLaunch(): void {
+		this.agentGone = false;
+	}
 
 	/** `null` means no frame could be read. */
 	observe(reading: ScreenReading | null, at: number): ScreenChange | null {
@@ -34,12 +43,7 @@ export class ScreenStabilizer {
 			this.unrecognizedSince = null;
 			return null;
 		}
-		const state =
-			reading.state !== "menu"
-				? reading.state
-				: this.restedSinceWork
-					? "unknown"
-					: "waiting";
+		const state = this.stateOf(reading);
 		if (state === "unknown") return this.observeUnrecognized(reading.rule, at);
 
 		this.unrecognizedSince = null;
@@ -61,6 +65,12 @@ export class ScreenStabilizer {
 		}
 		if (this.unrecognizedSince === null || !this.canWithdraw()) return null;
 		return this.unrecognizedSince + UNRECOGNIZED_WITHDRAW_MS;
+	}
+
+	private stateOf({ state }: ScreenReading): Exclude<ScreenState, "menu"> {
+		if (state !== "waiting" && state !== "menu") return state;
+		if (this.agentGone) return "unknown";
+		return state === "menu" && this.restedSinceWork ? "unknown" : "waiting";
 	}
 
 	private observeUnrecognized(rule: string, at: number): ScreenChange | null {
@@ -90,6 +100,8 @@ export class ScreenStabilizer {
 		this.reported = state;
 		if (state === "idle" || state === "failed") this.restedSinceWork = true;
 		if (state === "working" || state === "exited") this.restedSinceWork = false;
+		if (state === "exited") this.agentGone = true;
+		if (state === "idle" || state === "working") this.agentGone = false;
 		return { state, rule, since, at };
 	}
 }

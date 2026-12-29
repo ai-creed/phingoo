@@ -57,6 +57,11 @@ export const EXITED = {
 	claude: screen("claude", "2-1-352-exited"),
 	codex: screen("codex", "exited-0.172.0"),
 };
+/** What an agent asks before its first prompt. */
+export const TRUST = {
+	claude: screen("claude", "2-1-352-waiting-driver-forced-dialog-trust"),
+	codex: screen("codex", "trust-dialog-0.150.0"),
+};
 /** A dialog that names neither a picker nor a request. */
 export const UNNAMED_DIALOG = screen(
 	"claude",

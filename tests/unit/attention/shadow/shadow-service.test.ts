@@ -2,9 +2,18 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toLiveState } from "../../../../services/attention/shadow/candidate-mapping";
 import { AttentionShadowService } from "../../../../services/attention/shadow/shadow-service";
+import type { AttentionProvider } from "../../../../services/attention/types";
 import type { AttentionLogEvent } from "../../../../services/diagnostics/agent-attention-logger";
 import { importsOf, ROOT } from "../../helpers/source-scan";
-import { APPROVAL, EXITED, IDLE, PICKER, WORKING } from "../tracker-harness";
+import {
+	APPROVAL,
+	EXITED,
+	IDLE,
+	PICKER,
+	PROVIDERS,
+	TRUST,
+	WORKING,
+} from "../tracker-harness";
 import { ms } from "../transcript/lines";
 import {
 	drawing,
@@ -424,6 +433,60 @@ describe("AttentionShadowService bindings", () => {
 		});
 		h.exit(T1);
 		expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
+	});
+});
+
+describe("AttentionShadowService dialogs after an exit", () => {
+	/** A terminal whose agent worked, then quit. */
+	async function quit(provider: AttentionProvider) {
+		const h = shadow();
+		h.open();
+		h.publish(T1, provider);
+		await h.show(WORKING[provider]);
+		await h.show(EXITED[provider]);
+		expect(h.latest()).toMatchObject({ rule: `${provider}.exited` });
+		return h;
+	}
+	const states = (h: Shadow) => h.candidates().map((c) => c.state);
+
+	it.each(
+		PROVIDERS.flatMap((provider) => [
+			[provider, "nothing", []] as const,
+			[provider, "a shell command", ["cat build.log\n"]] as const,
+			[provider, "an alias", ["cc\n"]] as const,
+			[provider, "a line typed key by key", [...`${provider}\r`]] as const,
+			[
+				provider,
+				"the other agent's launch",
+				[provider === "claude" ? "codex\n" : "claude\n"],
+			] as const,
+		]),
+	)(
+		"%s: after %s a dialog is a wait only once an agent was seen",
+		async (provider, _, inputs) => {
+			const h = await quit(provider);
+			for (const data of inputs) h.service.noteInput(T1, data);
+			await h.show(TRUST[provider]);
+			await h.advance(20_000);
+			expect(states(h)).toEqual(["working", "unknown"]);
+			await h.show(IDLE[provider]);
+			await h.show(APPROVAL[provider]);
+			expect(states(h).slice(2)).toEqual(["idle", "explicit-waiting"]);
+		},
+	);
+
+	it.each(
+		PROVIDERS.flatMap((provider) => [
+			[provider, "a launch line", `${provider}\n`] as const,
+			[provider, "a resume line", `${RESUME[provider]}\n`] as const,
+			[provider, "a registration", null] as const,
+		]),
+	)("%s: after %s the first dialog is a wait", async (provider, _, line) => {
+		const h = await quit(provider);
+		if (line === null) h.register(T1, provider);
+		else h.service.noteInput(T1, line);
+		await h.show(TRUST[provider]);
+		expect(states(h)).toEqual(["working", "unknown", "explicit-waiting"]);
 	});
 });
 
