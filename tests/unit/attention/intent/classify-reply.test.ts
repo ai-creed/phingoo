@@ -268,6 +268,10 @@ describe("classifyReply", () => {
 		"I'm waiting for the key and token rotation.",
 		"I'm waiting for the key and `mirror` rotation.",
 		"I'm waiting for the key- and token-rotation jobs.",
+		"I'm waiting for the token and integration tests to finish.",
+		"I'm waiting for the key and test run.",
+		"I'm waiting for the key and test run to finish.",
+		"I'm waiting for the password and installation.",
 		"I'm waiting for input validation to run.",
 		"I'm waiting for a crawl that needs access.",
 		"I'm waiting for the crawl to get access.",
@@ -419,6 +423,10 @@ describe("classifyReply", () => {
 		"I'm waiting for the credentials and the connection details.",
 		"I'm waiting for the API key and the installation number.",
 		"I'm waiting for the token and the location of the bucket.",
+		"I'm waiting for the password and connection string.",
+		"I'm waiting for the API key and organization ID.",
+		"I'm waiting for the token or installation number.",
+		"I'm waiting for the password and connection string so I can start.",
 		"I'm waiting for the credentials needed to run the migration.",
 		"I'm waiting for the API key required to continue.",
 		"I'm waiting for the key mentioned above.",
@@ -1305,7 +1313,7 @@ describe("classifyReply", () => {
 			expect(classifyReply(text).rule).toMatch(/^intent\.[a-z-]+$/);
 			expect(classifyReply(text).rule).not.toContain("zebra");
 		}
-		expect(INTENT_RULES_VERSION).toBe(3);
+		expect(INTENT_RULES_VERSION).toBe(4);
 	});
 
 	it.each([

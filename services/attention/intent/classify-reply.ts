@@ -1,4 +1,4 @@
-export const INTENT_RULES_VERSION = 3;
+export const INTENT_RULES_VERSION = 4;
 
 type Verdict = { intent: "waiting" | "ready" | "unknown"; rule: string };
 
@@ -283,8 +283,10 @@ const NOUN_END = `(?= ?(?:[.,;:!?()—–]|$)| - | {1,3}${oneOf(
 	// What a key does by itself.
 	`to (?! {0,2}(?:refresh|renew|rotate|expire|load|sync|spread|propagate|reset|finish|take effect)\\b(?! ${DET}))`,
 )})`;
+/** "The key and test run" is other work, "the key and connection string" is not. */
+const AND_GIVEN = `(?:and|or) (?: {0,2}(?!_)${DET}|(?! {0,2}${OTHER_WORK}(?:${NOUN_END}| {1,3}to\\b)))`;
 /** Kept out of NOUN_END, which also decides what counts as an event below. */
-const GIVEN_END = `(?:${NOUN_END}|(?= {1,3}(?:(?:and|or) {1,3}(?!_)${DET}|(?:needed|required|necessary|mentioned|listed|described)\\b(?! {1,3}from\\b))))`;
+const GIVEN_END = `(?:${NOUN_END}|(?= {1,3}(?:${AND_GIVEN}|(?:needed|required|necessary|mentioned|listed|described)\\b(?! {1,3}from\\b))))`;
 /** But "a reply from you is optional" starts a clause of its own. */
 const USER = `(?:(?:you|your (?:side|end))\\b(?! ${FINITE})|(?:the user|a human)(?: to\\b|${NOUN_END}))`;
 const OTHERS =
