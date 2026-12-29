@@ -4,6 +4,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -11,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { corpusRoot, storeSession } from "./make-session";
 import {
@@ -19,6 +20,20 @@ import {
 	verifyCorpus,
 } from "../../../../scripts/attention-eval/lib/preserve";
 import { isInsideGitWorktree } from "../../../../services/attention/shadow/outside-git";
+
+/** Which write from now on stops halfway, as if the process had been killed. */
+let cutOffWrite = 0;
+
+vi.mock("node:fs/promises", async (original) => {
+	const real = await original<typeof import("node:fs/promises")>();
+	const writeFile = async (path: string, content: string | Buffer) => {
+		if (cutOffWrite === 0 || --cutOffWrite > 0)
+			return real.writeFile(path, content);
+		await real.writeFile(path, content.slice(0, content.length / 2));
+		throw new Error("cut off");
+	};
+	return { ...real, writeFile };
+});
 
 const SOURCE = {
 	"corpus/claude/9.9.9/s1/meta.json": '{"cli":"claude"}\n',
@@ -115,11 +130,44 @@ describe("preserveCorpus", () => {
 		expect(readFileSync(join(dest, "split.json"), "utf8")).toBe("edited");
 	});
 
-	it("completes a copy that was interrupted before the manifest", async () => {
-		write(dest, "split.json", "half");
-		await preserveCorpus({ repo, commit, dest });
-		expect((await verifyCorpus({ repo, dest })).ok).toBe(true);
-	});
+	it.each([1, 2, 3, 4, 5])(
+		"a copy cut off in write %i holds only whole files and can be redone",
+		async (nth) => {
+			cutOffWrite = nth;
+			await expect(preserveCorpus({ repo, commit, dest })).rejects.toThrow(
+				"cut off",
+			);
+			for (const [path, content] of Object.entries(SOURCE)) {
+				if (!existsSync(join(dest, path))) continue;
+				expect(
+					readFileSync(join(dest, path)).equals(Buffer.from(content)),
+					path,
+				).toBe(true);
+			}
+			expect(existsSync(join(dest, "manifest.json"))).toBe(false);
+
+			await preserveCorpus({ repo, commit, dest });
+			expect((await verifyCorpus({ repo, dest })).ok).toBe(true);
+			expect(readdirSync(dest).sort()).toEqual([
+				"corpus",
+				"heldout",
+				"manifest.json",
+				"split.json",
+			]);
+		},
+	);
+
+	it.each(["split.json", "heldout/codex/8.8.8/s2/meta.json"])(
+		"refuses, before it writes anything, to replace another %s",
+		async (path) => {
+			write(dest, path, "the user's own");
+			await expect(preserveCorpus({ repo, commit, dest })).rejects.toThrow(
+				join(dest, path),
+			);
+			expect(readFileSync(join(dest, path), "utf8")).toBe("the user's own");
+			expect(readdirSync(dest)).toEqual([path.split("/")[0]]);
+		},
+	);
 
 	it("refuses a commit with no recordings", async () => {
 		git("rm", "-rq", "benchmarks");

@@ -100,10 +100,10 @@ const replay: Command = {
 
 const history: Command = {
 	usage: [
-		"history split [--home <dir>] --file <split.json> --seed <n> [--limit 200]",
-		"history score [--home <dir>] --file <split.json> --out <dir> [--cli claude|codex] [--cache <dir>]",
-		"history label --cli claude [--home <dir>] --file <split.json> --cache <dir> [--max 40] [--side evaluation|tuning]",
-		"history errors [--home <dir>] --file <split.json> [--cli claude|codex] [--show-text]",
+		"history split [--home <dir>] --file <history-split.json> --seed <n> [--limit 200]",
+		"history score [--home <dir>] --file <history-split.json> --out <dir> [--cli claude|codex] [--cache <dir>]",
+		"history label --cli claude [--home <dir>] --file <history-split.json> --cache <dir> [--max 40] [--side evaluation|tuning]",
+		"history errors [--home <dir>] --file <history-split.json> [--cli claude|codex] [--show-text]",
 		`Note: ${FRESH_EVIDENCE_RULE}.`,
 	].join("\n  "),
 	async run([action, ...args]) {

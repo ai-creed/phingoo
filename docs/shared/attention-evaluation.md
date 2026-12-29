@@ -89,7 +89,8 @@ pnpm attention:eval preserve --repo . --dest ~/phingoo-attention-corpus --verify
 
 The recordings come from pull request 42. `--verify-only` compares the copy with commit
 `69e2e28399edb6650ecd3af0c12c247439a2614a`, so that commit must still exist in the repository: keep the pull request's
-branch, or tag the commit.
+branch, or tag the commit. A copy that was interrupted can be run again. `preserve` stops before it writes anything if a
+file it would write is there with other content.
 
 ### Replay the recordings
 
@@ -108,29 +109,31 @@ that noted none; recordings made on an overloaded host are skipped.
 ### Score saved conversations
 
 ```text
-history split [--home <dir>] --file <split.json> --seed <n> [--limit 200]
-history score [--home <dir>] --file <split.json> --out <dir> [--cli claude|codex] [--cache <dir>]
-history label --cli claude [--home <dir>] --file <split.json> --cache <dir> [--max 40] [--side evaluation|tuning]
-history errors [--home <dir>] --file <split.json> [--cli claude|codex] [--show-text]
+history split [--home <dir>] --file <history-split.json> --seed <n> [--limit 200]
+history score [--home <dir>] --file <history-split.json> --out <dir> [--cli claude|codex] [--cache <dir>]
+history label --cli claude [--home <dir>] --file <history-split.json> --cache <dir> [--max 40] \
+	[--side evaluation|tuning]
+history errors [--home <dir>] --file <history-split.json> [--cli claude|codex] [--show-text]
 ```
 
 ```sh
-pnpm attention:eval history split --file ~/phingoo-attention-corpus/split.json --seed 7
-pnpm attention:eval history score --file ~/phingoo-attention-corpus/split.json \
+pnpm attention:eval history split --file ~/phingoo-attention-corpus/history-split.json --seed 7
+pnpm attention:eval history score --file ~/phingoo-attention-corpus/history-split.json \
 	--out ~/phingoo-attention-corpus/reports/history
-pnpm attention:eval history errors --file ~/phingoo-attention-corpus/split.json
-pnpm attention:eval history label --cli claude --file ~/phingoo-attention-corpus/split.json \
+pnpm attention:eval history errors --file ~/phingoo-attention-corpus/history-split.json
+pnpm attention:eval history label --cli claude --file ~/phingoo-attention-corpus/history-split.json \
 	--cache ~/phingoo-attention-corpus/labels
-pnpm attention:eval history score --file ~/phingoo-attention-corpus/split.json \
+pnpm attention:eval history score --file ~/phingoo-attention-corpus/history-split.json \
 	--cache ~/phingoo-attention-corpus/labels --out ~/phingoo-attention-corpus/reports/history-labelled
 ```
 
-`--home` is the folder that holds `.claude` and `.codex`; it defaults to your home. `split` draws up to `--limit` recent
-terminal conversations per CLI and puts half aside for evaluation. It refuses to overwrite a split, and a split made
-under another file name after tuning is not fresh evidence. `errors` lists disagreements and a sample of agreements, on
-the **tuning** side only;
-`--show-text` needs `--cli claude` and prints reply text, so whoever reads that terminal, an agent included, gets it.
-`score` with `--cache` needs a cache that `label` has made. Do not run two `label` commands on one cache at once.
+The `split.json` in the same folder belongs to the recordings and holds none of your conversations. `--home` is the
+folder that holds `.claude` and `.codex`; it defaults to your home. `split` draws up to `--limit` recent terminal
+conversations per CLI and puts half aside for evaluation. It refuses to overwrite a split, and a split made under
+another file name after tuning is not fresh evidence. `errors` lists disagreements and a sample of agreements, on the
+**tuning** side only; `--show-text` needs `--cli claude` and prints reply text, so whoever reads that terminal, an agent
+included, gets it. `score` with `--cache` needs a cache that `label` has made. Do not run two `label` commands on one
+cache at once.
 
 ### Score a live capture
 

@@ -1,7 +1,14 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	readdir,
+	readFile,
+	rename,
+	stat,
+	writeFile,
+} from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 
@@ -149,6 +156,11 @@ export async function preserveCorpus(o: {
 		await git(o.repo, ["rev-parse", "--verify", `${o.commit}^{commit}`])
 	).trim();
 	const entries = await inventory(o.repo, sourceCommit);
+	for (const { path, blob } of entries) {
+		const target = join(o.dest, path);
+		if ((await exists(target)) && blobHash(await readFile(target)) !== blob)
+			throw new Error(`refusing to overwrite ${target}: its content differs`);
+	}
 
 	const files: CorpusManifest["files"] = [];
 	const contents = readBlobs(
@@ -159,7 +171,7 @@ export async function preserveCorpus(o: {
 		const { path, blob } = entries[files.length];
 		const target = join(o.dest, path);
 		await mkdir(dirname(target), { recursive: true });
-		await writeFile(target, content);
+		await writeWhole(target, content);
 		files.push({
 			path,
 			blob,
@@ -174,11 +186,24 @@ export async function preserveCorpus(o: {
 		files,
 	};
 	// Written last: a folder without one is an unfinished copy and can be redone.
-	await writeFile(
+	await writeWhole(
 		join(o.dest, MANIFEST),
 		`${JSON.stringify(manifest, null, "\t")}\n`,
 	);
 	return manifest;
+}
+
+/**
+ * An interrupted copy leaves no half file under a final name, where the next
+ * run would take it for the user's own. That run reuses the temporary name.
+ */
+async function writeWhole(
+	target: string,
+	content: string | Buffer,
+): Promise<void> {
+	const partial = `${target}.partial`;
+	await writeFile(partial, content);
+	await rename(partial, target);
 }
 
 function blobHash(content: Buffer): string {
