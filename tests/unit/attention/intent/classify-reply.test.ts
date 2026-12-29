@@ -85,7 +85,6 @@ describe("classifyReply", () => {
 		"Done. The dialog says “Which\n\nregion?”\n\nWhich store should I use?",
 		"Done. The dialog says “Which\n\nregion?” Which store should I use?",
 		'Done. The wizard now asks:\n- "Which\n  region?" Which store should I use?',
-		'Done. Changes:\n- The "a key works.\n- Which store should I use?\n- The b" key too.',
 		"Done. Changes:\n- The ` key works.\n- Which store should I use?\n- The ` key is tested.",
 		"Done.\n\n> The old text.\nWhich store should I use?",
 		"Done.\n\n> The old text\n- Which store should I use?",
@@ -115,26 +114,45 @@ describe("classifyReply", () => {
 		expect(intent(t)).toBe("waiting"),
 	);
 
+	// Nothing but the sense tells these from the two ends of a quotation.
 	it.each([
 		["It is from the '90s", "the users' data"],
-		["It is from the ’90s", "the users’ data"],
 		["It is from the ‘90s", "the users’ data"],
 		["I let 'em through", "the hosts' disks"],
 		["It waits 'til noon", "the users' data"],
-		["The label reads 'Can't connect!'", "the users' data"],
-		["The label reads ‘Can’t connect!’", "the users’ data"],
 		["The label reads 'Save", "the users' data"],
-		['I cut the 5" pipe', 'the 6" one'],
 		['The "old pipe is gone', 'the 5" one'],
 		['The "a key works', 'the b" key'],
-		['The label reads "Save', 'the "Load" one'],
 		['The label reads "Save', 'the Load" one'],
 		["The label reads “Save", "the 5” pipe"],
 		["A “ was missing", "the ” back"],
-		['The first mark is "“"', 'the "”" too'],
 		["The first mark is **“** now", "the **”** too"],
 		["The first mark is (“) now", "the (”) too"],
 		["The first mark “ `a` is gone", "the `b` ” too"],
+	])("marks that could be a pair leave a doubt: %s … %s", (first, second) => {
+		for (const gap of ["\n", "\n\n", "\n- "]) {
+			for (const request of [
+				"I need your approval before I can",
+				"Which store should I use? I will",
+			]) {
+				const between = `Done. ${first}.${gap}${request} move ${second}.`;
+				expect(intent(between), between).toBe("unknown");
+				const beside = `${between} I need your approval before I can go on.`;
+				expect(intent(beside), beside).toBe("waiting");
+			}
+		}
+	});
+
+	it.each([
+		["It is from the ’90s", "the users’ data"],
+		["The label reads 'Can't connect!'", "the users' data"],
+		["The label reads ‘Can’t connect!’", "the users’ data"],
+		["It can't fail", "the users' data"],
+		["It keeps the users' data", "the hosts' disks"],
+		["It keeps the users’ data", "what they don’t need"],
+		['I cut the 5" pipe', 'the 6" one'],
+		['The label reads "Save', 'the "Load" one'],
+		['The first mark is "“"', 'the "”" too'],
 		["The label reads “Save", "the ‘”’ too"],
 	])("marks that are no pair hide no request: %s … %s", (first, second) => {
 		for (const gap of ["\n", "\n\n"]) {
@@ -161,11 +179,85 @@ describe("classifyReply", () => {
 	it.each([
 		'Done. The field says "I need your\napproval" when empty.',
 		"Done. The field says 'I need your\napproval' when empty.",
-		"Done. The dialog says 'It can't be undone.\nWhich store should I use?' on start.",
+		'Done. Changes:\n- The "a key works.\n- Which store should I use?\n- The b" key too.',
 		"Done. The prompt now reads “Which port should I use?\nPlease choose 1 or 2”.",
 	])("a quotation in doubt is left to the agent: %s", (t) =>
 		expect(intent(t)).not.toBe("ready"),
 	);
+
+	it.each([1, 4, 20, 21, 22, 30])(
+		"what a quotation over two lines asks is not asked at any length: %i sentences",
+		(count) => {
+			const filler = "The schema is ready. ".repeat(count);
+			const asked = "Which database should the migration target?";
+			for (const [open, close] of ['""', "“”", "''", "‘’"]) {
+				const reply = `Done. The old prompt read ${open}… ${filler}\n${asked}${close}`;
+				expect(intent(reply), open).toBe("ready");
+			}
+		},
+	);
+
+	describe("a quotation over a line break", () => {
+		const NEEDS = "I need your approval before I can go on.";
+		const ASKS = "Which database should it target?";
+		const OPENINGS = [
+			"The schema",
+			"…the schema",
+			"... the schema",
+			"[…] the schema",
+			" The schema",
+			"3 schemas",
+			"- The schema",
+			"/plan",
+			"$ npm test",
+			"**The schema**",
+			"(The schema)",
+			"`plan`",
+			"→ the schema",
+		];
+		const ENDINGS = [
+			"",
+			" ",
+			" The default is Postgres",
+			" The default is 42",
+			" The default is `pg`",
+			" The default is **set**.",
+			" (the default)",
+			" The rest is one of the databases",
+		];
+
+		it.each([
+			["straight", '"', '"'],
+			["curly", "“", "”"],
+			["single", "'", "'"],
+			["curly single", "‘", "’"],
+		])(
+			"asks nothing in %s marks, and hides nothing beside it",
+			(_, open, close) => {
+				const long = "is set. ".repeat(80);
+				for (const opening of OPENINGS) {
+					for (const ending of ENDINGS) {
+						for (const gap of [" is set.\n", " is set.\n\n", `${long}\n`]) {
+							const quoted = `${open}${opening}${gap}${NEEDS}${ending}${close}`;
+							const at = `${opening}${gap.slice(-9)}…${ending}`;
+							for (const reply of [
+								`Done. It read ${quoted}`,
+								`Done. It read ${quoted} until now.`,
+							]) {
+								expect(intent(reply), at).not.toBe("waiting");
+							}
+							for (const reply of [
+								`Done. It read ${quoted} until now. ${ASKS}`,
+								`${NEEDS} It read ${quoted} until now.`,
+							]) {
+								expect(intent(reply), at).toBe("waiting");
+							}
+						}
+					}
+				}
+			},
+		);
+	});
 
 	describe("a quotation longer than its marks are matched over loosely", () => {
 		const LONG = "The report lists every file of the run. ".repeat(20);
@@ -333,6 +425,7 @@ describe("classifyReply", () => {
 			['reads "Save"', 'the "Load'],
 			["reads “Save", "the “Load” one"],
 			["reads ”Save", "the Load“ one"],
+			['The mark is "“"', 'the "”" too'],
 		];
 		// No different from a quotation in anything but its sense.
 		const SINGLE_LIKE_A_PAIR: [string, string][] = [
@@ -349,7 +442,6 @@ describe("classifyReply", () => {
 			['The "old pipe', 'the 5"'],
 			["reads “Save", "the 5”"],
 			["A “ was missing", "the ” back"],
-			['The mark is "“"', 'the "”" too'],
 			["The mark is **“** now", "the **”** too"],
 			["The mark is (“) now", "the (”) too"],
 		];
@@ -1787,7 +1879,7 @@ describe("classifyReply", () => {
 			expect(classifyReply(text).rule).toMatch(/^intent\.[a-z-]+$/);
 			expect(classifyReply(text).rule).not.toContain("zebra");
 		}
-		expect(INTENT_RULES_VERSION).toBe(7);
+		expect(INTENT_RULES_VERSION).toBe(8);
 	});
 
 	it.each([

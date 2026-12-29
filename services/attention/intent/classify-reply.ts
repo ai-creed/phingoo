@@ -1,4 +1,4 @@
-export const INTENT_RULES_VERSION = 7;
+export const INTENT_RULES_VERSION = 8;
 
 type Verdict = { intent: "waiting" | "ready" | "unknown"; rule: string };
 
@@ -113,8 +113,8 @@ const SINGLE_QUOTATION = new RegExp(
 );
 
 /** Each block's text without inline code and long or wrapped curly quotations. */
-function unquoted(blocks: Block[]): string[] {
-	return blocks
+function unquoted(blocks: Block[], doubt: Doubt): string[] {
+	const text = blocks
 		.map(({ lines, removed }) =>
 			removed
 				? REMOVED
@@ -125,8 +125,11 @@ function unquoted(blocks: Block[]): string[] {
 			quoted.length > LOOSE_LIMIT + 2 || /[\n\f]/.test(quoted)
 				? masked(quoted)
 				: quoted,
-		)
-		.split(PARAGRAPH);
+		);
+	const isWide = (quoted: string) =>
+		!quoted.includes(REMOVED) &&
+		(quoted.includes(PARAGRAPH) || NEW_ITEM.test(quoted));
+	return withoutDoubtful(text, doubt, isWide).split(PARAGRAPH);
 }
 
 /** Long quotations whose marks may as well be two strays. */
@@ -159,7 +162,7 @@ const longQuotation = (
 					"gu",
 				),
 	opens: new RegExp(
-		`(?<![^\\s([{*_—–-])${open}(?=[*_([…]{0,3}${first}| ${QUOTE})`,
+		`(?<![^\\s([{*_—–-])${open}(?=(?:(?:…|\\.{3}|\\[…\\]) ?)?[*_([]{0,3}${first}| ${QUOTE})`,
 		"uy",
 	),
 	closes: new RegExp(
@@ -250,30 +253,56 @@ function possiblePairs(text: string, { open, close, marks }: Marks): Pair[] {
 	return starts.length === 0 ? pairs : [];
 }
 
-/** Takes out the quotations too long for the loose patterns. */
-function withoutLongQuotations(text: string, doubt: Doubt): string {
+function without(
+	pairs: Pair[],
+	text: string,
+	hidden: (quoted: string) => string = masked,
+): string {
+	const kept: string[] = [];
+	let from = 0;
+	for (const { start, end } of pairs) {
+		kept.push(text.slice(from, start), hidden(text.slice(start, end)));
+		from = end;
+	}
+	return kept.join("") + text.slice(from);
+}
+
+/** Notes the pairs in doubt, those that `counts` says, and may take them out. */
+function withoutDoubtful(
+	text: string,
+	doubt: Doubt,
+	counts: (quoted: string) => boolean = () => true,
+): string {
 	let rest = text;
-	const long = <K extends Marks>(kind: K, find: (t: string, k: K) => Pair[]) =>
-		// Not the end of the search: the next kind can have a lower limit.
-		rest.length <= kind.limit
-			? []
-			: find(rest, kind).filter((p) => p.end - p.start - 2 > kind.limit);
-	const takeOut = (pairs: Pair[]) => {
-		const kept: string[] = [];
-		let from = 0;
-		for (const { start, end } of pairs) {
-			kept.push(rest.slice(from, start), masked(rest.slice(start, end)));
-			from = end;
-		}
-		rest = kept.join("") + rest.slice(from);
-	};
-	for (const kind of LONG_QUOTATIONS) takeOut(long(kind, surePairs));
+	// The same without what stands in other marks: there a mark is a quoted one.
+	let bare = text;
 	for (const kind of [...LONG_QUOTATIONS, CURLY_MARKS]) {
-		const pairs = long(kind, possiblePairs);
-		doubt.found ||= pairs.length > 0;
-		if (doubt.hide) takeOut(pairs);
+		const doubtful: Pair[] = [];
+		const others: Pair[] = [];
+		for (const pair of possiblePairs(bare, kind)) {
+			const isDoubtful = counts(bare.slice(pair.start, pair.end));
+			(isDoubtful ? doubtful : others).push(pair);
+		}
+		bare = without(others, bare, (quoted) => quoted.replace(/\S/g, "_"));
+		doubt.found ||= doubtful.length > 0;
+		if (!doubt.hide) continue;
+		rest = without(doubtful, rest);
+		bare = without(doubtful, bare);
 	}
 	return rest;
+}
+
+/** Takes out the quotations that the loose patterns cannot judge. */
+function withoutLongQuotations(text: string, doubt: Doubt): string {
+	let rest = text;
+	for (const kind of LONG_QUOTATIONS) {
+		const pairs = surePairs(rest, kind).filter(
+			({ start, end }) =>
+				end - start - 2 > kind.limit || rest.slice(start, end).includes("\n"),
+		);
+		rest = without(pairs, rest);
+	}
+	return withoutDoubtful(rest, doubt);
 }
 
 function stripInlineCode(text: string): string {
@@ -960,7 +989,7 @@ export function classifyReply(text: string): Verdict {
 }
 
 function judge(blocks: Block[], doubt: Doubt): Verdict {
-	const texts = unquoted(blocks);
+	const texts = unquoted(blocks, doubt);
 
 	const paragraphs: Sentence[][] = [];
 	let english = false;

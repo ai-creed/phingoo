@@ -336,14 +336,12 @@ tools removed. The files of live captures and recordings are never sent.
 - **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
   not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form
   next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too.
-- **Some quotes count as the reply's own words.** One that goes on over a line break and is no longer than 500 characters
-  (200 in single marks), or spans blank lines or list items: in curly double marks if it begins with a symbol and a space
-  (`- `, `? `) or with another quotation mark, ends in a straight mark or a digit (it could be inches), or holds a code
-  block, a block quote, a table or another curly double mark; in other marks if it spans blank lines or list items, ends
-  in a digit or does not end a sentence, and in single marks also if it holds an apostrophe. A longer one: if a mark of
-  its kind is left over in its paragraph, such as an inch mark or the one in `the users' data`.
-- **Two stray marks can count as a quote.** What stands between them is then ignored, or where they are more than 500
-  characters apart (200 for single marks) a request there reads `unknown`.
+- **Some quotes count as the reply's own words.** One that goes on over a line break or is long, if a mark of its kind is
+  left over beside it, such as an inch mark or the one in `the users' data`: in its paragraph or, for a quote over blank
+  lines or list items, anywhere in the reply. Also one that holds a code block, a block quote or a table.
+- **Two stray marks can count as a quote.** A request between two marks that could be its two ends, such as `the '90s`
+  and `the users' data`, reads `unknown`. If they look like a quotation in every respect, what stands between them is
+  ignored.
 - **Codex** sessions registered with `codex resume --last` have no conversation ID, so their replies are not read.
 
 ## Fresh evidence decides
