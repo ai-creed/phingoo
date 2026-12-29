@@ -14,6 +14,7 @@ import {
 	below,
 	BLANK,
 	CANCELLED,
+	type DrawnFrame,
 	EXITED,
 	FAILED,
 	harness,
@@ -714,12 +715,13 @@ describe("CandidateTracker exits that come together with a shell's output", () =
 		lines.join("\n").trimEnd().split("\n");
 
 	/** The last rows of everything printed so far, on a terminal of one size. */
-	function view(lines: readonly string[], cursor?: ScreenFrame): ScreenFrame {
+	function view(lines: readonly string[], cursor?: ScreenFrame): DrawnFrame {
 		const top = Math.max(0, lines.length - ROWS);
 		const last = lines.length - 1;
 		const own = cursor ? textOf(cursor).length - 1 - cursor.cursorRow : 0;
 		return {
 			...BLANK,
+			top,
 			cols: 100,
 			rows: ROWS,
 			lines: lines.slice(top),
@@ -802,16 +804,26 @@ describe("CandidateTracker exits that come together with a shell's output", () =
 	it.each(PROVIDERS)(
 		"%s has left when an old exit line scrolls away as the new one comes",
 		(provider) => {
-			// The line below is the same each time: a prompt of two lines.
-			const exit = [EXIT_LINE[provider], "~/work on main", "› resume it"];
 			const live = textOf(IDLE[provider]);
-			for (const output of [40, 45, 50]) {
-				const h = harness(provider);
-				h.paint(view([...exit, ...live], IDLE[provider]));
-				const more = Array.from({ length: output }, (_, i) => `file ${i}`);
-				const left = [...exit, ...live, ...exit, ...more];
-				expect(left.length).toBeGreaterThan(ROWS);
-				expect(h.paint(view(left)).rule).toBe(`${provider}.exited`);
+			const dialog = ["$ cat b", ...textOf(APPROVAL[provider]), ""];
+			for (const header of [0, 1, 2, 4]) {
+				// The lines below are the same each time: a prompt of several lines.
+				const prompt = Array.from({ length: header }, (_, i) => `~/work ${i}`);
+				const exit = [EXIT_LINE[provider], ...prompt];
+				const old = [...exit, "$ resume it", ...live];
+				for (const command of ["$ cat listing", "$ resume it"]) {
+					// The new line ends up on every row, the old one's included.
+					for (let output = 0; output < ROWS - exit.length; output++) {
+						const h = harness(provider);
+						h.paint(view(old, IDLE[provider]));
+						const more = Array.from({ length: output }, (_, i) => `file ${i}`);
+						const left = [...old, ...exit, command, ...more];
+						const at = `${header} lines, ${command}, ${output} rows`;
+						expect(h.paint(view(left)).rule, at).toBe(`${provider}.exited`);
+						h.paint(view([...left, ...dialog]));
+						expect(h.verdicts, at).toHaveLength(2);
+					}
+				}
 			}
 		},
 	);
@@ -884,16 +896,9 @@ describe("CandidateTracker exits that come together with a shell's output", () =
 				];
 				const live = [...old, ...textOf(IDLE[provider])];
 				h.paint(view(live, IDLE[provider]));
-				const unread = view([...old, "", "redrawing"]);
-				h.paint(unread);
-				// A smaller terminal breaks its command's line in two.
-				const broken = [EXIT_LINE[provider], "$ resume", " it", ...old];
-				h.paint({ ...view(broken), rows: 40 });
-				h.paint({ ...unread, rows: 50 });
-				// A line above it breaks elsewhere, and the old line is far up.
+				h.paint(view([...old, "", "redrawing"]));
 				const redrawn = Array.from({ length: 20 }, () => "redrawing");
-				h.paint({ ...view(["~/work", ...old, ...redrawn]), cols: 90 });
-				h.paint({ ...view(["~/wo", "rk", ...old, ...redrawn]), cols: 4 });
+				h.paint(view([...old, ...redrawn]));
 				expect(h.verdicts.map((v) => v.generation)).toEqual([1]);
 			}
 		},

@@ -2324,6 +2324,24 @@ describe("AttentionShadowService safety", () => {
 		for (const spy of spies) expect(spy).not.toHaveBeenCalled();
 	});
 
+	it("leaves no mark on a terminal it no longer watches", async () => {
+		const ENDS: [string, (h: Shadow) => void][] = [
+			["the agent", (h) => h.publish(T1, null, { agentDetected: false })],
+			["the terminal", (h) => h.exit()],
+			["the shadow", (h) => h.service.dispose()],
+		];
+		for (const [name, end] of ENDS) {
+			const h = await running();
+			const mirror = h.mirrors.get(T1) as unknown as {
+				term: { markers: readonly unknown[] };
+			};
+			await h.show(below(EXITED.claude, IDLE.claude));
+			expect(mirror.term.markers.length, name).toBeGreaterThan(0);
+			end(h);
+			expect(mirror.term.markers.length, name).toBe(0);
+		}
+	});
+
 	it("after dispose nothing is recorded and no timer is left", async () => {
 		const h = await running();
 		await h.show(WORKING.claude);

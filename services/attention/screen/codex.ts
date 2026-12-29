@@ -1,8 +1,8 @@
 import type { ScreenFrame, ScreenReader, ScreenReading } from "../types.js";
 import {
+	exitLinesOn,
 	lastContentRow,
-	lastExitRow,
-	readBelowExit,
+	readBelowExits,
 	reading,
 	UNKNOWN,
 } from "./lines.js";
@@ -174,9 +174,9 @@ function readDialog(
 }
 
 function readCodexScreen(frame: ScreenFrame): ScreenReading {
-	const exit = lastExitRow(frame, (line) => EXIT_LINE.test(line));
-	if (exit < 0) return readLiveScreen(frame);
-	return readBelowExit(frame, exit, "codex.exited", (below) => {
+	const exits = exitLinesOn(frame, (line) => EXIT_LINE.test(line));
+	if (exits.length === 0) return readLiveScreen(frame);
+	return readBelowExits(frame, exits, "codex.exited", (below) => {
 		const found = readLiveScreen(below);
 		// Where a shell leaves the cursor below what it prints. No recorded Codex
 		// has it there, but another version could, so it decides only here.

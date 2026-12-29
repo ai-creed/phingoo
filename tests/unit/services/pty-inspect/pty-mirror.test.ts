@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PtyMirror } from "../../../../services/pty-inspect/pty-mirror";
+import { serializePage } from "../../../../services/pty-inspect/pty-serializer";
 
 function writeAll(m: PtyMirror, data: string): Promise<void> {
 	m.write(data);
@@ -169,6 +170,75 @@ describe("PtyMirror trim + dirty tracking", () => {
 		expect(stampedAbs.length).toBeGreaterThan(0);
 		m.dispose();
 	}, 30_000);
+});
+
+describe("PtyMirror marks", () => {
+	it("follow their line as it scrolls, is wrapped anew or goes away", async () => {
+		const m = new PtyMirror({ cols: 20, rows: 5 });
+		await writeAll(m, "a\r\nb\r\nc\r\nd\r\ne");
+		const [first, third] = [m.markRow(0), m.markRow(2)];
+		expect([first?.row(), third?.row()]).toEqual([0, 2]);
+		expect(m.markRow(-1)).toBeNull();
+		await writeAll(m, "\r\nf\r\ng");
+		expect([first?.row(), third?.row()]).toEqual([-2, 0]);
+		expect(m.markRow(-1)?.row()).toBe(-1);
+		await writeAll(m, "\x1b[?1049h");
+		expect([third?.row(), m.markRow(0)]).toEqual([null, null]);
+		await writeAll(m, "\x1b[?1049l");
+		expect(third?.row()).toBe(0);
+		await writeAll(m, "\x1b[2J");
+		expect(third?.row()).toBeNull();
+		const last = m.markRow(4);
+		await writeAll(m, "\x1bc");
+		expect(last?.row()).toBeNull();
+		const dropped = m.markRow(1);
+		dropped?.drop();
+		expect(dropped?.row()).toBeNull();
+		m.dispose();
+		expect(m.markRow(0)).toBeNull();
+	});
+
+	it("change nothing that the mirror shows or counts", async () => {
+		const plain = new PtyMirror({ cols: 30, rows: 6 });
+		const marked = new PtyMirror({ cols: 30, rows: 6 });
+		const steps: (string | [number, number])[] = [
+			"one\r\n\x1b[31mtwo\x1b[0m\r\n" + "long ".repeat(12),
+			"\r\nmore".repeat(20),
+			[14, 9],
+			"\x1b[1;4r\x1b[4;1H\nin\nbetween\x1b[r\x1b[9;1H",
+			"\x1b[?1049hfull\x1b[2J",
+			[40, 4],
+			"\x1b[?1049l\r\nback",
+			"\x1b[2J\x1b[Hclean",
+			"\r\nrow".repeat(10_020),
+			"\x1b[3J",
+			"\x1b]0;title\x07\x1bcnew",
+		];
+		const seen = (m: PtyMirror) => ({
+			page: serializePage(m, { cursor: null, tail: 40 }),
+			lines: Array.from({ length: 40 }, (_, i) => m.snapshotLineText(i)),
+			counts: [m.epoch, m.watermark, m.trimmedBefore, m.absoluteTop()],
+			held: [m.rowsHeld, m.buffer.length, m.buffer.baseY, m.buffer.cursorY],
+			stamps: [...m.takeStamps()],
+			look: [m.cols, m.rows, m.altScreen, m.title],
+		});
+		for (const step of steps) {
+			for (const m of [plain, marked]) {
+				if (typeof step === "string") await writeAll(m, step);
+				else m.resize(...step);
+				if (m === marked) {
+					for (let row = -2; row < m.rows; row++) {
+						const mark = m.markRow(row);
+						if (row % 2) mark?.drop();
+					}
+				}
+			}
+			expect(marked.tick()).toBe(plain.tick());
+			expect(seen(marked)).toEqual(seen(plain));
+		}
+		plain.dispose();
+		marked.dispose();
+	});
 });
 
 describe("PtyMirror title", () => {

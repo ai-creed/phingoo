@@ -1,8 +1,8 @@
 import type { ScreenFrame, ScreenReader, ScreenReading } from "../types.js";
 import {
+	exitLinesOn,
 	lastContentRow,
-	lastExitRow,
-	readBelowExit,
+	readBelowExits,
 	reading,
 	UNKNOWN,
 } from "./lines.js";
@@ -443,19 +443,19 @@ const hasCursor = (frame: ScreenFrame) =>
  */
 function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 	const isHint = (line: string) => RESUME_HINT.test(line);
-	if (lastExitRow(frame, isHint) < 0) return readLiveScreen(frame);
+	if (exitLinesOn(frame, isHint).length === 0) return readLiveScreen(frame);
 	const box = findInputBox(
 		frame.lines,
 		lastContentRow(frame),
 		hasCursor(frame) ? frame.cursorRow : null,
 	);
 	// Inside the box it is part of the user's draft.
-	const exit = lastExitRow(
+	const exits = exitLinesOn(
 		frame,
 		(line, row) => isHint(line) && (row < box.prompt || row > box.bottom),
 	);
-	if (exit < 0) return readLiveScreen(frame);
-	return readBelowExit(frame, exit, "claude.exited", (below) => {
+	if (exits.length === 0) return readLiveScreen(frame);
+	return readBelowExits(frame, exits, "claude.exited", (below) => {
 		const found = readLiveScreen(below);
 		// A shell leaves its cursor below what it prints, too.
 		return found.rule === "claude.press-enter"

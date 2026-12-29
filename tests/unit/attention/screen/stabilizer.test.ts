@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { claudeReader } from "../../../../services/attention/screen/claude.js";
+import { ExitLines } from "../../../../services/attention/screen/exit-lines.js";
 import {
 	ScreenStabilizer,
 	UNRECOGNIZED_WITHDRAW_MS,
@@ -29,8 +30,15 @@ const F = r("failed");
 const U = r("unknown");
 const EXITED = r("exited");
 
+/** No reading here has an exit line. */
+const noExits = () =>
+	new ExitLines({
+		isLasting: () => true,
+		mark: () => null,
+	});
+
 function stabilizer(): ScreenStabilizer {
-	return new ScreenStabilizer(SETTLE);
+	return new ScreenStabilizer(SETTLE, noExits());
 }
 
 /** Holds `reading` from `at` for its settle time and returns the change. */
@@ -85,7 +93,7 @@ describe("ScreenStabilizer settling", () => {
 	});
 
 	it("settles at once when the settle time is 0", () => {
-		const s = new ScreenStabilizer(claudeReader.settle);
+		const s = new ScreenStabilizer(claudeReader.settle, noExits());
 		expect(s.observe(W, 7)).toEqual({
 			state: "working",
 			rule: "working",

@@ -1,6 +1,29 @@
 import { Terminal } from "@xterm/headless";
 import { TERMINAL_SCROLLBACK_ROWS } from "../../shared/constants/terminal-geometry.js";
 
+/** One line of the normal screen, followed as it scrolls or is wrapped anew. */
+export type RowMark = {
+	/** The row of the screen it is on now, negative above it; null once it is gone. */
+	row(): number | null;
+	drop(): void;
+};
+
+/** Null on the alternate screen and for a row that is not there. */
+export function markRow(term: Terminal, row: number): RowMark | null {
+	const { active } = term.buffer;
+	if (active.type === "alternate" || active.baseY + row < 0) return null;
+	const marker = term.registerMarker(row - active.cursorY);
+	if (!marker) return null;
+	return {
+		// A reset (RIS) replaces the buffer and leaves its markers as they were.
+		row: () =>
+			term.markers.includes(marker)
+				? marker.line - term.buffer.active.baseY
+				: null,
+		drop: () => marker.dispose(),
+	};
+}
+
 // Headless mirror of one PTY byte stream. Spec §§1.3/2 (2026-07-17 child):
 // - allowProposedApi is required: the headless parser/buffer getters throw
 //   without it, and the serializer reads both.
@@ -90,6 +113,11 @@ export class PtyMirror {
 	get rowsHeld(): number {
 		const { normal, alternate } = this.term.buffer;
 		return normal.length + (this.altScreenActive ? alternate.length : 0);
+	}
+
+	/** Follows a line without changing anything that the mirror shows or counts. */
+	markRow(row: number): RowMark | null {
+		return this.disposed ? null : markRow(this.term, row);
 	}
 
 	onEpochBump(cb: () => void): () => void {

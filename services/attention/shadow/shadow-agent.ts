@@ -7,7 +7,13 @@ import {
 import type { ConversationBindings } from "../conversation/bindings.js";
 import { readTurnReply } from "../conversation/read-turn-reply.js";
 import type { ConversationRef } from "../conversation/resume-form.js";
-import { frameFromMirror, type MirrorView } from "../screen/frame.js";
+import { ExitLines } from "../screen/exit-lines.js";
+import {
+	frameFromMirror,
+	linesOfMirror,
+	type MarkedMirror,
+	type MirrorView,
+} from "../screen/frame.js";
 import { readerFor } from "../screen/index.js";
 import type { ReplyEvidence } from "../transcript/select-reply.js";
 import type {
@@ -23,7 +29,8 @@ const LATE_WAKE_MS = 1_000;
 const RANDOM_MIN_MS = 5 * 60 * 1000;
 const RANDOM_SPAN_MS = 10 * 60 * 1000;
 
-export type ShadowMirror = MirrorView & { drained(): Promise<void> };
+export type ShadowMirror = MirrorView &
+	MarkedMirror & { drained(): Promise<void> };
 
 export type ShadowContext = {
 	home: string;
@@ -61,6 +68,7 @@ export class ShadowAgent {
 	running = false;
 	readonly provider: AttentionProvider;
 	private readonly tracker: CandidateTracker;
+	private readonly exits: ExitLines;
 	private readonly lookups: StatusCallLookups;
 	private disposed = false;
 	private generation: number;
@@ -89,12 +97,15 @@ export class ShadowAgent {
 			context.usedCalls,
 		);
 		this.nextRandomAt = context.clock.now() + this.randomInterval();
+		const mirrorOf = () => context.mirrorOf(identity.terminalSessionId);
+		this.exits = new ExitLines(linesOfMirror(mirrorOf));
 		this.tracker = new CandidateTracker({
 			reader: readerFor(identity.provider),
 			readFrame: () => {
-				const mirror = context.mirrorOf(identity.terminalSessionId);
+				const mirror = mirrorOf();
 				return mirror ? frameFromMirror(mirror) : null;
 			},
+			exits: this.exits,
 			clock: context.clock,
 			startedAt: identity.startedAt,
 			generation: identity.generation,
@@ -243,6 +254,7 @@ export class ShadowAgent {
 	dispose(): void {
 		this.disposed = true;
 		this.tracker.dispose();
+		this.exits.drop();
 		this.unclaim();
 		this.lookups.cancel();
 	}

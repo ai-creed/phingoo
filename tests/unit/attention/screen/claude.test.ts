@@ -182,7 +182,7 @@ describe("claudeReader", () => {
 
 		const found = claudeReader.read({ ...frame, cols: at });
 		expect(found.state).toBe("exited");
-		expect(found.exit?.upTo).toBe(lines.join("\n"));
+		expect(found.exit?.rows).toEqual([0]);
 	});
 
 	it("a pasted exit text is not an exit when the box's closing rule is cut off", () => {

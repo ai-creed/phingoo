@@ -1,9 +1,14 @@
 import { Terminal } from "@xterm/headless";
 
 import { CandidateTracker } from "../../../services/attention/candidate-tracker.js";
-import { frameFromMirror } from "../../../services/attention/screen/frame.js";
+import { ExitLines } from "../../../services/attention/screen/exit-lines.js";
+import {
+	frameFromMirror,
+	linesOfMirror,
+} from "../../../services/attention/screen/frame.js";
 import { readerFor } from "../../../services/attention/screen/index.js";
 import type { AttentionVerdict } from "../../../services/attention/types.js";
+import { markRow } from "../../../services/pty-inspect/pty-mirror.js";
 import { TERMINAL_SCROLLBACK_ROWS } from "../../../shared/constants/terminal-geometry.js";
 import type { RecordedSession } from "./corpus.js";
 import type { Capability } from "./score.js";
@@ -93,6 +98,7 @@ export async function replaySession(
 		get title() {
 			return title;
 		},
+		markRow: (row: number) => markRow(term, row),
 	};
 	// Awaiting the write callback per chunk is about 800 times slower. The
 	// synchronous write is internal to xterm, hence the awaited path beside it.
@@ -108,6 +114,7 @@ export async function replaySession(
 	const tracker = new CandidateTracker({
 		reader: readerFor(s.provider),
 		readFrame: () => frameFromMirror(mirror),
+		exits: new ExitLines(linesOfMirror(() => mirror)),
 		clock,
 		startedAt: 0,
 		readReply: async () => {

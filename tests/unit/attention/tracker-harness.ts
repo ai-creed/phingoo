@@ -5,6 +5,7 @@ import {
 	type SampleInfo,
 	type TurnWindow,
 } from "../../../services/attention/candidate-tracker.js";
+import { ExitLines } from "../../../services/attention/screen/exit-lines.js";
 import { readerFor } from "../../../services/attention/screen/index.js";
 import type { ReplyEvidence } from "../../../services/attention/transcript/select-reply.js";
 import type {
@@ -88,6 +89,22 @@ export function below(before: ScreenFrame, next: ScreenFrame): ScreenFrame {
 	};
 }
 
+/** A drawn screen; `top` is how many lines have scrolled away above it. */
+export type DrawnFrame = ScreenFrame & { top?: number };
+
+/** The lines of drawn screens, each known by its place among all lines printed. */
+function drawnLines(shown: () => DrawnFrame | null): ExitLines {
+	const top = () => shown()?.top ?? 0;
+	return new ExitLines({
+		isLasting: () => shown()?.altScreen === false,
+		mark: (row) => {
+			const place = top() + row;
+			if (place < 0) return null;
+			return { row: () => place - top(), drop: () => {} };
+		},
+	});
+}
+
 export function harness(
 	provider: AttentionProvider,
 	startedAt: number = 0,
@@ -96,7 +113,7 @@ export function harness(
 	const clock = virtualClock(startedAt);
 	const verdicts: AttentionVerdict[] = [];
 	const samples: SampleInfo[] = [];
-	let frame: ScreenFrame | null = BLANK;
+	let frame: DrawnFrame | null = BLANK;
 	const hooks: {
 		onSample?: () => void;
 		onVerdict?: (v: AttentionVerdict) => void;
@@ -119,6 +136,7 @@ export function harness(
 			hooks.onReadFrame?.();
 			return frame;
 		},
+		exits: drawnLines(() => frame),
 		clock,
 		startedAt,
 		generation,
@@ -136,11 +154,11 @@ export function harness(
 			hooks.onSample?.();
 		},
 	});
-	const show = (next: ScreenFrame | null) => {
+	const show = (next: DrawnFrame | null) => {
 		frame = next;
 	};
 	/** Paints `next`, announces it and lets it settle. */
-	const paint = (next: ScreenFrame) => {
+	const paint = (next: DrawnFrame) => {
 		show(next);
 		tracker.noteOutput();
 		clock.advanceTo(clock.now() + 1_000);

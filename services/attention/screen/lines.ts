@@ -22,19 +22,25 @@ export function isAgents({ state, rule, shellLike }: ScreenReading): boolean {
 /** No line that a CLI prints as it quits is longer. */
 const EXIT_LINE_LENGTH = 240;
 
+export type ExitRows = { first: number; last: number };
+
 /**
- * The row on which the lowest exit line ends, or -1. `isExit` gets the text and
- * its first row. In a narrow pane the terminal breaks the line at any character,
- * so a full row is read together with the rows below it.
+ * The exit lines on the screen, from the top. `isExit` gets the text and its first
+ * row. In a narrow pane the terminal breaks the line at any character, so a full
+ * row is read together with the rows below it.
  */
-export function lastExitRow(
+export function exitLinesOn(
 	{ lines, cols }: ScreenFrame,
 	isExit: (line: string, row: number) => boolean,
-): number {
+): ExitRows[] {
+	const found: ExitRows[] = [];
 	for (let row = lines.length - 1; row >= 0; row--) {
 		let line = lines[row];
 		for (let end = row; ; ) {
-			if (isExit(line, row)) return end;
+			if (isExit(line, row)) {
+				found.unshift({ first: row, last: end });
+				break;
+			}
 			// A space in the last column is not in the row's text.
 			const goesOn = lines[end].length >= cols - 1;
 			if (!goesOn || line.length > EXIT_LINE_LENGTH) break;
@@ -42,27 +48,26 @@ export function lastExitRow(
 			line = line.padEnd(cols * (end - row)) + lines[end];
 		}
 	}
-	return -1;
+	return found;
 }
 
 /** How far up the CLI's last words still say that it quit, seen for the first time. */
 const NEAR_ROWS = 12;
 
 /**
- * Reads a screen on which `last` is the last row that a CLI printed as it quit.
- * Only what stands below is read: an agent there was started after it.
+ * Reads a screen that shows `exits`, the lines that a CLI prints as it quits. Only
+ * what stands below the last one is read: an agent there was started after it.
  */
-export function readBelowExit(
+export function readBelowExits(
 	frame: ScreenFrame,
-	last: number,
+	exits: readonly ExitRows[],
 	rule: string,
 	read: (frame: ScreenFrame) => ScreenReading,
 ): ScreenReading {
+	const last = exits[exits.length - 1]?.last ?? -1;
 	const lines = frame.lines.map((line, i) => (i <= last ? "" : line));
 	const otherwise = read({ ...frame, lines });
-	const next = lines.find((line) => line.trim() !== "") ?? "";
-	const upTo = [...frame.lines.slice(0, last + 1), next].join("\n");
-	const exit = { rule, upTo, otherwise };
+	const exit = { rule, rows: exits.map(({ first }) => first), otherwise };
 	const isNear = lastContentRow(frame) - last < NEAR_ROWS;
 	return isNear && !isAgents(otherwise)
 		? { ...reading("exited", rule), exit }

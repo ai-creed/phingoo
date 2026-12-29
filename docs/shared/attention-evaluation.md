@@ -258,9 +258,12 @@ removed. The files of live captures and recordings are never sent.
   Question text is never kept in a verdict.
 - An exit is the CLI's closing line, and only what stands below the last one on the screen is read. An exit line that was
   not there with the agent ends it, however much output has followed. One that was there already is an earlier agent's
-  and says nothing. On a screen seen for the first time, or after a resize, the line counts if it is among the last 12
-  rows and nothing below it is an agent's own. Prompt marks, status lines and half an input box are not: a shell can
-  print them. A dialog below it counts if the cursor is not where a shell leaves it (Codex: column 0).
+  and says nothing. The terminal itself is asked which line it is, since all exit lines of a conversation read the same:
+  they are followed as they scroll, wrap or are cleared. Where no agent was seen yet, the line counts if it is among the
+  last 12 rows and nothing below it is an agent's own. Prompt marks, status lines and half an input box are not: a shell
+  can print them. A dialog below it counts if the cursor is not where a shell leaves it (Codex: column 0).
+- The alternate screen keeps no lines, so nobody can tell whose an exit line there is. It ends no agent, but unless an
+  agent's own screen stands below it, no dialog counts until one is seen again.
 - A dialog quoted in a reply or typed into a draft is no prompt: the option that the cursor is on has to belong to it.
   For Claude that means one list with one mark, the cursor on the marked option (on the mark or behind it), and the key
   hint below the list in line with the mark. Below a reply's bullet, however far up it stands, a list is a quotation. A
@@ -347,7 +350,8 @@ removed. The files of live captures and recordings are never sent.
   like the CLI's own, or old rows left below the exit hint. In wider panes an exit line that wraps is read whole. One
   that is cleared or scrolls away before the screen is sampled (at most 100 ms) is missed too, and a dialog printed after
   it can read as a wait. The reverse: a quoted exit line that a resize breaks exactly at its start, or one in column 0
-  of a live agent's output, counts as an exit, and the agent then has no conversation until it registers again.
+  of a live agent's output, counts as an exit, and the agent then has no conversation until it registers again. So does
+  an old one that a program moves by scrolling a part of the screen that does not begin at its top.
 - **An agent started again** in a terminal that another one left may open on a dialog or an error. That reads `unknown`
   until the agent is first seen idle or working, unless its launch was recognized: a `claude` or `codex` line sent whole,
   or a registration. A line typed key by key or an alias is not recognized. A recognized line that starts no agent, such

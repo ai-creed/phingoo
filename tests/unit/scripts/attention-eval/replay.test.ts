@@ -9,7 +9,11 @@ import {
 } from "../../../../scripts/attention-eval/lib/replay";
 import { virtualClock } from "../../../../scripts/attention-eval/lib/virtual-clock";
 import { CandidateTracker } from "../../../../services/attention/candidate-tracker";
-import { frameFromMirror } from "../../../../services/attention/screen/frame";
+import { ExitLines } from "../../../../services/attention/screen/exit-lines";
+import {
+	frameFromMirror,
+	linesOfMirror,
+} from "../../../../services/attention/screen/frame";
 import { readerFor } from "../../../../services/attention/screen/index";
 import type { AttentionVerdict } from "../../../../services/attention/types";
 import { PtyMirror } from "../../../../services/pty-inspect/pty-mirror";
@@ -73,6 +77,7 @@ async function driveTrackerByHand(
 	const tracker = new CandidateTracker({
 		reader: readerFor(s.provider),
 		readFrame: () => frameFromMirror(mirror),
+		exits: new ExitLines(linesOfMirror(() => mirror)),
 		clock,
 		startedAt: 0,
 		// A read that never answers leaves only what the screen said, and its

@@ -1,4 +1,5 @@
 import { classifyReply } from "./intent/classify-reply.js";
+import type { ExitLines } from "./screen/exit-lines.js";
 import { type ScreenChange, ScreenStabilizer } from "./screen/stabilizer.js";
 import type { ReplyEvidence } from "./transcript/select-reply.js";
 import {
@@ -49,6 +50,8 @@ export type SampleInfo = {
 export type TrackerDeps = {
 	reader: ScreenReader;
 	readFrame: () => ScreenFrame | null;
+	/** Of the terminal that `readFrame` reads. */
+	exits: ExitLines;
 	clock: AttentionClock;
 	startedAt: number;
 	/** Where the count starts, for a tracker that replaces another. */
@@ -102,8 +105,6 @@ export class CandidateTracker {
 	private exitCounted = false;
 	private terminalGone = false;
 	private disposed = false;
-	/** Of the last frame sampled. */
-	private size: Pick<ScreenFrame, "cols" | "rows"> | null = null;
 	private sampleAt: number | null = null;
 	private timer: { handle: unknown; dueAt: number } | null = null;
 	private turnEnd: TurnEnd | null = null;
@@ -126,7 +127,7 @@ export class CandidateTracker {
 		this.replyFloor = deps.startedAt;
 		this.turnNotBefore = deps.startedAt;
 		this.turnStartedAt = deps.startedAt;
-		this.stabilizer = new ScreenStabilizer(deps.reader.settle);
+		this.stabilizer = new ScreenStabilizer(deps.reader.settle, deps.exits);
 		this.verdict = {
 			state: "unknown",
 			rule: "none",
@@ -253,7 +254,6 @@ export class CandidateTracker {
 		if (this.stopped()) return;
 		// onSample may have rebound the terminal: the frame is then stale.
 		if (generation === this.generation) {
-			if (frame) this.noteSize(frame);
 			const reading = this.judge(frame);
 			if (frame && !reading) this.requestSample(UNREADABLE_RETRY_MS);
 			// Before anything settles: a late reply must not speak for this screen.
@@ -272,14 +272,6 @@ export class CandidateTracker {
 		} catch {
 			return null;
 		}
-	}
-
-	private noteSize({ cols, rows }: ScreenFrame): void {
-		const { size } = this;
-		if (size && (size.cols !== cols || size.rows !== rows)) {
-			this.stabilizer.noteResize();
-		}
-		this.size = { cols, rows };
 	}
 
 	private judge(frame: ScreenFrame | null): ScreenReading | null {

@@ -1,9 +1,11 @@
 import type { ScreenReading, ScreenState, SettleTimes } from "../types.js";
-import { isAgents } from "./lines.js";
+import type { ExitLines } from "./exit-lines.js";
+import { isAgents, UNKNOWN } from "./lines.js";
 
 export const UNRECOGNIZED_WITHDRAW_MS = 10_000;
 
 type Settling = keyof SettleTimes;
+type Exit = NonNullable<ScreenReading["exit"]>;
 
 export type ScreenChange = {
 	state: Settling | "exited" | "withdrawn";
@@ -30,37 +32,35 @@ export class ScreenStabilizer {
 	// Work or an idle screen was believed since the start or the last exit. A
 	// launch does not count: a program that fails to start leaves the shell.
 	private agentSeen = false;
-	// The screen down to the exit line that was there with an agent, so not its
-	// own, or that was reported last. Empty without one, null before both.
-	private oldExit: string | null = null;
-	// Lines break at other places now and more of them can be in view, so an old
-	// exit line can look like a new one.
-	private resized = false;
 
-	constructor(private readonly settle: SettleTimes) {}
-
-	noteResize(): void {
-		this.resized = true;
-	}
+	constructor(
+		private readonly settle: SettleTimes,
+		private readonly exits: ExitLines,
+	) {}
 
 	/**
 	 * What the screen says of the agent last seen on it. An exit line that was not
 	 * there with it is its own, however much stands below; an older one says
-	 * nothing.
+	 * nothing. The reading has to be of the screen as it is now.
 	 */
 	resolve(reading: ScreenReading): ScreenReading {
 		const { exit } = reading;
-		const { oldExit, resized } = this;
-		if (!exit || oldExit === null) return reading;
-		const { rule, upTo, otherwise } = exit;
-		// Above an agent's own rows the screen changes only as it scrolls away.
-		const isOld =
-			oldExit.endsWith(upTo) ||
-			(resized && oldExit !== "" && upTo.endsWith(oldExit)) ||
-			(resized && reading.state !== "exited");
-		return this.reported !== "exited" && !isOld
-			? { state: "exited", rule, exit }
-			: { ...otherwise, exit };
+		this.exits.look(exit?.rows ?? []);
+		if (!exit || !this.exits.vouched) return reading;
+		const { rule, otherwise } = exit;
+		if (this.isOwn(exit)) return { state: "exited", rule, exit };
+		return this.isInDoubt(exit) ? { ...UNKNOWN, exit } : { ...otherwise, exit };
+	}
+
+	/** Whether the agent last seen printed the last exit line; null if nobody can know. */
+	private isOwn({ rows }: Exit): boolean | null {
+		if (this.reported === "exited") return false;
+		const isOld = this.exits.isOld(rows[rows.length - 1]);
+		return isOld === null ? null : !isOld;
+	}
+
+	private isInDoubt(exit: Exit): boolean {
+		return this.isOwn(exit) === null && !isAgents(exit.otherwise);
 	}
 
 	/** An agent was started, so the next dialog or error can be its own. */
@@ -88,14 +88,11 @@ export class ScreenStabilizer {
 		}
 		const reading = this.resolve(found);
 		const below = reading.exit?.otherwise ?? reading;
-		if (
-			isAgents(below) ||
-			reading.state === "exited" ||
-			(this.resized && this.oldExit !== null)
-		) {
-			this.oldExit = reading.exit?.upTo ?? "";
+		if (reading.exit && this.exits.vouched && this.isInDoubt(reading.exit)) {
+			this.agentGone = true;
+			this.agentSeen = false;
 		}
-		this.resized = false;
+		if (isAgents(below) || reading.state === "exited") this.exits.vouch();
 		const state = this.stateOf(reading);
 		if (state === "unknown") return this.observeUnrecognized(reading.rule, at);
 

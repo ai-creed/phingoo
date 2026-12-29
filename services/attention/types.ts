@@ -31,9 +31,9 @@ export type ScreenReading = {
 	/** Set when the last words of a CLI are on the screen: this agent's or an earlier one's. */
 	exit?: {
 		rule: string;
-		/** The screen down to the line after them, which tells the two apart. */
-		upTo: string;
-		/** What the rest of the screen says. */
+		/** The rows on which such lines begin, from the top. */
+		rows: readonly number[];
+		/** What the screen below the last one says. */
 		otherwise: ScreenReading;
 	};
 };
