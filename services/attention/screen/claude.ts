@@ -160,19 +160,45 @@ function lastBlockHead(lines: readonly string[], top: number): string | null {
 
 const indentOf = (line: string) => line.search(/\S|$/);
 
-/** A line as an option: the columns of its mark, or -1, and of its text. */
+/**
+ * A line as an option: the columns of its mark, or -1, of its text and of what
+ * follows its number, and that number, or NaN.
+ */
 function optionAt(line: string) {
 	const [all, indent, mark, number = ""] = OPTION.exec(line) ?? ["", ""];
 	return {
 		mark: mark === undefined ? -1 : indent.length,
 		text: all.length - number.length,
-		numbered: number !== "",
+		label: all.length,
+		number: Number.parseInt(number, 10),
 	};
+}
+
+/**
+ * The numbered option that a form's marked `Submit` or `Next` at `row` belongs
+ * to: it has no number and stands in line with the labels above it.
+ */
+function optionAbove(
+	lines: readonly string[],
+	row: number,
+	floor: number,
+): number | null {
+	const { mark, text, number } = optionAt(lines[row]);
+	if (mark < 0 || !Number.isNaN(number)) return null;
+	const isBetween = (l: string) => !l.trim() || optionAt(l).text >= text;
+	let i = row - 1;
+	while (i > floor && isBetween(lines[i])) i--;
+	const option = optionAt(i < floor ? "" : lines[i]);
+	return option.number > 0 && option.label === text && option.text > mark
+		? i
+		: null;
 }
 
 type OptionList = {
 	/** Column of the mark of the selected option. */
 	mark: number;
+	/** Column that the options' texts share. */
+	text: number;
 	first: number;
 	last: number;
 	/** Whether the options are numbered and go on below the selected one. */
@@ -182,8 +208,9 @@ type OptionList = {
 };
 
 /**
- * The options around `row`. Their texts share a column, and only blank lines, a
- * rule and what stands further in come between them. One of them has the mark.
+ * The options around `row`. Their texts share a column, their numbers follow
+ * each other, and only blank lines, a rule and what stands further in come
+ * between them. One of them has the mark.
  */
 function optionsAround(
 	lines: readonly string[],
@@ -191,35 +218,39 @@ function optionsAround(
 	floor: number,
 	end: number,
 ): OptionList | null {
-	const own = optionAt(lines[row]);
-	const rows = [row];
-	const marks = own.mark < 0 ? [] : [row];
+	const above = optionAbove(lines, row, floor);
+	const own = optionAt(lines[above ?? row]);
+	const rows = [above ?? row];
 	for (const step of [-1, 1]) {
-		for (let i = row + step; i >= floor && i <= end; i += step) {
+		// Stays NaN for options without numbers.
+		let wanted = own.number + step;
+		for (let i = rows[0] + step; i >= floor && i <= end; i += step) {
 			if (lines[i].trim() === "" || RULE_LINE.test(lines[i])) continue;
-			const { mark, text, numbered } = optionAt(lines[i]);
-			if (text < own.text) {
-				// A terminal that is resized breaks an option's line in two, and the
-				// rest of it can start anywhere. The next number tells.
-				const next = optionAt(lines[i + 1] ?? "");
-				const goesOn = own.numbered && next.numbered && next.text === own.text;
-				if (step === 1 && goesOn) continue;
-				break;
-			}
-			if (mark >= 0) marks.push(i);
+			const { text, number } = optionAt(lines[i]);
 			if (text > own.text) continue;
-			if (numbered !== own.numbered) break;
-			rows.push(i);
+			if (text === own.text && Object.is(number, wanted)) {
+				rows.push(i);
+				wanted += step;
+				continue;
+			}
+			// A terminal that is resized breaks an option's line in two or shifts
+			// it, and what it leaves can start anywhere. The next number tells.
+			const next = optionAt(lines[i + step] ?? "");
+			if (next.text !== own.text) break;
+			if (next.number === wanted + step) wanted = next.number;
+			if (next.number !== wanted) break;
 		}
 	}
-	const [selected] = marks;
-	if (marks.length !== 1 || !rows.includes(selected)) return null;
+	const marks = rows.filter((i) => optionAt(lines[i]).mark >= 0);
+	if (above !== null) marks.push(row);
+	if (marks.length !== 1) return null;
 	const last = Math.max(...rows);
 	return {
-		mark: optionAt(lines[selected]).mark,
+		mark: optionAt(lines[marks[0]]).mark,
+		text: own.text,
 		first: Math.min(...rows),
 		last,
-		goesOn: own.numbered && last > selected,
+		goesOn: own.number > 0 && last > marks[0],
 		isOne: rows.length === 1,
 	};
 }
@@ -245,14 +276,17 @@ function ownerOf(
 
 /**
  * The live dialog at the bottom of the screen, if there is one. The cursor is on
- * an option of its list. Below the selected one stands the key hint, in line with
- * its mark, or another numbered option. Marks elsewhere say nothing.
+ * an option of its list. Claude parks it right on the mark, where nobody can type,
+ * so any list of two or more options is whole then. Else a prompt could stand
+ * below a quoted list and even have the number that comes next: then another
+ * numbered option follows the selected one, or the key hint in line with its mark.
+ * A single option always needs that hint. Marks elsewhere say nothing.
  *
  * How far in the mark stands says what else the list could be:
- * - in column 0 a draft, whose further lines are indented, so its hint has to
- *   stand in column 0 too;
+ * - in column 0 a draft, whose further lines are indented, so there a number below
+ *   counts only under a dialog's own rule;
  * - one space in no text of Claude's, so there the cursor may also rest on the
- *   empty line below a dialog, as it does while Claude draws;
+ *   empty line below a dialog;
  * - further in a quotation, unless a dialog's rule is above it, or the cursor is
  *   right on the mark, where Claude parks it, and no other text stands below.
  */
@@ -274,7 +308,7 @@ function findDialog(
 	const list = optionsAround(lines, row, floor, end);
 	const owner = list && ownerOf(lines, list.first, floor);
 	if (list && owner !== "reply") {
-		const { mark, last, goesOn, isOne } = list;
+		const { mark, text, last, goesOn, isOne } = list;
 		const inLine = (l: string) => indentOf(l) === mark;
 		const below = lines.slice(last + 1, end + 1).filter((l) => l.trim());
 		const hint = below.findIndex((l) => inLine(l) && DIALOG_HINT.test(l));
@@ -283,11 +317,9 @@ function findDialog(
 			!isOne &&
 			heading.some((l) => THEME_PICKER.test(l)) &&
 			heading.some((l) => ONBOARDING.test(l));
-		const isWhole = isOne
-			? hint === 0
-			: hint >= 0 || (mark > 0 && (goesOn || onboarding));
 		const isRuled = owner === "dialog";
 		const isParked =
+			onOption &&
 			cursor?.col === mark &&
 			below.every(
 				(l, i) =>
@@ -295,6 +327,12 @@ function findDialog(
 					hasSpinner([l]) ||
 					(RULE_LINE.test(l) && i === below.length - 1),
 			);
+		const isWhole = isOne
+			? hint >= 0 && below.slice(0, hint).every((l) => indentOf(l) > text)
+			: hint >= 0 ||
+				isParked ||
+				(mark > 0 && onboarding) ||
+				(goesOn && (mark > 0 || isRuled));
 		const isUnder =
 			(cursor?.row ?? end) >= last && below.every((l) => DIALOG_HINT.test(l));
 		const isPlaced = onOption

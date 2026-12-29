@@ -719,6 +719,249 @@ describe("claudeReader", () => {
 		}
 	});
 
+	const PLAN = [
+		"Ready to code?",
+		"",
+		"Would you like to proceed?",
+		"",
+		"❯ 1. Yes, and auto-accept edits",
+		"  2. Yes, manually approve edits",
+		"  3. Tell Claude what to change",
+		"     shift+tab to approve with this feedback",
+		"",
+		"ctrl-g to edit in VS Code · ~/.claude/plans/x.md",
+	];
+	const SEVERAL_ANSWERS = [
+		"←  ☐ Database  ✔ Submit  →",
+		"",
+		"Which databases should the migration target?",
+		"",
+		"❯ 1. [ ] Postgres",
+		"     Runs in production already",
+		"  2. [ ] SQLite",
+		"  3. [ ] Type something",
+		"     Submit",
+		"─".repeat(80),
+		"  4. Chat about this",
+		"",
+		"Enter to select · ↑/↓ to navigate · Esc to cancel",
+	];
+	const ALL_ANSWERED = [
+		"←  ☒ Database  ✔ Submit  →",
+		"",
+		"Review your answers",
+		"",
+		"Ready to submit your answers?",
+		"",
+		"❯ 1. Submit answers",
+		"  2. Cancel",
+	];
+	const TRUST = [
+		"Is this a project you created or one you trust?",
+		"",
+		"❯ Yes, I trust this folder",
+		"  No, exit",
+		"",
+		"Enter to confirm · Esc to cancel",
+	];
+	const KEY_HINT = /\b(?:enter to|esc to|tab to|ctrl-g to)\b/i;
+	const OPTION_LINE = /^\s*(?:❯\s*)?(?:\d+\. \S|Submit$|Yes, I trust|No, exit)/;
+
+	/** `dialog` with each of its options selected in turn, the cursor on its mark. */
+	function eachSelected(dialog: readonly string[]) {
+		const col = dialog.find((line) => line.includes("❯"))!.indexOf("❯");
+		const bare = dialog.map((line) => line.replace("❯", " "));
+		const rows = [...bare.keys()].filter((i) => OPTION_LINE.test(bare[i]));
+		return rows.map((row) => {
+			const lines = [...bare];
+			lines[row] = `${" ".repeat(col)}❯${bare[row].slice(col + 1)}`;
+			return { lines, row, col };
+		});
+	}
+
+	const lastRow = (lines: readonly string[], pattern: RegExp) =>
+		lines.map((line) => pattern.test(line)).lastIndexOf(true);
+	/** The dialog of a recorded screen, below its rule. */
+	const drawn = (name: string) => {
+		const { lines, cursorRow } = compact(screen(name));
+		return lines.slice(lastRow(lines.slice(0, cursorRow), /^─/) + 1);
+	};
+
+	it.each<[string, string[]]>([
+		["a plan", PLAN],
+		["a question", QUESTION_FORM],
+		["a question with several answers", SEVERAL_ANSWERS],
+		[
+			"a question with a blank line above its Submit",
+			[...SEVERAL_ANSWERS.slice(0, 8), "", ...SEVERAL_ANSWERS.slice(8)],
+		],
+		["the end of a question", ALL_ANSWERED],
+		["a folder's trust", TRUST],
+		[
+			"a recorded permission",
+			drawn("2-1-352-waiting-hook-permissionrequest-bash"),
+		],
+	])("%s is a wait whichever of its options is selected", (_, dialog) => {
+		const own = dialog.find((line) => line.includes("❯"))!.indexOf("❯");
+		const flush = dialog.map((l) => l.slice(Math.min(own, l.search(/\S|$/))));
+		const lastOption = lastRow(flush, OPTION_LINE);
+		const wrapped = (line: string) =>
+			/^\s*(?:❯\s*)?\d\./.test(line)
+				? [line, "     when the table grows to a size of", "     > 10 GB"]
+				: [line];
+		for (const form of [
+			flush,
+			flush.filter((line) => !KEY_HINT.test(line)),
+			flush.slice(0, lastOption + 1),
+			flush.flatMap(wrapped),
+			flush.slice(0, lastOption + 1).flatMap(wrapped),
+		]) {
+			for (const by of [0, 1, 2, 3]) {
+				const options = eachSelected(indented(form, by));
+				expect(options.length).toBeGreaterThan(1);
+				for (const { lines, row, col } of options) {
+					// Right under a rule and with nothing below, it passes for an input box.
+					const isEnd = !lines.slice(row + 1).some((line) => line.trim());
+					if (isEnd && /^─/.test(lines[row - 1])) continue;
+					const read = (above: readonly string[], from = 0) =>
+						claudeReader.read({
+							...boxless(
+								[...above, ...lines.slice(from)],
+								above.length + row - from,
+							),
+							cursorCol: col,
+						}).state;
+					const at = `${by} in, row ${row} of\n${lines.join("\n")}`;
+					const rule = "─".repeat(80);
+					expect(read([rule]), at).toMatch(/waiting|menu/);
+					for (const shell of SHELL_LINES)
+						expect(read([...shell, rule]), at).toMatch(/waiting|menu/);
+					// On a short terminal its first rows have left the screen. With its
+					// other options gone too, only the key hint tells.
+					const first = options[0].row;
+					for (let from = 0; from <= Math.min(row - 1, first); from++)
+						expect(read([], from), `${from} cut, ${at}`).toMatch(
+							/waiting|menu/,
+						);
+				}
+			}
+		}
+	});
+
+	it("in column 0 the options below the selected one count only under a dialog's rule, unless the cursor is on the mark", () => {
+		const rule = "─".repeat(80);
+		const at = (above: readonly string[], cursorCol: number) =>
+			claudeReader.read({
+				...boxless([...above, ...ALL_ANSWERED], above.length + 6),
+				cursorCol,
+			}).state;
+		for (const col of [0, 2, 3, 12]) {
+			expect(at([rule], col), `ruled, ${col}`).toBe("menu");
+			expect(at([], col), `${col}`).toBe(col === 0 ? "menu" : "unknown");
+		}
+	});
+
+	it("the next number does not make a prompt the last option of a list above it", () => {
+		const lists = [
+			["  1. Fix the test", "  2. Run it"],
+			["   1. Fix the test", "   2. Run it"],
+			[" Do you want to proceed?", " ❯ 1. Yes", "   2. No"],
+			indented(PLAN, 1),
+			["  Do you want to proceed?", "  ❯ 1. Yes", "    2. No"],
+		];
+		for (const list of lists) {
+			const next = list.filter((line) => OPTION_LINE.test(line)).length + 1;
+			for (const above of ABOVE_QUOTE) {
+				for (const gap of [[], [""]]) {
+					for (const by of [0, 1, 2]) {
+						const prompt = `${" ".repeat(by)}❯ ${next}. do both`;
+						const lines = [...above, ...list, ...gap, prompt];
+						const row = lines.length - 1;
+						// Behind its mark, at its end, and on the empty line below it.
+						for (const [cursorRow, cursorCol] of [
+							[row, by + 2],
+							[row, prompt.length],
+							...[0, 1, 2, 3].map((col) => [row + 1, col]),
+						]) {
+							const frame = boxless(lines, cursorRow);
+							const { state } = claudeReader.read({ ...frame, cursorCol });
+							expect(["unknown", "idle"], lines.join("\n")).toContain(state);
+						}
+					}
+				}
+			}
+		}
+	});
+
+	it("a marked line that is not a form's Submit is no option of the list around it", () => {
+		for (const [marked, col] of [
+			["   > out.log", 3],
+			["❯ do both", 0],
+			["❯   do both", 0],
+		] as const) {
+			const lines = ["  1. Fix the test", "  2. Run it", marked];
+			for (const below of [[], ["  3. Check it"]]) {
+				const frame = boxless([...lines, ...below], 2);
+				const { state } = claudeReader.read({ ...frame, cursorCol: col });
+				expect(state, marked).toBe("unknown");
+			}
+		}
+	});
+
+	it("only options whose numbers follow each other are one list", () => {
+		for (const lines of [
+			["   1. Fix the test", "", "   Which one is first?", "", " ❯ 2. Run it"],
+			["   1. Fix the test", "", " ❯ 3. Run it"],
+			["   2. Run it", " ❯ 2. Run it"],
+		]) {
+			const row = lines.length - 1;
+			const frame = { ...boxless(lines, row), cursorCol: 1 };
+			expect(claudeReader.read(frame).state, lines.join("\n")).toBe("unknown");
+		}
+		const prompt = [" ❯ fix it", "   1. The test", "   2. Its run"];
+		const { state } = claudeReader.read(
+			boxless([...prompt, "", " Esc to cancel"], 0),
+		);
+		expect(state).toBe("unknown");
+	});
+
+	it("a dialog quoted under a bullet that is still on the screen is not a wait, wherever the cursor is", () => {
+		for (const by of [0, 1, 2]) {
+			for (const form of [QUESTION_FORM, SEVERAL_ANSWERS, PLAN]) {
+				for (const between of [0, 26, 45]) {
+					const filler = Array.from(
+						{ length: between },
+						(_, i) => `  line ${i}`,
+					);
+					const above = ["● It asked:", ...filler];
+					for (const { lines, row, col } of eachSelected(indented(form, by))) {
+						for (const at of eachSelected(lines).map((o) => o.row)) {
+							const frame = boxless([...above, ...lines], above.length + at);
+							const { state } = claudeReader.read({ ...frame, cursorCol: col });
+							expect(state, `${by} in, ${between}, ${row}, ${at}`).toBe(
+								"unknown",
+							);
+						}
+					}
+				}
+			}
+		}
+	});
+
+	it("the rule of a box that was left is no dialog's own", () => {
+		for (const before of [0, 5, 20]) {
+			const filler = Array.from({ length: before }, (_, i) => `  line ${i}`);
+			const frame = afterExit([...filler, ...QUOTED[0][1]]);
+			const cursorRow = frame.lines.length - 3;
+			const { state } = claudeReader.read({
+				...frame,
+				cursorRow,
+				cursorCol: 8,
+			});
+			expect(["exited", "unknown"], `${before} lines`).toContain(state);
+		}
+	});
+
 	it("two or more spaces in and without a rule, only the cursor on its mark tells a dialog from a reply", () => {
 		const quoted = QUOTED[0][1];
 		for (let by = 0; by <= 2; by++) {
@@ -817,6 +1060,9 @@ describe("claudeReader", () => {
 			);
 			expect(read(`${pad}Removed it.`, `${pad}Esc to cancel`)).toBe("unknown");
 			expect(read()).toBe("unknown");
+			const description = `${pad}     Nothing is changed`;
+			expect(read(description, "", `${pad}Esc to cancel`)).toBe("menu");
+			expect(read(description)).toBe("unknown");
 		}
 	});
 
@@ -839,7 +1085,30 @@ describe("claudeReader", () => {
 				expect(claudeReader.read(boxless(lines, 2)).state, `${by} in`).toBe(
 					"waiting",
 				);
+				// The same with the option below the broken line selected.
+				const [mark, below] = [2, 4].map((row) => lines[row]);
+				const moved = [...lines.slice(0, 5)];
+				moved[2] = mark.replace("❯", " ");
+				moved[4] = `${below.slice(0, by)}❯${below.slice(by + 1)}`;
+				const frame = { ...boxless(moved, 4), cursorCol: by };
+				expect(claudeReader.read(frame).state, `${by} in`).toBe("waiting");
 			}
+		}
+	});
+
+	it("an option that a resized terminal shifted does not end its list", () => {
+		for (const by of [1, 2, 3]) {
+			const pad = " ".repeat(by);
+			const lines = [
+				"─".repeat(80),
+				`${pad}Do you want to proceed?`,
+				`${pad}❯ 1. Yes`,
+				`${pad} 2. Yes, and don’t ask again`,
+				`${pad}  3. No`,
+			];
+			expect(claudeReader.read(boxless(lines, 2)).state, `${by} in`).toBe(
+				"waiting",
+			);
 		}
 	});
 

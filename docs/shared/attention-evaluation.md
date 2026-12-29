@@ -226,13 +226,20 @@ tools removed. The files of live captures and recordings are never sent.
   Question text is never kept in a verdict.
 - A live dialog outranks an old exit line above it. Codex exit is recognized by its closing lines with no composer below.
 - A dialog quoted in a reply or typed into a draft is no prompt: the option that the cursor is on has to belong to it.
-  For Claude that means one list with one mark, with the key hint in line with that mark or another numbered option
-  below it. Marks elsewhere on the screen, such as a shell's `❯`, say nothing. A list two or more spaces in, where a
-  reply's text stands too, needs its full-width rule above it or the cursor exactly on the mark, where Claude parks it.
+  For Claude that means one list with one mark, whose numbers follow each other. With the cursor exactly on the mark,
+  where Claude parks it and nobody can type, two options make a list whole, whichever is selected. With the cursor
+  elsewhere on the option, a numbered option has to follow it (in column 0 also a full-width rule above the list), or
+  the key hint in line with the mark. A single option always needs the hint. Marks elsewhere on the screen, such as a
+  shell's `❯` or a `>` inside an option's text, say nothing. A list two or more spaces in, where a reply's text stands
+  too, needs its full-width rule above it or the cursor exactly on the mark.
 - Two screens look the same live and copied, and read as a wait: a quoted dialog with no bullet, input box or rule in
   sight and the cursor exactly on its mark, and a dialog that a program prints one space in under a full-width rule,
-  with the cursor on the empty line below. The reverse is a dialog two or more spaces in whose cursor is on the empty
-  line below while Claude draws it: that reads `unknown` until the cursor is on an option.
+  with the cursor on the empty line below. No recording has a live dialog one space in that stands like the second for
+  25 ms or longer.
+- The reverse is a dialog in column 0 or two or more spaces in whose cursor rests on the empty line below it: that reads
+  `unknown` until the cursor is on an option. It can last: a menu of 2.1.118 stood so for 8.9 seconds in a recording.
+- When a short terminal leaves only one option of a list on the screen, and other text stands between it and the key
+  hint, a Claude dialog reads `unknown`.
 - After an exit a dialog or an error may be text that a shell command printed, so neither counts until an agent is known
   to be there again.
 - A shell prompt can look like an input box. One counts by itself only with its footer (Codex) or closing rule (Claude)
