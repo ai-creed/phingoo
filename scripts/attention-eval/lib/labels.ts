@@ -2,7 +2,7 @@
 // reader or a replay: labels must not depend on what they are used to score.
 import type { RecordedSession, SessionEvent } from "./corpus.js";
 
-type LabelState = "working" | "waiting" | "done" | "failed" | "unknown";
+export type LabelState = "working" | "waiting" | "done" | "failed" | "unknown";
 
 export type LabelledSpan = {
 	/** Ms since the start of the recording. */

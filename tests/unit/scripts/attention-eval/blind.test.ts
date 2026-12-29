@@ -8,6 +8,7 @@ import {
 	MAX_EXCERPT_CHARS,
 } from "../../../../scripts/attention-eval/lib/blind";
 import type { HistoricalExample } from "../../../../scripts/attention-eval/lib/history";
+import { EVERY_RECORD } from "../../attention/shadow/capture-records";
 
 const example = (request: string, reply: string): HistoricalExample => ({
 	caseId: "claude-000000000000-t1",
@@ -169,6 +170,15 @@ describe("blindExcerpt", () => {
 		'[1, "a", "b"]',
 		"The capability is not ready yet.",
 		"This capability waits for the working group.",
+		"The state machine is idle now. The status bar shows none.",
+		'{"status":{"code":200,"text":"OK"}} or {"working":{"status":"open"}}',
+		'{"version":2,"name":"zebra"} and { version: 3, private: true }',
+		'{"ts":1,"name":"a zebra"} and {"kind":"a","name":"b"}',
+		'{"type":"report","ts":"today"}',
+		'{"lines":[1,2]} and [1,"open","b"] and ["o","o","o"]',
+		"open(path, 'r', 'utf8') and list[0]",
+		"C:\\temp\\new and \\d+\\n and \\u00e9",
+		'an unclosed [ and { and "',
 	])("sends a text that only uses such words: %j", (text) => {
 		expect(excerptOf(text, text)).toContain(text);
 	});
@@ -180,6 +190,133 @@ describe("blindExcerpt", () => {
 		expect(
 			blindExcerpt(example("Do it.", `Done.\n${verdict}\nWhich pen?`)),
 		).toEqual({ ok: false, cause: "recording" });
+	});
+
+	const refusedFor = (cause: string, text: string, what = text) => {
+		const refused = { ok: false, cause };
+		expect(blindExcerpt(example("Do it.", `Done.\n${text}`)), what).toEqual(
+			refused,
+		);
+		expect(blindExcerpt(example(`Do it.\n${text}`, "Done.")), what).toEqual(
+			refused,
+		);
+	};
+
+	/** The text as it stands in a string of JSON, `times` over. */
+	const escaped = (text: string, times: number): string =>
+		times === 0 ? text : escaped(JSON.stringify(text).slice(1, -1), times - 1);
+
+	const V2 = '{"version":2,"width":80,"height":24}';
+	const V3 = '{"version":3,"term":{"cols":80,"rows":24},"timestamp":1}';
+	/** JSON that a reader of captures or recordings accepts. */
+	const RECORDED = [
+		...EVERY_RECORD.map((record) => JSON.stringify(record)),
+		'{"type":"gap","ts":-1.5e-3,"terminalSessionId":"t","kind":"late-wake","lateMs":4}',
+		'{"kind":"late-wake","lateMs":4,"terminalSessionId":"t","ts":1,"type":"\\u0067ap"}',
+		'{"ts":17,"kind":"driver","name":"label","data":{"state":"waiting","basis":"b"}}',
+		'{"name":"Stop","kind":"hook","ts":-1.7E+1}',
+		...["1", "0.25", "1e-7", "1E+2", "1.5e3", "-0.5", "1e999"].map(
+			(time) => `[${time},"o","a zebra"]`,
+		),
+		`[0.${"1".repeat(21)},"i","y"]`,
+		`[${"1".repeat(13)},"r","80x24"]`,
+		'[1,"\\u006f","a zebra",4]',
+		'[0.1,"x","0"]',
+		'[0.1,"m",""]',
+		V2,
+		V3,
+		'{"height":24,"width":80,"version":1,"stdout":[]}',
+		'{"cols":80,"rows":24,"lines":[],"title":null}',
+		'{"cursorCol":-1}',
+	];
+
+	it.each(RECORDED)("is not blindable with recorded data: %s", (json) => {
+		const wide = JSON.stringify(JSON.parse(json), null, 2);
+		const far = json.replace(/[,:]/, (mark) => mark + " ".repeat(300));
+		for (const form of [json, wide, far]) {
+			for (const times of [0, 1, 2, 3]) {
+				const text = escaped(form, times);
+				refusedFor("recording", text);
+				refusedFor("recording", `see ["${text}", {"a": ${text}}] and "this`);
+			}
+		}
+	});
+
+	it("is not blindable with a recording that is cut off", () => {
+		for (const [json, from] of [
+			['{"type":"snapshot","ts":-1,"terminalSessionId":"t","reason', '"ts":-1'],
+			['{"ts":1.5,"kind":"hook","name":"Stop","data":{"a', '"kind":'],
+			['{"version":3,"term":{"cols":80,"ro', '"term":'],
+			['{"version": 1, "width": 80, "height": 24, "stdo', '"width":'],
+			['"stdout": [[0.24, "a zebra"], [1.0, "a p', "[["],
+			['[1e-7,"o","a zebra', '"o","'],
+			['"lines":["$ a zebra', '["'],
+		] as const) {
+			for (let end = json.indexOf(from) + from.length; end < json.length; end++)
+				for (const times of [0, 2])
+					refusedFor("recording", escaped(json.slice(0, end), times));
+		}
+	});
+
+	it.each([
+		"(0.1, 'o', 'a zebra')",
+		"[at, `o`, `a zebra`]",
+		"[ .5, 'i', 'y' ]",
+		"{ ts: -1, type: 'gap' }",
+		"{ ts: 17, kind: 'hook', name: 'Stop' }",
+		"{ version: 2, width: 80, height: 24 }",
+	])("is not blindable with recorded data as code: %j", (code) => {
+		refusedFor("recording", code);
+	});
+
+	const FIELDS = [
+		...["state", "status", "verdict", "intent", "candidate", "self-report"],
+		...["selfReport", "self_reported", "prediction", "predicted_state"],
+		...["predictedCapability", "label", "capability"],
+	];
+	const STATES = [
+		...["working", "explicit-waiting", "conversational-waiting", "ready"],
+		...["failed", "idle", "unknown", "turn-end", "active", "waiting", "none"],
+		...["actionRequired", "exited", "uncertain", "menu"],
+	];
+
+	it.each(FIELDS)("is not blindable with any state for %j", (field) => {
+		for (const state of STATES) {
+			// `state` itself would be cut out as a status report.
+			const holder = field === "state" ? "the_state" : field;
+			for (const [name, value] of [
+				[holder, state],
+				[holder, { at: 1, value: state }],
+				[holder, [{ at: 1 }, [state.toUpperCase()]]],
+				[holder, { at: 1, [state]: 0.9 }],
+				[`${holder}_at_end`, state],
+				[`${holder}AtEnd`, { a: { b: { c: state } } }],
+			] as const) {
+				const json = JSON.stringify({ a: 1, [name]: value });
+				for (const times of [0, 1, 3])
+					refusedFor("state word", escaped(json, times));
+			}
+			refusedFor("state word", `${field}: ${state}`);
+			refusedFor("state word", `The ${field} is now "${state}".`);
+		}
+	});
+
+	it("takes `done` for a state only after a field of our own", () => {
+		for (const field of FIELDS) {
+			const texts = [`${field}: done`, `{"a":1,"${field}":{"b":["done"]}}`];
+			for (const text of texts) {
+				if (field === "status" || field === "state") {
+					expect(excerptOf(text, text)).toContain(text);
+				} else refusedFor("state word", text);
+			}
+		}
+	});
+
+	it("is not blindable with a hint that is only escaped", () => {
+		refusedFor("state word", "prediction:\\nready");
+		refusedFor("state word", "\\u0070rediction: ready");
+		refusedFor("status mention", "session\\u005fstatus");
+		refusedFor("state word", "It said intent\\u002equestion.");
 	});
 
 	it("cuts out every rule name of the detector", () => {
@@ -201,13 +338,24 @@ describe("blindExcerpt", () => {
 			expect(excerptOf("Do it.", `Done: ${rule}!`), rule).toContain("Done: !");
 	});
 
-	it("looks for recorded data without slowing down", () => {
-		const started = performance.now();
+	it.each([
+		...["\\", "[1", "lines: ", "type\\\\\\", "[ \\n", "ts:\\n", "label "],
+		...["[", '["', '{"a":', '["\\"', "[],", '{"state":', "[[1],"],
+	])("looks through a text of only %j without slowing down", (unit) => {
+		const text = unit.repeat(59_000 / unit.length);
+		const half = text.slice(0, 29_000);
+		const closing = [...half]
+			.reverse()
+			.map((char) => ({ "[": "]", "{": "}" })[char] ?? char)
+			.join("");
+		// The time of this process alone: a busy machine adds none.
+		const before = process.cpuUsage();
 
-		for (const unit of ["\\", "[1", "lines: ", "type\\\\\\", "[ \\n", "ts:\\n"])
-			blindExcerpt(example("Do it.", unit.repeat(59_000 / unit.length)));
+		blindExcerpt(example("Do it.", text));
+		blindExcerpt(example("Do it.", half + closing));
 
-		expect(performance.now() - started).toBeLessThan(900);
+		const { user, system } = process.cpuUsage(before);
+		expect((user + system) / 1000).toBeLessThan(900);
 	});
 
 	const trace = '{"state": "ready"}';

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { blindExcerpt } from "../../../../scripts/attention-eval/lib/blind";
@@ -709,8 +710,30 @@ describe("labelExample", () => {
 			for (const imported of importsOf(source)) {
 				expect(imported).not.toMatch(/corpus|capture|evaluate|replay|preserve/);
 			}
-			// A value import from the reader would load the recordings' code too.
-			expect(source).not.toMatch(/^import (?!type)[^;]*"\.\/history\.js"/m);
+		}
+		// Nor does anything that they load, or that this loads in turn. An import of
+		// types alone loads nothing.
+		const loaded = new Set(
+			["labeller", "blind", "label-cache"].map((file) =>
+				resolve(`scripts/attention-eval/lib/${file}.ts`),
+			),
+		);
+		for (const file of loaded) {
+			const values = readFileSync(file, "utf8").replace(
+				/^import type [^;]*;/gm,
+				"",
+			);
+			for (const imported of importsOf(values)) {
+				if (!imported?.startsWith(".")) continue;
+				loaded.add(resolve(dirname(file), imported.replace(/\.js$/, ".ts")));
+			}
+		}
+		const names = [...loaded].map((file) => basename(file, ".ts"));
+		expect(names).toContain("capture-schema");
+		for (const name of names) {
+			expect(name).not.toMatch(
+				/^(?:corpus|evaluate|history|live|preserve|replay|capture-(?!schema$).*)$/,
+			);
 		}
 		// @ts-expect-error A bare text is not an example.
 		const refused: Parameters<typeof labelExample>[0] = "some text";

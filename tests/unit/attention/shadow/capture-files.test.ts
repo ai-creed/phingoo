@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { isCaptureStart } from "../../../../services/attention/shadow/capture-files";
-import type { ShownRecord } from "../../../../services/attention/shadow/capture-schema";
+import type { Stored } from "../../../../services/attention/shadow/capture-schema";
 import type { WorktreeAttentionDisplay as Displayed } from "../../../../src/features/workspace/logic/sidebar-shell-summary";
 import { EVERY_RECORD } from "./capture-records";
 
@@ -71,12 +71,10 @@ describe("isCaptureStart", () => {
 	});
 
 	it("names just the states and sources that the app can show", () => {
-		type Or<T> = T | "none";
-		expectTypeOf<ShownRecord["state"]>().toEqualTypeOf<
-			Or<Displayed["state"]>
-		>();
-		expectTypeOf<ShownRecord["source"]>().toEqualTypeOf<
-			Or<Displayed["source"]>
-		>();
+		type Shown = Pick<Stored<"shown">, "state" | "source">;
+		expectTypeOf<Shown>().toEqualTypeOf<{
+			state: Displayed["state"] | "none";
+			source: Displayed["source"] | "none";
+		}>();
 	});
 });

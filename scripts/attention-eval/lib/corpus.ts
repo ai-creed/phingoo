@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { AttentionProvider } from "../../../services/attention/types.js";
+import { isSessionEvent } from "./recorded.js";
 
 export type CastEvent = [number, "o" | "i" | "r", string];
 
@@ -140,17 +141,9 @@ function readCast(dir: string): CastEvent[] {
 }
 
 function readEvents(dir: string): SessionEvent[] {
-	const events = jsonLines(dir, "events.jsonl") as (SessionEvent | null)[];
-	for (const e of events) {
-		if (
-			typeof e?.ts !== "number" ||
-			typeof e.kind !== "string" ||
-			typeof e.name !== "string"
-		) {
-			throw new Skip("damaged events.jsonl");
-		}
-	}
-	return events as SessionEvent[];
+	const events = jsonLines(dir, "events.jsonl");
+	if (!events.every(isSessionEvent)) throw new Skip("damaged events.jsonl");
+	return events;
 }
 
 function overloaded(

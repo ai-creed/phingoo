@@ -83,7 +83,11 @@ const RECORD = z.discriminatedUnion("type", [
 	z.object({ ...at, type: z.literal("dropped"), count: z.number() }),
 ]);
 
-export type ShownRecord = Extract<z.infer<typeof RECORD>, { type: "shown" }>;
+/** A record as it is read back, with its states by name. */
+export type Stored<T extends CaptureRecord["type"]> = Extract<
+	z.infer<typeof RECORD>,
+	{ type: T }
+>;
 
 /** `null` for a value that the store does not write. */
 export function captureRecordOf(value: unknown): CaptureRecord | null {
