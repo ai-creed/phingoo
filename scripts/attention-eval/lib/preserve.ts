@@ -1,18 +1,12 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import {
-	mkdir,
-	readdir,
-	readFile,
-	rename,
-	stat,
-	writeFile,
-} from "node:fs/promises";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { promisify } from "node:util";
 
 import { isInsideGitWorktree } from "../../../services/attention/shadow/outside-git.js";
+import { writeWhole } from "./write-whole.js";
 
 const SOURCE_DIR = "benchmarks/attention";
 const RECORDING_DIRS = ["corpus", "heldout"];
@@ -171,7 +165,8 @@ export async function preserveCorpus(o: {
 		const { path, blob } = entries[files.length];
 		const target = join(o.dest, path);
 		await mkdir(dirname(target), { recursive: true });
-		await writeWhole(target, content);
+		// Half a file would look like the user's own to the next run.
+		writeWhole(o.dest, target, content);
 		files.push({
 			path,
 			blob,
@@ -186,24 +181,12 @@ export async function preserveCorpus(o: {
 		files,
 	};
 	// Written last: a folder without one is an unfinished copy and can be redone.
-	await writeWhole(
+	writeWhole(
+		o.dest,
 		join(o.dest, MANIFEST),
 		`${JSON.stringify(manifest, null, "\t")}\n`,
 	);
 	return manifest;
-}
-
-/**
- * An interrupted copy leaves no half file under a final name, where the next
- * run would take it for the user's own. That run reuses the temporary name.
- */
-async function writeWhole(
-	target: string,
-	content: string | Buffer,
-): Promise<void> {
-	const partial = `${target}.partial`;
-	await writeFile(partial, content);
-	await rename(partial, target);
 }
 
 function blobHash(content: Buffer): string {

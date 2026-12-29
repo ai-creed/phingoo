@@ -1,18 +1,12 @@
 // Model labels on disk, one file for each, so that a report can be rebuilt
 // without the CLI. No excerpt is ever written here.
 import { createHash } from "node:crypto";
-import {
-	existsSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	renameSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { asObject } from "../../../services/attention/transcript/types.js";
 import { type Label, RUBRIC_VERSION } from "./labeller.js";
+import { writeWhole } from "./write-whole.js";
 
 export type CachedLabel = {
 	excerptHash: string;
@@ -41,12 +35,10 @@ export function cacheKey(o: {
 	);
 }
 
-/** Renamed into place, so a reader never sees half a file. */
 function writeJson(dir: string, name: string, value: unknown): void {
 	mkdirSync(dir, { recursive: true });
-	const temporary = join(dir, `.${name}.${process.pid}`);
-	writeFileSync(temporary, `${JSON.stringify(value, null, "\t")}\n`);
-	renameSync(temporary, join(dir, name));
+	const text = `${JSON.stringify(value, null, "\t")}\n`;
+	writeWhole(dir, join(dir, name), text);
 }
 
 function readJson(file: string): Record<string, unknown> | null {

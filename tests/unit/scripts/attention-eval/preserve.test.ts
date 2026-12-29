@@ -24,15 +24,15 @@ import { isInsideGitWorktree } from "../../../../services/attention/shadow/outsi
 /** Which write from now on stops halfway, as if the process had been killed. */
 let cutOffWrite = 0;
 
-vi.mock("node:fs/promises", async (original) => {
-	const real = await original<typeof import("node:fs/promises")>();
-	const writeFile = async (path: string, content: string | Buffer) => {
+vi.mock("node:fs", async (original) => {
+	const real = await original<typeof import("node:fs")>();
+	const writeFileSync = (path: string, content: string | Buffer) => {
 		if (cutOffWrite === 0 || --cutOffWrite > 0)
-			return real.writeFile(path, content);
-		await real.writeFile(path, content.slice(0, content.length / 2));
+			return real.writeFileSync(path, content);
+		real.writeFileSync(path, content.slice(0, content.length / 2));
 		throw new Error("cut off");
 	};
-	return { ...real, writeFile };
+	return { ...real, writeFileSync };
 });
 
 const SOURCE = {
@@ -168,6 +168,36 @@ describe("preserveCorpus", () => {
 			expect(readdirSync(dest)).toEqual([path.split("/")[0]]);
 		},
 	);
+
+	it("touches no file that lies beside its own", async () => {
+		const beside = [
+			"split.json.partial",
+			"manifest.json.partial",
+			"corpus/claude/9.9.9/s1/meta.json.partial",
+		];
+		for (const path of beside) write(dest, path, "the user's own");
+
+		await preserveCorpus({ repo, commit, dest });
+
+		for (const path of beside)
+			expect(readFileSync(join(dest, path), "utf8"), path).toBe(
+				"the user's own",
+			);
+		expect(readdirSync(dest).sort()).toEqual([
+			"corpus",
+			"heldout",
+			"manifest.json",
+			"manifest.json.partial",
+			"split.json",
+			"split.json.partial",
+		]);
+		expect(await verifyCorpus({ repo, dest })).toEqual({
+			ok: false,
+			changed: [],
+			missing: [],
+			extra: ["corpus/claude/9.9.9/s1/meta.json.partial"],
+		});
+	});
 
 	it("refuses a commit with no recordings", async () => {
 		git("rm", "-rq", "benchmarks");

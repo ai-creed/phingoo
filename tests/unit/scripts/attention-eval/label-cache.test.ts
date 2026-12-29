@@ -5,6 +5,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +21,7 @@ import {
 	cacheKey,
 	readCache,
 	readFailures,
+	writeFailures,
 	writeLabel,
 } from "../../../../scripts/attention-eval/lib/label-cache";
 import { shuffled } from "../../../../scripts/attention-eval/lib/split";
@@ -74,6 +76,22 @@ describe("cacheKey", () => {
 		});
 		expect(readCache(cache).find(excerpt)?.label).toBe("ready");
 		expect(readCache(cache).find("another")).toBeUndefined();
+	});
+
+	it("writes through no file or link that lies in the folder", () => {
+		const cache = makeHome();
+		const outside = join(makeHome(), "notes.txt");
+		writeFileSync(outside, "the user's own");
+		const link = `.failures.json.${process.pid}`;
+		symlinkSync(outside, join(cache, link));
+
+		writeFailures(cache, { a: { reason: "limit", tokens: 1 } });
+
+		expect(readFileSync(outside, "utf8")).toBe("the user's own");
+		expect(readFailures(cache).failures).toEqual({
+			a: { reason: "limit", tokens: 1 },
+		});
+		expect(readdirSync(cache).sort()).toEqual([link, "failures.json"]);
 	});
 
 	it("reads past a damaged or foreign file", () => {
