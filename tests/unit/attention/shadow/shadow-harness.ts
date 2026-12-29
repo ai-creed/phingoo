@@ -175,11 +175,11 @@ export function shadow(o: { random?: () => number } = {}) {
 	/** The conversation's transcript, written at the clock's time. */
 	const claude = {
 		file: claudeFile,
-		prompt(text = "Go.") {
+		prompt(text = "Go.", at: number = clock.now()) {
 			const id = `u${++prompts}`;
 			append(claudeFile, {
 				...claudeUser(id, null, 0, text),
-				timestamp: iso(clock.now()),
+				timestamp: iso(at),
 			});
 			return id;
 		},
@@ -195,7 +195,12 @@ export function shadow(o: { random?: () => number } = {}) {
 				timestamp: iso(at),
 			});
 		},
-		reply(prompt: string, text: string, extra: object = {}) {
+		reply(
+			prompt: string,
+			text: string,
+			extra: object = {},
+			at: number = clock.now(),
+		) {
 			append(claudeFile, {
 				...claudeReply(
 					`${prompt}-end`,
@@ -205,11 +210,11 @@ export function shadow(o: { random?: () => number } = {}) {
 					{ type: "text", text },
 					extra,
 				),
-				timestamp: iso(clock.now()),
+				timestamp: iso(at),
 			});
 		},
-		apiError(prompt: string) {
-			claude.reply(prompt, "API Error", { isApiErrorMessage: true });
+		apiError(prompt: string, at?: number) {
+			claude.reply(prompt, "API Error", { isApiErrorMessage: true }, at);
 		},
 	};
 

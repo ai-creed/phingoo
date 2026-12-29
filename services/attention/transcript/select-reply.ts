@@ -8,7 +8,7 @@ export type ReplyEvidence =
 			startedAt: number;
 			completedAt: number;
 	  }
-	| { kind: "failed" }
+	| { kind: "failed"; startedAt: number }
 	/** May still be written: retry. */
 	| { kind: "pending"; reason: string }
 	/** Retrying cannot help. */
@@ -70,7 +70,7 @@ export function selectReply(
 				completedAt: end.at,
 			};
 		case "error":
-			return { kind: "failed" };
+			return { kind: "failed", startedAt: start.at };
 		case "empty":
 			return pending("empty");
 		default:

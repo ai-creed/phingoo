@@ -124,7 +124,7 @@ describe("CandidateTracker replies", () => {
 	it("an API error in the transcript is failed", async () => {
 		const { h, read } = turnEnd();
 		const { since } = h.tracker.current();
-		await answer(read, { kind: "failed" });
+		await answer(read, { kind: "failed", startedAt: 0 });
 		expect(h.tracker.current()).toMatchObject({
 			state: "failed",
 			rule: "reply.api-error",

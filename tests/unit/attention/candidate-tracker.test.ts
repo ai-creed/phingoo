@@ -821,7 +821,7 @@ describe("CandidateTracker throwing dependencies", () => {
 			h.tracker.noteOutput();
 			h.clock.advanceTo(h.clock.now() + 1_000);
 			h.hooks[hook] = boom;
-			h.reads[0].resolve({ kind: "failed" });
+			h.reads[0].resolve({ kind: "failed", startedAt: 0 });
 			await new Promise((resolve) => setImmediate(resolve));
 			expect(h.tracker.current().rule).toBe("turn-end.unverified");
 			h.hooks[hook] = undefined;

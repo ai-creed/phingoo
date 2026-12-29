@@ -7,6 +7,7 @@ import type { AttentionLogEvent } from "../../../../services/diagnostics/agent-a
 import { importsOf, ROOT } from "../../helpers/source-scan";
 import {
 	APPROVAL,
+	BLANK,
 	EXITED,
 	IDLE,
 	PICKER,
@@ -312,6 +313,169 @@ describe("AttentionShadowService bindings", () => {
 		expect(await turn(h)).toMatchObject(UNBOUND);
 	});
 
+	describe("a line sent to an agent that has only just drawn its screen", () => {
+		const OTHER = { resumeCommand: `claude --resume ${OTHER_ID}` };
+		/** T1 at rest on its own conversation, and T2 about to hold another. */
+		async function two() {
+			const h = await running();
+			await turn(h);
+			h.open(T2);
+			const settled = h.candidates().length;
+			return { h, later: () => h.candidates().slice(settled) };
+		}
+		async function draw(h: Shadow, wait: number) {
+			h.mirrors.get(T2)!.resize(IDLE.claude.cols, IDLE.claude.rows);
+			h.write(T2, drawing(IDLE.claude));
+			await h.advance(wait);
+		}
+
+		it.each([
+			["another terminal's resume line", `${RESUME.claude}\r`, 0],
+			["another terminal's resume line", `${RESUME.claude}\r`, 150],
+			["another terminal's resume line", `${RESUME.claude}\r`, 350],
+			["a bare launch line", "claude\r", 0],
+			["a bare launch line", "claude\r", 150],
+			["a bare launch line", "claude\r", 350],
+		])("%s (%j) after %i ms is a message", async (_, line, wait) => {
+			const { h, later } = await two();
+			h.publish(T2);
+			h.register(T2, "claude", OTHER);
+			await draw(h, wait);
+			h.service.noteInput(T2, line);
+			await h.advance(1_000);
+			expect(later()).toEqual([]);
+			await turn2(h, T2);
+			await giveUp(h);
+			// Its own claim stands: only the transcript is missing.
+			expect(h.latest(T2)).toMatchObject({ rule: "reply.not-found" });
+		});
+
+		it.each<[string, string | undefined]>([
+			["not published yet", undefined],
+			["published as Cursor's", "cursor"],
+			["published as the other CLI's", "codex"],
+		])("in a terminal %s it is a message", async (_, provider) => {
+			const { h, later } = await two();
+			if (provider) h.publish(T2, provider);
+			await draw(h, 1_000);
+			h.service.noteInput(T2, `${RESUME.claude}\r`);
+			await h.advance(1_000);
+			expect(later()).toEqual([]);
+		});
+
+		it("in a terminal whose last agent left, a second one was launched", async () => {
+			const { h, later } = await two();
+			h.publish(T2);
+			await h.show(IDLE.claude, T2);
+			await h.show(EXITED.claude, T2);
+			h.service.noteInput(T2, "claude\r");
+			await draw(h, 150);
+			h.service.noteInput(T2, `${RESUME.claude}\r`);
+			await h.advance(1_000);
+			expect(later()).toEqual([]);
+		});
+
+		it("still is one when the agent's screen can no longer be read", async () => {
+			const { h, later } = await two();
+			h.publish(T2);
+			await h.show(IDLE.claude, T2);
+			await h.show(BLANK, T2);
+			await h.advance(11_000);
+			expect(h.latest(T2)).toMatchObject({ state: "unknown" });
+			h.service.noteInput(T2, `${RESUME.claude}\r`);
+			await h.advance(1_000);
+			expect(later()).toEqual([]);
+		});
+	});
+
+	describe("a resume line sent to a bare shell binds", () => {
+		const PROMPT = "\x1bc~/repo on main\r\n❯ ";
+		const typed = (h: Shadow) => {
+			h.write(T1, RESUME.claude);
+			h.service.noteInput(T1, `${RESUME.claude}\r`);
+		};
+
+		it.each<[string, (h: Shadow) => Promise<void>]>([
+			[
+				"in a terminal nobody has published",
+				async (h) => {
+					typed(h);
+					h.publish();
+				},
+			],
+			[
+				"published as the agent's before the line is sent",
+				async (h) => {
+					h.publish();
+					await h.advance(1_000);
+					typed(h);
+				},
+			],
+			[
+				"published as another agent's",
+				async (h) => {
+					h.publish(T1, "cursor");
+					typed(h);
+					h.publish();
+				},
+			],
+			[
+				"right after an agent left",
+				async (h) => {
+					h.publish();
+					await h.show(IDLE.claude);
+					await h.show(EXITED.claude);
+					h.service.noteInput(T1, `${RESUME.claude}\r`);
+				},
+			],
+			[
+				"after an agent left with its composer still drawn",
+				async (h) => {
+					h.publish();
+					await h.show(IDLE.claude);
+					await h.show(EXITED.claude);
+					h.write(T1, drawing(IDLE.claude));
+					await h.advance(0);
+					h.service.noteInput(T1, `${RESUME.claude}\r`);
+				},
+			],
+			[
+				"after an agent left and the shell was cleared",
+				async (h) => {
+					h.publish();
+					await h.show(IDLE.claude);
+					await h.show(EXITED.claude);
+					h.write(T1, PROMPT);
+					await h.advance(1_000);
+					typed(h);
+				},
+			],
+		])("%s", async (_, start) => {
+			const h = shadow();
+			h.open();
+			h.write(T1, PROMPT);
+			await h.advance(0);
+			await start(h);
+			await h.advance(500);
+			expect(await turn(h, QUESTION)).toMatchObject({
+				state: "conversational-waiting",
+			});
+		});
+	});
+
+	it("a line is still a launch when the screen cannot be looked at", async () => {
+		const h = shadow();
+		h.open();
+		h.publish();
+		h.source.getMirror = () => {
+			throw new Error("no mirror");
+		};
+		h.service.noteInput(T1, `${RESUME.claude}\r`);
+		h.source.getMirror = (id) => h.mirrors.get(id);
+		await h.advance(500);
+		expect(await turn(h)).toMatchObject({ state: "ready" });
+	});
+
 	it("a second launch line before the agent shows anything replaces the first", async () => {
 		const h = await running({ bound: false });
 		h.service.noteInput(T1, `claude --resume ${OTHER_ID}\n`);
@@ -393,6 +557,55 @@ describe("AttentionShadowService bindings", () => {
 		h.publish();
 		await h.advance(500);
 		expect(await turn(h)).toMatchObject(UNBOUND);
+	});
+
+	describe("a registration that arrives late", () => {
+		/** Sent before `newer` happened, and acknowledged after it. */
+		async function late(newer: (h: Shadow) => void, gap = 25) {
+			const h = await running({ bound: false });
+			const reportedAt = h.clock.now();
+			h.clock.advanceTo(reportedAt + gap);
+			newer(h);
+			await h.advance(500);
+			await h.show(WORKING.claude);
+			h.register(T1, "claude", { reportedAt });
+			return h;
+		}
+		const resume = `claude --resume ${OTHER_ID}`;
+
+		it.each<[string, (h: Shadow) => void]>([
+			[
+				"a newer registration",
+				(h) => h.register(T1, "claude", { resumeCommand: resume }),
+			],
+			["a newer resume line", (h) => h.service.noteInput(T1, `${resume}\r`)],
+			["a newer fresh start", (h) => h.service.noteInput(T1, "claude\r")],
+		])("does not undo %s", async (_, newer) => {
+			const h = await late(newer);
+			expect(h.candidates().map((c) => c.rule)).not.toContain(
+				"conversation.rebound",
+			);
+			h.claude.reply(h.claude.prompt(), QUESTION);
+			await h.show(IDLE.claude);
+			await giveUp(h);
+			expect(h.latest()!.rule).toMatch(/^reply\.(not-found|unbound)$/);
+		});
+
+		it("counts when nothing accepted is newer", async () => {
+			// One for the other CLI's conversation never named this agent's.
+			const h = await late((h) => h.register(T1, "codex"));
+			h.claude.reply(h.claude.prompt(), DONE);
+			await h.show(IDLE.claude);
+			expect(h.latest()).toMatchObject({ state: "ready" });
+		});
+
+		it("counts as the later one within a millisecond", async () => {
+			const h = await late(
+				(h) => h.register(T1, "claude", { resumeCommand: resume }),
+				0,
+			);
+			expect(h.latest()).toMatchObject({ rule: "conversation.rebound" });
+		});
 	});
 
 	it("a registration older than the last exit is ignored", async () => {
@@ -611,6 +824,41 @@ describe("AttentionShadowService records", () => {
 			}
 		},
 	);
+
+	it.each<[number, string, (h: Shadow) => Promise<void>]>([
+		[0, "whose agent has left", (h) => h.show(EXITED.claude)],
+		[0, "where no agent was ever seen", async () => {}],
+		[
+			1,
+			"whose agent's screen can no longer be read",
+			async (h) => {
+				await h.show(WORKING.claude);
+				await h.show(BLANK);
+				await h.advance(11_000);
+				expect(h.latest()).toMatchObject({ state: "unknown" });
+			},
+		],
+	])("takes %i random snapshots of a terminal %s", async (n, _, before) => {
+		const h = shadow({ random: () => 0 });
+		h.open();
+		h.publish();
+		await before(h);
+		h.clock.advanceTo(h.clock.now() + 6 * 60_000);
+		h.write(T1, "\x1bcSHELL-OUTPUT\r\n$ ");
+		await h.advance(1_000);
+		expect(h.snapshots("random")).toHaveLength(n);
+	});
+
+	it("an agent that comes back is captured at random again", async () => {
+		const h = shadow({ random: () => 0 });
+		h.open();
+		h.publish();
+		await h.show(EXITED.claude);
+		h.clock.advanceTo(h.clock.now() + 6 * 60_000);
+		await h.show(WORKING.claude);
+		await h.show(IDLE.claude);
+		expect(h.snapshots("random")).toHaveLength(1);
+	});
 
 	it("records missing frames and timing gaps", async () => {
 		const h = await running();
@@ -994,6 +1242,58 @@ describe("AttentionShadowService shared conversation", () => {
 		await h.show(IDLE.claude);
 		expect(h.latest()).toMatchObject({ state: "ready" });
 	});
+
+	it.each<[string, string, object]>([
+		["a reply", "reply", { state: "ready" }],
+		["an API error", "error", { rule: "reply.api-error" }],
+	])(
+		"%s written late is read, not what the other terminal left",
+		async (_, kind, own) => {
+			const h = await running();
+			await intrude(h);
+			await h.show(WORKING.claude);
+			const during = h.clock.now();
+			reads.meanwhile = () => {
+				const prompt = h.claude.prompt("Go.", during);
+				if (kind === "error") h.claude.apiError(prompt, during);
+				else h.claude.reply(prompt, DONE, {}, during);
+			};
+			await h.show(IDLE.claude);
+			expect(h.latest()).toMatchObject(own);
+		},
+	);
+
+	it.each([
+		["a reply", "reply"],
+		["an API error", "error"],
+	])(
+		"%s is discarded when another terminal came and went during the reads",
+		async (_, kind) => {
+			for (const read of [1, 2]) {
+				const h = await running();
+				// Makes the second read necessary.
+				if (read === 2) await intrude(h);
+				await h.show(WORKING.claude);
+				const prompt = h.claude.prompt();
+				if (kind === "error") h.claude.apiError(prompt);
+				else h.claude.reply(prompt, DONE);
+				const visit = () => {
+					h.open(T2);
+					h.publish(T2);
+					h.register(T2);
+					h.exit(T2);
+				};
+				reads.meanwhile =
+					read === 1
+						? visit
+						: () => {
+								reads.meanwhile = visit;
+							};
+				await h.show(IDLE.claude);
+				expect(h.latest(), `read ${read}`).toMatchObject(DUPLICATE);
+			}
+		},
+	);
 
 	it("a turn begun while two claimed stays unread; a later one is read", async () => {
 		const h = await running();

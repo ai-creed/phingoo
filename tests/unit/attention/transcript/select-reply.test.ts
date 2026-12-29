@@ -14,6 +14,7 @@ import {
 	codexMeta,
 	codexTurn,
 	jsonl,
+	ms,
 } from "./lines";
 
 const start = (turnId: string | null, at: number): TranscriptRecord => ({
@@ -209,6 +210,6 @@ describe("selectReply", () => {
 				),
 		],
 	])("an API error is failure: %s", (_, run) => {
-		expect(run()).toEqual({ kind: "failed" });
+		expect(run()).toEqual({ kind: "failed", startedAt: ms(1) });
 	});
 });

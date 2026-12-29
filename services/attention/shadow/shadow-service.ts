@@ -4,6 +4,8 @@ import {
 	type ConversationRef,
 	parseResumeForm,
 } from "../conversation/resume-form.js";
+import { frameFromMirror } from "../screen/frame.js";
+import { readerFor } from "../screen/index.js";
 import type { AttentionProvider } from "../types.js";
 import type {
 	CaptureRecord,
@@ -60,6 +62,8 @@ type Terminal = {
 	createdAt: number;
 	/** When a line that starts an agent was last sent to its shell. */
 	launchedAt: number | null;
+	/** When the last registration that counted was sent. */
+	registeredAt: number | null;
 	published: AgentNotice | null;
 	agent: ShadowAgent | null;
 	hadAgent: boolean;
@@ -72,6 +76,7 @@ type Terminal = {
 	waiting: ConversationRef | null;
 };
 
+const PROVIDERS: readonly AttentionProvider[] = ["claude", "codex"];
 const ONE_LINE = /^([^\r\n]*)(?:\r\n|\r|\n)$/;
 
 function trackedProvider(notice: AgentNotice): AttentionProvider | null {
@@ -170,8 +175,12 @@ export class AttentionShadowService {
 			const listed = this.running(id);
 			if (!listed) return;
 			const terminal = this.terminal(id);
-			// Typed to a running agent, it is a message and not a command.
+			// Typed to an agent, it is a message and not a command.
 			if (terminal.agent?.running) return;
+			// One seen to leave may still be drawn, until a line starts the next.
+			const { leftAt } = terminal.agent ?? { leftAt: terminal.replacedLeftAt };
+			const left = leftAt !== null && leftAt >= (terminal.launchedAt ?? 0);
+			if (!left && this.showsAgent(id)) return;
 			const now = this.context.clock.now();
 			terminal.launchedAt = now;
 			if (terminal.agent?.provider === program) terminal.agent.noteLaunch(now);
@@ -192,9 +201,16 @@ export class AttentionShadowService {
 			const listed = this.running(n.terminalSessionId);
 			if (listed?.worktreeId !== n.worktreeId) return;
 			const terminal = this.terminal(n.terminalSessionId);
-			if (n.reportedAt < (terminal.lastExitAt ?? terminal.createdAt)) return;
+			// It is told of once the app has taken it, which can be out of order.
+			const newest = Math.max(
+				terminal.lastExitAt ?? terminal.createdAt,
+				terminal.launchedAt ?? 0,
+				terminal.registeredAt ?? 0,
+			);
+			if (n.reportedAt < newest) return;
 			const { agent } = terminal;
 			if (agent && !agent.exited && agent.provider !== ref.provider) return;
+			terminal.registeredAt = n.reportedAt;
 			if (agent?.provider === ref.provider) agent.noteLaunch();
 			this.offer(terminal, listed, ref);
 		});
@@ -259,12 +275,31 @@ export class AttentionShadowService {
 			.find((s) => s.id === id && s.status === "running");
 	}
 
+	/**
+	 * Whether either CLI is on the screen now. A tracker believes a screen only
+	 * once it has settled, and a terminal may be published late or as another's.
+	 */
+	private showsAgent(id: string): boolean {
+		try {
+			const mirror = this.source?.getMirror(id);
+			const frame = mirror && frameFromMirror(mirror);
+			if (!frame) return false;
+			return PROVIDERS.some((provider) => {
+				const { state } = readerFor(provider).read(frame);
+				return state !== "unknown" && state !== "exited";
+			});
+		} catch {
+			return false;
+		}
+	}
+
 	private terminal(id: string): Terminal {
 		let terminal = this.terminals.get(id);
 		if (!terminal) {
 			terminal = {
 				createdAt: this.context.clock.now(),
 				launchedAt: null,
+				registeredAt: null,
 				published: null,
 				agent: null,
 				hadAgent: false,

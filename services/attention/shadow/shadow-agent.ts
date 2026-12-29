@@ -53,6 +53,12 @@ export class ShadowAgent {
 	ref: ConversationRef | null = null;
 	/** When the agent left, until it is seen again. A rebinding says neither. */
 	leftAt: number | null = null;
+	/**
+	 * Whether the screen has shown an agent that is still there, even if it cannot
+	 * be read just now. A terminal can be published as an agent's while it holds a
+	 * bare shell.
+	 */
+	running = false;
 	readonly provider: AttentionProvider;
 	private readonly tracker: CandidateTracker;
 	private readonly lookups: StatusCallLookups;
@@ -128,14 +134,6 @@ export class ShadowAgent {
 
 	get exited(): boolean {
 		return this.leftAt !== null;
-	}
-
-	/**
-	 * Whether the screen has shown an agent that is still there. A terminal can
-	 * be published as an agent's while it holds a bare shell.
-	 */
-	get running(): boolean {
-		return !this.exited && this.tracker.current().rule !== "none";
 	}
 
 	/** The terminal was told of an agent of this provider, by a line sent `lineAt`. */
@@ -281,22 +279,26 @@ export class ShadowAgent {
 				ref: before.ref,
 				window: { ...window, notBefore },
 			});
+		const finished = (r: ReplyEvidence) =>
+			r.kind === "completed" || r.kind === "failed";
+		const ownFrom = () => this.ownFrom(before.ref, window.notBefore);
 		let reply = await read(window.notBefore);
-		const from = this.ownFrom(before.ref, window.notBefore);
-		if (
-			from > window.notBefore &&
-			(reply.kind === "completed" || reply.kind === "failed")
-		) {
-			const own = await read(from);
+		const from = ownFrom();
+		if (from > window.notBefore && finished(reply)) {
+			reply = await read(from);
 			// Half written says nothing yet about whose turn it is.
-			if (own.kind === "pending" && own.reason === "writing") reply = own;
-			else if (own.kind !== reply.kind) reply = unusable("duplicate-claim");
+			const writing = reply.kind === "pending" && reply.reason === "writing";
+			if (!finished(reply) && !writing) return unusable("duplicate-claim");
 		}
 		const after = bindings.resolve(instance);
 		if (!after.ok) return unusable(after.reason);
-		return after.ref.conversationId === before.ref.conversationId
-			? reply
-			: unusable("none");
+		if (after.ref.conversationId !== before.ref.conversationId) {
+			return unusable("none");
+		}
+		// Another terminal can have come and gone while the file was read.
+		return "startedAt" in reply && reply.startedAt < ownFrom()
+			? unusable("duplicate-claim")
+			: reply;
 	}
 
 	private record(verdict: AttentionVerdict): void {
@@ -318,10 +320,12 @@ export class ShadowAgent {
 		this.generation = verdict.generation;
 		if (left) {
 			this.leftAt = verdict.since;
+			this.running = false;
 			this.unclaim();
 			this.identity.onExit(verdict.since);
 		} else if (!rebound) {
 			this.leftAt = null;
+			this.running = true;
 		}
 		this.snapshot("transition");
 		this.compare();
@@ -333,7 +337,8 @@ export class ShadowAgent {
 		if (!frame && !this.frameMissing) this.gap("missing-frame", at, lateMs);
 		this.frameMissing = !frame;
 		if (lateMs > LATE_WAKE_MS) this.gap("late-wake", at, lateMs);
-		if (frame && this.hasNewOutput && at >= this.nextRandomAt) {
+		// Without an agent it would be a shell's screen, which nobody evaluates.
+		if (frame && this.running && this.hasNewOutput && at >= this.nextRandomAt) {
 			this.hasNewOutput = false;
 			this.nextRandomAt = at + this.randomInterval();
 			this.snapshot("random");
