@@ -235,7 +235,7 @@ async function sidebarScript(shadow: boolean) {
 
 	await startFake(page, sandbox, id, {
 		provider: "claude",
-		screens: [claude.idle, claude.waiting, claude.working],
+		screens: [claude.idle, claude.waiting, claude.working, claude.waiting],
 	});
 	// Output of a worktree on show raises no attention.
 	await lookAway(page, id, "feature-a", CLAUDE_FOOTER);
@@ -272,6 +272,11 @@ async function sidebarScript(shadow: boolean) {
 	seen.push(await unchanged());
 	await advance(page, sandbox, id, claude.working);
 	if (shadow) await candidateBecomes(sandbox, id, "working");
+	seen.push(await unchanged());
+	// The reports above may have hidden the first wait, so there is another one
+	// with no report after it.
+	await advance(page, sandbox, id, claude.waiting);
+	if (shadow) await candidateBecomes(sandbox, id, "explicit-waiting");
 	seen.push(await unchanged());
 
 	const captured = [
