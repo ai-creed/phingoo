@@ -91,19 +91,25 @@ describe("ConversationBindings", () => {
 			"moves to another conversation",
 			(b) => b.claim(instance({ terminalSessionId: "s2" }), OTHER),
 		],
-	])("a turn begun before a second claim %s is nobody's own", (_, end) => {
+	])("a turn counts as own only once another's claim %s", (_, end) => {
 		let at = 100;
 		const bindings = new ConversationBindings(() => at);
-		bindings.claim(instance(), REF);
-		expect(bindings.ownFrom(REF, 50)).toBe(50);
 		bindings.claim(instance({ terminalSessionId: "s2" }), REF);
+		expect(bindings.ownFrom(REF, "s1", 50)).toBe(50);
 		at = 200;
 		end(bindings);
 		at = 300;
-		expect(bindings.ownFrom(REF, 50)).toBe(201);
-		expect(bindings.ownFrom(REF, 250)).toBe(250);
-		expect(bindings.ownFrom({ ...REF, provider: "codex" }, 50)).toBe(50);
-		expect(bindings.ownFrom(OTHER, 50)).toBe(50);
+		bindings.claim(instance(), REF);
+		expect(bindings.ownFrom(REF, "s1", 50)).toBe(201);
+		expect(bindings.ownFrom(REF, "s1", 250)).toBe(250);
+		expect(bindings.ownFrom({ ...REF, provider: "codex" }, "s1", 50)).toBe(50);
+		expect(bindings.ownFrom(OTHER, "s1", 50)).toBe(50);
+		// Its own letting go says nothing about the turns it began.
+		expect(bindings.ownFrom(REF, "s2", 50)).toBe(50);
+		bindings.release("s1");
+		expect(bindings.ownFrom(REF, "s1", 50)).toBe(201);
+		expect(bindings.ownFrom(REF, "s2", 50)).toBe(301);
+		expect(bindings.ownFrom(REF, "s3", 50)).toBe(301);
 	});
 
 	it("the same id under two providers is not a duplicate", () => {

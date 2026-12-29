@@ -207,8 +207,9 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
   withdrew is verified again when the composer returns.
 - A conversation is bound by a `register_agent_session` call seen while running, or a whole resume command typed into a
   terminal with no running agent. Saved registrations are not trusted.
-- A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal,
-  later ones none older than the previous turn end.
+- A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal, the
+  last exit and the last whole `claude` or `codex` line sent to its shell; later ones none older than the previous turn
+  end. A turn begun before another terminal let go of the conversation does not count and reads `unknown`.
 - The reply is read for up to two seconds after a settled end; the read due at two seconds may start up to 250 ms late,
   and past that nothing is read or accepted. A turn starting more than 16 MiB from the end of its transcript is unknown.
 - An empty completion is retried, then unknown. Truncated, refused, interrupted and aborted replies are unknown.
@@ -242,6 +243,8 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
 - **A resume line counts from the moment it is sent**, before the app says which agent runs there. If the line fails, the
   terminal keeps its claim on the conversation, and another terminal holding it reads `unknown` until the first one
   exits or starts something else.
+- **An old turn can be taken for the first new one** when a conversation last used outside the app, or in a terminal that
+  never named it, is resumed by a line that is not recognized, in a terminal older than that turn.
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
 - **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
   not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form

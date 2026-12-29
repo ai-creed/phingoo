@@ -32,8 +32,8 @@ function keyOf(ref: ConversationRef): string {
 
 export class ConversationBindings {
 	private readonly claims = new Map<string, Claim>();
-	/** By conversation, when two terminals last stopped claiming it. */
-	private readonly sharedUntil = new Map<string, number>();
+	/** By conversation and terminal, when that terminal last let go of it. */
+	private readonly releases = new Map<string, Map<string, number>>();
 
 	constructor(private readonly now: () => number) {}
 
@@ -57,19 +57,25 @@ export class ConversationBindings {
 	release(terminalSessionId: string): void {
 		const held = this.claims.get(terminalSessionId);
 		if (!held) return;
-		if (this.claimants(held.ref).length > 1) {
-			this.sharedUntil.set(keyOf(held.ref), this.now());
-		}
+		const key = keyOf(held.ref);
+		const times = this.releases.get(key) ?? new Map<string, number>();
+		this.releases.set(key, times.set(terminalSessionId, this.now()));
 		this.claims.delete(terminalSessionId);
 	}
 
 	/**
-	 * When a turn of `ref` can begin that is its claimant's own, no earlier than
-	 * `from`: one begun while two terminals claimed it may be either's.
+	 * When a turn of `ref` can begin that is this terminal's own, no earlier than
+	 * `from`: one begun before another terminal let go of it may be that one's.
 	 */
-	ownFrom(ref: ConversationRef, from: number): number {
-		const until = this.sharedUntil.get(keyOf(ref));
-		return until === undefined ? from : Math.max(from, until + 1);
+	ownFrom(
+		ref: ConversationRef,
+		terminalSessionId: string,
+		from: number,
+	): number {
+		const others = [...(this.releases.get(keyOf(ref)) ?? [])]
+			.filter(([id]) => id !== terminalSessionId)
+			.map(([, at]) => at + 1);
+		return Math.max(from, ...others);
 	}
 
 	resolve(

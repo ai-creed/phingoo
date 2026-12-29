@@ -138,9 +138,9 @@ export class ShadowAgent {
 		return !this.exited && this.tracker.current().rule !== "none";
 	}
 
-	/** The terminal was told of an agent of this provider. */
-	noteLaunch(): void {
-		this.tracker.noteLaunch();
+	/** The terminal was told of an agent of this provider, by a line sent `lineAt`. */
+	noteLaunch(lineAt?: number): void {
+		this.tracker.noteLaunch(lineAt);
 	}
 
 	/** Claims `ref` for this agent; another one while it runs is a rebinding. */
@@ -185,14 +185,13 @@ export class ShadowAgent {
 		const { ref } = bound;
 		const result = await this.lookups.find({
 			ref,
-			notBefore: bindings.ownFrom(ref, open.notBefore),
+			notBefore: this.ownFrom(ref, open.notBefore),
 			state,
 			atMs,
 			after,
 			stillBound: () => {
 				if (this.disposed) return false;
-				if (bindings.ownFrom(ref, open.startedAt) > open.startedAt)
-					return false;
+				if (this.ownFrom(ref, open.startedAt) > open.startedAt) return false;
 				if (this.tracker.current().generation !== open.generation) return false;
 				const now = bindings.resolve(instance);
 				return now.ok && now.ref.conversationId === ref.conversationId;
@@ -262,6 +261,11 @@ export class ShadowAgent {
 		};
 	}
 
+	private ownFrom(ref: ConversationRef, from: number): number {
+		const { terminalSessionId } = this.identity;
+		return this.context.bindings.ownFrom(ref, terminalSessionId, from);
+	}
+
 	private async readReply(window: TurnWindow): Promise<ReplyEvidence> {
 		const { bindings } = this.context;
 		const instance = this.instance(window.generation);
@@ -278,7 +282,7 @@ export class ShadowAgent {
 				window: { ...window, notBefore },
 			});
 		let reply = await read(window.notBefore);
-		const from = bindings.ownFrom(before.ref, window.notBefore);
+		const from = this.ownFrom(before.ref, window.notBefore);
 		if (
 			from > window.notBefore &&
 			(reply.kind === "completed" || reply.kind === "failed")

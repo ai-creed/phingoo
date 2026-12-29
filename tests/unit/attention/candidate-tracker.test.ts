@@ -635,6 +635,31 @@ describe("CandidateTracker dialogs and failures after an exit", () => {
 	});
 });
 
+describe("CandidateTracker launches", () => {
+	it.each([
+		["a line", 500, 500],
+		["no line", undefined, 0],
+	])(
+		"a launch known by %s bounds the next turn at %s",
+		(_, lineAt, notBefore) => {
+			const h = harness("claude");
+			h.clock.advanceTo(600);
+			h.tracker.noteLaunch(lineAt);
+			h.paint(WORKING.claude);
+			expect(h.tracker.openTurn()).toMatchObject({ turn: 1, notBefore });
+		},
+	);
+
+	it("a launch line never lowers the bound set by the last exit", () => {
+		const h = harness("claude");
+		h.paint(WORKING.claude);
+		const { since } = h.paint(EXITED.claude);
+		h.tracker.noteLaunch(since - 1);
+		h.paint(WORKING.claude);
+		expect(h.tracker.openTurn()).toMatchObject({ notBefore: since });
+	});
+});
+
 describe("CandidateTracker callbacks", () => {
 	it("fires nothing after dispose", () => {
 		const h = harness("claude");

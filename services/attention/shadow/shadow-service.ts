@@ -56,6 +56,8 @@ export type ReportedEvent =
 
 type Terminal = {
 	createdAt: number;
+	/** When a line that starts an agent was last sent to its shell. */
+	launchedAt: number | null;
 	published: AgentNotice | null;
 	agent: ShadowAgent | null;
 	hadAgent: boolean;
@@ -168,7 +170,9 @@ export class AttentionShadowService {
 			const terminal = this.terminal(id);
 			// Typed to a running agent, it is a message and not a command.
 			if (terminal.agent?.running) return;
-			if (terminal.agent?.provider === program) terminal.agent.noteLaunch();
+			const now = this.context.clock.now();
+			terminal.launchedAt = now;
+			if (terminal.agent?.provider === program) terminal.agent.noteLaunch(now);
 			const ref = parseResumeForm(line as string);
 			if (ref) {
 				this.offer(terminal, listed, ref);
@@ -258,6 +262,7 @@ export class AttentionShadowService {
 		if (!terminal) {
 			terminal = {
 				createdAt: this.context.clock.now(),
+				launchedAt: null,
 				published: null,
 				agent: null,
 				hadAgent: false,
@@ -276,14 +281,15 @@ export class AttentionShadowService {
 		listed: ListedTerminal,
 		provider: AttentionProvider,
 	): void {
+		const freeSince = terminal.hadAgent
+			? (terminal.replacedLeftAt ?? this.context.clock.now())
+			: terminal.createdAt;
 		const agent = new ShadowAgent(this.context, {
 			workspaceId: listed.workspaceId,
 			worktreeId: listed.worktreeId,
 			terminalSessionId: listed.id,
 			provider,
-			startedAt: terminal.hadAgent
-				? (terminal.replacedLeftAt ?? this.context.clock.now())
-				: terminal.createdAt,
+			startedAt: Math.max(freeSince, terminal.launchedAt ?? freeSince),
 			generation: terminal.generation,
 			onExit: (since) => {
 				terminal.lastExitAt = since;

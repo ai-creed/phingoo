@@ -81,10 +81,10 @@ async function working(
 }
 
 /** A turn on screen only, for a transcript already written. */
-async function turn2(h: Shadow) {
-	await h.show(WORKING.claude);
-	await h.show(IDLE.claude);
-	return h.latest();
+async function turn2(h: Shadow, id = T1) {
+	await h.show(WORKING.claude, id);
+	await h.show(IDLE.claude, id);
+	return h.latest(id);
 }
 
 const OTHER_ID = "99999999-9999-4999-8999-999999999999";
@@ -1132,6 +1132,119 @@ describe("AttentionShadowService shared conversation", () => {
 	});
 });
 
+describe("AttentionShadowService resumed conversation", () => {
+	/** A question asked in the conversation while it ran somewhere else. */
+	async function askedElsewhere(h: Shadow) {
+		await h.advance(500);
+		h.claude.reply(h.claude.prompt(), QUESTION);
+		await h.advance(500);
+	}
+	const launch = (h: Shadow) => h.service.noteInput(T1, `${RESUME.claude}\n`);
+
+	it.each<[string, (h: Shadow) => Promise<void>]>([
+		[
+			"before the publication",
+			async (h) => {
+				await askedElsewhere(h);
+				launch(h);
+				h.publish();
+			},
+		],
+		[
+			"after the publication",
+			async (h) => {
+				h.publish();
+				await askedElsewhere(h);
+				launch(h);
+			},
+		],
+		[
+			"after the terminal's own agent left",
+			async (h) => {
+				h.publish();
+				await h.show(WORKING.claude);
+				await h.show(EXITED.claude);
+				await askedElsewhere(h);
+				launch(h);
+			},
+		],
+	])(
+		"a launch line %s starts after the turns already there",
+		async (_, start) => {
+			const h = shadow();
+			h.open();
+			await start(h);
+			await turn2(h);
+			await giveUp(h);
+			expect(h.latest()).toMatchObject({
+				state: "unknown",
+				rule: "reply.no-start",
+			});
+			expect(await turn(h)).toMatchObject({ state: "ready" });
+		},
+	);
+
+	it("a launch line of another provider starts after the turns already there", async () => {
+		const h = await running();
+		await h.show(EXITED.claude);
+		h.codexReply(QUESTION);
+		await h.advance(500);
+		h.service.noteInput(T1, `${RESUME.codex}\n`);
+		h.publish(T1, "codex");
+		await h.show(WORKING.codex);
+		await h.show(IDLE.codex);
+		await giveUp(h);
+		expect(h.latest()).toMatchObject({ rule: "reply.no-start" });
+	});
+
+	it.each<[string, (h: Shadow) => unknown]>([
+		["left the screen", (h) => h.show(EXITED.claude)],
+		["was closed", (h) => h.exit()],
+		[
+			"took another conversation",
+			(h) =>
+				h.register(T1, "claude", {
+					resumeCommand: `claude --resume ${OTHER_ID}`,
+				}),
+		],
+	])(
+		"a registered conversation counts from when the terminal that held it %s",
+		async (_, leave) => {
+			const h = await running();
+			h.open(T2);
+			h.publish(T2);
+			expect(await turn(h, QUESTION)).toMatchObject({
+				state: "conversational-waiting",
+			});
+			await leave(h);
+			await h.advance(500);
+			h.register(T2);
+			expect(await turn2(h, T2)).toMatchObject(DUPLICATE);
+			expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
+		},
+	);
+
+	it("a terminal that lets go of a conversation and takes it back keeps its turns", async () => {
+		const h = await running();
+		h.register(T1, "claude", { resumeCommand: `claude --resume ${OTHER_ID}` });
+		await h.show(WORKING.claude);
+		h.claude.reply(h.claude.prompt(), DONE);
+		h.register();
+		await h.show(IDLE.claude);
+		expect(h.latest()).toMatchObject({ state: "ready" });
+	});
+
+	it("a registration during a turn does not cut off that turn's start", async () => {
+		const h = await running({ bound: false });
+		await h.show(WORKING.claude);
+		h.claude.reply(h.claude.prompt(), DONE);
+		await h.advance(500);
+		h.register();
+		await h.show(IDLE.claude);
+		expect(h.latest()).toMatchObject({ state: "ready" });
+	});
+});
+
 describe("AttentionShadowService report age", () => {
 	it("a call answers no report that follows one of the same state", async () => {
 		const { h } = await working("active", { bound: false });
@@ -1170,7 +1283,7 @@ describe("AttentionShadowService report age", () => {
 		h.exit(T1);
 		h.register(T2, "claude", { worktreeId: "wt-2" });
 		expect((await h.report("ready", "wt-2")).attribution).toEqual(
-			ambiguous("not-in-transcript"),
+			ambiguous("unbound"),
 		);
 		expect(h.of("report")[0]!.attribution.kind).toBe("confirmed");
 	});

@@ -185,9 +185,13 @@ export class CandidateTracker {
 		this.publish("unknown", "conversation.rebound", this.deps.clock.now());
 	}
 
-	/** The agent is being started again after it left. */
-	noteLaunch(): void {
+	/**
+	 * An agent was started. Turns from before the line that started it are not its
+	 * own; without a line it may have been at work for a while.
+	 */
+	noteLaunch(lineAt?: number): void {
 		this.stabilizer.noteLaunch();
+		if (lineAt !== undefined) this.raiseReplyFloor(lineAt);
 	}
 
 	current(): AttentionVerdict {
