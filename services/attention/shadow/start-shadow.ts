@@ -39,13 +39,20 @@ export function noteRegistrations<B extends RegistrationNotice>(
 	return {
 		report(body) {
 			const sent = bridge.report(body);
-			const { worktreeId, terminalSessionId, resumeCommand, reportedAt } = body;
+			const {
+				worktreeId,
+				terminalSessionId,
+				provider,
+				resumeCommand,
+				reportedAt,
+			} = body;
 			// The caller handles a refusal; this branch only must not add one.
 			void sent
 				.then(() =>
 					shadow.noteRegistration({
 						worktreeId,
 						terminalSessionId,
+						provider,
 						resumeCommand,
 						reportedAt,
 					}),

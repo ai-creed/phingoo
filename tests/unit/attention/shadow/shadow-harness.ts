@@ -138,12 +138,14 @@ export function shadow(o: { random?: () => number } = {}) {
 		extra: {
 			worktreeId?: string;
 			reportedAt?: number;
+			provider?: string;
 			resumeCommand?: string;
 		} = {},
 	) {
 		service.noteRegistration({
 			worktreeId: WORKTREE,
 			terminalSessionId: id,
+			provider,
 			resumeCommand: RESUME[provider],
 			reportedAt: clock.now(),
 			...extra,

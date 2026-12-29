@@ -416,6 +416,27 @@ describe("AttentionShadowService bindings", () => {
 		},
 	);
 
+	it.each([
+		["codex", UNBOUND],
+		["cursor", UNBOUND],
+		["claude-code", UNBOUND],
+		["claude", { state: "ready" }],
+		["Claude", { state: "ready" }],
+	])(
+		"a Claude command registered for %j is judged by both",
+		async (provider, verdict) => {
+			for (const when of ["before", "after"]) {
+				const h = shadow();
+				h.open();
+				if (when === "after") h.publish();
+				h.register(T1, "claude", { provider });
+				if (when === "before") h.publish();
+				await h.advance(500);
+				expect(await turn(h), when).toMatchObject(verdict);
+			}
+		},
+	);
+
 	it("a duplicate claim makes both abstain", async () => {
 		const h = await running();
 		expect(await turn(h)).toMatchObject({ state: "ready" });

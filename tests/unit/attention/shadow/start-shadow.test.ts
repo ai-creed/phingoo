@@ -145,6 +145,7 @@ describe("noteRegistrations", () => {
 				{
 					worktreeId: "wt-1",
 					terminalSessionId: "term-1",
+					provider: "claude",
 					resumeCommand: "claude --resume x",
 					reportedAt: 1234,
 				},

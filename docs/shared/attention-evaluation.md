@@ -206,7 +206,8 @@ Codex cannot be run with its tools removed. Live captures and recordings are nev
 - A settled failure counts as the agent having rested, so a later prompt starts a new turn. A turn end that an overlay
   withdrew is verified again when the composer returns.
 - A conversation is bound by a `register_agent_session` call seen while running, or a whole resume command typed into a
-  terminal with no running agent. Saved registrations are not trusted.
+  terminal with no running agent. The call's `provider` has to be the program its command starts (`claude` or `codex`);
+  under any other name it is ignored. Saved registrations are not trusted.
 - A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal, the
   last exit and the last whole `claude` or `codex` line sent to its shell; later ones none older than the previous turn
   end. A turn begun before another terminal let go of the conversation does not count and reads `unknown`.

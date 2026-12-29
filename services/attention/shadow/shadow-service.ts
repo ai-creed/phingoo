@@ -39,6 +39,8 @@ export type AgentNotice = {
 export type RegistrationNotice = {
 	worktreeId: string;
 	terminalSessionId: string;
+	/** Free text from the agent, by convention the name of its program. */
+	provider: string;
 	resumeCommand: string;
 	reportedAt: number;
 };
@@ -186,7 +188,7 @@ export class AttentionShadowService {
 	noteRegistration(n: RegistrationNotice): void {
 		this.safely(() => {
 			const ref = parseResumeForm(n.resumeCommand);
-			if (!ref) return;
+			if (ref?.provider !== n.provider.trim().toLowerCase()) return;
 			const listed = this.running(n.terminalSessionId);
 			if (listed?.worktreeId !== n.worktreeId) return;
 			const terminal = this.terminal(n.terminalSessionId);
