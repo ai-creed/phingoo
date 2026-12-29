@@ -446,7 +446,11 @@ describe("AttentionShadowService records", () => {
 				attribution: expect.objectContaining({ kind: "confirmed" }),
 			},
 		]);
-		const shown = { state: "ready", source: "mcp", summary: "secret summary" };
+		const shown = {
+			state: "ready",
+			source: "session",
+			summary: "secret summary",
+		};
 		for (const after of [shown, null]) {
 			const resolution: AttentionLogEvent = {
 				type: "resolution",
@@ -461,7 +465,7 @@ describe("AttentionShadowService records", () => {
 		}
 		expect(h.of("shown")).toEqual(
 			[
-				["ready", "mcp"],
+				["ready", "session"],
 				["none", "none"],
 			].map(([state, source]) => ({
 				type: "shown",

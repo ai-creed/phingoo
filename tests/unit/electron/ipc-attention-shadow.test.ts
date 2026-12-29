@@ -184,7 +184,7 @@ async function session(
 			processId: null,
 			provider: "claude",
 			before: null,
-			after: { state: "active", source: "mcp" },
+			after: { state: "active", source: "session" },
 		},
 	);
 	const listed = h.ptyInspect.catalog.listPtys("wt");

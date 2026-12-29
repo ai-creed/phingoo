@@ -29,6 +29,12 @@ import {
 import { scoreCapability } from "../../../../scripts/attention-eval/lib/score";
 import type { CaptureRecord } from "../../../../services/attention/shadow/capture-store";
 import type { CandidateState } from "../../../../services/attention/types";
+import type { AgentAttentionState } from "../../../../shared/models/agent-attention";
+import type { ProcessSession } from "../../../../shared/models/process-session";
+import {
+	buildWorktreeAttentionDisplay,
+	buildWorktreeProcessSummary,
+} from "../../../../src/features/workspace/logic/sidebar-shell-summary";
 import { claude, makeHome, uuid } from "./make-home";
 
 const T1 = "11111111-1111-4111-8111-111111111111";
@@ -146,12 +152,15 @@ describe("readCapture", () => {
 				ts: 1,
 				worktreeId: WORKTREE,
 				state: "a sentence from a screen",
-				source: "mcp",
+				source: "session",
 			}),
-			// The app shows only the states and sources it knows.
+			// The app shows only the states and sources it knows; "waiting" and
+			// "mcp" are words of the reports behind them.
 			...[
-				{ state: "Zebra", source: "mcp" },
+				{ state: "Zebra", source: "session" },
 				{ state: "ready", source: "Zebra" },
+				{ state: "waiting", source: "session" },
+				{ state: "ready", source: "mcp" },
 			].map((shown) =>
 				JSON.stringify({
 					type: "shown",
@@ -168,6 +177,82 @@ describe("readCapture", () => {
 		expect(readCaptureFiles(dir)).toEqual({
 			records: [START],
 			skippedLines: foreign.length,
+		});
+	});
+
+	it("reads every state the sidebar can show", () => {
+		const now = 1_000_000;
+		const shown = (
+			reported: AgentAttentionState | null,
+			process: Partial<ProcessSession> | null,
+		) => {
+			const { state, source } = buildWorktreeAttentionDisplay({
+				sessionAgentAttentionReasons: reported
+					? {
+							mcp: {
+								state: reported,
+								source: "mcp",
+								summary: "",
+								nextAction: null,
+								reportedAt: now,
+							},
+						}
+					: {},
+				processSummary: buildWorktreeProcessSummary(
+					process
+						? [
+								{
+									id: "p",
+									label: "claude",
+									status: "running",
+									attentionState: "idle",
+									lastActivityAt: now,
+									lastOutputPreview: null,
+									exitCode: null,
+									...process,
+								},
+							]
+						: [],
+					now,
+				),
+				now,
+			});
+			return { state, source };
+		};
+		const displays = [
+			shown(null, null),
+			shown("active", null),
+			shown("ready", null),
+			shown("waiting", null),
+			shown("failed", null),
+			shown(null, {}),
+			shown(null, { attentionState: "actionRequired" }),
+			shown(null, { status: "exited", exitCode: 3 }),
+			// The shadow's words for a worktree that shows nothing.
+			{ state: "none", source: "none" },
+		];
+		const records = displays.map(
+			(display, i): CaptureRecord => ({
+				type: "shown",
+				ts: i,
+				worktreeId: WORKTREE,
+				...display,
+			}),
+		);
+		expect(displays.map((d) => `${d.state}/${d.source}`)).toEqual([
+			"idle/process",
+			"active/session",
+			"ready/session",
+			"actionRequired/session",
+			"actionRequired/session",
+			"active/process",
+			"actionRequired/process",
+			"exited/process",
+			"none/none",
+		]);
+		expect(readCaptureFiles(capture(records))).toEqual({
+			records,
+			skippedLines: 0,
 		});
 	});
 
@@ -550,7 +635,7 @@ describe("live report", () => {
 			ts: 60,
 			worktreeId: WORKTREE,
 			state,
-			source: "mcp",
+			source: "session",
 		});
 		const { markdown, input } = rowsOf([
 			START,
@@ -560,8 +645,8 @@ describe("live report", () => {
 			report(110, "ready"),
 			ambiguous(120),
 		]);
-		expect(markdown).toContain("| active | mcp | 2 |");
-		expect(markdown).toContain("| ready | mcp | 1 |");
+		expect(markdown).toContain("| active | session | 2 |");
+		expect(markdown).toContain("| ready | session | 1 |");
 		expect(markdown).toContain("| several-agents | 1 |");
 		expect(`${markdown}${JSON.stringify(input)}`).not.toContain("someone");
 	});

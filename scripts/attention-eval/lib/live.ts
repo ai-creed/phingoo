@@ -15,6 +15,7 @@ import {
 } from "../../../services/attention/shadow/capture-files.js";
 import type { CaptureRecord } from "../../../services/attention/shadow/capture-store.js";
 import type { AttentionProvider } from "../../../services/attention/types.js";
+import type { WorktreeAttentionDisplay as Displayed } from "../../../src/features/workspace/logic/sidebar-shell-summary.js";
 import { sourceRevision } from "./evaluate.js";
 import { capabilityOf, type PredictedEntry } from "./replay.js";
 import { CAPABILITIES, PROVIDERS, type ReportInput } from "./report.js";
@@ -29,6 +30,10 @@ import {
 const word = z.string().regex(/^[\w.:-]{1,64}$/);
 const provider = z.enum(["claude", "codex"]);
 const at = { ts: z.number() };
+
+/** A record of every word, so that one the app gains or drops fails to compile. */
+const oneOf = <T extends string>(words: Record<T, true>) =>
+	z.enum(Object.keys(words) as [T, ...T[]]);
 
 const RECORD = z.discriminatedUnion("type", [
 	z.object({
@@ -75,14 +80,19 @@ const RECORD = z.discriminatedUnion("type", [
 		...at,
 		type: z.literal("shown"),
 		worktreeId: z.string(),
-		state: z.enum([
-			...["active", "waiting", "ready", "failed", "stale", "idle"],
-			"none",
-		] as const),
-		source: z.enum([
-			...["mcp", "terminal", "lifecycle", "workflow"],
-			"none",
-		] as const),
+		state: oneOf<Displayed["state"] | "none">({
+			actionRequired: true,
+			ready: true,
+			active: true,
+			idle: true,
+			exited: true,
+			none: true,
+		}),
+		source: oneOf<Displayed["source"] | "none">({
+			session: true,
+			process: true,
+			none: true,
+		}),
 	}),
 	z.object({
 		...at,
