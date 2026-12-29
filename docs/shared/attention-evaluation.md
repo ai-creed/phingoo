@@ -208,23 +208,33 @@ after that cut,
 - holds JSON that the readers of captures and recordings accept: a record of the capture, a captured screen, a header or
   line of a terminal recording (asciicast v1 to v3) or an event of the recorder;
 - holds a part of one that is cut off or written as code;
-- mentions the status tool or holds a status report; or
-- names a state after a field such as `state`, `status`, `intent`, `candidate`, `self-report`, `prediction`, `verdict`,
-  `label` or `capability`, right after it or, in JSON and in the same data written as code, anywhere inside it. For the
-  fields other than `state` and `status` it is also refused with the state beside the field in the same object, in the
-  lines indented under the field, as in YAML, or anywhere after the field if its value is cut off or broken. The states
-  are all that the capture, the recorder, the screen readers and the reports use.
+- mentions the status tool or holds a status report;
+- names a state after `state`, `status` or a field of our own (`intent`, `candidate`, `self-report`, `prediction`,
+  `verdict`, `label`, `capability` and names built from them), right after it or, in JSON and in the same data written
+  as code, anywhere inside it; or
+- holds a field of our own used as a name and, anywhere in the request or the reply, a state that stands alone as a
+  value. A name is followed by `:`, `=` or `(`, or stands in quotes, in a cell or in a tag; a value is assigned, quoted,
+  or stands in a list, in a cell, between tags or alone in its line. How the two hang together is not asked, so no layout
+  can hide it.
 
-Escapes are undone before each of these checks, up to eight times over.
+The states are all that the capture, the recorder, the screen readers and the reports use. Escapes are undone before
+each of these checks, up to eight times over.
 
-This covers the known forms, not every possible one. `done` counts only after a field of our own, not after `state` or
-`status`: agents end many a reply with "Status: done", so that much is sent. So is a state further down under `state` or
-`status` in YAML, an event of the recorder as YAML, and text escaped in ways other than those of JSON. A terminal screen
-pasted as plain text cannot be told from other text and is sent. Each excerpt goes to a fresh headless session (`opus`)
-with no tools, no MCP servers, no persistence and an empty working folder. The session first answers a fixed probe, and
-the excerpt follows only if that turn shows it is clean. A sign that isolation failed stops the run. **Codex text is
-never sent**, because Codex cannot be run with its tools removed. The files of live captures and recordings are never
-sent.
+The last rule refuses about 60 of 6,100 saved Claude replies that hold no prediction. To keep it at that, three things
+are still sent:
+
+- `none` and `done` away from a `label` or a `verdict`, as in a table of review results. They count right after such a
+  field, inside its value, and anywhere in the text if a bracket or a block of lines follows the field;
+- the word `candidates`; `candidate` counts; and
+- a field or a state in a sentence, unless the state follows the field directly ("predicted ready").
+
+This covers the known forms, not every possible one. `done` does not count after `state` or `status`: agents end many a
+reply with "Status: done", so that much is sent. So is a state further down under `state` or `status` in YAML, an event
+of the recorder as YAML, and text escaped in ways other than those of JSON. A terminal screen pasted as plain text cannot
+be told from other text and is sent. Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP
+servers, no persistence and an empty working folder. The session first answers a fixed probe, and the excerpt follows
+only if that turn shows it is clean. A sign that isolation failed stops the run. **Codex text is never sent**, because
+Codex cannot be run with its tools removed. The files of live captures and recordings are never sent.
 
 ## Decisions
 

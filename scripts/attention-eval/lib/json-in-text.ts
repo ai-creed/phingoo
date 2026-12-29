@@ -30,11 +30,6 @@ type Found<T> = { value: T; end: number };
 
 /** Every object and list in the text, the inner ones before those around them. */
 export function jsonIn(text: string): object[] {
-	return [...jsonAt(text).values()];
-}
-
-/** The same by the place where each begins. */
-export function jsonAt(text: string): Map<number, object> {
 	const found = new Map<number, Found<object>>();
 	// From the end, so that what a list holds is known when its start is reached:
 	// no part is read twice, however deep it lies.
@@ -42,7 +37,7 @@ export function jsonAt(text: string): Map<number, object> {
 		const one = text[at] === "{" || text[at] === "[" ? readFrom(at) : null;
 		if (one) found.set(at, one);
 	}
-	return new Map([...found].map(([at, one]) => [at, one.value]));
+	return [...found.values()].map((one) => one.value);
 
 	function skip(at: number): number {
 		SPACE.lastIndex = at;

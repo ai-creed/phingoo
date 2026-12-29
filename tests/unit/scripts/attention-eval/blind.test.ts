@@ -350,6 +350,17 @@ describe("blindExcerpt", () => {
 			"label:\n x\n\n",
 			"label :",
 			"label:{a:1},",
+			"| label",
+			"| label |\n",
+			"<label",
+			`label |${" ".repeat(20_000)}`,
+			`label${"\t".repeat(20_000)}`,
+			"label\t",
+			`value:${" ".repeat(20_000)}`,
+			`,${" ".repeat(20_000)}waiting`,
+			"- ",
+			"|",
+			'"a',
 		],
 		Array.from({ length: 300 }, (_, i) => `${" ".repeat(i)}label:\n`).join(""),
 	])(
@@ -463,6 +474,118 @@ describe("blindExcerpt", () => {
 			}
 		},
 	);
+
+	const OWN_FIELDS = FIELDS.filter((f) => f !== "state" && f !== "status");
+
+	it.each(OWN_FIELDS)(
+		"is not blindable with %s outside the braces of its value",
+		(field) => {
+			for (const state of ["waiting", "ready", "conversational-waiting"]) {
+				for (const quote of ["", '"', "'"]) {
+					for (const mark of [": ", " = ", ":"]) {
+						for (const value of [
+							`{ turn: 3, value: "${state}" }`,
+							`{"turn":3,"value":"${state}"}`,
+							`[{ "turn": 3 }, ["${state}"]]`,
+							`{ turn: 3, in: { by: { v: '${state}' } } }`,
+						]) {
+							const whole = `${quote}${field}${quote}${mark}${value}`;
+							for (const text of [whole, whole.replace(/[\s}\]]+$/, "")]) {
+								const { ok } = blindExcerpt(
+									example("Do it.", `Done.\n${text}`),
+								);
+								expect(ok, text).toBe(false);
+							}
+						}
+					}
+				}
+			}
+		},
+	);
+
+	/** Ways to write down a field and, somewhere else in the text, a state. */
+	const LAYOUTS: Record<string, (field: string, state: string) => string> = {
+		"YAML with CRLF": (f, s) => `${f}:\r\n  turn: 3\r\n  value: ${s}\r\n`,
+		"YAML with comments": (f, s) => `${f}: # turn 3\n  value: ${s} # sure`,
+		"a YAML list at its own indent": (f, s) =>
+			`${f}:\n- turn: 3\n  value: ${s}`,
+		"a plain YAML list": (f, s) => `${f}:\n- turn 3\n- ${s}`,
+		"a state before it": (f, s) => `{"value":"${s}","turn":3,"name":"${f}"`,
+		"a state in the object before it": (f, s) =>
+			`{ value: "${s}" }\n{ "${f}": 3 }`,
+		"an argument": (f, s) => `Result(at=1, ${f}=3, v='${s}')`,
+		"a call in it": (f, s) => `${f}=Result(at=1, v='${s}')`,
+		"a call of it": (f, s) => `${f}(3, "${s}")`,
+		"an element of it": (f, s) => `${f}[3] = make("${s}")`,
+		"a method of it": (f, s) => `${f}.push({ turn: 3, value: "${s}" })`,
+		"a table": (f, s) => `| turn | ${f} |\n|---|---|\n| 3 | ${s} |`,
+		"a table with words": (f, s) =>
+			`| Turn | **Model ${f}** |\n|:--|:--|\n| 3 | \`${s}\` |`,
+		"a table without outer lines": (f, s) => `${f} | turn\n--- | ---\n${s} | 3`,
+		"a table with it last": (f, s) => `turn | ${f}\n--- | ---\n3 | ${s}`,
+		"values with commas": (f, s) => `turn,${f}\n3,${s}`,
+		"values with commas after it": (f, s) => `${f},turn\n${s},3`,
+		"a longer name": (f, s) => `last_${f}AtEnd = { turn: 3, value: "${s}" }`,
+		"values with tabs": (f, s) => `turn\t${f}\n3\t${s}`,
+		XML: (f, s) => `<${f}><turn>3</turn><value>${s}</value></${f}>`,
+		"XML attributes": (f, s) => `<a name="${f}" turn="3"/><a value="${s}"/>`,
+		"HTML cells": (f, s) => `<th>${f}</th>\n<td>3</td><td>${s}</td>`,
+		"a flat log line": (f, s) => `turn=3 ${f}=3 value=${s} at=5`,
+		"a name of several words": (f, s) =>
+			`{"value":"${s}","of":"the ${f} of turn 3"}`,
+		"a key of several words": (f, s) => `"the ${f} of turn 3": 1, 'v': '${s}'`,
+	};
+
+	it.each(Object.keys(LAYOUTS))(
+		"is not blindable with a field of ours and a state in %s",
+		(layout) => {
+			for (const field of OWN_FIELDS) {
+				for (const state of ["waiting", "uncertain", "explicit-waiting"]) {
+					const text = LAYOUTS[layout]!(field, state);
+					for (const times of [0, 2])
+						refusedFor("state word", escaped(text, times), text);
+				}
+			}
+		},
+	);
+
+	it("is not blindable with the field in the request and the state in the reply", () => {
+		for (const field of OWN_FIELDS) {
+			const asked = `Set "${field}" of turn 3.`;
+			const told = 'It is { turn: 3, value: "waiting" } now.';
+			for (const one of [example(asked, told), example(told, asked)]) {
+				expect(blindExcerpt(one)).toEqual({ ok: false, cause: "state word" });
+			}
+		}
+	});
+
+	it("takes `none` and `done` beside a label or a verdict only as its value", () => {
+		for (const word of ["none", "done"]) {
+			for (const field of ["label", "verdict"]) {
+				for (const value of [`{ v: "${word}" }`, `[3, "${word}"]`])
+					refusedFor("state word", `const ${field} = ${value};`);
+				refusedFor("state word", `${field}: # last\n  at: 3\n  v: ${word}`);
+				const beside = `| ${field} | open |\n|---|---|\n| pass | ${word} |`;
+				expect(excerptOf(beside, beside)).toContain(beside);
+			}
+			refusedFor("state word", `| prediction |\n|---|\n| ${word} |`);
+		}
+	});
+
+	it.each([
+		"The candidate passed. It is ready to merge. I kept the label.",
+		"The intent is to keep it working: the label moves with the active tab.",
+		"I renamed the label, and the tests are done. The server is idle.",
+		"Verdict: 2 findings.\nOpen points: none.\nTests: done",
+		"Label: Save\nStatus: done",
+		"Intent: add a zebra. It is working now, and none of the tests failed.",
+		"The prediction was wrong: the server is active, waiting for input.",
+		"The server is `active`, and the job is waiting: one candidate is left.",
+		'It says "waiting" now. The candidates were labelled by hand.',
+		"| Candidates | Open |\n|---|---|\n| 3 | none |",
+	])("sends a text that uses both in its sentences: %j", (text) => {
+		expect(excerptOf(text, text)).toContain(text);
+	});
 
 	it("keeps every fence when none holds a report", () => {
 		const text = "```a```\n```ts\nb\n````\nWhich pen?\n~~~\nc";
