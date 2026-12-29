@@ -304,56 +304,221 @@ describe("classifyReply", () => {
 			["‘", "’"],
 		])("leaves a doubt where %s…s%s may be a possessive", (open, close) => {
 			const quoted = `${open}${LONG}${NEEDS} The default is Postgres${close}`;
-			expect(classifyReply(`Done. The dialog now says ${quoted}.`)).toEqual({
-				intent: "unknown",
-				rule: "intent.long-quote",
-			});
-			expect(intent(`Done. The dialog now says ${quoted} disks.`)).toBe(
-				"waiting",
-			);
+			for (const after of [".", " disks."]) {
+				expect(
+					classifyReply(`Done. The dialog now says ${quoted}${after}`),
+				).toEqual(DOUBT);
+			}
 		});
 
-		const SINGLE_STRAYS: [string, string][] = [
-			["the '90s", "the users' data"],
+		const DOUBT = { intent: "unknown", rule: "intent.long-quote" };
+		const near = LONG.slice(0, 120);
+		/** A request between two marks. */
+		const between = (first: string, second: string, filler = LONG) =>
+			`Done. It was ${first}. ${filler}${NEEDS} ${filler}It is ${second}.`;
+
+		const NO_SINGLE_PAIR: [string, string][] = [
 			["the ’90s", "the users’ data"],
+			["reads 'Can't connect!'", "the users' data"],
+			["reads ‘Can’t connect!’", "the users’ data"],
+			["the disk' now", "reads 'Save"],
+			["reads 'Save", "the disk"],
+		];
+		const NO_PAIR: [string, string][] = [
+			...NO_SINGLE_PAIR,
+			['a 5" pipe', 'the 6" one'],
+			['a "5" pipe', 'the 6" one'],
+			['reads "Save', 'the "Load" one'],
+			['reads "Save or x"y', 'reads Load."'],
+			['reads "Save"', 'the "Load'],
+			["reads “Save", "the “Load” one"],
+			["reads ”Save", "the Load“ one"],
+		];
+		// No different from a quotation in anything but its sense.
+		const SINGLE_LIKE_A_PAIR: [string, string][] = [
+			["the '90s", "the users' data"],
 			["the ‘90s", "the users’ data"],
 			["let 'em through", "the disk' now"],
 			["wait 'til noon", "the disk' now"],
-			["reads 'Can't connect!'", "the users' data"],
-			["reads ‘Can’t connect!’", "the users’ data"],
 			["reads 'Save", "the users' data"],
 			["reads ‘Save", "the users’ data"],
 			["reads 'Save", "the 5'"],
 		];
-
-		// Two double marks this near always count as a pair.
-		it.each(SINGLE_STRAYS)(
-			"two single strays in a short paragraph hide nothing: %s … %s",
-			(first, second) => {
-				const filler = LONG.slice(0, 120);
-				const reply = `Done. It was ${first}. ${filler}${NEEDS} ${filler}It is ${second}.`;
-				expect(reply.length).toBeLessThan(500);
-				expect(intent(reply)).toBe("waiting");
-			},
-		);
-
-		it.each([
-			...SINGLE_STRAYS,
-			['a 5" pipe', 'the 6" one'],
+		const LIKE_A_PAIR: [string, string][] = [
+			...SINGLE_LIKE_A_PAIR,
 			['The "old pipe', 'the 5"'],
 			["reads “Save", "the 5”"],
-			['reads "Save', 'the "Load" one'],
-			['reads "Save or x"y', 'reads Load."'],
 			["A “ was missing", "the ” back"],
 			['The mark is "“"', 'the "”" too'],
 			["The mark is **“** now", "the **”** too"],
 			["The mark is (“) now", "the (”) too"],
-		])("two strays far apart hide nothing: %s … %s", (first, second) => {
+		];
+
+		it.each(NO_PAIR)(
+			"strays that cannot be a pair hide nothing: %s … %s",
+			(first, second) => expect(intent(between(first, second))).toBe("waiting"),
+		);
+
+		it.each(MARKS)("a stray beside a doubtful one in %s marks", (_, a, z) => {
+			// Another line break than the marks' own, so none of them is sure.
+			const doubtful = `${a} ${LONG}${NEEDS} It is set ${z}`;
+			expect(classifyReply(`Done. It read ${doubtful} now.`)).toEqual(DOUBT);
+			for (const stray of [`${a}old one`, `${a}old ${a}one${z}`])
+				expect(intent(`Done. It read ${doubtful} and the ${stray}.`)).toBe(
+					"waiting",
+				);
+		});
+
+		it.each(MARKS)(
+			"a request between a doubtful one in %s marks and the next is asked",
+			(_, a, z) => {
+				for (const inner of [`${LONG}It is set. `, `${LONG}${ASKS} `])
+					for (const next of ["ok", "ok. ", `${LONG}It runs. `])
+						expect(
+							intent(
+								`Done. It read ${a}${inner}${z} before. ${NEEDS} It read ${a}${next}${z} too.`,
+							),
+							next,
+						).toBe("waiting");
+			},
+		);
+
+		it.each([
+			["'", "'"],
+			["‘", "’"],
+		])("%s…s%s beside a sure one leaves that one sure", (open, close) =>
 			expect(
 				intent(
-					`Done. It was ${first}. ${LONG}I need your approval before I can move on. ${LONG}It is ${second}.`,
+					`Done. It asks ${open}${LONG}${ASKS}${close} and names ${open}Postgres${close}.`,
 				),
-			).toBe("waiting");
+			).toBe("ready"),
+		);
+
+		it.each(LIKE_A_PAIR)(
+			"strays that look like a pair leave a doubt: %s … %s",
+			(first, second) => {
+				expect(classifyReply(between(first, second))).toEqual(DOUBT);
+				for (const reply of [
+					`${NEEDS} ${between(first, second)}`,
+					`${between(first, second)} ${ASKS}`,
+					`${between(first, second)}\n\n${ASKS}`,
+				]) {
+					expect(intent(reply)).toBe("waiting");
+				}
+			},
+		);
+
+		// Two double marks this near always count as a pair.
+		it.each([
+			...NO_SINGLE_PAIR.map((pair) => [...pair, "waiting"]),
+			...SINGLE_LIKE_A_PAIR.map((pair) => [...pair, "unknown"]),
+		])(
+			"two single strays in a short paragraph: %s … %s is %s",
+			(first, second, expected) => {
+				const reply = between(first, second, near);
+				expect(reply.length).toBeLessThan(500);
+				expect(intent(reply)).toBe(expected);
+			},
+		);
+
+		const OPENINGS = [
+			"The schema",
+			"…the schema",
+			"… the schema",
+			"... the schema",
+			"[…] the schema",
+			" The schema",
+			"\nThe schema",
+			"3 schemas",
+			"- The schema",
+			"— the schema",
+			"/plan",
+			"$ npm test",
+			"# Plan",
+			"<plan>",
+			"✓ The schema",
+			"**The schema**",
+			"(The schema)",
+			".env",
+			"@plan",
+			"`plan`",
+			"? The schema",
+			", the schema",
+			"→ the schema",
+			"✅ The schema",
+			"«The schema»",
+			"Til now it",
+		];
+		const ENDINGS = [
+			"",
+			" ",
+			"\n",
+			" The default is Postgres",
+			" The default is Postgres.",
+			" The default is Postgres. ",
+			" The default is 42",
+			" The default is 42 ",
+			" The default is one of the databases",
+			" The default is Postgres,",
+			" The default is …",
+			" The default is ...",
+			" (the default is Postgres)",
+			" The default is [",
+			" The default is **Postgres**",
+			" The default is `pg`",
+			" The default is —",
+			" The default is pg ✓",
+			" The default is 5%",
+			" The default is this:",
+			" The default is pg_",
+		];
+
+		describe.each(MARKS)("in %s marks past the limit", (kind, open, close) => {
+			const limit = kind.includes("single") ? 200 : 500;
+			it.each(OPENINGS)("no ending gives its request away: %j", (opening) => {
+				for (const ending of ENDINGS) {
+					const rest = ` is ready. ${NEEDS}${ending}`;
+					// Inline code is replaced before a quotation is measured.
+					const measured = `${opening} ${rest}`.replace(/`\w+`/g, "` `").length;
+					for (const length of [limit + 1, limit + 60]) {
+						const filler = "y".repeat(length - measured);
+						const quotation = `${open}${opening} ${filler}${rest}${close}`;
+						const name = JSON.stringify([ending, length]);
+						for (const reply of [
+							`Done. It read ${quotation}`,
+							`Done. It read ${quotation}.`,
+							`Done. It read ${quotation} until now.`,
+							`Done.\n\n${quotation}\n\nIt is gone.`,
+							`Done. Changes:\n- It read ${quotation}\n- It runs.`,
+						]) {
+							expect(intent(reply), name).not.toBe("waiting");
+						}
+						for (const reply of [
+							`Done. It read ${quotation} until now. ${ASKS}`,
+							`${NEEDS} It read ${quotation} until now.`,
+							`Done. Changes:\n- It read ${quotation}\n- ${NEEDS}`,
+						]) {
+							expect(intent(reply), name).toBe("waiting");
+						}
+					}
+				}
+			});
+
+			it("a quotation inside it does not end it", () => {
+				const words = `${LONG}${LONG}Done.`;
+				for (const [i, inner] of ["schema", "**schema**", words].entries())
+					for (const [k, text] of [
+						`The ${open}${inner}${close} is set. ${LONG}${NEEDS}`,
+						`${open}${inner}${close} is set. ${LONG}${NEEDS}`,
+						`It runs. ${NEEDS} It is ${open}${inner}${close} now. ${LONG}It is set`,
+						`${LONG}${NEEDS} It is ${open}${inner}${close}`,
+						`${LONG}${NEEDS} It is ${open}${inner}${close} and ${open}x${close} now`,
+					].entries()) {
+						const reply = `Done. It read ${open}${text}${close} until now.`;
+						expect(intent(reply), `${i}, ${k}`).not.toBe("waiting");
+						expect(intent(`${reply} ${ASKS}`), `${i}, ${k}`).toBe("waiting");
+					}
+			});
 		});
 	});
 
@@ -1622,7 +1787,7 @@ describe("classifyReply", () => {
 			expect(classifyReply(text).rule).toMatch(/^intent\.[a-z-]+$/);
 			expect(classifyReply(text).rule).not.toContain("zebra");
 		}
-		expect(INTENT_RULES_VERSION).toBe(6);
+		expect(INTENT_RULES_VERSION).toBe(7);
 	});
 
 	it.each([
@@ -1640,6 +1805,8 @@ describe("classifyReply", () => {
 		["one curly quotation", "Done “a", " b", "”"],
 		["one straight quotation", 'Done "a', " b", '" c?'],
 		["pairs over the limit", "Done ", `"${"a ".repeat(300)}b" `, ""],
+		["nested quotations", "Done. ", "“ a ", " ”".repeat(10)],
+		["a quotation that nests", 'Done. " a', ' "b" c', '" I need a key.'],
 		["quoted paragraphs", "Done ", "“a\n\nb”\n\n", ""],
 		["wrapped quotes in items", "Done.\n", '- "a\nb" `c\n', ""],
 		["lines", "", "- Fixed it\n> no\n\n", ""],

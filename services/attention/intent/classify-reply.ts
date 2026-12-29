@@ -1,4 +1,4 @@
-export const INTENT_RULES_VERSION = 6;
+export const INTENT_RULES_VERSION = 7;
 
 type Verdict = { intent: "waiting" | "ready" | "unknown"; rule: string };
 
@@ -136,6 +136,9 @@ type Doubt = {
 	found: boolean;
 };
 
+type Marks = { open: string; close: string; limit: number; marks: RegExp };
+type Pair = { start: number; end: number };
+
 const longQuotation = (
 	open: string,
 	close: string,
@@ -144,8 +147,9 @@ const longQuotation = (
 	/** What the closing mark does not follow, as it would not be one. */
 	never: string,
 ) => ({
+	open,
+	close,
 	limit,
-	directed: open !== close,
 	// A single mark inside a word is an apostrophe, a double one a stray.
 	marks:
 		open === '"'
@@ -172,6 +176,13 @@ const LONG_QUOTATIONS = [
 	longQuotation("'", "'", LOOSE_SINGLE_LIMIT, FULL_WORD, "\\p{N}sS"),
 	longQuotation("‘", "’", LOOSE_SINGLE_LIMIT, FULL_WORD, "\\p{N}sS"),
 ];
+// Here only for those in doubt: CURLY_QUOTATION has taken out the others.
+const CURLY_MARKS: Marks = {
+	open: "“",
+	close: "”",
+	limit: LOOSE_LIMIT,
+	marks: /[“”]/g,
+};
 // A possessive has its noun behind it, so before a pause it is more likely the
 // end of a quotation, though not surely.
 const MAY_CLOSE_AFTER_S =
@@ -183,47 +194,84 @@ const holds = (end: RegExp, text: string, at: number) => {
 };
 
 /**
- * Takes out the quotations too long for the loose patterns. That needs every
- * mark of the text to be plainly one end of a pair, or a stray one would hide
- * what the reply itself asks. A mark that does not say which end it is has to
- * end a sentence too, or the quotation is in doubt.
+ * The pairs that are surely quotations. That needs every mark of the text to be
+ * plainly one end of a pair, or a stray one would hide what the reply itself
+ * asks. A mark that does not say which end it is has to end a sentence too.
  */
+function surePairs(
+	text: string,
+	kind: (typeof LONG_QUOTATIONS)[number],
+): Pair[] {
+	const pairs: Pair[] = [];
+	let start: number | null = null;
+	for (const { index } of text.matchAll(kind.marks)) {
+		const opens = holds(kind.opens, text, index);
+		const sure = holds(kind.closes, text, index);
+		const closes = sure || holds(MAY_CLOSE_AFTER_S, text, index);
+		if (start === null ? !opens || closes : !closes || opens) return [];
+		if (start === null) {
+			start = index;
+			continue;
+		}
+		const ends =
+			kind.open !== kind.close ||
+			/[.?!…][*_)]{0,3}$/.test(text.slice(index - 4, index));
+		if (sure && ends) pairs.push({ start, end: index + 1 });
+		start = null;
+	}
+	return start === null ? pairs : [];
+}
+
+const ALPHANUMERIC = /[\p{L}\p{N}]/u;
+
+/**
+ * The outermost pairs that nothing rules out: they open not right after a word
+ * and close not right before one, and no mark is left over.
+ */
+function possiblePairs(text: string, { open, close, marks }: Marks): Pair[] {
+	const pairs: Pair[] = [];
+	const starts: number[] = [];
+	for (const { 0: mark, index } of text.matchAll(marks)) {
+		const before = text.charAt(index - 1);
+		const after = text.charAt(index + 1);
+		const opens = mark === open && !ALPHANUMERIC.test(before);
+		const closes =
+			mark === close && !ALPHANUMERIC.test(after) && starts.length > 0;
+		if (!opens && !closes) return [];
+		// One that could be either opens where only what follows touches it.
+		const touches = /[\s([{]/.test(before) && /[^\s.,;:!?)\]}]/.test(after);
+		if (opens && (!closes || touches)) {
+			starts.push(index);
+			continue;
+		}
+		const start = starts.pop() as number;
+		if (starts.length === 0) pairs.push({ start, end: index + 1 });
+	}
+	return starts.length === 0 ? pairs : [];
+}
+
+/** Takes out the quotations too long for the loose patterns. */
 function withoutLongQuotations(text: string, doubt: Doubt): string {
 	let rest = text;
-	for (const kind of LONG_QUOTATIONS) {
-		// Not the end of the search: the next kind has a lower limit.
-		if (rest.length <= kind.limit) continue;
-		const pairs: { start: number; end: number; sure: boolean }[] = [];
-		let start: number | null = null;
-		let paired = true;
-		for (const { index } of rest.matchAll(kind.marks)) {
-			const opens = holds(kind.opens, rest, index);
-			const sure = holds(kind.closes, rest, index);
-			const closes = sure || holds(MAY_CLOSE_AFTER_S, rest, index);
-			paired = start === null ? opens && !closes : closes && !opens;
-			if (!paired) break;
-			if (start === null) start = index;
-			else {
-				pairs.push({ start, end: index + 1, sure });
-				start = null;
-			}
-		}
-		if (!paired || start !== null) continue;
+	const long = <K extends Marks>(kind: K, find: (t: string, k: K) => Pair[]) =>
+		// Not the end of the search: the next kind can have a lower limit.
+		rest.length <= kind.limit
+			? []
+			: find(rest, kind).filter((p) => p.end - p.start - 2 > kind.limit);
+	const takeOut = (pairs: Pair[]) => {
 		const kept: string[] = [];
 		let from = 0;
-		for (const { start, end, sure } of pairs) {
-			if (end - start - 2 <= kind.limit) continue;
-			const quoted = rest.slice(start, end);
-			const whole =
-				sure && (kind.directed || /[.?!…][*_)]{0,3}.$/.test(quoted.slice(-5)));
-			doubt.found ||= !whole;
-			kept.push(
-				rest.slice(from, start),
-				whole || doubt.hide ? masked(quoted) : quoted,
-			);
+		for (const { start, end } of pairs) {
+			kept.push(rest.slice(from, start), masked(rest.slice(start, end)));
 			from = end;
 		}
 		rest = kept.join("") + rest.slice(from);
+	};
+	for (const kind of LONG_QUOTATIONS) takeOut(long(kind, surePairs));
+	for (const kind of [...LONG_QUOTATIONS, CURLY_MARKS]) {
+		const pairs = long(kind, possiblePairs);
+		doubt.found ||= pairs.length > 0;
+		if (doubt.hide) takeOut(pairs);
 	}
 	return rest;
 }
@@ -905,9 +953,10 @@ export function classifyReply(text: string): Verdict {
 	if (!blocks) return unknown("intent.open-fence");
 	const doubt = { hide: false, found: false };
 	const verdict = judge(blocks, doubt);
-	if (verdict.intent !== "waiting" || !doubt.found) return verdict;
+	if (!doubt.found) return verdict;
 	const outside = judge(blocks, { hide: true, found: false });
-	return outside.intent === "waiting" ? outside : unknown("intent.long-quote");
+	if (outside.intent === "waiting") return outside;
+	return verdict.intent === "waiting" ? unknown("intent.long-quote") : verdict;
 }
 
 function judge(blocks: Block[], doubt: Doubt): Verdict {

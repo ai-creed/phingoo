@@ -241,8 +241,9 @@ tools removed. The files of live captures and recordings are never sent.
   may also span blank lines, and its text has to touch both marks; in other marks it has to end a sentence. An earlier
   unanswered question blocks `ready`.
 - A quote of more than 500 characters (200 in single marks) is ignored too if its text touches both marks and all such
-  marks of its paragraph or list item pair up. In straight marks it also has to end a sentence. If it does not, and only
-  its text would make the reply a wait, the reply is `unknown`.
+  marks of its paragraph or list item pair up. In straight marks it also has to end a sentence. Any other pair that far
+  apart leaves a doubt if its first mark is not right after a word or number, its last not right before one, and no such
+  mark is left over: where only the text between them would make the reply a wait, the reply is `unknown`.
 - A report is confirmed only if its worktree has one live agent, that agent's conversation is bound, and the transcript
   holds the matching status call, made within 5 seconds before the report and after the worktree's previous report of
   that state.
@@ -288,14 +289,14 @@ tools removed. The files of live captures and recordings are never sent.
 - **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
   not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form
   next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too.
-- **Some quotes count as the reply's own words** if they are longer than 500 characters (200 in single marks) or go on
-  over a line break. In curly double marks: one that begins with a symbol and a space (`- `, `? `) or with another
-  quotation mark, ends in a straight mark or a digit (it could be inches), or holds a code block, a block quote, a table
-  or another curly double mark. In other marks: one that spans blank lines or list items or ends in a digit; a shorter
-  one that does not end a sentence; and in single marks one that holds an apostrophe, a long one only if it stands at the
-  start or end of a word (`the users' data`), and a long one that ends in `s` with a word right behind it
-  (`'… the disks' on start`), since its mark could be a possessive's. What stands between two stray marks can count as a
-  quote.
+- **Some quotes count as the reply's own words.** One that goes on over a line break and is no longer than 500 characters
+  (200 in single marks), or spans blank lines or list items: in curly double marks if it begins with a symbol and a space
+  (`- `, `? `) or with another quotation mark, ends in a straight mark or a digit (it could be inches), or holds a code
+  block, a block quote, a table or another curly double mark; in other marks if it spans blank lines or list items, ends
+  in a digit or does not end a sentence, and in single marks also if it holds an apostrophe. A longer one: if a mark of
+  its kind is left over in its paragraph, such as an inch mark or the one in `the users' data`.
+- **Two stray marks can count as a quote.** What stands between them is then ignored, or where they are more than 500
+  characters apart (200 for single marks) a request there reads `unknown`.
 - **Codex** sessions registered with `codex resume --last` have no conversation ID, so their replies are not read.
 
 ## Fresh evidence decides
