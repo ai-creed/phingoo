@@ -23,7 +23,12 @@ export type ScreenState =
 	| "exited"
 	| "unknown";
 
-export type ScreenReading = { state: ScreenState; rule: string };
+export type ScreenReading = {
+	state: ScreenState;
+	rule: string;
+	/** A shell's prompt can look the same: it is no proof of an agent. */
+	shellLike?: true;
+};
 
 /** How long a screen reading must hold before it is believed (ms). */
 export type SettleTimes = Record<

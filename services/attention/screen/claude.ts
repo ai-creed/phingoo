@@ -360,8 +360,23 @@ function readClaudeScreen(frame: ScreenFrame): ScreenReading {
 		return UNKNOWN;
 	}
 
-	// Input box on screen. A turn is running when the footer under the box
-	// says so, or the live spinner line sits right above the box.
+	const live = readBox(lines, box, end);
+	// A shell can prompt with `❯ ` under a rule, but it closes no box around
+	// the cursor.
+	const whole = hasCursor
+		? frame.cursorRow >= box.prompt && frame.cursorRow < box.bottom
+		: box.bottom >= 0;
+	return whole ? live : { ...live, shellLike: true };
+}
+
+/** What the input box's surroundings say of the turn. */
+function readBox(
+	lines: readonly string[],
+	box: Chrome,
+	end: number,
+): ScreenReading {
+	// A turn is running when the footer under the box says so, or the live
+	// spinner line sits right above the box.
 	const footer = box.bottom >= 0 ? lines.slice(box.bottom + 1, end + 1) : [];
 	if (footer.some((l) => INTERRUPT_HINT.test(l))) {
 		return reading("working", "claude.spinner");

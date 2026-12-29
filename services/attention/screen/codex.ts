@@ -213,6 +213,38 @@ function readCodexScreen(frame: ScreenFrame): ScreenReading {
 		// Codex prints this where the composer would be, then exits.
 		return reading("failed", "codex.config-error");
 	}
+	const found = readComposer(frame, composer, end);
+	return isWholeComposer(frame, composer, end)
+		? found
+		: { ...found, shellLike: true };
+}
+
+/**
+ * A shell can print or prompt with `› `, but not with the cursor there and
+ * Codex's footer under it, set off by a blank line or a rule.
+ */
+function isWholeComposer(
+	{ lines, cursorRow, cursorCol }: ScreenFrame,
+	composer: number,
+	end: number,
+): boolean {
+	const hasCursor = cursorRow > 0 || cursorCol > 0;
+	if (hasCursor && (cursorRow < composer || cursorCol < 2)) return false;
+	for (let i = Math.max(composer, cursorRow) + 2; i <= end; i++) {
+		if (/^ {2}\S/.test(lines[i]) && /^(?:\s*|─+)$/.test(lines[i - 1])) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** What the composer's surroundings say of the turn. */
+function readComposer(
+	frame: ScreenFrame,
+	composer: number,
+	end: number,
+): ScreenReading {
+	const { lines } = frame;
 	for (let i = composer + 1; i <= end; i++) {
 		if (FOOTER_INTERRUPT.test(lines[i])) {
 			return reading("working", "codex.footer-interrupt");

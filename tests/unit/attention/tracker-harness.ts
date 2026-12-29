@@ -27,6 +27,12 @@ function screen(provider: AttentionProvider, name: string): ScreenFrame {
 	return loadScreen(provider, fixture);
 }
 
+/** Codex's screens were kept without the cursor, which is in its composer. */
+function inComposer(frame: ScreenFrame): ScreenFrame {
+	const row = frame.lines.map((l) => l.startsWith("›")).lastIndexOf(true);
+	return { ...frame, cursorRow: row, cursorCol: 2 };
+}
+
 export const PROVIDERS = ["claude", "codex"] as const;
 
 export const WORKING = {
@@ -39,7 +45,7 @@ export const APPROVAL = {
 };
 export const IDLE = {
 	claude: screen("claude", "2-1-352-done-hook-stop"),
-	codex: screen("codex", "idle-composer-0.172.0"),
+	codex: inComposer(screen("codex", "idle-composer-0.172.0")),
 };
 export const CANCELLED = {
 	claude: screen("claude", "2-1-352-done-driver-pressed-esc-on-dialog"),

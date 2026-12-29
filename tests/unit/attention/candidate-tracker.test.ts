@@ -635,6 +635,145 @@ describe("CandidateTracker dialogs and failures after an exit", () => {
 	});
 });
 
+const RULE = "─".repeat(100);
+
+/** `text` with the cursor at its end, as a shell leaves it. */
+function shell(text: string): ScreenFrame {
+	const lines = text.split("\n");
+	return {
+		...BLANK,
+		lines,
+		cursorRow: lines.length - 1,
+		cursorCol: lines[lines.length - 1].length,
+	};
+}
+
+describe("CandidateTracker shell prompts that look like a composer", () => {
+	const PROMPTS = [
+		["codex", "alone", "› "],
+		["codex", "with a command", "› npm test"],
+		["codex", "with a command's output", "› npm test\n  2 passed\n"],
+		["codex", "with output like a footer", "› git log\n\n  a message\n"],
+		["codex", "under output", "› ls\nREADME.md\n› "],
+		["codex", "under a command without output", "› cd repo\n› "],
+		["codex", "with a right-hand part", `› ${" ".repeat(40)}main`],
+		[
+			"codex",
+			"under a printed status line",
+			"• Working (12s • esc to interrupt)\n\n› ",
+		],
+		[
+			"codex",
+			"under the composer that was left",
+			`${IDLE.codex.lines.join("\n").trimEnd()}\n› `,
+		],
+		["claude", "under a rule", `${RULE}\n❯ `],
+		["claude", "with a command", `${RULE}\n❯ npm test`],
+		["claude", "with a command's output", `${RULE}\n❯ ls\n${RULE}\n❯ `],
+		["claude", "with a rule in the output", `${RULE}\n❯ cat a\n${RULE}\n`],
+		["claude", "with a running command", `${RULE}\n❯ ls\na\n${RULE}\n❯ x\n\n`],
+		[
+			"claude",
+			"under a printed spinner",
+			`✽ Crafting… (6s · ↓ 7 tokens)\n${RULE}\n❯ `,
+		],
+		[
+			"claude",
+			"under the box that was left",
+			`${IDLE.claude.lines.join("\n").trimEnd()}\n${RULE}\n❯ `,
+		],
+	] as const;
+
+	it.each(PROMPTS)("after an exit, %s: %s", (provider, _, text) => {
+		const h = harness(provider);
+		h.paint(IDLE[provider]);
+		h.paint(EXITED[provider]);
+		const left = h.verdicts.length;
+		h.paint(shell(text));
+		h.paint(printed(BLANK, APPROVAL[provider], ""));
+		h.clock.advanceTo(h.clock.now() + 60_000);
+		expect(h.verdicts.slice(left)).toEqual([]);
+	});
+
+	it.each(PROMPTS)("before any agent, %s: %s", (provider, _, text) => {
+		for (const launched of [false, true]) {
+			const h = harness(provider);
+			if (launched) h.tracker.noteLaunch(0);
+			h.paint(shell(text));
+			h.clock.advanceTo(h.clock.now() + 60_000);
+			expect(h.verdicts).toEqual([]);
+		}
+	});
+
+	it.each(PROVIDERS)(
+		"the first composer of %s is idle, also after an exit",
+		(provider) => {
+			const h = harness(provider);
+			expect(h.paint(IDLE[provider])).toMatchObject({ state: "idle" });
+			h.paint(EXITED[provider]);
+			h.paint(shell("$ "));
+			expect(h.paint(IDLE[provider])).toMatchObject({
+				state: "idle",
+				generation: 2,
+			});
+			expect(h.paint(APPROVAL[provider])).toMatchObject({
+				state: "explicit-waiting",
+			});
+		},
+	);
+
+	/** What each CLI may draw first, up to its whole composer. */
+	const upTo = (screen: ScreenFrame, ...row: string[]): ScreenFrame => ({
+		...screen,
+		lines: [...screen.lines.slice(0, screen.cursorRow), ...row],
+	});
+	const HALF_DRAWN = {
+		codex: [
+			upTo(IDLE.codex, "› "),
+			upTo(IDLE.codex, IDLE.codex.lines[IDLE.codex.cursorRow]),
+		],
+		claude: [
+			upTo(IDLE.claude),
+			upTo(IDLE.claude, IDLE.claude.lines[IDLE.claude.cursorRow]),
+		],
+	};
+
+	it.each(PROVIDERS)(
+		"%s is idle from its first whole composer on, not from a half-drawn one",
+		(provider) => {
+			for (const again of [false, true]) {
+				const h = harness(provider);
+				if (again) {
+					h.paint(IDLE[provider]);
+					h.paint(EXITED[provider]);
+				}
+				const before = h.verdicts.length;
+				for (const part of HALF_DRAWN[provider]) h.paint(part);
+				expect(h.verdicts).toHaveLength(before);
+				const whole = h.clock.now();
+				expect(h.paint(IDLE[provider])).toMatchObject({
+					state: "idle",
+					since: whole + 100,
+				});
+			}
+		},
+	);
+
+	it.each(PROVIDERS)(
+		"the half-drawn composer of a known %s ends its turn",
+		(provider) => {
+			const h = harness(provider);
+			h.paint(WORKING[provider]);
+			h.paint(HALF_DRAWN[provider][1]);
+			expect(h.reads).toHaveLength(1);
+			// The same agent, whatever conversation it holds now.
+			h.tracker.noteRebound();
+			h.clock.advanceTo(h.clock.now() + 1_000);
+			expect(h.tracker.current().rule).toBe("turn-end.unverified");
+		},
+	);
+});
+
 describe("CandidateTracker launches", () => {
 	it.each([
 		["a line", 500, 500],

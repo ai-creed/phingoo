@@ -26,12 +26,25 @@ export class ScreenStabilizer {
 	// Once the agent has left, a dialog or an error is as likely one that a shell
 	// command printed, so none counts until an agent is known to be there again.
 	private agentGone = false;
+	// Work or an idle screen was believed since the start or the last exit. A
+	// launch does not count: a program that fails to start leaves the shell.
+	private agentSeen = false;
 
 	constructor(private readonly settle: SettleTimes) {}
 
 	/** An agent was started, so the next dialog or error can be its own. */
 	noteLaunch(): void {
 		this.agentGone = false;
+	}
+
+	/** Another conversation: what the screen shows is to be reported afresh. */
+	noteRebound(): void {
+		this.noteLaunch();
+		this.pending = null;
+		this.unrecognizedSince = null;
+		this.restedSinceWork = false;
+		// An old exit hint stays up until the next agent draws over it.
+		if (this.reported !== "exited") this.reported = null;
 	}
 
 	/** `null` means no frame could be read. */
@@ -66,7 +79,13 @@ export class ScreenStabilizer {
 		return this.unrecognizedSince + UNRECOGNIZED_WITHDRAW_MS;
 	}
 
-	private stateOf({ state }: ScreenReading): Exclude<ScreenState, "menu"> {
+	private stateOf({
+		state,
+		shellLike,
+	}: ScreenReading): Exclude<ScreenState, "menu"> {
+		// An agent's own screen may be half redrawn before it has settled.
+		const goesOn = this.agentSeen || this.pending?.state === state;
+		if (shellLike && !goesOn) return "unknown";
 		if (state !== "waiting" && state !== "menu" && state !== "failed") {
 			return state;
 		}
@@ -102,8 +121,14 @@ export class ScreenStabilizer {
 		this.reported = state;
 		if (state === "idle" || state === "failed") this.restedSinceWork = true;
 		if (state === "working" || state === "exited") this.restedSinceWork = false;
-		if (state === "exited") this.agentGone = true;
-		if (state === "idle" || state === "working") this.agentGone = false;
+		if (state === "exited") {
+			this.agentGone = true;
+			this.agentSeen = false;
+		}
+		if (state === "idle" || state === "working") {
+			this.agentGone = false;
+			this.agentSeen = true;
+		}
 		return { state, rule, since, at };
 	}
 }

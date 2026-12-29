@@ -364,6 +364,90 @@ describe("ScreenStabilizer dialogs and failures after an exit", () => {
 	});
 });
 
+describe("ScreenStabilizer rebinding", () => {
+	it("starts every clock and count again", () => {
+		const s = stabilizer();
+		settleIdle(s, 0);
+		s.observe(W, 1_000);
+		s.noteRebound();
+		expect(s.nextDeadline()).toBeNull();
+		expect(s.observe(W, 1_100)).toBeNull();
+		s.observe(U, 1_200);
+		s.noteRebound();
+		// A menu after idle would be the user's own.
+		expect(settle(s, M, 12_000, SETTLE.waiting)).toMatchObject({
+			state: "waiting",
+			since: 12_000,
+		});
+		s.observe(U, 13_000);
+		s.noteRebound();
+		expect(settle(s, I, 14_000, SETTLE.idle)).toMatchObject({ state: "idle" });
+		expect(s.observe(U, 24_000)).toBeNull();
+	});
+});
+
+describe("ScreenStabilizer screens a shell could have drawn", () => {
+	const shellLike = (reading: ScreenReading): ScreenReading => ({
+		...reading,
+		shellLike: true,
+	});
+
+	it.each([
+		["idle", I],
+		["working", W],
+		["failed", F],
+	])("one that reads as %s shows no agent by itself", (_, screen) => {
+		const s = stabilizer();
+		const never = (at: number) => {
+			expect(settle(s, shellLike(screen), at, 1_000)).toBeNull();
+			expect(s.nextDeadline()).toBeNull();
+		};
+		never(0);
+		s.noteLaunch();
+		never(2_000);
+		settleIdle(s, 4_000);
+		expect(s.observe(EXITED, 5_000)).toMatchObject({ state: "exited" });
+		never(6_000);
+		s.noteRebound();
+		never(8_000);
+	});
+
+	it("one counts while an agent is known to be there", () => {
+		const s = stabilizer();
+		settleWorking(s, 0);
+		expect(settle(s, shellLike(I), 1_000, SETTLE.idle)).toEqual({
+			state: "idle",
+			rule: "idle",
+			since: 1_000,
+			at: 1_400,
+		});
+		s.noteRebound();
+		expect(settle(s, shellLike(I), 2_000, SETTLE.idle)).toMatchObject({
+			state: "idle",
+			since: 2_000,
+		});
+	});
+
+	it("one goes on with what a certain screen began, but not with another state", () => {
+		const s = stabilizer();
+		s.observe(I, 0);
+		expect(s.observe(shellLike(I), SETTLE.idle)).toMatchObject({
+			state: "idle",
+			since: 0,
+		});
+		const other = stabilizer();
+		other.observe(I, 0);
+		expect(settle(other, shellLike(W), 100, 1_000)).toBeNull();
+		expect(settle(other, shellLike(I), 2_000, 1_000)).toBeNull();
+	});
+
+	it("a dialog alone does not make one count", () => {
+		const s = stabilizer();
+		settleWaiting(s, 0);
+		expect(settle(s, shellLike(I), 1_000, 1_000)).toBeNull();
+	});
+});
+
 describe("ScreenStabilizer dialogs after idle", () => {
 	it("an approval after a settled idle is a wait", () => {
 		const s = stabilizer();

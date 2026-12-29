@@ -227,6 +227,35 @@ describe("codexReader", () => {
 		expect(codexReader.read({ ...f, cursorRow }).state).toBe("unknown");
 	});
 
+	it("only a composer with its footer and the cursor in it is no shell's", () => {
+		const f = screen("idle-composer-0.172.0");
+		const row = composerRow(f);
+		const at = (cursorRow: number, cursorCol: number, frame = f) =>
+			codexReader.read({ ...frame, cursorRow, cursorCol });
+		const own = { state: "idle", rule: "codex.idle-composer" };
+		const draft = withDraft(f, ["fix the parser", "and its tests"]);
+		expect(at(row, 2)).toEqual(own);
+		expect(at(row, 16, draft)).toEqual(own);
+		expect(at(row + 1, 15, draft)).toEqual(own);
+		const either = { ...own, shellLike: true };
+		expect(at(row, 0)).toEqual(either);
+		expect(at(row - 1, 2)).toEqual(either);
+		expect(at(f.lines.length - 1, 2)).toEqual(either);
+		const over = f.lines.slice(0, row + 1);
+		for (const below of [
+			[],
+			["", ""],
+			["  2 passed"],
+			["running", "  2 passed"],
+			["", "2 passed"],
+			["", "      2 passed"],
+		]) {
+			const cut = withLines(f, [...over, ...below]);
+			expect(at(row, 2, cut), below.join("\n")).toEqual(either);
+			expect(at(0, 0, cut), below.join("\n")).toEqual(either);
+		}
+	});
+
 	it("Codex settle times", () => {
 		expect(codexReader.settle).toEqual({
 			working: 50,

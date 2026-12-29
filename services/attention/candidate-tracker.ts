@@ -85,7 +85,7 @@ type ReadToken = {
  * and reports each change of verdict.
  */
 export class CandidateTracker {
-	private stabilizer: ScreenStabilizer;
+	private readonly stabilizer: ScreenStabilizer;
 	private verdict: AttentionVerdict;
 	private generation: number;
 	private turn = 0;
@@ -94,8 +94,6 @@ export class CandidateTracker {
 	// request is a turn's, even if its work was too short to be sampled.
 	private rested = false;
 	private endedByIdle = false;
-	// The last thing the screen showed for certain was an agent leaving.
-	private exitOnScreen = false;
 	// One exit reaches us twice, from the screen and from the PTY.
 	private exitCounted = false;
 	private terminalGone = false;
@@ -169,14 +167,7 @@ export class CandidateTracker {
 		this.carriedEnd = carriedEnd;
 		// A PTY exit from here on ends the new conversation.
 		this.exitCounted = false;
-		// The old exit hint stays up until the next agent draws over it, and a
-		// new stabilizer would report it as another exit.
-		if (this.exitOnScreen) {
-			this.stabilizer.observe(null, this.deps.clock.now());
-			this.stabilizer.noteLaunch();
-		} else {
-			this.stabilizer = new ScreenStabilizer(this.deps.reader.settle);
-		}
+		this.stabilizer.noteRebound();
 		this.requestSample(SAMPLE_INTERVAL_MS);
 		this.schedule();
 		this.publish("unknown", "conversation.rebound", this.deps.clock.now());
@@ -286,8 +277,7 @@ export class CandidateTracker {
 	}
 
 	private apply({ state, rule, since }: ScreenChange): void {
-		this.exitOnScreen = state === "exited";
-		this.exitCounted = this.exitOnScreen;
+		this.exitCounted = state === "exited";
 		// Every change means the screen moved on from the end it was showing.
 		this.forgetTurnEnd();
 		switch (state) {

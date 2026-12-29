@@ -215,6 +215,9 @@ tools removed. The files of live captures and recordings are never sent.
 - A live dialog outranks an old exit line above it. Codex exit is recognized by its closing lines with no composer below.
 - After an exit a dialog or an error may be text that a shell command printed, so neither counts until an agent is known
   to be there again.
+- A shell prompt can look like an input box. One counts by itself only with its footer (Codex) or closing rule (Claude)
+  under the cursor. Without that it reads `unknown` until an agent was seen idle or working since the start or the last
+  exit; a launch line alone is not enough.
 - A settled failure counts as the agent having rested, so a later prompt starts a new turn. A turn end that an overlay
   withdrew is verified again when the composer returns.
 - A conversation is bound by a `register_agent_session` call seen while running, or a whole resume command typed into a

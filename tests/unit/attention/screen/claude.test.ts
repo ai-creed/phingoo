@@ -156,7 +156,11 @@ describe("claudeReader", () => {
 		const frame = screen("2-1-352-done-hook-stop");
 		const read = (...draft: string[]) =>
 			claudeReader.read(cutBelowCursor(withDraft(frame, draft)));
-		const idle = { state: "idle", rule: "claude.idle-prompt" };
+		const idle = {
+			state: "idle",
+			rule: "claude.idle-prompt",
+			shellLike: true,
+		};
 		expect(read(RESUME_LINE)).toEqual(idle);
 		expect(read("Resume this session with:", RESUME_LINE)).toEqual(idle);
 		// Too little of the box is left to recognise it, whatever the draft says.
@@ -165,6 +169,24 @@ describe("claudeReader", () => {
 		expect(read("Hi", "Resume this session with:", RESUME_LINE)).toEqual(
 			unreadable,
 		);
+	});
+
+	it("only a closed box with the cursor in it is no shell's", () => {
+		const frame = withDraft(screen("2-1-352-done-hook-stop"), ["one", "two"]);
+		const last = frame.cursorRow;
+		const at = (cursorRow: number, cursorCol: number, f = frame) =>
+			claudeReader.read({ ...f, cursorRow, cursorCol });
+		const own = { state: "idle", rule: "claude.idle-prompt" };
+		expect(at(last - 1, 5)).toEqual(own);
+		expect(at(last, 5)).toEqual(own);
+		expect(at(0, 0)).toEqual(own);
+		const either = { ...own, shellLike: true };
+		expect(at(last - 3, 2)).toEqual(either);
+		expect(at(last + 1, 2)).toEqual(either);
+		expect(at(last + 3, 0)).toEqual(either);
+		const cut = cutBelowCursor(frame);
+		expect(at(last, 5, cut)).toEqual(either);
+		expect(at(0, 0, cut)).toEqual(either);
 	});
 
 	it("a pasted exit text is not an exit in a draft taller than the box search", () => {
