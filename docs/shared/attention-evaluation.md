@@ -216,25 +216,27 @@ after that cut,
 For the last rule the words `predict…`, `self-report…`, `intent…` and `capabilit…` with any state are enough, in
 sentences too. With `candidate…`, `label…` or `verdict…` the state has to stand as a value:
 
-- right after a colon, an equals sign, a long dash or an arrow; or
-- with no word beside it, and no full stop but that of a list number: alone in its line, a list, a cell, a column,
-  quotes or bold. A sign, an emoji or a number behind it changes nothing. A number in front of it is allowed at the end
-  of a line or a column.
+- right after a colon, an equals sign, a long dash or a plain arrow (not an emoji); or
+- with no word beside it, and no full stop but that of a list number at the start of a line or behind a space: alone in
+  its line, a list, a cell, a column, quotes or bold. A sign, an emoji or a number behind it changes nothing. A number
+  in front of it is allowed at the end of a line or of a column made of spaces.
 
 The states are all that the capture, the recorder, the screen readers and the reports use. Escapes are undone before
 each of these checks, up to eight times over. All of these checks together refuse about 440 of 6,100 saved Claude
 replies.
 
-This covers the known forms, not every possible one. Still sent are:
+Not every spelling can be listed. These are the kinds known so far that are still sent; others can be sent too:
 
-- a state with other words, a full stop (but that of a list number), other digits than 0 to 9 or a no-break space beside
-  it, in a text with `candidate`, `label` or `verdict`, unless it follows the word ("label is ready") or one of the
-  signs above directly;
-- a state joined to another word by a hyphen or an underscore in such a text (`waiting-for-input`, `p_waiting`), unless
-  it follows the word directly ("verdict: waiting-for-input");
+- in a text with `candidate`, `label` or `verdict`, a state beside other words, a full stop (but that of such a list
+  number), digits other than 0 to 9, or a space other than the ordinary one or a tab, unless it directly follows
+  `candidate(s)`, `label(s)`, `label(l)ed` or `verdict(s)` ("label is ready") or one of the signs above;
+- in such a text, a state joined to another word or a number by a hyphen, an underscore or nothing
+  (`waiting-for-input`, `turn-3-waiting`, `isWaiting`), unless it directly follows one of these words and has no letter
+  right behind it ("verdict: waiting-for-input");
 - a state behind a number inside a line or a cell of such a text ("3 failed, 12 passed");
 - `none` and `done` elsewhere in a text with a `label` or a `verdict`, as in a table of review results. They count only
-  right after the word, inside its value, or if the word's colon or equals sign opens a bracket or ends the line;
+  right after the word, inside its value, or if the word's colon or equals sign opens a bracket or ends the line,
+  without bold or italic marks;
 - an answer in words of its own, such as "I expect a question here";
 - "Status: done", with which agents end many a reply;
 - a state that neither follows `state` or `status` directly nor is a value inside such a key of a whole object, as in
