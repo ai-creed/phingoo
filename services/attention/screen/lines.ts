@@ -67,7 +67,7 @@ export function readBelowExits(
 	const last = exits[exits.length - 1]?.last ?? -1;
 	const lines = frame.lines.map((line, i) => (i <= last ? "" : line));
 	const otherwise = read({ ...frame, lines });
-	const exit = { rule, rows: exits.map(({ first }) => first), otherwise };
+	const exit = { rule, lines: exits, otherwise };
 	const isNear = lastContentRow(frame) - last < NEAR_ROWS;
 	return isNear && !isAgents(otherwise)
 		? { ...reading("exited", rule), exit }

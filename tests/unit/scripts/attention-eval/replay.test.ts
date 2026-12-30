@@ -9,12 +9,12 @@ import {
 } from "../../../../scripts/attention-eval/lib/replay";
 import { virtualClock } from "../../../../scripts/attention-eval/lib/virtual-clock";
 import { CandidateTracker } from "../../../../services/attention/candidate-tracker";
-import { ExitLines } from "../../../../services/attention/screen/exit-lines";
 import {
 	frameFromMirror,
 	linesOfMirror,
 } from "../../../../services/attention/screen/frame";
 import { readerFor } from "../../../../services/attention/screen/index";
+import { AgentPresence } from "../../../../services/attention/screen/presence";
 import type { AttentionVerdict } from "../../../../services/attention/types";
 import { PtyMirror } from "../../../../services/pty-inspect/pty-mirror";
 import {
@@ -74,10 +74,15 @@ async function driveTrackerByHand(
 	const clock = virtualClock();
 	const mirror = new PtyMirror({ cols: s.cols, rows: s.rows });
 	const verdicts: AttentionVerdict[] = [];
+	const presence = new AgentPresence(linesOfMirror(() => mirror));
 	const tracker = new CandidateTracker({
 		reader: readerFor(s.provider),
-		readFrame: () => frameFromMirror(mirror),
-		exits: new ExitLines(linesOfMirror(() => mirror)),
+		readFrame: () => {
+			const frame = frameFromMirror(mirror);
+			presence.see(frame);
+			return frame;
+		},
+		departures: presence.departuresOf(s.provider),
 		clock,
 		startedAt: 0,
 		// A read that never answers leaves only what the screen said, and its

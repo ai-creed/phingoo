@@ -1,5 +1,5 @@
 import { classifyReply } from "./intent/classify-reply.js";
-import type { ExitLines } from "./screen/exit-lines.js";
+import type { Departures } from "./screen/presence.js";
 import { type ScreenChange, ScreenStabilizer } from "./screen/stabilizer.js";
 import type { ReplyEvidence } from "./transcript/select-reply.js";
 import {
@@ -49,9 +49,9 @@ export type SampleInfo = {
 
 export type TrackerDeps = {
 	reader: ScreenReader;
+	/** The screen as it is now, seen by the presence that `departures` are of. */
 	readFrame: () => ScreenFrame | null;
-	/** Of the terminal that `readFrame` reads. */
-	exits: ExitLines;
+	departures: Departures;
 	clock: AttentionClock;
 	startedAt: number;
 	/** Where the count starts, for a tracker that replaces another. */
@@ -127,7 +127,7 @@ export class CandidateTracker {
 		this.replyFloor = deps.startedAt;
 		this.turnNotBefore = deps.startedAt;
 		this.turnStartedAt = deps.startedAt;
-		this.stabilizer = new ScreenStabilizer(deps.reader.settle, deps.exits);
+		this.stabilizer = new ScreenStabilizer(deps.reader.settle, deps.departures);
 		this.verdict = {
 			state: "unknown",
 			rule: "none",
@@ -146,6 +146,13 @@ export class CandidateTracker {
 
 	noteResize(): void {
 		this.noteOutput();
+	}
+
+	/** Samples without waiting: what comes next would hide what is there. */
+	sampleNow(): void {
+		if (this.stopped()) return;
+		if (this.timer) this.deps.clock.clearTimer(this.timer.handle);
+		this.wake(this.deps.clock.now());
 	}
 
 	/** The PTY is gone: nothing can appear in this terminal any more. */

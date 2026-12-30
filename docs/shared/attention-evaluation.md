@@ -304,8 +304,16 @@ removed. The files of live captures and recordings are never sent.
   terminal with no running agent. The call's `provider` has to be the program its command starts (`claude` or `codex`);
   under any other name it is ignored. Saved registrations are not trusted.
 - Which conversation a terminal holds follows the newest of its exit, its resume or launch line and its registration, in
-  the order they happened, not the order in which the app confirmed them. A registration sent before the app published
-  the terminal as another program's, or as without an agent, is the earlier agent's and does not count.
+  the order they happened, not the order in which the app confirmed them. An exit line that is on the screen when a line
+  or a registration is sent is older than that.
+- What the app publishes about a terminal can end a name, whether it is held already or its registration is still on its
+  way. "Another program's agent" ends every name but that program's own. "No agent" ends a registration's name; one from
+  a typed line stays until the app has recognized its agent, since the app says that of every shell before. A publication that says the
+  same as the last is no news, whatever the terminal is called now.
+- An agent is in a terminal from the first screen that only an agent draws, menus included, or from its registration,
+  until a new exit line, or until the app says that none is there. Screens in between that say nothing change nothing.
+  For this a terminal without a tracker is looked at too, at most every 100 ms and only while it prints. Nothing is
+  written down about it.
 - A turn's start and end belong together only by ID. The first turn needs a start marker no older than the terminal, the
   last exit and the last whole `claude` or `codex` line sent to its shell; later ones none older than the previous turn
   end. A turn begun before another terminal let go of the conversation does not count and reads `unknown`.
@@ -358,14 +366,17 @@ removed. The files of live captures and recordings are never sent.
   as `claude --version`, or a printed screen of an agent idle or working, lets a dialog printed later read as a wait.
 - **A resume line counts from the moment it is sent**, before the app says which agent runs there. If the line fails, the
   terminal keeps its claim on the conversation, and another terminal holding it reads `unknown` until the first one
-  exits, is sent a `claude` or `codex` line that does not name it, or the app sees the other CLI's agent there. An agent
-  of the same CLI takes the claim over; any other command leaves it standing.
+  exits, is sent a `claude` or `codex` line that does not name it, or the app sees another program's agent there. An
+  agent of the same CLI takes the claim over; any other command leaves it standing.
 - **A message can be taken for a shell line.** A line that reads like a `claude` or `codex` command is a message only
-  where an agent of either CLI was seen or registered since the last exit, or a screen of either is up, menus included.
-  It counts as a launch or resume line if it is sent before the agent has drawn anything or registered, or to another
-  program such as Cursor or Antigravity. After an agent left it also counts as one until the next agent has drawn its
-  whole input box, if that one was started by an alias or key by key and has not registered. The reverse: after an exit
-  that nobody saw, a typed line is taken for a message, and only a registration names the next conversation.
+  where an agent of either CLI is known to be. It counts as a launch or resume line if it is sent before the agent has
+  drawn anything or registered, or to another program such as Cursor or Antigravity. After an agent left it also counts
+  as one until the next agent has drawn its whole input box, if that one was started by an alias or key by key and has
+  not registered. So it does where all that was seen is a Codex dialog with the cursor in column 0, in a terminal that
+  the app does not have as Codex's: a shell command can print that.
+- **A shell line can be taken for a message** after an exit that nobody saw, such as that of an agent that was killed, or
+  after a shell command printed a whole screen of an agent. The next conversation then has no name until it registers,
+  the app says that no agent is there, or an exit is seen.
 - **A shell prompt of only `› `** looks like Codex's composer. A `claude` or `codex` line sent there counts as a launch or
   resume line as long as the prompt is empty, with nothing beside or below it, or once an agent has left the terminal. In
   a terminal where none has left yet it is taken for a message if more is drawn there, such as a right-hand prompt.

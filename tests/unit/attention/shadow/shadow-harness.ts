@@ -40,6 +40,13 @@ export function drawing(frame: ScreenFrame): string {
 	return `\x1bc${title}${frame.lines.join("\r\n")}${cursor}`;
 }
 
+/** What adds `frame` under the `before` that is on the screen, row for row. */
+export function drawingBelow(before: ScreenFrame, frame: ScreenFrame): string {
+	const top = before.lines.join("\n").trimEnd().split("\n").length;
+	const lines = frame.lines.join("\r\n").trimEnd();
+	return `\x1b[${top + 1};1H${lines}\x1b[${top + frame.cursorRow + 1};${frame.cursorCol + 1}H`;
+}
+
 type Listed = {
 	id: string;
 	workspaceId: string;

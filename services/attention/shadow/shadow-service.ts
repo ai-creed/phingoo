@@ -1,14 +1,15 @@
-import type { AttentionClock } from "../candidate-tracker.js";
+import {
+	type AttentionClock,
+	SAMPLE_INTERVAL_MS,
+} from "../candidate-tracker.js";
 import { ConversationBindings } from "../conversation/bindings.js";
 import {
 	type ConversationRef,
 	parseResumeForm,
 } from "../conversation/resume-form.js";
-import { isEmptyPrompt } from "../screen/codex.js";
-import { frameFromMirror } from "../screen/frame.js";
-import { readerFor } from "../screen/index.js";
-import { isAgents } from "../screen/lines.js";
-import type { AttentionProvider, ScreenReading } from "../types.js";
+import { frameFromMirror, linesOfMirror } from "../screen/frame.js";
+import { AgentPresence } from "../screen/presence.js";
+import type { AttentionProvider, ScreenFrame } from "../types.js";
 import type {
 	CaptureRecord,
 	CaptureStore,
@@ -64,29 +65,25 @@ type Terminal = {
 	/** When a line that starts an agent was last sent to its shell. */
 	launchedAt: number | null;
 	/**
-	 * The last thing to say which conversation it holds. Numbered as the service
-	 * hears of them, since several can fall into one millisecond.
+	 * The last creation, exit, launch or registration. Each says anew which
+	 * conversation the terminal holds. Numbered as the service hears of them, since
+	 * several can fall into one millisecond.
 	 */
-	newest: {
-		event: "creation" | "exit" | "launch" | "registration";
-		number: number;
-	};
+	newest: number;
+	/** The last publication that said of each CLI that its agent is not here. */
+	refuted: Record<AttentionProvider, number>;
 	published: AgentNotice | null;
 	agent: ShadowAgent | null;
 	hadAgent: boolean;
-	/**
-	 * Whether an agent registered or was seen here, by a tracker since replaced,
-	 * and nothing has said since that it left.
-	 */
-	holdsAgent: boolean;
-	/** The number of the last time a tracker of each CLI was closed. */
-	closed: Partial<Record<AttentionProvider, number>>;
+	presence: AgentPresence;
 	/** When the last agent left, if it had when it was replaced. */
 	replacedLeftAt: number | null;
 	/** Counted on over the terminal's trackers, so no two turns share a name. */
 	generation: number;
 	/** A conversation named, and claimed, before its agent was published. */
-	waiting: ConversationRef | null;
+	waiting: { ref: ConversationRef; by: "line" | "registration" } | null;
+	/** The timer of the next look at a terminal that has no tracker. */
+	look: { handle: unknown } | null;
 };
 
 const PROVIDERS: readonly AttentionProvider[] = ["claude", "codex"];
@@ -97,6 +94,15 @@ function trackedProvider(notice: AgentNotice): AttentionProvider | null {
 	return agentDetected && (provider === "claude" || provider === "codex")
 		? provider
 		: null;
+}
+
+/** The app publishes again whenever a terminal's label changes. */
+function saysTheSame(a: AgentNotice | null, b: AgentNotice): boolean {
+	return (
+		a !== null &&
+		a.agentDetected === b.agentDetected &&
+		(!b.agentDetected || a.provider === b.provider)
+	);
 }
 
 /**
@@ -111,7 +117,7 @@ export class AttentionShadowService {
 	/** The time of each worktree's last report of each state. */
 	private readonly lastReports = new Map<string, number>();
 	private source: TerminalSource | null = null;
-	/** How many creations, exits, launches and registrations there were. */
+	/** How many events there were that can say whose a conversation is. */
 	private events = 0;
 	private disposed = false;
 
@@ -133,7 +139,7 @@ export class AttentionShadowService {
 			random: d.random ?? Math.random,
 			bindings: new ConversationBindings(() => clock.now()),
 			usedCalls: new Set(),
-			mirrorOf: (id) => this.source?.getMirror(id),
+			mirrorOf: (id) => this.mirrorOf(id),
 			append: (record) => this.append(record),
 		};
 	}
@@ -149,7 +155,11 @@ export class AttentionShadowService {
 	}
 
 	noteActivity(id: string): void {
-		this.safely(() => this.terminals.get(id)?.agent?.noteOutput());
+		this.safely(() => {
+			const terminal = this.terminals.get(id);
+			if (terminal?.agent) terminal.agent.noteOutput();
+			else if (terminal) this.lookSoon(id, terminal);
+		});
 	}
 
 	noteTerminalExit(id: string): void {
@@ -158,6 +168,7 @@ export class AttentionShadowService {
 			if (!terminal) return;
 			terminal.agent?.end();
 			this.dropWaiting(id, terminal);
+			this.forget(terminal);
 			this.terminals.delete(id);
 		});
 	}
@@ -169,20 +180,26 @@ export class AttentionShadowService {
 			const listed = this.running(id);
 			if (listed?.worktreeId !== n.worktreeId) return;
 			const terminal = this.terminal(id);
+			if (saysTheSame(terminal.published, n)) return;
 			terminal.published = { ...n };
 			const provider = trackedProvider(n);
-			const { agent } = terminal;
-			if (agent) {
-				if (agent.provider === provider) return;
-				terminal.replacedLeftAt = agent.leftAt;
-				terminal.holdsAgent ||= agent.running;
-				terminal.closed[agent.provider] = ++this.events;
-				terminal.generation = agent.close() + 1;
+			const number = ++this.events;
+			for (const other of PROVIDERS) {
+				if (other !== provider) terminal.refuted[other] = number;
 			}
-			if (!n.agentDetected) terminal.holdsAgent = false;
-			terminal.agent = null;
-			if (!provider) return;
-			this.track(terminal, listed, provider);
+			const { agent, waiting } = terminal;
+			if (agent) {
+				terminal.replacedLeftAt = agent.leftAt;
+				terminal.generation = agent.close() + 1;
+				terminal.agent = null;
+			}
+			if (!n.agentDetected) terminal.presence.noteNone();
+			// The app calls every shell one without an agent until it knows better.
+			const isStarting = !n.agentDetected && waiting?.by === "line";
+			if (waiting && waiting.ref.provider !== provider && !isStarting) {
+				this.dropWaiting(id, terminal);
+			}
+			if (provider) this.track(terminal, listed, provider);
 		});
 	}
 
@@ -194,22 +211,18 @@ export class AttentionShadowService {
 			const listed = this.running(id);
 			if (!listed) return;
 			const terminal = this.terminal(id);
+			const { presence } = terminal;
+			this.look(id, terminal);
 			// Typed to an agent, it is a message and not a command.
-			if (terminal.agent?.running) return;
-			const { leftAt } = terminal.agent ?? { leftAt: terminal.replacedLeftAt };
-			const left = leftAt !== null && terminal.newest.event === "exit";
-			const shown = this.onScreen(id, left, terminal.agent?.exited ?? false);
-			if (shown === "agent" || (terminal.holdsAgent && shown !== "exit")) {
-				return;
-			}
+			if (presence.isThere || presence.mayBeDrawing) return;
 			const now = this.context.clock.now();
-			terminal.holdsAgent = false;
+			presence.noteLaunch();
 			terminal.launchedAt = now;
-			terminal.newest = { event: "launch", number: ++this.events };
+			terminal.newest = ++this.events;
 			if (terminal.agent?.provider === program) terminal.agent.noteLaunch(now);
 			const ref = parseResumeForm(line as string);
 			if (ref) {
-				this.offer(terminal, listed, ref);
+				this.offer(terminal, listed, { ref, by: "line" });
 			} else {
 				this.dropWaiting(id, terminal);
 				terminal.agent?.unclaim();
@@ -219,22 +232,30 @@ export class AttentionShadowService {
 
 	/** Told as one is sent. It counts once the result is called: the app took it. */
 	registrationSent(n: RegistrationNotice): () => void {
+		const id = n.terminalSessionId;
+		let isThere = () => {};
+		this.safely(() => {
+			const terminal = this.terminals.get(id);
+			if (!terminal) return;
+			// An exit that is on the screen by now is older.
+			this.look(id, terminal);
+			isThere = terminal.presence.registering();
+		});
 		const number = ++this.events;
 		return () =>
 			this.safely(() => {
 				const ref = parseResumeForm(n.resumeCommand);
 				if (ref?.provider !== n.provider.trim().toLowerCase()) return;
-				const listed = this.running(n.terminalSessionId);
+				const listed = this.running(id);
 				if (listed?.worktreeId !== n.worktreeId) return;
-				const terminal = this.terminal(n.terminalSessionId);
-				const closed = terminal.closed[ref.provider] ?? 0;
-				if (number < Math.max(terminal.newest.number, closed)) return;
-				const { agent } = terminal;
+				const terminal = this.terminal(id);
+				const { agent, newest, refuted } = terminal;
+				if (number < Math.max(newest, refuted[ref.provider])) return;
 				if (agent && !agent.exited && agent.provider !== ref.provider) return;
-				terminal.newest = { event: "registration", number };
-				terminal.holdsAgent = true;
+				terminal.newest = number;
+				isThere();
 				if (agent?.provider === ref.provider) agent.noteLaunch();
-				this.offer(terminal, listed, ref);
+				this.offer(terminal, listed, { ref, by: "registration" });
 			});
 	}
 
@@ -272,7 +293,10 @@ export class AttentionShadowService {
 		this.safely(() => {
 			if (this.disposed) return;
 			this.disposed = true;
-			for (const { agent } of this.terminals.values()) agent?.dispose();
+			for (const terminal of this.terminals.values()) {
+				terminal.agent?.dispose();
+				this.forget(terminal);
+			}
 			this.terminals.clear();
 			this.store.stop();
 		});
@@ -297,53 +321,86 @@ export class AttentionShadowService {
 			.find((s) => s.id === id && s.status === "running");
 	}
 
-	/**
-	 * What the screen says now of either CLI. A tracker believes a screen only
-	 * once it has settled, and a terminal may be published late or as another's.
-	 * An input box that a shell could have drawn is one that is being drawn, but
-	 * where the agent `left` it is the shell's, or what the agent left there. Below
-	 * an exit that its tracker has `counted`, another one can be drawing its own.
-	 */
-	private onScreen(
-		id: string,
-		left: boolean,
-		counted: boolean,
-	): "agent" | "exit" | null {
+	private mirrorOf(id: string): ShadowMirror | undefined {
 		try {
-			const mirror = this.source?.getMirror(id);
-			const frame = mirror && frameFromMirror(mirror);
-			if (!frame) return null;
-			const readings = PROVIDERS.map((p) => readerFor(p).read(frame));
-			const isDrawing = !left && !isEmptyPrompt(frame);
-			const isAgentIn = (reading: ScreenReading) => {
-				const found = (counted && reading.exit?.otherwise) || reading;
-				return isAgents(found) || (found.shellLike && isDrawing);
-			};
-			if (readings.some(isAgentIn)) return "agent";
-			return readings.some((r) => r.state === "exited") ? "exit" : null;
+			return this.source?.getMirror(id);
 		} catch {
-			return null;
+			return undefined;
 		}
 	}
 
+	/** Shows the terminal's record what is on the screen now. */
+	private readFrame(id: string, { presence }: Terminal): ScreenFrame | null {
+		const mirror = this.mirrorOf(id);
+		if (!mirror) return null;
+		const frame = frameFromMirror(mirror);
+		this.safely(() => presence.see(frame));
+		return frame;
+	}
+
+	/**
+	 * The same between samples. A tracker believes a screen only once it has
+	 * settled, and what comes next may be newer than an exit that it has yet to see.
+	 */
+	private look(id: string, terminal: Terminal): void {
+		this.safely(() => {
+			const { newest } = terminal;
+			this.readFrame(id, terminal);
+			if (terminal.newest !== newest) terminal.agent?.sampleNow();
+		});
+	}
+
+	/** Without a tracker, output is looked at only to know if an agent is there. */
+	private lookSoon(id: string, terminal: Terminal): void {
+		if (terminal.look) return;
+		const now = () => {
+			if (this.terminals.get(id) !== terminal || terminal.agent) return;
+			this.look(id, terminal);
+		};
+		const handle = this.context.clock.setTimer(() => {
+			// Output that comes while the last is parsed needs a look of its own.
+			terminal.look = null;
+			void (async () => this.mirrorOf(id)?.drained())().then(now, now);
+		}, SAMPLE_INTERVAL_MS);
+		terminal.look = { handle };
+	}
+
+	private cancelLook(terminal: Terminal): void {
+		if (terminal.look) this.context.clock.clearTimer(terminal.look.handle);
+		terminal.look = null;
+	}
+
+	private forget(terminal: Terminal): void {
+		this.cancelLook(terminal);
+		terminal.presence.drop();
+	}
+
 	private terminal(id: string): Terminal {
-		let terminal = this.terminals.get(id);
-		if (!terminal) {
-			terminal = {
-				createdAt: this.context.clock.now(),
-				launchedAt: null,
-				newest: { event: "creation", number: ++this.events },
-				published: null,
-				agent: null,
-				hadAgent: false,
-				holdsAgent: false,
-				closed: {},
-				replacedLeftAt: null,
-				generation: 1,
-				waiting: null,
-			};
-			this.terminals.set(id, terminal);
-		}
+		const known = this.terminals.get(id);
+		if (known) return known;
+		const number = ++this.events;
+		const terminal: Terminal = {
+			createdAt: this.context.clock.now(),
+			launchedAt: null,
+			newest: number,
+			refuted: { claude: 0, codex: 0 },
+			published: null,
+			agent: null,
+			hadAgent: false,
+			presence: new AgentPresence(
+				linesOfMirror(() => this.mirrorOf(id)),
+				() => {
+					terminal.newest = ++this.events;
+					terminal.agent?.unclaim();
+					this.dropWaiting(id, terminal);
+				},
+			),
+			replacedLeftAt: null,
+			generation: 1,
+			waiting: null,
+			look: null,
+		};
+		this.terminals.set(id, terminal);
 		return terminal;
 	}
 
@@ -362,17 +419,13 @@ export class AttentionShadowService {
 			provider,
 			startedAt: Math.max(freeSince, terminal.launchedAt ?? freeSince),
 			generation: terminal.generation,
-			onExit: () => {
-				terminal.newest = { event: "exit", number: ++this.events };
-				terminal.holdsAgent = false;
-				this.dropWaiting(listed.id, terminal);
-			},
+			presence: terminal.presence,
+			readFrame: () => this.readFrame(listed.id, terminal),
 		});
+		this.cancelLook(terminal);
 		terminal.agent = agent;
 		terminal.hadAgent = true;
-		const { waiting } = terminal;
-		if (waiting?.provider === provider) this.offer(terminal, listed, waiting);
-		else this.dropWaiting(listed.id, terminal);
+		if (terminal.waiting) this.offer(terminal, listed, terminal.waiting);
 		// The screen may already show something, and stay as it is.
 		agent.sampleWhenParsed();
 	}
@@ -381,16 +434,17 @@ export class AttentionShadowService {
 	private offer(
 		terminal: Terminal,
 		listed: ListedTerminal,
-		ref: ConversationRef,
+		name: NonNullable<Terminal["waiting"]>,
 	): void {
 		const { agent } = terminal;
+		const { ref } = name;
 		if (agent?.provider === ref.provider) {
 			terminal.waiting = null;
 			if (agent.claim(ref)) this.withdrawIfShared(ref);
 			return;
 		}
 		agent?.unclaim();
-		terminal.waiting = ref;
+		terminal.waiting = name;
 		// Claimed at once: its agent can finish a turn before it is published.
 		this.context.bindings.claim(
 			{

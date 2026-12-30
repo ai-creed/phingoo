@@ -9,6 +9,7 @@ import {
 	linesOfMirror,
 } from "../../../../services/attention/screen/frame.js";
 import { readerFor } from "../../../../services/attention/screen/index.js";
+import { AgentPresence } from "../../../../services/attention/screen/presence.js";
 import type {
 	AttentionProvider,
 	AttentionVerdict,
@@ -41,12 +42,16 @@ afterEach(() => {
 function terminal(provider: AttentionProvider, cols = 100, rows = 24) {
 	const clock = virtualClock(0);
 	const mirror = new PtyMirror({ cols, rows });
-	const exits = new ExitLines(linesOfMirror(() => mirror));
+	const presence = new AgentPresence(linesOfMirror(() => mirror));
 	const verdicts: AttentionVerdict[] = [];
 	const tracker = new CandidateTracker({
 		reader: readerFor(provider),
-		readFrame: () => frameFromMirror(mirror),
-		exits,
+		readFrame: () => {
+			const frame = frameFromMirror(mirror);
+			presence.see(frame);
+			return frame;
+		},
+		departures: presence.departuresOf(provider),
 		clock,
 		startedAt: 0,
 		readReply: () => new Promise(() => {}),
@@ -55,7 +60,7 @@ function terminal(provider: AttentionProvider, cols = 100, rows = 24) {
 	open.push({
 		dispose: () => {
 			tracker.dispose();
-			exits.drop();
+			presence.drop();
 			mirror.dispose();
 		},
 	});

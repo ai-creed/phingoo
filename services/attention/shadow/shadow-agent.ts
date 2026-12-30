@@ -7,14 +7,9 @@ import {
 import type { ConversationBindings } from "../conversation/bindings.js";
 import { readTurnReply } from "../conversation/read-turn-reply.js";
 import type { ConversationRef } from "../conversation/resume-form.js";
-import { ExitLines } from "../screen/exit-lines.js";
-import {
-	frameFromMirror,
-	linesOfMirror,
-	type MarkedMirror,
-	type MirrorView,
-} from "../screen/frame.js";
+import type { MarkedMirror, MirrorView } from "../screen/frame.js";
 import { readerFor } from "../screen/index.js";
+import type { AgentPresence } from "../screen/presence.js";
 import type { ReplyEvidence } from "../transcript/select-reply.js";
 import type {
 	AttentionProvider,
@@ -50,8 +45,9 @@ export type ShadowAgentIdentity = {
 	provider: AttentionProvider;
 	startedAt: number;
 	generation: number;
-	/** The agent was seen to leave. */
-	onExit: () => void;
+	/** Of the terminal. It sees each screen that `readFrame` returns. */
+	presence: AgentPresence;
+	readFrame: () => ScreenFrame | null;
 };
 
 /** One terminal's candidate, and what is written down about it. */
@@ -68,7 +64,6 @@ export class ShadowAgent {
 	running = false;
 	readonly provider: AttentionProvider;
 	private readonly tracker: CandidateTracker;
-	private readonly exits: ExitLines;
 	private readonly lookups: StatusCallLookups;
 	private disposed = false;
 	private generation: number;
@@ -97,15 +92,10 @@ export class ShadowAgent {
 			context.usedCalls,
 		);
 		this.nextRandomAt = context.clock.now() + this.randomInterval();
-		const mirrorOf = () => context.mirrorOf(identity.terminalSessionId);
-		this.exits = new ExitLines(linesOfMirror(mirrorOf));
 		this.tracker = new CandidateTracker({
 			reader: readerFor(identity.provider),
-			readFrame: () => {
-				const mirror = mirrorOf();
-				return mirror ? frameFromMirror(mirror) : null;
-			},
-			exits: this.exits,
+			readFrame: identity.readFrame,
+			departures: identity.presence.departuresOf(identity.provider),
 			clock: context.clock,
 			startedAt: identity.startedAt,
 			generation: identity.generation,
@@ -141,6 +131,10 @@ export class ShadowAgent {
 			if (this.moreOutput) this.sampleWhenParsed();
 		};
 		void parsed().then(sample, sample);
+	}
+
+	sampleNow(): void {
+		this.tracker.sampleNow();
 	}
 
 	get exited(): boolean {
@@ -254,7 +248,6 @@ export class ShadowAgent {
 	dispose(): void {
 		this.disposed = true;
 		this.tracker.dispose();
-		this.exits.drop();
 		this.unclaim();
 		this.lookups.cancel();
 	}
@@ -340,10 +333,10 @@ export class ShadowAgent {
 			this.leftAt = verdict.since;
 			this.running = false;
 			this.unclaim();
-			this.identity.onExit();
 		} else if (!rebound) {
 			this.leftAt = null;
 			this.running = true;
+			if (verdict.state !== "unknown") this.identity.presence.noteSeen();
 		}
 		this.snapshot("transition");
 		this.compare();

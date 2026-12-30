@@ -178,13 +178,18 @@ function readCodexScreen(frame: ScreenFrame): ScreenReading {
 	if (exits.length === 0) return readLiveScreen(frame);
 	return readBelowExits(frame, exits, "codex.exited", (below) => {
 		const found = readLiveScreen(below);
-		// Where a shell leaves the cursor below what it prints. No recorded Codex
-		// has it there, but another version could, so it decides only here.
-		const isShells = frame.cursorRow > 0 && frame.cursorCol === 0;
-		return isShells && found.rule !== UNKNOWN.rule
+		return isShellsCursor(frame) && found.rule !== UNKNOWN.rule
 			? { ...found, shellLike: true }
 			: found;
 	});
+}
+
+/**
+ * Whether the cursor is where a shell leaves it below what it prints. No recorded
+ * Codex has it there, but another version could, so it never decides alone.
+ */
+export function isShellsCursor(frame: ScreenFrame): boolean {
+	return frame.cursorRow > 0 && frame.cursorCol === 0;
 }
 
 function readLiveScreen(frame: ScreenFrame): ScreenReading {

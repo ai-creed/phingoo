@@ -1,12 +1,12 @@
 import { Terminal } from "@xterm/headless";
 
 import { CandidateTracker } from "../../../services/attention/candidate-tracker.js";
-import { ExitLines } from "../../../services/attention/screen/exit-lines.js";
 import {
 	frameFromMirror,
 	linesOfMirror,
 } from "../../../services/attention/screen/frame.js";
 import { readerFor } from "../../../services/attention/screen/index.js";
+import { AgentPresence } from "../../../services/attention/screen/presence.js";
 import type { AttentionVerdict } from "../../../services/attention/types.js";
 import { markRow } from "../../../services/pty-inspect/pty-mirror.js";
 import { TERMINAL_SCROLLBACK_ROWS } from "../../../shared/constants/terminal-geometry.js";
@@ -111,10 +111,15 @@ export async function replaySession(
 	const clock = virtualClock();
 	const entries: PredictedEntry[] = [];
 	let replyDue = false;
+	const presence = new AgentPresence(linesOfMirror(() => mirror));
 	const tracker = new CandidateTracker({
 		reader: readerFor(s.provider),
-		readFrame: () => frameFromMirror(mirror),
-		exits: new ExitLines(linesOfMirror(() => mirror)),
+		readFrame: () => {
+			const frame = frameFromMirror(mirror);
+			presence.see(frame);
+			return frame;
+		},
+		departures: presence.departuresOf(s.provider),
 		clock,
 		startedAt: 0,
 		readReply: async () => {

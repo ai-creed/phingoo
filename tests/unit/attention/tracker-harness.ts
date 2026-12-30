@@ -5,8 +5,9 @@ import {
 	type SampleInfo,
 	type TurnWindow,
 } from "../../../services/attention/candidate-tracker.js";
-import { ExitLines } from "../../../services/attention/screen/exit-lines.js";
+import type { TerminalLines } from "../../../services/attention/screen/exit-lines.js";
 import { readerFor } from "../../../services/attention/screen/index.js";
+import { AgentPresence } from "../../../services/attention/screen/presence.js";
 import type { ReplyEvidence } from "../../../services/attention/transcript/select-reply.js";
 import type {
 	AttentionProvider,
@@ -93,16 +94,16 @@ export function below(before: ScreenFrame, next: ScreenFrame): ScreenFrame {
 export type DrawnFrame = ScreenFrame & { top?: number };
 
 /** The lines of drawn screens, each known by its place among all lines printed. */
-function drawnLines(shown: () => DrawnFrame | null): ExitLines {
+function drawnLines(shown: () => DrawnFrame | null): TerminalLines {
 	const top = () => shown()?.top ?? 0;
-	return new ExitLines({
+	return {
 		isLasting: () => shown()?.altScreen === false,
 		mark: (row) => {
 			const place = top() + row;
 			if (place < 0) return null;
 			return { row: () => place - top(), drop: () => {} };
 		},
-	});
+	};
 }
 
 export function harness(
@@ -124,6 +125,7 @@ export function harness(
 	/** Every reply read so far, each waiting for the test to answer it. */
 	const reads: ReplyRead[] = [];
 	const reader = readerFor(provider);
+	const presence = new AgentPresence(drawnLines(() => frame));
 	const tracker = new CandidateTracker({
 		reader: {
 			...reader,
@@ -134,9 +136,10 @@ export function harness(
 		},
 		readFrame: () => {
 			hooks.onReadFrame?.();
+			if (frame) presence.see(frame);
 			return frame;
 		},
-		exits: drawnLines(() => frame),
+		departures: presence.departuresOf(provider),
 		clock,
 		startedAt,
 		generation,

@@ -31,8 +31,8 @@ export type ScreenReading = {
 	/** Set when the last words of a CLI are on the screen: this agent's or an earlier one's. */
 	exit?: {
 		rule: string;
-		/** The rows on which such lines begin, from the top. */
-		rows: readonly number[];
+		/** The first and the last row of each such line, from the top. */
+		lines: readonly { first: number; last: number }[];
 		/** What the screen below the last one says. */
 		otherwise: ScreenReading;
 	};
