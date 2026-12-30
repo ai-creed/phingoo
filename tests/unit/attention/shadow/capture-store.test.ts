@@ -397,7 +397,7 @@ describe("CaptureStore", () => {
 	it("a new run starts a new file", async () => {
 		const dir = folder();
 		mkdirSync(dir);
-		const torn = '{"type":"shown","wor';
+		const torn = SHOWN;
 		writeFileSync(join(dir, "events-2026-03-10.9.jsonl"), torn);
 		const first = mustOpen(dir);
 		first.append(record("first"));
@@ -1158,6 +1158,205 @@ describe("CaptureStore", () => {
 		).toContain('"a"');
 	});
 
+	describe("whatever else is in the folder", () => {
+		const on = (n: number | string, date = "2026-03-10") =>
+			`events-${date}.${n}.jsonl`;
+		const LAST = Number.MAX_SAFE_INTEGER;
+
+		/**
+		 * Writes one record beside the files, says what file it is in, and checks
+		 * that the next run removes it in time and nothing but the store's own.
+		 */
+		async function fileOfOne(
+			own: string[],
+			foreign: string[],
+			now = START,
+			fs = realFs,
+		): Promise<string | undefined> {
+			const dir = folder();
+			mkdirSync(dir);
+			for (const name of foreign) writeFileSync(join(dir, name), "mine");
+			for (const name of own) writeFileSync(join(dir, name), captured());
+			const before = readdirSync(dir);
+			const warn = vi.fn();
+			const store = mustOpen(dir, MIB, { now: () => now, warn, fs });
+			store.append(record("a"));
+			await store.flush();
+			store.stop();
+			await store.flush();
+			expect(warn).not.toHaveBeenCalled();
+			const added = readdirSync(dir).filter(
+				(name) => !before.includes(name) && name !== "writer.lock",
+			);
+			const holding = added.filter((name) =>
+				readFileSync(join(dir, name), "utf8").includes('"a"'),
+			);
+			expect(holding.length).toBeLessThanOrEqual(1);
+
+			const later = mustOpen(dir, MIB, { now: () => now + 9 * DAY });
+			await later.flush();
+			for (const name of own) expect(existsSync(join(dir, name))).toBe(false);
+			for (const name of holding) {
+				expect(existsSync(join(dir, name)), name).toBe(false);
+			}
+			for (const name of foreign) {
+				expect(readFileSync(join(dir, name), "utf8"), name).toBe("mine");
+			}
+			return holding[0];
+		}
+
+		// Numbers that a file name can hold and a number cannot, or not as they are.
+		it.each([
+			"1000000000000000000000",
+			"1".repeat(200),
+			"9007199254740991",
+			"9007199254740992",
+			"9007199254740993",
+			"007",
+			"0",
+			"01",
+		])("another program's number %s is not counted on from", async (n) => {
+			expect(await fileOfOne([], [on(n)])).toBe(on(1));
+			expect(await fileOfOne([on(9)], [on(n, "2026-03-09"), on(n)])).toBe(
+				on(10),
+			);
+		});
+
+		it.each<[own: number[], foreign: (number | string)[], next: number]>([
+			[[], [1], 2],
+			[[], [2], 1],
+			[[1], [2, 3], 4],
+			[[1, 9], [3], 10],
+			[[9], [10, 11, 13], 12],
+			[[LAST - 1], [], LAST],
+			[[LAST - 2], [LAST - 1], LAST],
+		])(
+			"beside its own %j and the others %j it takes %i",
+			async (own, foreign, next) => {
+				const names = await fileOfOne(
+					own.map((n) => on(n)),
+					foreign.map((n) => on(n)),
+				);
+				expect(names).toBe(on(next));
+			},
+		);
+
+		it("steps over a name that is taken in other letters", async () => {
+			const name = on(1).toUpperCase();
+			const file = await fileOfOne([], [name]);
+			// Whether the two are one depends on the disk.
+			expect([on(1), on(2)]).toContain(file);
+		});
+
+		it.each([0, 1, 2, 5])(
+			"steps over %i files that come just before its own",
+			async (count) => {
+				let left = count;
+				const file = await fileOfOne([], [], START, {
+					...realFs,
+					open: async (path, flags, mode) => {
+						if (left-- > 0) writeFileSync(path, "theirs");
+						return realFs.open(path, flags, mode);
+					},
+				});
+				expect(file).toBe(on(count + 1));
+			},
+		);
+
+		it("gives a record up when every name is taken from it", async () => {
+			const dir = folder();
+			const warn = vi.fn();
+			let isTaken = true;
+			const store = mustOpen(dir, MIB, {
+				warn,
+				fs: {
+					...realFs,
+					open: async (path, flags, mode) => {
+						if (isTaken) throw Object.assign(new Error(), { code: "EEXIST" });
+						return realFs.open(path, flags, mode);
+					},
+				},
+			});
+			store.append(record("a"));
+			await store.flush();
+			isTaken = false;
+			store.append(record("b"));
+			await store.flush();
+			expect(warn).not.toHaveBeenCalled();
+			expect(allText(dir)).toContain('"b"');
+			expect(allText(dir)).toContain('"type":"dropped"');
+		});
+
+		it.each<[string, string[], number, number]>([
+			["its numbers are used up", [on(LAST)], START, START + DAY],
+			[
+				"the year has five digits",
+				[],
+				Date.parse("+010000-01-01T12:00:00Z"),
+				START,
+			],
+			["the year is before the first", [], Date.parse("-000001-06-01"), START],
+		])("counts a record as dropped when %s", async (_, own, first, second) => {
+			const dir = folder();
+			mkdirSync(dir);
+			for (const name of own) writeFileSync(join(dir, name), captured());
+			const warn = vi.fn();
+			let now = first;
+			const store = mustOpen(dir, MIB, { now: () => now, warn });
+			store.append(record("a"));
+			await store.flush();
+			expect(eventFiles(dir)).toEqual(own);
+			now = second;
+			store.append(record("b"));
+			await store.flush();
+			expect(warn).not.toHaveBeenCalled();
+			expect(allText(dir)).not.toContain('"a"');
+			expect(allText(dir)).toContain('"b"');
+			expect(allText(dir)).toContain('"type":"dropped"');
+		});
+
+		it.each(["0000-01-01", "0001-01-01", "2024-02-29", "9999-12-01"])(
+			"on %s its file can be read back and expires",
+			async (day) => {
+				const file = await fileOfOne([], [], Date.parse(day));
+				expect(file).toBe(on(1, day));
+			},
+		);
+
+		it("removes its files of a later day than tomorrow", async () => {
+			const dir = folder();
+			mkdirSync(dir);
+			const [tomorrow, later] = [on(1, "2026-03-11"), on(1, "2026-03-12")];
+			for (const name of [tomorrow, later, on(2, "9999-12-31")]) {
+				writeFileSync(join(dir, name), captured());
+			}
+			writeFileSync(join(dir, on(3, "9999-12-31")), "mine");
+			mustOpen(dir);
+			await vi.waitFor(() =>
+				expect(eventFiles(dir)).toEqual([tomorrow, on(3, "9999-12-31")]),
+			);
+		});
+
+		it("goes on in a new file once the clock was set back", async () => {
+			const dir = folder();
+			let now = START;
+			const store = mustOpen(dir, MIB, { now: () => now });
+			store.append(record("a"));
+			await store.flush();
+			now = START + 30 * DAY;
+			store.append(record("b"));
+			await store.flush();
+			expect(eventFiles(dir)).toEqual([on(1, "2026-04-09")]);
+			now = START;
+			store.append(record("c"));
+			await store.flush();
+			store.stop();
+			mustOpen(dir, MIB, { now: () => START });
+			await vi.waitFor(() => expect(eventFiles(dir)).toEqual([on(1)]));
+			expect(allText(dir)).toContain('"c"');
+		});
+	});
+
 	it("goes on beside a file it may not read", async () => {
 		const dir = folder();
 		mkdirSync(dir);
@@ -1278,6 +1477,23 @@ describe("removeExpiredCaptures", () => {
 		);
 
 	const names = (dir: string) => readdirSync(dir).sort();
+
+	it("removes the store's own files of a later day than tomorrow", async () => {
+		const dir = leftovers();
+		const [tomorrow, later] = [
+			"events-2026-03-11.1.jsonl",
+			"events-2026-03-12.1.jsonl",
+		];
+		for (const name of [tomorrow, later]) {
+			writeFileSync(join(dir, name), captured());
+		}
+		writeFileSync(join(dir, "events-2026-03-12.2.jsonl"), "mine");
+		const before = names(dir);
+		await sweep(dir);
+		expect(names(dir)).toEqual(
+			before.filter((name) => name !== OLD && name !== later),
+		);
+	});
 
 	it("removes only the store's own expired files, taking no lock", async () => {
 		const dir = leftovers();

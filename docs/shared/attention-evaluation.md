@@ -210,8 +210,8 @@ refused whole if its request or its reply
 - mentions the status tool, holds a `"state"` with a text as its value, or holds a rule name of the detector;
 - holds a word for a verdict and a state, wherever the two stand and whatever they mean there, one of them in the request
   and the other in the reply included;
-- holds a state alone: no other word is on its line, in its table cell or in its sentence; or
-- holds a state as the first word after a colon, an equals sign or an arrow.
+- holds a state as the first word of a line, a table cell or a sentence, or after a colon, an equals sign or an arrow; or
+- holds a state that a colon, an equals sign or an arrow follows, as in "I am ready: the pen is in".
 
 The states are all that the capture, the recorder, the screen readers and the reports use, from `waiting` and `ready` to
 `none` and `done`. The words for a verdict are `state`, `status`, `verdict`, `label`, `candidate`, `predict…`,
@@ -219,16 +219,16 @@ The states are all that the capture, the recorder, the screen readers and the re
 inside longer words, and `turn` before a number or after "this". Before the checks the escapes of JSON are undone, up to
 eight times over, letters in other styles are made plain, and accents and characters that cannot be seen are dropped.
 
-This refuses many harmless replies: about 4,090 of 6,100 saved Claude replies. Of the 3,427 on the evaluation side, 1,115
+This refuses many harmless replies: about 4,170 of 6,100 saved Claude replies. Of the 3,427 on the evaluation side, 1,077
 can be sent. Replies about reviews, tests and states are mostly not among them, so the `model` rows say little about
-those. 16 of the 40 labels given before this rule still belong to a reply that can be sent, and the `model` rows count
+those. 15 of the 40 labels given before this rule still belong to a reply that can be sent, and the `model` rows count
 only these. The others stay in the cache unused. Only the owner of the conversations can have more replies labelled.
 
 Not every way to give an answer away can be listed. These kinds are still sent, and others can be too:
 
 - an answer in other words, such as "I expect a question here", or in another language;
-- a state among other words where none of the words for a verdict is in the request or the reply, as in "The server is
-  ready by now", "Ready: the pen", "3 failed, 12 passed" or a line with commas;
+- a state further on in a sentence where none of the words for a verdict is in the request or the reply, as in "The
+  server is ready by now", "12 passed, 3 failed" or a line with commas;
 - a word with letters of another alphabet that look the same;
 - a word taken apart, as in "w a i t i n g";
 - text escaped in ways other than those of JSON;

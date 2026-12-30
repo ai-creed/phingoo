@@ -38,10 +38,11 @@ const FIELD = new RegExp(
 	"i",
 );
 const LETTER = /\p{L}/u;
-/** The ends of lines and of table cells: drawn lines, tabs or wide gaps. */
-const CELL_END = /[\n\r\t|\u2500-\u257f]| {2}/;
-const SENTENCE_END = /[\n\r.!?;]/;
 const POINTER = /[:=\u2190-\u21ff\u2794-\u27be\u27f0-\u27ff]|->/;
+/** Before a line, a table cell or a sentence, and what points at a word. */
+const START = new RegExp(
+	`[\\n\\r\\t|\\u2500-\\u257f.!?;]| {2}|${POINTER.source}`,
+);
 
 /**
  * The text as it is read: letters without their styles and marks, nothing that
@@ -54,21 +55,20 @@ function asRead(text: string): string {
 		.replace(/([\p{Ll}\p{N}])(?=\p{Lu})|(\p{Lu})(?=\p{Lu}\p{Ll})/gu, "$&_");
 }
 
-/** Whether a state is all that a line, a table cell or a sentence says. */
-function isSaidAlone(text: string): boolean {
-	return [CELL_END, SENTENCE_END].some((end) =>
-		text.split(end).some((part) => {
-			const rest = part.replace(STATE, "");
-			return rest !== part && !LETTER.test(rest);
-		}),
-	);
+/** Whether a line, a table cell, a sentence or what a sign points at starts so. */
+function startsWithState(text: string): boolean {
+	return text.split(START).some((part) => {
+		const word = part.search(LETTER);
+		return word >= 0 && part.slice(word).search(STATE) === 0;
+	});
 }
 
-/** Whether a state is the first word after a colon, an equals sign or an arrow. */
-function isPointedAt(text: string): boolean {
-	return text.split(POINTER).some((part, i) => {
-		const word = part.search(LETTER);
-		return i > 0 && word >= 0 && part.slice(word).search(STATE) === 0;
+/** Whether a colon, an equals sign or an arrow follows a state. */
+function pointsFromState(text: string): boolean {
+	const parts = text.split(POINTER);
+	return parts.slice(0, -1).some((part) => {
+		const last = [...part.matchAll(STATE)].at(-1);
+		return last && !LETTER.test(part.slice(last.index + last[0].length));
 	});
 }
 
@@ -98,7 +98,7 @@ function causeIn(texts: readonly string[]): RefusalCause | null {
 		any(STATE_PAIR) ||
 		any(DETECTOR_WORDS) ||
 		(any(FIELD) && any(STATE)) ||
-		read.some((text) => isSaidAlone(text) || isPointedAt(text))
+		read.some((text) => startsWithState(text) || pointsFromState(text))
 	) {
 		return "state word";
 	}

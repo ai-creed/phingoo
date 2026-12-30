@@ -6,10 +6,26 @@ export type CaptureName = { date: string; n: number };
 
 const FILE_NAME = /^events-(\d{4}-\d{2}-\d{2})\.(\d+)\.jsonl$/;
 
-/** `null` for any name the store does not give. */
+/** `null` if the store does not give the name. */
 export function parseCaptureName(name: string): CaptureName | null {
 	const match = FILE_NAME.exec(name);
-	return match && { date: match[1]!, n: Number(match[2]) };
+	if (!match) return null;
+	const [, date = "", digits] = match;
+	const n = Number(digits);
+	const time = Date.parse(date);
+	const isGiven =
+		n > 0 &&
+		Number.isSafeInteger(n) &&
+		String(n) === digits &&
+		!Number.isNaN(time) &&
+		new Date(time).toISOString().startsWith(date);
+	return isGiven ? { date, n } : null;
+}
+
+/** `null` if there is no name that says so. */
+export function captureNameOf({ date, n }: CaptureName): string | null {
+	const name = `events-${date}.${n}.jsonl`;
+	return parseCaptureName(name) && name;
 }
 
 /** Where the store goes on in a new file. */

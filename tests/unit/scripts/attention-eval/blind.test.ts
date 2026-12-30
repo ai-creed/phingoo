@@ -154,7 +154,7 @@ describe("blindExcerpt", () => {
 		"type Event = { ts: number, kind: string, name: string };",
 		"[x] It isn't in {braces}, [a, b] and don't {ready, set}",
 		"I predicted that networking is inactive, nonetheless already abandoned.",
-		"[ready](docs/ready.md) and { ready: true, zebra }",
+		"[pen](docs/ready.md) and { pen: true, ready }",
 		"C:\\temp\\new and \\d+\\n and \\u00e9",
 		'an unclosed [ and { and "',
 	])("sends a text that only uses such words: %j", (text) => {
@@ -709,10 +709,24 @@ describe("blindExcerpt", () => {
 			"pen\twaiting\tyes",
 			"pen  waiting  yes",
 		],
-		"a state that is a whole sentence": [
+		"a state that a line, a table cell or a sentence starts with": [
 			"Waiting. It asks for a pen.",
 			"It asks for a pen. Waiting!",
-			"Done; the pen is in.",
+			"The pen is in; done.",
+			"It is in.\n- **Ready** for you",
+			"It is in.\n3) ⏳ waiting for you",
+			"| pen | ready for you |",
+			"It is in. Waiting for you.",
+			"None of the pens is in.",
+		],
+		"a state that a colon, an equals sign or an arrow follows": [
+			"Ready: the pen and the page.",
+			"I am ready: the pen is in.",
+			"The pen is **ready** (3): it is in.",
+			"I am waiting → for a pen",
+			"I am waiting -> for a pen",
+			"let waiting = 3",
+			'{"waiting":true}',
 		],
 		"a state right after a colon, an equals sign or an arrow": [
 			"pen: waiting for you",
@@ -751,10 +765,9 @@ describe("blindExcerpt", () => {
 		],
 		"a state among other words with none of ours": [
 			"The server is ready by now.",
-			"Ready: the pen and the page.",
-			"3 failed, 12 passed",
+			"I am ready, the pen is in.",
+			"12 passed, 3 failed",
 			"pen,waiting,yes",
-			'{"waiting":true}',
 			"pen — waiting for you",
 			"I kept the ready-made pen.",
 		],
@@ -825,6 +838,34 @@ describe("blindExcerpt", () => {
 							).toEqual({ ok: false, cause: "state word" });
 						}
 					}
+				}
+			}
+		},
+	);
+
+	it.each(STATES)(
+		"is not blindable with %s in front or before a sign",
+		(state) => {
+			const said = [state, state.toUpperCase(), `**${state}**`, `"${state}"`];
+			for (const [i, one] of [
+				...said,
+				`⏳ ${state}`,
+				`(3) ${state}`,
+			].entries()) {
+				for (const [k, text] of [
+					`${one} for the pen`,
+					`It is in.\n\n- ${one} for the pen`,
+					`| 3 | ${one} for the pen |`,
+					`three  ${one} for the pen`,
+					`It is in. ${one}, the pen says`,
+					`Is it in? ${one} it is`,
+					`The pen is ${one}: it is in`,
+					`The pen is ${one} = it is in`,
+					`The pen is ${one} (0.9) → it is in`,
+					`The pen: ${one} for you`,
+					`The pen => ${one} for you`,
+				].entries()) {
+					refusedFor("state word", escaped(text, (i + k) % 9), text);
 				}
 			}
 		},

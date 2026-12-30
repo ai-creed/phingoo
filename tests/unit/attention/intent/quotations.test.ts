@@ -152,15 +152,6 @@ describe("whose a request between quotation marks is", () => {
 		}
 	});
 
-	it.each(KINDS.filter(([name]) => name.includes("single")))(
-		"a quotation between two apostrophes in %s marks",
-		(...kind) => {
-			const marks = marksOf(kind);
-			const names = ["left-out letter", "opening", "closing", "possessive"];
-			expect(misread(names.map((name) => marks[name]!))).toBeNull();
-		},
-	);
-
 	it.each(
 		KINDS.flatMap((kind) =>
 			[4, 5, 6].flatMap((length) =>

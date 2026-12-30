@@ -18,6 +18,7 @@ import type {
 import {
 	byAge,
 	type CaptureName,
+	captureNameOf,
 	FILE_LIMIT,
 	isCaptureStart,
 	parseCaptureName,
@@ -213,8 +214,10 @@ async function removeUnchanged(
 	return 0;
 }
 
+/** Also if it is dated later than tomorrow: the clock was wrong, then or now. */
 function isExpired(date: string, now: number, retentionDays: number): boolean {
-	return now - Date.parse(date) > retentionDays * DAY;
+	const age = now - Date.parse(date);
+	return age > retentionDays * DAY || age < -DAY;
 }
 
 /**
@@ -249,6 +252,9 @@ export async function removeExpiredCaptures(
 		// No folder, or one that cannot be read, holds nothing to remove.
 	}
 }
+
+/** How many names may be taken from the store between a look and its own file. */
+const MOST_RACES = 100;
 
 /** The size of the files the store did not write, which it never removes. */
 function foreignBytes(files: EventFile[]): number {
@@ -581,7 +587,7 @@ export class CaptureStore {
 		if (!(await this.evict(files, cap - line.length)) || this.stopped)
 			return false;
 		this.current ??= await this.createFile(date, files);
-		if (this.stopped) return false;
+		if (this.stopped || !this.current) return false;
 		const { name, file } = this.current;
 		await file.writeFile(line);
 		const version = versionOf(await file.stat());
@@ -589,22 +595,35 @@ export class CaptureStore {
 		return true;
 	}
 
+	/** `null` if every name is taken, or none is left that can be read back. */
 	private async createFile(date: string, existing: EventFile[]) {
 		let n = this.lastNumber.date === date ? this.lastNumber.n : 0;
-		for (const f of existing) {
-			// Also of what is not the store's: creating it would fail.
-			const named = parseCaptureName(f.name);
-			if (named?.date === date) n = Math.max(n, named.n);
+		for (const f of this.ownFiles(existing)) {
+			if (f.own.date === date) n = Math.max(n, f.own.n);
 		}
-		n++;
-		const name = `events-${date}.${n}.jsonl`;
-		const file = await this.fs.open(join(this.config.dir, name), "ax", 0o600);
-		this.lastNumber = { date, n };
+		// Of what is not the store's only the name counts, as one that is taken.
+		for (let i = 0; i <= existing.length + MOST_RACES; i++) {
+			const name = captureNameOf({ date, n: ++n });
+			if (!name) return null;
+			const file = await this.openNew(name);
+			if (!file) continue;
+			this.lastNumber = { date, n };
+			try {
+				await file.chmod(0o600);
+				return { name, id: idOf(await file.stat()), date, file };
+			} catch (error) {
+				await file.close().catch(() => {});
+				throw error;
+			}
+		}
+		return null;
+	}
+
+	private async openNew(name: string) {
 		try {
-			await file.chmod(0o600);
-			return { name, id: idOf(await file.stat()), date, file };
+			return await this.fs.open(join(this.config.dir, name), "ax", 0o600);
 		} catch (error) {
-			await file.close().catch(() => {});
+			if (errorCode(error) === "EEXIST") return null;
 			throw error;
 		}
 	}
