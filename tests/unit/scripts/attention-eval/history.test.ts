@@ -631,20 +631,21 @@ describe("history score", () => {
 
 	it("a bare waiting report counts only in combined waits", async () => {
 		const { of, input } = await scored();
+		expect(input.meta.config["conversational classifier"]).toBe("none");
 
 		// It says a ready claim is wrong, but names no kind of wait.
 		expect(of("ready")?.score).toMatchObject({
 			labelled: 2,
-			predicted: 2,
-			truePositives: 1,
-			falsePositives: 1,
+			predicted: 0,
+			abstentions: 2,
+			falsePositives: 0,
 			unlabelled: 3,
 		});
 		expect(of("conversational-waiting")?.score).toMatchObject({
 			labelled: 0,
-			predicted: 1,
-			falsePositives: 1,
-			unscoredPredictions: 1,
+			predicted: 0,
+			falsePositives: 0,
+			unscoredPredictions: 0,
 			uncertain: 2,
 			unlabelled: 3,
 		});
@@ -654,25 +655,26 @@ describe("history score", () => {
 		});
 		expect(input.combinedWaits).toMatchObject({
 			"claude candidate labelled": 2,
-			"claude candidate predicted": 2,
-			"claude candidate matched": 1,
-			"claude candidate false positives": 1,
-			"claude candidate missed": 1,
+			"claude candidate predicted": 0,
+			"claude candidate matched": 0,
+			"claude candidate false positives": 0,
+			"claude candidate missed": 2,
 		});
 	});
 
 	it("historical examples carry no latency", async () => {
-		const perfect = await scored([{ reply: DONE, report: "ready" }]);
+		const result = await scored([{ reply: DONE, report: "ready" }]);
 
-		for (const row of perfect.scores) {
+		for (const row of result.scores) {
 			expect(row.score.p95DelayMs).toBeNull();
 			expect(row.score.timedMatches).toBe(0);
 			expect(row.outcome).toBe("insufficient evidence");
 		}
-		expect(perfect.of("ready")?.score).toMatchObject({
+		expect(result.of("ready")?.score).toMatchObject({
 			labelled: 1,
-			predicted: 1,
-			untimedMatches: 1,
+			predicted: 0,
+			untimedMatches: 0,
+			abstentions: 1,
 		});
 		// Proxy labels do not fail a capability either.
 		const { scores } = await scored();
@@ -714,7 +716,7 @@ describe("history score", () => {
 });
 
 describe("history errors", () => {
-	const agreeing = Array.from({ length: 5 }, () => ({
+	const reported = Array.from({ length: 5 }, () => ({
 		reply: DONE,
 		report: "ready",
 	}));
@@ -724,7 +726,7 @@ describe("history errors", () => {
 		claude(home, uuid(1), [
 			{ reply: ASKS, report: "ready" },
 			{ reply: UNCLEAR, report: "waiting" },
-			...agreeing,
+			...reported,
 			{ reply: UNCLEAR },
 		]);
 		claude(home, uuid(2), [{ reply: ASKS, report: "ready" }]);
@@ -747,44 +749,19 @@ describe("history errors", () => {
 		}
 	});
 
-	it("samples agreements as well as disagreements", async () => {
+	it("lists reported turns as unclassified without inventing disagreements", async () => {
 		const o = { ...tuned(), cli: "claude" as const };
 		const output = await historyErrors(o);
-		const of = (kind: string) =>
-			output.filter((line) => line.includes(` ${kind} `));
-
-		expect(of("disagree")).toEqual([
-			`claude-${hash(uuid(1))}-t1 disagree verdict=waiting rule=intent.question self-report=ready`,
-			`claude-${hash(uuid(1))}-t2 disagree verdict=unknown rule=intent.no-completion self-report=waiting`,
-		]);
-		expect(of("agree")).toHaveLength(5);
+		expect(output).toContain(
+			`claude-${hash(uuid(1))}-t1 unclassified self-report=ready`,
+		);
+		expect(output).toContain(
+			`claude-${hash(uuid(1))}-t2 unclassified self-report=waiting`,
+		);
+		expect(output).toHaveLength(8);
+		expect(output.join("\n")).not.toMatch(/disagree|verdict=/);
 		expect(await historyErrors(o)).toEqual(output);
 	});
-
-	it.each([
-		[14, 10],
-		[3, 3],
-	])(
-		"samples ten agreements of %i when little disagrees",
-		async (agreements, sampled) => {
-			const home = makeHome();
-			claude(
-				home,
-				uuid(1),
-				Array.from({ length: agreements }, () => ({
-					reply: DONE,
-					report: "ready",
-				})),
-			);
-			const lines = await historyErrors({
-				home,
-				file: splitFile(home, { tuning: [`claude:${uuid(1)}`] }),
-				cli: "claude",
-			});
-
-			expect(lines.filter((l) => l.includes(" agree "))).toHaveLength(sampled);
-		},
-	);
 
 	it("shows Claude reply text only when asked", async () => {
 		const o = tuned();
@@ -828,7 +805,7 @@ describe("attention:eval history", () => {
 		expect(run("score", ...common, "--out", join(home, "out"))).toContain(
 			join(home, "out", "report.md"),
 		);
-		expect(run("errors", ...common)).toContain("disagreements: 0");
+		expect(run("errors", ...common)).toContain("unclassified");
 		expect(() => run("split", ...common, "--seed", "4")).toThrow(
 			/already exists/,
 		);

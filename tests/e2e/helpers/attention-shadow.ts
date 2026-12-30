@@ -358,7 +358,7 @@ export async function startFake(
 		provider: Provider;
 		screens: readonly string[];
 		conversation?: string;
-		reply?: "ask" | "done";
+		reply?: "ask" | "done" | "error";
 	},
 ) {
 	const args = [process.execPath, FAKE].map((path) => `'${path}'`);

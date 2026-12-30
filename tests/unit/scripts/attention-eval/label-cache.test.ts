@@ -504,15 +504,15 @@ describe("history score with labels", () => {
 		}
 		expect(rowOf(scores, "model", "conversational-waiting")).toMatchObject({
 			labelled: 2,
-			predicted: 2,
-			truePositives: 2,
+			predicted: 0,
+			abstentions: 2,
 			uncertain: 1,
 			unlabelled: 0,
 		});
 		expect(rowOf(scores, "model", "ready")).toMatchObject({
 			labelled: 1,
-			predicted: 1,
-			truePositives: 1,
+			predicted: 0,
+			abstentions: 1,
 			uncertain: 1,
 		});
 		expect(new Set(scores.map((r) => r.outcome))).toEqual(
@@ -567,9 +567,6 @@ describe("history score with labels", () => {
 			["claude", "self-report", "waiting", 2, 1, 1, 1, 0, 0, 0, 0],
 			["claude", "self-report", "ready", 4, 1, 3, 0, 1, 1, 1, 0],
 			["claude", "self-report", "no report", 1, 0, 1, 0, 0, 0, 0, 1],
-			["claude", "verdict", "waiting", 2, 1, 1, 0, 0, 0, 0, 1],
-			["claude", "verdict", "ready", 4, 1, 3, 0, 1, 1, 1, 0],
-			["claude", "verdict", "unknown", 1, 0, 1, 1, 0, 0, 0, 0],
 		]);
 		expect(input.limitations.join("\n")).toMatch(
 			/refused .*never sent, so the model rows leave them out/,

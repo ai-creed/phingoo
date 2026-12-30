@@ -105,7 +105,16 @@ const claimed = (sandbox: Sandbox, id: string) =>
 		.map((r) => r.state)
 		.filter((state) => state !== "unknown");
 
-test("approval, working and ready are observed for Claude and for Codex", async () => {
+async function expectCompletedReply(sandbox: Sandbox, id: string) {
+	await expect
+		.poll(() => candidates(sandbox, id).at(-1), { timeout: 20_000 })
+		.toMatchObject({
+			state: "unknown",
+			rule: "reply.completed",
+		});
+}
+
+test("Claude and Codex detect approval and work and leave reply intent unknown", async () => {
 	const { repo, sandbox } = setUp({ shadow: true });
 	await launch(sandbox, repo);
 	const first = await loadRepo(page, repo.repoPath);
@@ -123,7 +132,7 @@ test("approval, working and ready are observed for Claude and for Codex", async 
 			provider,
 			screens: [screens.waiting, screens.working, screens.idle],
 			conversation,
-			reply: "done",
+			reply: provider === "claude" ? "ask" : "done",
 		});
 		await candidateBecomes(sandbox, id, "explicit-waiting");
 		await registerConversation(
@@ -136,14 +145,8 @@ test("approval, working and ready are observed for Claude and for Codex", async 
 		await advance(page, sandbox, id, screens.working);
 		await candidateBecomes(sandbox, id, "working");
 		await advance(page, sandbox, id, screens.idle);
-		await candidateBecomes(sandbox, id, "ready");
-
-		expect(claimed(sandbox, id)).toEqual([
-			"explicit-waiting",
-			"working",
-			"ready",
-		]);
-		expect(candidates(sandbox, id).at(-1)?.rule).toBe("intent.completion");
+		await expectCompletedReply(sandbox, id);
+		expect(claimed(sandbox, id)).toEqual(["explicit-waiting", "working"]);
 	}
 
 	await reportStatus(sandbox, repo.repoPath, "ready", "Shadow task");
@@ -298,13 +301,13 @@ test("the sidebar is identical with the shadow off and on", async () => {
 test("two terminals keep separate evidence", async () => {
 	const { repo, sandbox } = setUp({ shadow: true });
 	await launch(sandbox, repo);
-	const asking = await loadRepo(page, repo.repoPath);
-	await markAgent(page, asking, "claude");
+	const failing = await loadRepo(page, repo.repoPath);
+	await markAgent(page, failing, "claude");
 	const finished = await addShell(page);
 	await markAgent(page, finished, "claude", "main", 2);
 
 	const terminals = [
-		{ id: asking, reply: "ask" as const },
+		{ id: failing, reply: "error" as const },
 		{ id: finished, reply: "done" as const },
 	];
 	for (const { id, reply } of terminals) {
@@ -324,7 +327,7 @@ test("two terminals keep separate evidence", async () => {
 		);
 		await candidateBecomes(sandbox, id, "idle");
 	}
-	// Both turns are open at once, and the asking one ends first, so that the
+	// Both turns are open at once, and the failing one ends first, so that the
 	// newest transcript in the folder is not always the terminal's own.
 	for (const { id } of terminals) {
 		await advance(page, sandbox, id, claude.working);
@@ -334,14 +337,10 @@ test("two terminals keep separate evidence", async () => {
 		await advance(page, sandbox, id, claude.idle);
 	}
 
-	await candidateBecomes(sandbox, asking, "conversational-waiting");
-	await candidateBecomes(sandbox, finished, "ready");
-	const intents = (id: string) =>
-		candidates(sandbox, id)
-			.map((r) => r.rule)
-			.filter((rule) => rule?.startsWith("intent."));
-	expect(intents(asking)).toEqual(["intent.question"]);
-	expect(intents(finished)).toEqual(["intent.completion"]);
+	await candidateBecomes(sandbox, failing, "failed");
+	expect(candidates(sandbox, failing).at(-1)?.rule).toBe("reply.api-error");
+	await expectCompletedReply(sandbox, finished);
+	expect(claimed(sandbox, finished)).toEqual(["idle", "working"]);
 });
 
 test("a workspace switch keeps the candidate", async () => {

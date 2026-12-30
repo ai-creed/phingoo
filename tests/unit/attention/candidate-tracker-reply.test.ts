@@ -21,6 +21,7 @@ const completed = (text: string): ReplyEvidence => ({
 	startedAt: 0,
 	completedAt: 0,
 });
+const COMPLETED = { state: "unknown", rule: "reply.completed" };
 const DONE = completed("Tests passed.");
 const QUESTION = completed("Which database should the migration target?");
 const NOT_YET: ReplyEvidence = { kind: "pending", reason: "no-end" };
@@ -73,7 +74,7 @@ const states = (h: Harness) => h.verdicts.map((v) => v.state);
 
 describe("CandidateTracker replies", () => {
 	it.each(PROVIDERS)(
-		"a settled completion shows unknown until the reply arrives: %s",
+		"a verified completion ends the turn without claiming readiness: %s",
 		async (provider) => {
 			const { h, read } = turnEnd(provider);
 			const idle = h.tracker.current();
@@ -88,8 +89,7 @@ describe("CandidateTracker replies", () => {
 			await advance(h, 100);
 			await answer(read, DONE);
 			expect(h.tracker.current()).toEqual({
-				state: "ready",
-				rule: expect.stringMatching(/^intent\./),
+				...COMPLETED,
 				since: idle.since,
 				emittedAt: idle.emittedAt + 100,
 				generation: 1,
@@ -100,26 +100,17 @@ describe("CandidateTracker replies", () => {
 		},
 	);
 
-	it("a required question becomes conversational waiting and stays through silence", async () => {
+	it("a question in prose stays unknown through silence", async () => {
 		const { h, read } = turnEnd();
 		await answer(read, QUESTION);
-		expect(h.tracker.current().state).toBe("conversational-waiting");
+		expect(h.tracker.current()).toMatchObject(COMPLETED);
 		await advance(h, 100);
 		h.clock.advanceTo(3_600_000);
 		h.tracker.noteResize();
 		h.clock.advanceTo(3_700_000);
-		expect(states(h)).toEqual(["working", "unknown", "conversational-waiting"]);
+		expect(states(h)).toEqual(["working", "unknown", "unknown"]);
 		expect(h.reads).toHaveLength(1);
 		expect(h.clock.pendingTimers()).toBe(0);
-	});
-
-	it("a reply of unclear intent is unknown", async () => {
-		const { h, read } = turnEnd();
-		await answer(read, completed("The build uses pnpm."));
-		expect(h.tracker.current()).toMatchObject({
-			state: "unknown",
-			rule: expect.stringMatching(/^intent\./),
-		});
 	});
 
 	it("an API error in the transcript is failed", async () => {
@@ -157,7 +148,7 @@ describe("CandidateTracker reply retries", () => {
 		expect(h.tracker.current().rule).toBe("turn-end.unverified");
 		await advance(h, 250);
 		await answer(h.reads[1], DONE);
-		expect(h.tracker.current().state).toBe("ready");
+		expect(h.tracker.current()).toMatchObject(COMPLETED);
 		await advance(h, 5_000);
 		expect(h.reads).toHaveLength(2);
 	});
@@ -188,7 +179,7 @@ describe("CandidateTracker reply retries", () => {
 		await advance(h, 2_200);
 		expect(h.reads).toHaveLength(1);
 		await answer(read, DONE);
-		expect(h.tracker.current().state).toBe("ready");
+		expect(h.tracker.current()).toMatchObject(COMPLETED);
 	});
 
 	it("gives up on a late result that is still pending", async () => {
@@ -214,32 +205,25 @@ describe("CandidateTracker reply retries", () => {
 	});
 
 	it.each([
-		[1_900, "ready"],
-		[LAST_START, "ready"],
-		[LAST_START + 1, "unknown"],
-		[LAST_START + GRACE - 1, "unknown"],
-	])(
-		"the last read, woken at %i ms, leaves the turn %s",
-		async (woken, state) => {
-			const { h, read } = turnEnd();
-			for (const [n, due] of DUE.slice(0, -1).entries()) {
-				await advance(h, read.at + due - h.clock.now());
-				await answer(h.reads[n], NOT_YET);
-			}
-			h.clock.jumpTo(read.at + woken);
-			await flush();
-			if (state === "ready") await answer(h.reads[DUE.length - 1], DONE);
-			expect(h.reads).toHaveLength(DUE.length - (state === "ready" ? 0 : 1));
-			expect(h.tracker.current()).toMatchObject({
-				state,
-				rule:
-					state === "ready"
-						? expect.stringMatching(/^intent\./)
-						: "reply.no-end",
-			});
-			expect(h.clock.pendingTimers()).toBe(0);
-		},
-	);
+		[1_900, "reply.completed"],
+		[LAST_START, "reply.completed"],
+		[LAST_START + 1, "reply.no-end"],
+		[LAST_START + GRACE - 1, "reply.no-end"],
+	])("the last read, woken at %i ms, reports %s", async (woken, rule) => {
+		const { h, read } = turnEnd();
+		for (const [n, due] of DUE.slice(0, -1).entries()) {
+			await advance(h, read.at + due - h.clock.now());
+			await answer(h.reads[n], NOT_YET);
+		}
+		h.clock.jumpTo(read.at + woken);
+		await flush();
+		if (rule === "reply.completed") await answer(h.reads[DUE.length - 1], DONE);
+		expect(h.reads).toHaveLength(
+			DUE.length - (rule === "reply.completed" ? 0 : 1),
+		);
+		expect(h.tracker.current().rule).toBe(rule);
+		expect(h.clock.pendingTimers()).toBe(0);
+	});
 
 	it.each([
 		[1_920, [0, 1_750, 1_920]],
@@ -260,20 +244,17 @@ describe("CandidateTracker reply retries", () => {
 	);
 
 	it.each([
-		[GRACE - 1, "ready"],
-		[GRACE, "unknown"],
-		[60_000, "unknown"],
+		[GRACE - 1, "reply.completed"],
+		[GRACE, "reply.read-timeout"],
+		[60_000, "reply.read-timeout"],
 	])(
-		"an answer %i ms past the last start, handled ahead of the timer, leaves the turn %s",
-		async (late, state) => {
+		"an answer %i ms past the last start, handled ahead of the timer, reports %s",
+		async (late, rule) => {
 			const { h, read } = turnEnd();
 			const { clock } = h;
 			clock.now = () => read.at + LAST_START + late;
 			await answer(read, DONE);
-			expect(h.tracker.current().state).toBe(state);
-			if (state === "unknown") {
-				expect(h.tracker.current().rule).toBe("reply.read-timeout");
-			}
+			expect(h.tracker.current().rule).toBe(rule);
 			expect(clock.pendingTimers()).toBe(0);
 		},
 	);
@@ -354,7 +335,7 @@ describe("CandidateTracker stale replies", () => {
 		const verdicts = h.verdicts.length;
 		await answer(read, DONE);
 		expect(h.verdicts).toHaveLength(verdicts);
-		expect(states(h)).not.toContain("ready");
+		expect(h.verdicts).not.toContainEqual(expect.objectContaining(COMPLETED));
 	});
 
 	it.each(EVENTS)("%s ends a scheduled retry", async (name, event) => {
@@ -397,7 +378,7 @@ describe("CandidateTracker stale replies", () => {
 		},
 	);
 
-	it("a dialog sampled during the read never yields ready", async () => {
+	it("a dialog sampled during the read prevents a completion", async () => {
 		const { h, read } = turnEnd();
 		const before = h.verdicts.length;
 		const t = h.clock.now();
@@ -411,7 +392,7 @@ describe("CandidateTracker stale replies", () => {
 		);
 	});
 
-	it("a dialog not yet sampled never yields ready", async () => {
+	it("a dialog not yet sampled prevents a completion", async () => {
 		const { h, read } = turnEnd();
 		const t = h.clock.now();
 		h.show(APPROVAL.claude);
@@ -422,7 +403,7 @@ describe("CandidateTracker stale replies", () => {
 			state: "explicit-waiting",
 			emittedAt: t + 250,
 		});
-		expect(states(h)).not.toContain("ready");
+		expect(h.verdicts).not.toContainEqual(expect.objectContaining(COMPLETED));
 	});
 
 	it("a missing frame at resolution yields nothing", async () => {
@@ -435,7 +416,7 @@ describe("CandidateTracker stale replies", () => {
 		await advance(h, 1_000);
 		expect(h.reads).toHaveLength(2);
 		await answer(h.reads[1], DONE);
-		expect(h.tracker.current()).toMatchObject({ state: "ready", turn: 1 });
+		expect(h.tracker.current()).toMatchObject({ ...COMPLETED, turn: 1 });
 	});
 
 	it("checking the frame at resolution is not a sample", async () => {
@@ -475,7 +456,7 @@ describe("CandidateTracker stale replies", () => {
 			await answer(read, DONE);
 			expect(h.tracker.current().rule).toBe("turn-end.unverified");
 			await answer(h.reads[1], QUESTION);
-			expect(h.tracker.current().state).toBe("conversational-waiting");
+			expect(h.tracker.current()).toMatchObject(COMPLETED);
 		},
 	);
 
@@ -519,11 +500,11 @@ describe("CandidateTracker stale replies", () => {
 	});
 
 	it.each([
-		["ready", DONE],
-		["unknown", { kind: "unusable", reason: "refused" } as const],
+		["reply.completed", DONE],
+		["reply.refused", { kind: "unusable", reason: "refused" } as const],
 	])(
 		"a decided %s verdict survives a brief unreadable frame",
-		async (state, reply) => {
+		async (rule, reply) => {
 			const { h, read } = turnEnd();
 			await answer(read, reply);
 			h.show(PICKER.claude);
@@ -533,7 +514,7 @@ describe("CandidateTracker stale replies", () => {
 			h.tracker.noteOutput();
 			await advance(h, 1_000);
 			expect(h.reads).toHaveLength(1);
-			expect(h.tracker.current().state).toBe(state);
+			expect(h.tracker.current().rule).toBe(rule);
 		},
 	);
 
@@ -569,13 +550,13 @@ describe("CandidateTracker stale replies", () => {
 		const { h } = turnEnd();
 		h.paint(WORKING.claude);
 		settleIdle(h);
-		const replies = [DONE, QUESTION];
+		const replies = [{ kind: "failed", startedAt: 0 } as const, QUESTION];
 		for (const i of order) await answer(h.reads[i], replies[i]);
 		expect(h.tracker.current()).toMatchObject({
-			state: "conversational-waiting",
+			...COMPLETED,
 			turn: 2,
 		});
-		expect(states(h)).not.toContain("ready");
+		expect(states(h)).not.toContain("failed");
 	});
 });
 
@@ -640,10 +621,10 @@ describe("CandidateTracker reply windows", () => {
 			endedAt: h.tracker.current().since,
 		});
 		await answer(again, DONE);
-		expect(h.tracker.current()).toMatchObject({ state: "ready", turn: 2 });
+		expect(h.tracker.current()).toMatchObject({ ...COMPLETED, turn: 2 });
 	});
 
-	it("rebinding withdraws a conversational verdict", async () => {
+	it("rebinding withdraws a completed reply", async () => {
 		const { h, read } = turnEnd();
 		await answer(read, QUESTION);
 		h.tracker.noteRebound();
@@ -674,7 +655,7 @@ describe("CandidateTracker reply windows", () => {
 			});
 			await answer(again, DONE);
 			expect(h.tracker.current()).toMatchObject({
-				state: "ready",
+				...COMPLETED,
 				generation: 2,
 			});
 		},

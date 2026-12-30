@@ -1,7 +1,5 @@
-// Scores the reply rules on saved conversations, taking the agent's own status
-// reports, and model labels where they were made, as provisional labels. The
-// text has no screen and no timing, so only what a finished reply asks of the
-// user can be tested.
+// Saved turns supply reference labels only. With no conversational classifier,
+// the evaluation records abstentions and keeps label sources separate.
 //
 // Nothing here may print reply text, except the Claude excerpts that
 // `historyErrors` is asked for. `historyLabel` sends blinded Claude excerpts to
@@ -12,10 +10,6 @@ import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { isConversationId } from "../../../services/attention/conversation/resume-form.js";
-import {
-	classifyReply,
-	INTENT_RULES_VERSION,
-} from "../../../services/attention/intent/classify-reply.js";
 import { isInsideGitWorktree } from "../../../services/attention/shadow/outside-git.js";
 import { parseClaudeTranscript } from "../../../services/attention/transcript/claude.js";
 import { parseCodexRollout } from "../../../services/attention/transcript/codex.js";
@@ -42,7 +36,6 @@ import {
 	RUBRIC_VERSION,
 	type SpawnFn,
 } from "./labeller.js";
-import type { PredictedEntry } from "./replay.js";
 import {
 	writeReport,
 	PROVIDERS,
@@ -566,26 +559,9 @@ export async function historySplit(o: {
 	return { split, lines };
 }
 
-const INTENT_CAPABILITY = {
-	waiting: "conversational-waiting",
-	ready: "ready",
-	unknown: "unknown",
-} as const;
-
-type Judged = {
-	example: HistoricalExample;
-	intent: keyof typeof INTENT_CAPABILITY;
-	rule: string;
-};
-
-const judge = (example: HistoricalExample): Judged => ({
-	example,
-	...classifyReply(example.reply),
-});
-
 /** An example has no timing; its report only says which claim would be right. */
 function reference(
-	{ example }: Judged,
+	example: HistoricalExample,
 	capability: Capability,
 ): ReferenceEvent {
 	return {
@@ -599,36 +575,23 @@ function reference(
 	};
 }
 
-function entry({ example, intent, rule }: Judged): PredictedEntry {
-	return {
-		sessionId: example.caseId,
-		caseId: example.caseId,
-		turn: example.turn,
-		capability: INTENT_CAPABILITY[intent],
-		atMs: null,
-		rule,
-	};
-}
-
 /**
  * A bare `waiting` is never a reference of either kind: here it only marks a
  * `ready` claim wrong. A `ready` report does the same to a waiting claim.
  */
 function scoreRows(
 	provider: AttentionProvider,
-	judged: readonly Judged[],
+	examples: readonly HistoricalExample[],
 ): ReportInput["rows"] {
 	const reported = (state: string) =>
-		judged.filter((j) => j.example.selfReport === state);
+		examples.filter((j) => j.selfReport === state);
 	const ready = reported("ready").map((j) => reference(j, "ready"));
 	const waiting = reported("waiting").map((j) =>
 		reference(j, "explicit-waiting"),
 	);
-	const unlabelled = judged.length - ready.length - waiting.length;
-	const entries = judged.map(entry);
-	const cliVersions = [
-		...new Set(judged.map((j) => j.example.cliVersion)),
-	].sort();
+	const unlabelled = examples.length - ready.length - waiting.length;
+
+	const cliVersions = [...new Set(examples.map((j) => j.cliVersion))].sort();
 	const row = (
 		capability: Capability,
 		references: ReferenceEvent[],
@@ -642,7 +605,7 @@ function scoreRows(
 		score: scoreCapability({
 			capability,
 			references,
-			entries,
+			entries: [],
 			labelled: [],
 			uncertain,
 			unlabelled,
@@ -654,22 +617,16 @@ function scoreRows(
 	];
 }
 
-function combinedWaits(judged: readonly Judged[]) {
-	const references = judged.flatMap((j) => {
-		const { selfReport } = j.example;
+function combinedWaits(examples: readonly HistoricalExample[]) {
+	const references = examples.flatMap((j) => {
+		const { selfReport } = j;
 		if (selfReport === "waiting") return [reference(j, "explicit-waiting")];
 		return selfReport === "ready" ? [reference(j, "ready")] : [];
 	});
 	return scoreCapability({
 		capability: "explicit-waiting",
 		references,
-		entries: judged
-			.map(entry)
-			.map((e) =>
-				e.capability === "conversational-waiting"
-					? { ...e, capability: "explicit-waiting" as const }
-					: e,
-			),
+		entries: [],
 		labelled: [],
 		uncertain: 0,
 		unlabelled: 0,
@@ -679,23 +636,23 @@ function combinedWaits(judged: readonly Judged[]) {
 /** Why no Codex reply is ever labelled by a model. */
 export const CODEX_SKIPPED = "Codex cannot be run with its tools removed";
 
-type Covered = Judged & { label: CachedLabel };
-type Refused = Judged & { cause: RefusalCause };
+type Covered = HistoricalExample & { label: CachedLabel };
+type Refused = HistoricalExample & { cause: RefusalCause };
 
 /** The replies with a cached model label, and why each other one has none. */
-function modelLabels(cache: string, judged: readonly Judged[]) {
+function modelLabels(cache: string, examples: readonly HistoricalExample[]) {
 	const labels = readCache(cache);
 	const { failures } = readFailures(cache);
 	const covered: Covered[] = [];
 	const refused: Refused[] = [];
 	const uncovered: Record<string, number> = {};
-	for (const one of judged) {
-		const { caseId, provider } = one.example;
+	for (const one of examples) {
+		const { caseId, provider } = one;
 		if (provider !== "claude") {
 			count(uncovered, `isolation: ${CODEX_SKIPPED}`);
 			continue;
 		}
-		const blinded = blindExcerpt(one.example);
+		const blinded = blindExcerpt(one);
 		if (!blinded.ok) {
 			refused.push({ ...one, cause: blinded.cause });
 			count(uncovered, "blinding");
@@ -711,27 +668,20 @@ function modelLabels(cache: string, judged: readonly Judged[]) {
 /** Whether the refused replies are of another kind than the labelled ones. */
 function refusalRows(
 	provider: AttentionProvider,
-	judged: readonly Judged[],
+	examples: readonly HistoricalExample[],
 	covered: readonly Covered[],
 	refused: readonly Refused[],
 ): (string | number)[][] {
-	const groups: [string, string, (j: Judged) => boolean][] = [
+	const groups: [string, string, (j: HistoricalExample) => boolean][] = [
 		["all", "all", () => true],
 		...[...STATES, null].map((state): (typeof groups)[number] => [
 			"self-report",
 			state ?? "no report",
-			(j) => j.example.selfReport === state,
+			(j) => j.selfReport === state,
 		]),
-		...(["waiting", "ready", "unknown"] as const).map(
-			(intent): (typeof groups)[number] => [
-				"verdict",
-				intent,
-				(j) => j.intent === intent,
-			],
-		),
 	];
 	return groups.flatMap(([by, value, within]) => {
-		const replies = judged.filter(within).length;
+		const replies = examples.filter(within).length;
 		if (replies === 0) return [];
 		const out = refused.filter(within);
 		return [
@@ -765,10 +715,8 @@ function modelRows(
 			reference(one, label === "waiting" ? "conversational-waiting" : "ready"),
 		];
 	});
-	const entries = covered.map(entry);
-	const cliVersions = [
-		...new Set(covered.map((j) => j.example.cliVersion)),
-	].sort();
+
+	const cliVersions = [...new Set(covered.map((j) => j.cliVersion))].sort();
 	return (["conversational-waiting", "ready"] as const).map((capability) => ({
 		provider,
 		capability,
@@ -778,7 +726,7 @@ function modelRows(
 		score: scoreCapability({
 			capability,
 			references,
-			entries,
+			entries: [],
 			labelled: [],
 			uncertain: covered.length - references.length,
 			unlabelled: uncovered,
@@ -833,7 +781,7 @@ export async function historyScore(o: {
 			ids,
 			Date.parse(split.createdAt),
 		);
-		const judged = examples.map(judge);
+
 		counts[`${provider} conversations`] = ids.length;
 		counts[`${provider} replies`] = examples.length;
 
@@ -844,17 +792,17 @@ export async function historyScore(o: {
 		if (examples.some((e) => e.selfReport !== null)) {
 			selfReported.push(provider);
 		}
-		if (judged.length > 0) rows.push(...scoreRows(provider, judged));
+		if (examples.length > 0) rows.push(...scoreRows(provider, examples));
 
-		if (o.cache !== undefined && judged.length > 0) {
-			const { covered, refused, uncovered } = modelLabels(o.cache, judged);
+		if (o.cache !== undefined && examples.length > 0) {
+			const { covered, refused, uncovered } = modelLabels(o.cache, examples);
 			counts[`${provider} model labels`] = covered.length;
 			if (provider === "claude") {
-				refusedRows.push(...refusalRows(provider, judged, covered, refused));
+				refusedRows.push(...refusalRows(provider, examples, covered, refused));
 			}
 			for (const one of covered) labellers.add(one.label.labellerVersion);
 			if (covered.length > 0) {
-				const missing = judged.length - covered.length;
+				const missing = examples.length - covered.length;
 				rows.push(...modelRows(provider, covered, missing));
 			}
 			for (const [reason, n] of Object.entries(uncovered).sort()) {
@@ -863,7 +811,7 @@ export async function historyScore(o: {
 			for (const state of STATES) {
 				for (const label of ["waiting", "ready", "uncertain"]) {
 					const n = covered.filter(
-						(c) => c.example.selfReport === state && c.label.label === label,
+						(c) => c.selfReport === state && c.label.label === label,
 					).length;
 					if (n > 0) comparedRows.push([provider, state, label, n]);
 				}
@@ -871,20 +819,17 @@ export async function historyScore(o: {
 			// Only where both name ready or waiting can the two agree.
 			const both = covered.filter(
 				(c) =>
-					(c.example.selfReport === "ready" ||
-						c.example.selfReport === "waiting") &&
+					(c.selfReport === "ready" || c.selfReport === "waiting") &&
 					c.label.label !== "uncertain",
 			);
 			if (both.length > 0) {
-				const same = both.filter(
-					(c) => c.example.selfReport === c.label.label,
-				).length;
+				const same = both.filter((c) => c.selfReport === c.label.label).length;
 				agreement[`${provider} self-report and model label agree`] =
 					`${same} of ${both.length}`;
 			}
 		}
 
-		const s = combinedWaits(judged);
+		const s = combinedWaits(examples);
 		waits[`${provider} candidate labelled`] = s.labelled;
 		waits[`${provider} candidate predicted`] = s.predicted;
 		waits[`${provider} candidate matched`] = s.truePositives;
@@ -924,7 +869,7 @@ export async function historyScore(o: {
 				"split side": "evaluation",
 				"split seed": split.seed,
 				"split created": split.createdAt,
-				"intent rules version": INTENT_RULES_VERSION,
+				"conversational classifier": "none",
 				"transcript size limit MiB": MAX_TRANSCRIPT_BYTES / 1024 / 1024,
 				...(o.cache !== undefined && {
 					"rubric version": RUBRIC_VERSION,
@@ -941,6 +886,7 @@ export async function historyScore(o: {
 		selfReported,
 		combinedWaits: waits,
 		limitations: [
+			"No conversational classifier is enabled. All labelled replies count as abstentions. The report measures label coverage only.",
 			"Self-reports are the agent's own claims, not verified truth, so no row is judged against the promotion thresholds.",
 			"Saved text cannot recreate a terminal screen or say when a prompt appeared: there are no delays, and working, explicit waiting and failed are not tested.",
 			"A bare waiting report names no kind of wait: it shows a ready claim to be wrong and counts only in the combined waits.",
@@ -1154,16 +1100,6 @@ export async function historyLabel(o: {
 	];
 }
 
-/** Agreements to look at however little disagrees. */
-const MIN_AGREEMENTS = 10;
-
-/** Only replies with a report that can agree or disagree with a verdict. */
-function agrees({ example, intent }: Judged): boolean | null {
-	const { selfReport } = example;
-	if (selfReport !== "ready" && selfReport !== "waiting") return null;
-	return intent === selfReport;
-}
-
 export async function historyErrors(o: {
 	home: string;
 	file: string;
@@ -1185,31 +1121,16 @@ export async function historyErrors(o: {
 			idsOf(split.tuning, provider),
 			Date.parse(split.createdAt),
 		);
-		const judged = examples
-			.map(judge)
-			.sort((a, b) => a.example.caseId.localeCompare(b.example.caseId));
-		const wrong = judged.filter((j) => agrees(j) === false);
-		const right = judged.filter((j) => agrees(j) === true);
-		const sample = new Set(
-			shuffled(right, split.seed).slice(
-				0,
-				Math.max(MIN_AGREEMENTS, wrong.length),
-			),
-		);
+		const reported = examples
+			.filter(
+				({ selfReport }) => selfReport === "ready" || selfReport === "waiting",
+			)
+			.sort((a, b) => a.caseId.localeCompare(b.caseId));
 		lines.push(
-			`${provider} tuning replies: ${judged.length}, disagreements: ${wrong.length}, agreements: ${right.length}, sampled: ${sample.size}`,
+			`${provider} tuning replies: ${examples.length}, unclassified with a self-report: ${reported.length}`,
 		);
-		for (const j of judged) {
-			const kind = wrong.includes(j)
-				? "disagree"
-				: sample.has(j)
-					? "agree"
-					: null;
-			if (!kind) continue;
-			const { caseId, selfReport, reply } = j.example;
-			lines.push(
-				`${caseId} ${kind} verdict=${j.intent} rule=${j.rule} self-report=${selfReport}`,
-			);
+		for (const { caseId, selfReport, reply } of reported) {
+			lines.push(`${caseId} unclassified self-report=${selfReport}`);
 			if (o.showText) {
 				for (const line of reply.split("\n")) lines.push(`  | ${line}`);
 			}

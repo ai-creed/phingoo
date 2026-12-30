@@ -168,7 +168,8 @@ export class ShadowAgent {
 	 */
 	withdrawTranscriptVerdict(): void {
 		const { rule } = this.tracker.current();
-		if (!this.ref || !/^(intent\.|reply\.api-error$)/.test(rule)) return;
+		if (!this.ref || (rule !== "reply.completed" && rule !== "reply.api-error"))
+			return;
 		this.tracker.noteRebound();
 		this.context.bindings.claim(this.instance(), this.ref);
 	}

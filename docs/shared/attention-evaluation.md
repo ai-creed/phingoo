@@ -2,7 +2,8 @@
 
 Phingoo's sidebar says whether each terminal's agent is working, waiting for you, ready or failed. It learns this from
 the agents' own status reports (`report_session_status`), from patterns in terminal output, from workflows and from
-process exit. A new **candidate** detector reads the rendered screen and, at the end of a turn, the agent's last reply.
+process exit. The **candidate** detector reads the rendered screen and verifies turn boundaries and API errors in the
+matched transcript. Agent reports still determine whether a reply needs an answer or the task is ready.
 This guide says how to measure it and what would have to be true before it takes over any decision.
 
 **The candidate decides nothing in the app.** It changes no sidebar row, badge, phone report, sound, notification, task
@@ -16,7 +17,6 @@ other agents, plain shells, and token savings from dropping self-reports.
 | `services/attention/screen/` | Reads one rendered screen per CLI; a reading must hold for its settle time. |
 | `services/attention/candidate-tracker.ts` | Follows turns in one terminal and publishes the candidate state. |
 | `services/attention/conversation/`, `transcript/` | Binds a terminal to its conversation and reads that turn's reply. |
-| `services/attention/intent/` | Fixed rules: does a finished reply ask for something, or is the work ready? |
 | `services/attention/shadow/` | Runs the candidate beside the app and writes the capture files. |
 | `scripts/attention-eval/` | Local tools that score the candidate and write reports. The app never imports them. |
 
@@ -141,10 +141,15 @@ pnpm attention:eval history score --file ~/phingoo-attention-corpus/history-spli
 The `split.json` in the same folder belongs to the recordings and holds none of your conversations. `--home` is the
 folder that holds `.claude` and `.codex`; it defaults to your home. `split` draws up to `--limit` recent terminal
 conversations per CLI and puts half aside for evaluation. It refuses to overwrite a split, and a split made under
-another file name after tuning is not fresh evidence. `errors` lists disagreements and a sample of agreements, on the
-**tuning** side only; `--show-text` needs `--cli claude` and prints reply text, so whoever reads that terminal, an agent
-included, gets it. `score` with `--cache` needs a cache that `label` has made. Do not run two `label` commands on one
-cache at once.
+another file name after tuning is not fresh evidence.
+
+The history report measures label coverage. It keeps self-reports and model labels separate. Without a conversational
+classifier, candidate predictions are empty and labelled cases count as abstentions. Use the report to inspect available
+evidence. It cannot establish conversational accuracy.
+
+`errors` lists unclassified turns with a ready or waiting self-report on the **tuning** side only. The `--show-text`
+flag requires `--cli claude` and exposes reply text to anyone reading that terminal, including an agent.
+`score` with `--cache` needs a cache that `label` has made. Do not run two `label` commands on one cache at once.
 
 ### Score a live capture
 
@@ -313,18 +318,9 @@ removed. The files of live captures and recordings are never sent.
   up under the same rule, counted from the report's arrival, also while an earlier report is still being looked up. A
   turn starting more than 16 MiB from the end of its transcript is unknown.
 - An empty completion is retried, then unknown. Truncated, refused, interrupted and aborted replies are unknown.
-- `ready` needs a statement of completion and nothing that could ask, block or wait. Courtesies are recognized only from
-  a closed list, as whole sentences. In doubt the answer is `unknown`.
-- Code blocks, quotes and introduced examples are ignored. An earlier unanswered question blocks
-  `ready`.
-- What a quote is, all marks of a kind in the reply say together. Of all ways to pair them off, those count that cost at
-  most one more than the cheapest. A mark that is left over costs one, or nothing if it is also written where nothing is
-  quoted: after a number, after an s, or for left-out letters as in `the '90s`. A pair costs one for each end that no word
-  touches, and one if it goes on over paragraphs or list items, or else if it holds the end of a sentence or line but does
-  not end with a sentence itself. The last does not apply to curly marks, unless the mark may be an inch mark or an
-  apostrophe. What is quoted in every such way is ignored, and what is in none is the reply's own. What is in only some is
-  in doubt: where only it would make the reply a wait, the reply is `unknown`. A code block, a block quote or a table ends
-  every quote.
+- A verified reply ends the read with `unknown` and the rule `reply.completed`. Its text never triggers a wait or
+  clears one. A verified API error still produces `failed`. Existing captures with conversational verdicts remain
+  readable for comparison.
 - A report is confirmed only if its worktree has one live agent, that agent's conversation is bound, and the transcript
   holds the matching status call, made within 5 seconds before the report and after the worktree's previous report of
   that state.
@@ -376,14 +372,6 @@ removed. The files of live captures and recordings are never sent.
 - **An old turn can be taken for the first new one** when a conversation last used outside the app, or in a terminal that
   never named it, is resumed by a line that is not recognized, in a terminal older than that turn.
 - **Very short turns** that fall between samples can be missed, leaving the previous turn's result shown.
-- **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
-  not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form
-  next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too.
-- **Some quotes count as the reply's own words**: those that hold a code block, a block quote or a table.
-- **Quotation marks can hide a request.** One between two marks that could be its two ends, such as `the '90s` and
-  `the users' data`, reads `unknown`. So does one between a stray mark and a quote behind it, one in a quote over
-  paragraphs, and one in a quote of several sentences that breaks off in the last. If two stray marks look like a quote in
-  every respect, what stands between them is ignored.
 - **Codex** sessions registered with `codex resume --last` have no conversation ID, so their replies are not read.
 
 ## Fresh evidence decides
@@ -417,4 +405,4 @@ and recall strictly above 99%, p95 delay below 2 seconds, and zero runtime model
 - [ ] A test shows rollback to the previous behaviour.
 - [ ] A minimum amount of evidence per capability was agreed beforehand, rare failures first.
 
-If the fixed intent rules stop improving, keep selective self-reporting.
+Conversational waiting and readiness stay with agent self-reports.

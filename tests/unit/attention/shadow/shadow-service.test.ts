@@ -93,6 +93,7 @@ async function turn2(h: Shadow, id = T1) {
 }
 
 const OTHER_ID = "99999999-9999-4999-8999-999999999999";
+const COMPLETED = { state: "unknown", rule: "reply.completed" };
 const UNBOUND = { state: "unknown", rule: "reply.unbound" };
 const ambiguous = (reason: string) => ({ kind: "ambiguous", reason });
 
@@ -200,7 +201,7 @@ describe("AttentionShadowService terminals", () => {
 		h.publish();
 		await turn(h);
 		expect(h.latest()).toMatchObject({
-			state: "ready",
+			...COMPLETED,
 			generation: 1,
 			turn: 1,
 		});
@@ -225,7 +226,7 @@ describe("AttentionShadowService terminals", () => {
 		await h.show(WORKING.codex);
 		h.codexReply(DONE);
 		await h.show(IDLE.codex);
-		expect(h.latest()).toMatchObject({ state: "ready", provider: "codex" });
+		expect(h.latest()).toMatchObject({ ...COMPLETED, provider: "codex" });
 	});
 
 	it("noteAgent rejects a worktree that is not the terminal's own", async () => {
@@ -369,9 +370,7 @@ describe("AttentionShadowService bindings", () => {
 		h.publish();
 		if (when === "after") name();
 		await h.advance(500);
-		expect(await turn(h, QUESTION)).toMatchObject({
-			state: "conversational-waiting",
-		});
+		expect(await turn(h, QUESTION)).toMatchObject(COMPLETED);
 	});
 
 	it("a resume line typed into a running agent does not bind", async () => {
@@ -656,9 +655,7 @@ describe("AttentionShadowService bindings", () => {
 			await h.advance(0);
 			await start(h);
 			await h.advance(500);
-			expect(await turn(h, QUESTION)).toMatchObject({
-				state: "conversational-waiting",
-			});
+			expect(await turn(h, QUESTION)).toMatchObject(COMPLETED);
 		});
 	});
 
@@ -708,14 +705,14 @@ describe("AttentionShadowService bindings", () => {
 		h.service.noteInput(T1, `${RESUME.claude}\r`);
 		h.source.getMirror = (id) => h.mirrors.get(id);
 		await h.advance(500);
-		expect(await turn(h)).toMatchObject({ state: "ready" });
+		expect(await turn(h)).toMatchObject(COMPLETED);
 	});
 
 	it("a second launch line before the agent shows anything replaces the first", async () => {
 		const h = await running({ bound: false });
 		h.service.noteInput(T1, `claude --resume ${OTHER_ID}\n`);
 		h.service.noteInput(T1, `${RESUME.claude}\n`);
-		expect(await turn(h)).toMatchObject({ state: "ready", generation: 1 });
+		expect(await turn(h)).toMatchObject({ ...COMPLETED, generation: 1 });
 	});
 
 	it("a fresh start before the agent shows anything drops the claim", async () => {
@@ -744,7 +741,7 @@ describe("AttentionShadowService bindings", () => {
 		const h = await running({ bound: false });
 		await h.show(EXITED.claude);
 		h.service.noteInput(T1, `${RESUME.claude}\n`);
-		expect(await turn(h)).toMatchObject({ state: "ready", generation: 2 });
+		expect(await turn(h)).toMatchObject({ ...COMPLETED, generation: 2 });
 	});
 
 	it.each(PROVIDERS)(
@@ -816,7 +813,7 @@ describe("AttentionShadowService bindings", () => {
 
 	it.each([
 		["before a terminal's", UNBOUND],
-		["after a terminal's", { state: "ready" }],
+		["after a terminal's", COMPLETED],
 	])(
 		"a registration sent in the millisecond %s exit and new start",
 		async (when, verdict) => {
@@ -837,7 +834,7 @@ describe("AttentionShadowService bindings", () => {
 		const NEWEST = {
 			exit: UNBOUND,
 			line: { state: "unknown", rule: "reply.not-found" },
-			registration: { state: "ready" },
+			registration: COMPLETED,
 		};
 		type Event = keyof typeof NEWEST;
 		const orders: Event[][] = [
@@ -934,7 +931,7 @@ describe("AttentionShadowService bindings", () => {
 			const h = await late((h) => h.register(T1, "codex"));
 			h.claude.reply(h.claude.prompt(), DONE);
 			await h.show(IDLE.claude);
-			expect(h.latest()).toMatchObject({ state: "ready" });
+			expect(h.latest()).toMatchObject(COMPLETED);
 		});
 	});
 
@@ -971,7 +968,7 @@ describe("AttentionShadowService bindings", () => {
 
 	const none = (h: Shadow) => h.publish(T1, null, { agentDetected: false });
 	const line = (h: Shadow) => h.service.noteInput(T1, `${RESUME.claude}\r`);
-	const WAITING = { state: "conversational-waiting" };
+
 	it.each<[string, object, ((h: Shadow) => void)[]]>([
 		["registered, none", UNBOUND, [(h) => h.register(), none]],
 		[
@@ -984,13 +981,13 @@ describe("AttentionShadowService bindings", () => {
 			UNBOUND,
 			[(h) => h.register(), (h) => h.publish(T1, "codex")],
 		],
-		["none, registered", WAITING, [none, (h) => h.register()]],
+		["none, registered", COMPLETED, [none, (h) => h.register()]],
 		[
 			"none, registered, none again",
-			WAITING,
+			COMPLETED,
 			[none, (h) => h.register(), none],
 		],
-		["a resume line, none", WAITING, [line, none]],
+		["a resume line, none", COMPLETED, [line, none]],
 		["a resume line, Cursor", UNBOUND, [line, (h) => h.publish(T1, "cursor")]],
 	])("%s, then Claude: whose is the name?", async (_, verdict, steps) => {
 		const h = shadow();
@@ -1006,12 +1003,12 @@ describe("AttentionShadowService bindings", () => {
 		/** Whether T1 keeps its conversation as T2 is sent a line that names it. */
 		async function keeps(prepare: (h: Shadow) => Promise<void>) {
 			const h = await running();
-			expect(await turn(h)).toMatchObject({ state: "ready" });
+			expect(await turn(h)).toMatchObject(COMPLETED);
 			h.open(T2);
 			await prepare(h);
 			h.service.noteInput(T2, `${RESUME.claude}\r`);
 			await h.advance(1_000);
-			return h.latest()?.state === "ready";
+			return h.latest()?.rule === COMPLETED.rule;
 		}
 
 		it.each([0, 100, 500])(
@@ -1085,7 +1082,7 @@ describe("AttentionShadowService bindings", () => {
 
 		it("is not that of one that registered, once what is between is cleared", async () => {
 			const h = await running();
-			expect(await turn(h)).toMatchObject({ state: "ready" });
+			expect(await turn(h)).toMatchObject(COMPLETED);
 			h.open(T2);
 			await clearedBelow(T2, h, () =>
 				h.register(T2, "claude", {
@@ -1094,7 +1091,7 @@ describe("AttentionShadowService bindings", () => {
 			);
 			h.service.noteInput(T2, `${RESUME.claude}\r`);
 			await h.advance(500);
-			expect(h.latest()).toMatchObject({ state: "ready" });
+			expect(h.latest()).toMatchObject(COMPLETED);
 		});
 
 		it("takes no name from a resume line, once what is between is cleared", async () => {
@@ -1103,7 +1100,7 @@ describe("AttentionShadowService bindings", () => {
 			await clearedBelow(T1, h, () => line(h));
 			h.publish();
 			await h.advance(500);
-			expect(await turn(h)).toMatchObject({ state: "ready" });
+			expect(await turn(h)).toMatchObject(COMPLETED);
 		});
 
 		it("takes no name from a registration that is still on its way", async () => {
@@ -1114,7 +1111,7 @@ describe("AttentionShadowService bindings", () => {
 			h.write(T1, " ");
 			await h.advance(500);
 			accept();
-			expect(await turn(h)).toMatchObject({ state: "ready" });
+			expect(await turn(h)).toMatchObject(COMPLETED);
 		});
 	});
 
@@ -1263,8 +1260,8 @@ describe("AttentionShadowService bindings", () => {
 		["codex", UNBOUND],
 		["cursor", UNBOUND],
 		["claude-code", UNBOUND],
-		["claude", { state: "ready" }],
-		["Claude", { state: "ready" }],
+		["claude", COMPLETED],
+		["Claude", COMPLETED],
 	])(
 		"a Claude command registered for %j is judged by both",
 		async (provider, verdict) => {
@@ -1282,7 +1279,7 @@ describe("AttentionShadowService bindings", () => {
 
 	it("a duplicate claim makes both abstain", async () => {
 		const h = await running();
-		expect(await turn(h)).toMatchObject({ state: "ready" });
+		expect(await turn(h)).toMatchObject(COMPLETED);
 		h.open(T2);
 		h.publish(T2);
 		h.register(T2);
@@ -1296,7 +1293,7 @@ describe("AttentionShadowService bindings", () => {
 			rule: "reply.duplicate-claim",
 		});
 		h.exit(T1);
-		expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
+		expect(await turn(h, DONE, T2)).toMatchObject(COMPLETED);
 	});
 });
 
@@ -1758,14 +1755,14 @@ describe("AttentionShadowService attribution", () => {
 				},
 			);
 
-			it("the later one is compared with the turn's end", async () => {
+			it("an unclassified reply creates no extra disagreement", async () => {
 				const { h, prompt, calls } = await two(100);
 				await h.advance(200);
 				calls();
 				await h.advance(500);
 				h.claude.reply(prompt, DONE);
 				await h.show(IDLE.claude);
-				expect(h.latest()).toMatchObject({ state: "ready" });
+				expect(h.latest()).toMatchObject(COMPLETED);
 				// Only while the turn went on.
 				expect(h.snapshots("disagreement")).toHaveLength(1);
 			});
@@ -1834,7 +1831,7 @@ describe("AttentionShadowService attribution", () => {
 		h.claude.call(next, "active");
 		expect((await h.report("active")).attribution).toMatchObject({ turn: 2 });
 		expect(h.snapshots("disagreement")).toEqual([]);
-		h.claude.reply(next, QUESTION);
+		h.claude.apiError(next);
 		await h.show(IDLE.claude);
 		expect(h.snapshots("disagreement")).toHaveLength(1);
 	});
@@ -1929,7 +1926,7 @@ describe("AttentionShadowService shared conversation", () => {
 	});
 
 	it.each([
-		[2_000, { state: "ready" }],
+		[2_000, COMPLETED],
 		[2_001, { state: "unknown", rule: "reply.read-timeout" }],
 	])(
 		"%i ms after the end the second look at an own reply gives %j",
@@ -1955,11 +1952,11 @@ describe("AttentionShadowService shared conversation", () => {
 			reads.meanwhile = () => appendFileSync(h.claude.file, '"later"}\n');
 		};
 		await h.show(IDLE.claude);
-		expect(h.latest()).toMatchObject({ state: "ready" });
+		expect(h.latest()).toMatchObject(COMPLETED);
 	});
 
 	it.each<[string, string, object]>([
-		["a reply", "reply", { state: "ready" }],
+		["a reply", "reply", COMPLETED],
 		["an API error", "error", { rule: "reply.api-error" }],
 	])(
 		"%s written late is read, not what the other terminal left",
@@ -2020,7 +2017,7 @@ describe("AttentionShadowService shared conversation", () => {
 		h.exit(T2);
 		await h.show(IDLE.claude);
 		expect(h.latest()).toMatchObject(DUPLICATE);
-		expect(await turn(h)).toMatchObject({ state: "ready" });
+		expect(await turn(h)).toMatchObject(COMPLETED);
 	});
 
 	it("a report on a shared turn is unbound until a later turn", async () => {
@@ -2082,7 +2079,7 @@ describe("AttentionShadowService shared conversation", () => {
 		h.publish(T2);
 		h.register(T2);
 		await h.advance(500);
-		expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
+		expect(await turn(h, DONE, T2)).toMatchObject(COMPLETED);
 	});
 
 	/** T2 names T1's conversation, and the app has not said what runs there. */
@@ -2095,7 +2092,7 @@ describe("AttentionShadowService shared conversation", () => {
 		"%s in an unpublished terminal makes the other one abstain",
 		async (_, name) => {
 			const h = await running();
-			expect(await turn(h)).toMatchObject({ state: "ready" });
+			expect(await turn(h)).toMatchObject(COMPLETED);
 			h.open(T2);
 			name(h);
 			expect(h.latest()).toMatchObject({ rule: "conversation.rebound" });
@@ -2118,7 +2115,7 @@ describe("AttentionShadowService shared conversation", () => {
 			h.exit(T2);
 			await h.show(IDLE.claude);
 			expect(h.latest()).toMatchObject(DUPLICATE);
-			expect(await turn(h)).toMatchObject({ state: "ready" });
+			expect(await turn(h)).toMatchObject(COMPLETED);
 		},
 	);
 
@@ -2138,7 +2135,7 @@ describe("AttentionShadowService shared conversation", () => {
 		expect(await turn(h)).toMatchObject(DUPLICATE);
 		end(h);
 		await h.advance(100);
-		expect(await turn(h)).toMatchObject({ state: "ready" });
+		expect(await turn(h)).toMatchObject(COMPLETED);
 	});
 
 	it("a claim outlasts the tracker of another provider's agent that left", async () => {
@@ -2154,14 +2151,14 @@ describe("AttentionShadowService shared conversation", () => {
 		h.publish(T2);
 		expect(await turn(h)).toMatchObject(DUPLICATE);
 		h.exit(T1);
-		expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
+		expect(await turn(h, DONE, T2)).toMatchObject(COMPLETED);
 	});
 
 	it.each<[string, (h: Shadow) => void, object]>([
 		[
 			"ends the claim of an agent not seen yet",
 			(h) => h.service.noteInput(T2, `${RESUME.claude}\n`),
-			{ state: "ready" },
+			COMPLETED,
 		],
 		// It registered, so it is there and the line is a message to it.
 		[
@@ -2231,7 +2228,7 @@ describe("AttentionShadowService resumed conversation", () => {
 				state: "unknown",
 				rule: "reply.no-start",
 			});
-			expect(await turn(h)).toMatchObject({ state: "ready" });
+			expect(await turn(h)).toMatchObject(COMPLETED);
 		},
 	);
 
@@ -2264,14 +2261,12 @@ describe("AttentionShadowService resumed conversation", () => {
 			const h = await running();
 			h.open(T2);
 			h.publish(T2);
-			expect(await turn(h, QUESTION)).toMatchObject({
-				state: "conversational-waiting",
-			});
+			expect(await turn(h, QUESTION)).toMatchObject(COMPLETED);
 			await leave(h);
 			await h.advance(500);
 			h.register(T2);
 			expect(await turn2(h, T2)).toMatchObject(DUPLICATE);
-			expect(await turn(h, DONE, T2)).toMatchObject({ state: "ready" });
+			expect(await turn(h, DONE, T2)).toMatchObject(COMPLETED);
 		},
 	);
 
@@ -2282,7 +2277,7 @@ describe("AttentionShadowService resumed conversation", () => {
 		h.claude.reply(h.claude.prompt(), DONE);
 		h.register();
 		await h.show(IDLE.claude);
-		expect(h.latest()).toMatchObject({ state: "ready" });
+		expect(h.latest()).toMatchObject(COMPLETED);
 	});
 
 	it("a registration during a turn does not cut off that turn's start", async () => {
@@ -2292,7 +2287,7 @@ describe("AttentionShadowService resumed conversation", () => {
 		await h.advance(500);
 		h.register();
 		await h.show(IDLE.claude);
-		expect(h.latest()).toMatchObject({ state: "ready" });
+		expect(h.latest()).toMatchObject(COMPLETED);
 	});
 });
 
@@ -2399,11 +2394,11 @@ describe("AttentionShadowService trackers in one terminal", () => {
 		await h.advance(500);
 		h.publish();
 		h.register();
-		expect(await turn2(h)).toMatchObject({ state: "ready" });
+		expect(await turn2(h)).toMatchObject(COMPLETED);
 	});
 
 	it.each([
-		["after", "ready", "intent."],
+		["after", "unknown", COMPLETED.rule],
 		["before", "unknown", "reply.no-start"],
 	])(
 		"a replacement reads a turn begun %s the last exit as %s",

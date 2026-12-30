@@ -1,4 +1,3 @@
-import { classifyReply } from "./intent/classify-reply.js";
 import type { Departures } from "./screen/presence.js";
 import { type ScreenChange, ScreenStabilizer } from "./screen/stabilizer.js";
 import type { ReplyEvidence } from "./transcript/select-reply.js";
@@ -456,15 +455,10 @@ export class CandidateTracker {
 			return;
 		}
 		switch (reply.kind) {
-			case "completed": {
-				const { intent, rule } = classifyReply(reply.text);
-				this.decide(
-					end,
-					intent === "waiting" ? "conversational-waiting" : intent,
-					rule,
-				);
+			case "completed":
+				// A finished reply may still require a decision from the user.
+				this.decide(end, "unknown", "reply.completed");
 				break;
-			}
 			case "failed":
 				this.decide(end, "failed", "reply.api-error");
 				break;

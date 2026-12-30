@@ -313,7 +313,16 @@ describe("blindExcerpt", () => {
 		// The only such name that is a file's.
 		rules.delete("writer.lock");
 
-		expect(rules.size).toBeGreaterThan(35);
+		expect([...rules]).toEqual(
+			expect.arrayContaining([
+				"claude.dialog",
+				"codex.approval",
+				"turn-end.unverified",
+				"conversation.rebound",
+				"reply.completed",
+				"reply.api-error",
+			]),
+		);
 		for (const rule of rules) refusedFor("state word", `It said ${rule}!`);
 	});
 

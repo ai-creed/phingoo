@@ -1,12 +1,12 @@
 # Claude Code and Codex attention detection — extraction design
 
-Draft for review · 27 December 2026 · Phingoo
+Scope revised 30 December 2026 · Phingoo
 
 ## Goal and why
 
 When several agents are running, the sidebar should tell the user which terminal needs a decision, which is working and which has finished. A quoted permission prompt in a test log should stay quiet. A real request for a decision should remain visible even if the terminal has returned to an idle prompt.
 
-Phingoo currently matches raw terminal chunks and accepts agent reports through `report_session_status`. Chunk patterns can confuse printed text with live UI. Self-reporting requires cooperation and consumes tokens. Reuse the existing terminal mirror and read the matched conversation's last completed reply to reduce both problems. Runtime detection must be deterministic and use zero model tokens.
+Phingoo currently matches raw terminal chunks and accepts agent reports through `report_session_status`. Chunk patterns can confuse printed text with live UI. Self-reporting requires cooperation and consumes tokens. Use the existing terminal mirror to identify live dialogs and activity. Use the matched transcript to verify turn boundaries, API errors and self-report attribution. Keep conversational waiting and readiness with agent self-reports. Runtime detection must be deterministic and use zero model tokens.
 
 [PR #42](https://github.com/ai-creed/phingoo/pull/42) is a source of components and test data. Review of `69e2e283` against `f732914` found 526,137 additions across 3,450 files. In a simulated replay through its app service, screen readers caught all 172 scored waits across 96 real-model sessions. Strict time agreement was 97.93% over 4.34 hours. All waits were permission requests or forced dialogs. These observations justify a trial. They establish neither conversational accuracy nor token savings.
 
@@ -24,7 +24,7 @@ Phingoo currently matches raw terminal chunks and accepts agent reports through 
 | Stage | Deliverable | Effect on users |
 | --- | --- | --- |
 | 1. Screen readers | Two pure readers, screen stabilization, small fixtures and local replay | Existing reporting stays in charge. |
-| 2. Conversational waiting | Session-bound transcript readers, deterministic intent rules and historical evaluation | Offline evaluation only. |
+| 2. Transcript evidence | Session-bound transcript readers and historical label evaluation | Offline evaluation only. |
 | 3. Shadow evaluation | Run the candidates alongside existing reporting in an opt-in development build | Existing reporting alone drives visible state and alerts. |
 | 4. Selective promotion | Separate reviewed change for each qualifying CLI and capability or explicitly listed group | Only promoted decisions change authority. |
 
@@ -55,9 +55,9 @@ Keep one candidate per terminal instance. Schedule a sample on the first output 
 
 An initial idle composer is idle. A user-opened picker, quoted prompt or reconnect overlay alone cannot establish a wait or completion. A real unanswered dialog survives viewing and silence. Confirmed approval, denial or cancellation ends the wait even if work does not resume. A picker or reconnect that obscures an established prompt counts as unrecognized until clearer evidence appears. A transient unrecognized frame supplies no new verdict. Recheck sustained unrecognized output after 10 seconds and withdraw the old guess if still unrecognized. A confirmed return to shell or terminal exit withdraws immediately. A missing sample alone cannot confirm exit. Preserve existing process-exit handling.
 
-### 2. Distinguish a required answer from an optional follow-up
+### 2. Verify the current turn without interpreting prose
 
-Use the screen for live activity and explicit prompts. At a possible turn end, read only the latest completed main-agent response **for that terminal's current conversation and turn**. Adapt the format handling in `services/attention/transcript/{claude,codex}.ts`. The PR clips details to 240 characters. Classify before clipping so a closing question survives a long answer.
+Use the screen for live activity and explicit prompts. At a possible turn end, read only the latest completed main-agent response **for that terminal's current conversation and turn**. Adapt the format handling in `services/attention/transcript/{claude,codex}.ts`. A completed response establishes the end of the turn. Its wording does not establish readiness or a request for input.
 
 Bind the provider and conversation ID to the current workspace, worktree, terminal session and launch generation. A current `register_agent_session` registration or explicit resume ID can supply that binding. Parse only recognized resume forms as data. Never execute a resume command to discover a transcript. Verify the ID in the provider’s own records. A worktree path, directory, timestamp or most recently modified file alone cannot establish identity. Ignore stale persisted registrations, partial messages, subagent replies, tool output and prior turns. If identity or completion cannot be verified, return unknown for conversational intent. Continue evaluating screen evidence. Do not broaden discovery to recover a missing match.
 
@@ -67,14 +67,11 @@ Bind the provider and conversation ID to the current workspace, worktree, termin
 | --- | --- |
 | Spinner, active execution or a new turn in progress | Working |
 | Live approval, trust, choice or question dialog requiring input | Explicit waiting |
-| “Which database should the migration target?” | Conversational waiting |
-| “I need your approval before I can continue.” | Conversational waiting |
-| “Migration complete. Would you like me to commit?” | Ready when committing was optional |
-| “Tests passed. Let me know if you want changes.” | Ready |
+| Verified completed reply, including a question or optional follow-up | Unknown (`reply.completed`) |
 | Unrecovered agent error | Failed |
 | Missing or ambiguous evidence, including an unclear dependency on an earlier instruction | Unknown for the affected decision |
 
-A question mark alone is insufficient. Ignore examples, code blocks and quoted questions as standalone triggers. Classify required decisions and requests for missing information as waiting. Completed work with an optional next step is ready. An explicit outstanding blocker takes precedence over a completed subtask. Abstain on unsupported language or when the reply alone cannot distinguish the cases. An idle composer after work establishes a possible turn end, not proof of readiness. Never let a late transcript override a live dialog, resumed work or a newer turn.
+Never let a late transcript override a live dialog, resumed work or a newer turn.
 
 ### 3. Evaluate without driving the UI
 
@@ -82,7 +79,7 @@ Keep existing MCP, regex, workflow and lifecycle authority during evaluation. Ca
 
 **Local replay.** Keep evaluation tooling outside production dependencies. Adapt the PR's replay, label and scoring helpers to read a user-selected local corpus. Compare current candidates with the shipped regex policy on the same sequences. Label the last-regex-only variant separately. Compare against self-report where recorded. Report missing baselines explicitly. Ordinary tests and CI run with small sanitized fixtures and no private corpus or model credentials.
 
-**Historical conversations.** Use available status reports as provisional labels. Existing MCP diagnostics can be worktree-scoped. Associate a report with a terminal only if the conversation and turn are unambiguous. Never infer a wait subtype from a bare `waiting` report. If the subtype is missing, report it only in combined wait diagnostics. Sample agreements and disagreements, reserving an untouched random evaluation sample by conversation before tuning. Save the split seed and membership locally. Keep targeted error analysis separate from the random score. Historical text can test conversational decisions. It cannot recreate live terminal screens or establish precise prompt onset.
+**Historical conversations.** Use available status reports as provisional labels. Existing MCP diagnostics can be worktree-scoped. Associate a report with a terminal only if the conversation and turn are unambiguous. Never infer a wait subtype from a bare `waiting` report. If the subtype is missing, report it only in combined wait diagnostics. Reserve an untouched random evaluation sample by conversation before tuning. Report label availability and agreement between proxy sources. Without a classifier, record abstentions and list unclassified self-reported turns separately. Save the split seed and membership locally. Keep targeted error analysis separate from the random score. Historical text can test conversational decisions. It cannot recreate live terminal screens or establish precise prompt onset.
 
 **Benchmark labelling only.** Use fresh, non-persistent CLI sessions with tools disabled. Claude labels Claude excerpts and Codex labels Codex excerpts. By default, pass only the preceding user request and final reply as data, removing embedded status calls, self-reports and predictions. Skip external labelling if the required isolation or blinding cannot be guaranteed. Never upload screen snapshots, full recordings or the corpus. Return waiting, ready or uncertain. Cache labels locally by sample, rubric and labeller version. Fall back to available self-reports when the CLI is unavailable. Report model and self-report agreement separately as proxies. Neither is human-verified truth. No routine manual labelling. Account for benchmark tokens separately from runtime detection and remaining MCP costs.
 
@@ -103,16 +100,16 @@ Report each CLI separately for working, explicit waiting, conversational waiting
 
 Use **eligible**, **below threshold** or **insufficient evidence**. Show every measured miss by local case ID. An unmeasurable metric, absent class, unreliable timing or inadequate sample cannot pass. Minimum evidence per capability, especially rare failures, remains open for promotion review. Until established, report provisional scores and mark otherwise passing rows insufficient. The report never changes runtime behavior.
 
-Promotion requires a separate reviewed, reversible code change. Map working to `active`, both wait types to `waiting`, and ready and failed to their namesakes. Idle before a first turn is neutral. Unknown withdraws the candidate and returns control to the existing fallback. Keep the detector primary only for promoted capabilities. Preserve self-report authority for unpromoted semantic decisions. Use a fresh same-turn self-report as fallback when promoted evidence is unavailable. Without one, retain the existing fallback chain. For example, a promoted working reader can show a running turn while MCP still decides between conversational waiting and ready. A promoted ready decision cannot clear an unresolved wait. Preserve workflow suppression, lifecycle failure, task metadata and resume registration. Keep existing behavior for unsupported agents. If deterministic intent rules plateau, retain selective self-reporting.
+Promotion requires a separate reviewed, reversible code change. Map working to `active`, both wait types to `waiting`, and ready and failed to their namesakes. Idle before a first turn is neutral. Unknown withdraws the candidate and returns control to the existing fallback. Keep the detector primary only for promoted capabilities. Preserve self-report authority for unpromoted semantic decisions. Use a fresh same-turn self-report as fallback when promoted evidence is unavailable. Without one, retain the existing fallback chain. For example, a promoted working reader can show a running turn while MCP still decides between conversational waiting and ready. A promoted ready decision cannot clear an unresolved wait. Preserve workflow suppression, lifecycle failure, task metadata and resume registration. Keep existing behavior for unsupported agents. Conversational waiting and readiness remain unpromoted.
 
 ## Decision log
 
 | Decision | Alternatives considered | Choice and reason |
 | --- | --- | --- |
 | Scope | Merge after removing recordings, or extract by file | Extract two readers. Deleting data alone leaves 59,744 additions and the branch history. |
-| Waiting | Explicit dialogs only, or include conversational blockers | Include required answers. Optional offers stay ready to avoid false alerts. |
+| Waiting | Explicit dialogs only, or include conversational blockers | Detect explicit dialogs. Keep conversational decisions with agent reports. |
 | Evidence | Screen alone, screen plus transcript, or self-report alone | A matched final reply preserves text that scrolled away. The screen shows transient dialogs. |
-| Classification | Rules or an additional local model | Rules only. A model layer is disproportionate to this feature. |
+| Classification | Rules or an additional local model | On 30 December, archive the rules and quotation parser. Keep conversational classification out of this extraction. A fast model is a possible later experiment and needs a separate decision. |
 | Labels | Self-report alone, owner review, or a blinded CLI sample | Same-provider sampling with self-report fallback avoids owner labelling and cross-provider disclosure. |
 | Capture | Full recording, verdicts only, or selective snapshots plus verdicts | Selective opt-in capture gives diagnostic evidence with bounded storage. |
 | Rollout | Time agreement or per-state metrics, whole CLI or individual capabilities, automatic or manual | Review precision, recall and delay per capability. A weak conversational reader need not block a reliable prompt reader. |
@@ -124,7 +121,7 @@ Promotion requires a separate reviewed, reversible code change. Map working to `
 1. The extraction starts without the PR history. The verified local recordings remain replayable. The tracked diff contains only selected fixtures, source, tests and supporting documentation.
 2. Both readers pass positive and negative screen cases with the same timing code in replay and live evaluation. Opening a menu, scrolling past a quoted prompt or returning to shell cannot leave a false wait.
 3. Two same-provider terminals in one directory never exchange evidence. Missing registration, stale resume data, delayed replies and old timers cannot overwrite current state.
-4. Tests distinguish required decisions from optional offers, including long replies, quoted questions and ambiguous text. Runtime makes no model calls.
+4. A completed transcript cannot infer readiness or a conversational wait. A verified API error still yields failure. Runtime makes no model calls.
 5. With shadow evaluation on or off, identical live inputs produce identical user-visible reporting. A suppressed workflow stays suppressed. Capture is opt-in, bounded and absent from packaged builds.
 6. Replaying identical local inputs with cached labels yields the same scores. Results separate label sources, both wait types, CLIs, misses, unknowns and timing gaps. No private examples or service logins are required in CI.
 7. Scores exactly at 99% or p95 exactly two seconds fail their respective thresholds. Missing evidence never qualifies. No benchmark run or application restart changes reporting authority.
@@ -134,7 +131,7 @@ Promotion requires a separate reviewed, reversible code change. Map working to `
 
 - Write failing cases before each behavior change. Place new tests under the owning domain in `tests/unit/`. Use short, disposable test roots and isolate the process home for filesystem tests. Avoid running the original notifier installer tests against real settings.
 - Run targeted Vitest suites for the readers, transcript matching, scoring and existing terminal/workspace attention. Run `pnpm lint`, `pnpm format` and `pnpm typecheck` against the extracted branch.
-- Extend `tests/e2e/session-attention.spec.ts` or an adjacent feature spec with fake Claude and Codex terminals. Exercise approval → working → ready, two terminals, workspace switching, workflow suppression, restart and shell exit. Check the running app before claiming a user-visible change.
+- Extend `tests/e2e/session-attention.spec.ts` or an adjacent feature spec with fake Claude and Codex terminals. Exercise approval → working → unclassified completion, self-reported readiness, two terminals, workspace switching, workflow suppression, restart and shell exit. Check the running app before claiming a user-visible change.
 - Replay the preserved corpus locally and run the separate historical evaluation. Compare default and opt-in development runs. Inspect retention, packaged capture rejection, no changes to live attention and the report for missing labels or insufficient evidence. Record source revision, configuration, CLI versions and counts alongside results.
 
 ## Left to the builder

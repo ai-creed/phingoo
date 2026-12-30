@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // E2E fixture: stands in for Claude Code or Codex by drawing recorded screens.
 //
-//   node fake-agent-tui.mjs <claude|codex> [--conversation=<id> --reply=<ask|done>] <screen>...
+//   node fake-agent-tui.mjs <claude|codex> [--conversation=<id> --reply=<ask|done|error>] <screen>...
 //
 // Draws the first screen, moves to the next on each Enter, and leaves to the
 // shell on the Enter after the last one, or on Ctrl-C. With a conversation id it
@@ -14,6 +14,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const REPLIES = {
+	error: "API Error",
 	ask: "Which database should I use, Postgres or SQLite?",
 	done: "Fixed the bug. All tests pass.",
 };
@@ -81,13 +82,17 @@ function claudeTranscript(id) {
 			);
 		},
 		end(text) {
-			write("assistant", {
-				id: `msg_${randomUUID()}`,
-				type: "message",
-				role: "assistant",
-				content: [{ type: "text", text }],
-				stop_reason: "end_turn",
-			});
+			write(
+				"assistant",
+				{
+					id: `msg_${randomUUID()}`,
+					type: "message",
+					role: "assistant",
+					content: [{ type: "text", text }],
+					stop_reason: "end_turn",
+				},
+				options.reply === "error" ? { isApiErrorMessage: true } : undefined,
+			);
 		},
 	};
 }
