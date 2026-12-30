@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.3.0] – 2026-12-30
+
+Open **Insights → Runs** to see which Whisper auto-runs need you, whose turn it is and which runs have nobody watching.
+
+### Added
+
+- **Auto-runs board.** Runs that need attention come first. Expand a run to see its phase, history and individual turns. The board reads live status from Whisper and requires a version newer than 0.24.0.
+- **Terminal preview and navigation.** Peek at terminal output without sending input. When a linked session is available, use **Go to** to open it. A marked worktree in the sidebar opens its run when it has no terminal.
+
+### Fixed
+
+- Saving a review comment could carry its old text into the next edit.
+
+### For developers
+
+- [Evaluate attention detection locally](docs/shared/attention-evaluation.md) for Claude Code and Codex using terminal screens, transcripts and replay tools. Capture is opt-in and limited to development builds. The detector leaves sidebar status and notifications unchanged. Agents still report when a reply needs an answer or a task is ready.
+
 ## [2.2.0] – 2026-12-22
 
 Review and file viewing now open beside the terminal instead of covering it, so you can read a file or walk a change while the agent's output stays in view.
