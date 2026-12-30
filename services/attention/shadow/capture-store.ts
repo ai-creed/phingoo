@@ -229,7 +229,6 @@ export async function removeExpiredCaptures(
 	d: { now?: () => number; fs?: CaptureFs } = {},
 ): Promise<void> {
 	try {
-		if (o.isPackaged) return;
 		const dir = captureFolder(o);
 		if (isInsideGitWorktree(dir)) return;
 		const fs = d.fs ?? nodeFs;

@@ -13,7 +13,7 @@ function resolve(env: Record<string, string>, isPackaged = false) {
 }
 
 describe("resolveAttentionEvalConfig", () => {
-	it("is off by default and always off when packaged", () => {
+	it("is off by default and ignores environment opt-in when packaged", () => {
 		expect(resolve({}, false)).toBeUndefined();
 		expect(resolve({ PHINGOO_ATTENTION_EVAL: "0" }, false)).toBeUndefined();
 		expect(resolve({ PHINGOO_ATTENTION_EVAL: "true" })).toBeUndefined();
@@ -27,6 +27,33 @@ describe("resolveAttentionEvalConfig", () => {
 			),
 		).toBeUndefined();
 		expect(resolve({ PHINGOO_ATTENTION_EVAL: "1" }, false)).toEqual({
+			dir: DEFAULT,
+			maxBytes: 200 * MIB,
+			retentionDays: 7,
+		});
+	});
+
+	it("requires explicit consent and fixes the packaged location and cap", () => {
+		const options = {
+			isPackaged: true,
+			defaultDir: DEFAULT,
+			env: {
+				PHINGOO_ATTENTION_EVAL: "1",
+				PHINGOO_ATTENTION_EVAL_DIR: "/somewhere/else",
+				PHINGOO_ATTENTION_EVAL_MAX_MB: "999",
+			},
+		};
+		expect(
+			resolveAttentionEvalConfig({ ...options, enabled: false }),
+		).toBeUndefined();
+		expect(
+			resolveAttentionEvalConfig({
+				...options,
+				isPackaged: false,
+				enabled: false,
+			}),
+		).toBeUndefined();
+		expect(resolveAttentionEvalConfig({ ...options, enabled: true })).toEqual({
 			dir: DEFAULT,
 			maxBytes: 200 * MIB,
 			retentionDays: 7,

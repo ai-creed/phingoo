@@ -1526,10 +1526,15 @@ describe("removeExpiredCaptures", () => {
 		expect(existsSync(join(other, OLD))).toBe(true);
 	});
 
-	it("does nothing in a packaged build", async () => {
+	it("expires previous captures only in the app folder when packaged and off", async () => {
 		const dir = leftovers();
-		await sweep(dir, { isPackaged: true });
-		expect(existsSync(join(dir, OLD))).toBe(true);
+		const other = leftovers();
+		await sweep(dir, {
+			isPackaged: true,
+			env: { PHINGOO_ATTENTION_EVAL_DIR: other },
+		});
+		expect(existsSync(join(dir, OLD))).toBe(false);
+		expect(existsSync(join(other, OLD))).toBe(true);
 	});
 
 	it("does nothing in a folder inside Git", async () => {

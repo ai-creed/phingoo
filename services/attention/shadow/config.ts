@@ -18,18 +18,22 @@ export type CaptureFolderOptions = {
 	defaultDir: string;
 };
 
-/** The folder a development build would capture into, whether or not it does. */
+/** Packaged builds must never write to or clean up a folder selected by the environment. */
 export function captureFolder(o: CaptureFolderOptions): string {
+	if (o.isPackaged) return resolve(o.defaultDir);
 	return resolve(readEnv("ATTENTION_EVAL_DIR", o.env) || o.defaultDir);
 }
 
 /** `undefined` means nothing is captured. */
 export function resolveAttentionEvalConfig(
-	o: CaptureFolderOptions & { warn?: (message: string) => void },
+	o: CaptureFolderOptions & {
+		enabled?: boolean;
+		warn?: (message: string) => void;
+	},
 ): AttentionEvalConfig | undefined {
-	if (o.isPackaged || readEnv("ATTENTION_EVAL", o.env) !== "1") {
-		return undefined;
-	}
+	const enabled =
+		o.enabled ?? (!o.isPackaged && readEnv("ATTENTION_EVAL", o.env) === "1");
+	if (!enabled) return undefined;
 	const dir = captureFolder(o);
 	if (isInsideGitWorktree(dir)) {
 		(o.warn ?? console.warn)(
@@ -37,7 +41,9 @@ export function resolveAttentionEvalConfig(
 		);
 		return undefined;
 	}
-	const mb = Number(readEnv("ATTENTION_EVAL_MAX_MB", o.env));
+	const mb = o.isPackaged
+		? DEFAULT_MAX_MB
+		: Number(readEnv("ATTENTION_EVAL_MAX_MB", o.env));
 	const maxMb = Number.isFinite(mb) && mb > 0 ? mb : DEFAULT_MAX_MB;
 	return {
 		dir,

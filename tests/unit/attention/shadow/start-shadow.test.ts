@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaptureStore } from "../../../../services/attention/shadow/capture-store";
 import {
+	AttentionEvaluation,
 	disposeOnQuit,
 	noteRegistrations,
 	reportObserver,
@@ -124,6 +125,38 @@ describe("startAttentionShadow", () => {
 			},
 		);
 		expect(() => start(env)).not.toThrow();
+	});
+});
+
+describe("AttentionEvaluation", () => {
+	it("starts only by permission in a packaged app and can immediately reopen the store", async () => {
+		const home = mkdtempSync(join(tmpdir(), "ev-"));
+		const defaultDir = join(home, "attention-eval");
+		const evaluation = new AttentionEvaluation({
+			env: ON,
+			isPackaged: true,
+			home,
+			defaultDir,
+		});
+		stops.push(() => evaluation.dispose());
+		await evaluation.setEnabled(undefined);
+		expect(evaluation.current).toBeUndefined();
+		expect(existsSync(defaultDir)).toBe(false);
+		await evaluation.setEnabled(true);
+		const first = evaluation.current;
+		expect(first).toBeDefined();
+		expect(existsSync(join(defaultDir, "writer.lock"))).toBe(true);
+		await evaluation.setEnabled(false);
+		expect(evaluation.current).toBeUndefined();
+		await evaluation.setEnabled(true);
+		expect(evaluation.current).toBeDefined();
+		expect(evaluation.current).not.toBe(first);
+		// An opt-out wins even if reopening is waiting for an earlier writer.
+		const stopping = evaluation.setEnabled(false);
+		const reopening = evaluation.setEnabled(true);
+		await evaluation.setEnabled(false);
+		await Promise.all([stopping, reopening]);
+		expect(evaluation.current).toBeUndefined();
 	});
 });
 

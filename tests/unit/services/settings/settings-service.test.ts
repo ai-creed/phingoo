@@ -22,6 +22,23 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("SettingsService.readState", () => {
+	it("preserves explicit evaluation consent across restarts and unrelated writes", async () => {
+		writeFileSync(settingsPath, JSON.stringify({ version: 1, theme: "dark" }));
+		const service = new SettingsService(settingsPath, legacyPath);
+		expect(service.readStateSync().settings.attentionEvaluation).toBeFalsy();
+		await service.writeState({ attentionEvaluation: true });
+		await service.writeState({ terminalFontSize: 14 });
+		const reopened = new SettingsService(settingsPath, legacyPath);
+		expect(reopened.readStateSync().settings).toMatchObject({
+			attentionEvaluation: true,
+			theme: "dark",
+		});
+		await reopened.writeState({ attentionEvaluation: false });
+		expect(
+			new SettingsService(settingsPath, legacyPath).readStateSync().settings
+				.attentionEvaluation,
+		).toBe(false);
+	});
 	it("missing file → defaults, firstRun: true, file created", async () => {
 		const svc = new SettingsService(settingsPath, legacyPath);
 		const { settings, firstRun } = await svc.readState();

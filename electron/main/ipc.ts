@@ -147,6 +147,16 @@ type _AttentionEventMirrorInSync = [DiagnosticsAttentionLogEvent] extends [
 const _attentionEventMirrorInSync: _AttentionEventMirrorInSync = true;
 void _attentionEventMirrorInSync;
 
+type TerminalShadow = Pick<
+	AttentionShadowService,
+	| "attachTerminals"
+	| "noteTerminalCreated"
+	| "noteActivity"
+	| "noteTerminalExit"
+	| "noteAgent"
+	| "noteInput"
+>;
+
 // ---------------------------------------------------------------------------
 // registerIpcHandlers
 //
@@ -226,16 +236,10 @@ export function registerIpcHandlers(
 			import("../../services/plugins/binary-resolver.js").ResolvedBinary | null
 		>;
 		ptyInspect?: PtyInspectService;
-		/** Watches the terminals in an opted-in development run; else absent. */
-		attentionShadow?: Pick<
-			AttentionShadowService,
-			| "attachTerminals"
-			| "noteTerminalCreated"
-			| "noteActivity"
-			| "noteTerminalExit"
-			| "noteAgent"
-			| "noteInput"
-		>;
+		attentionShadow?: {
+			current: TerminalShadow | undefined;
+			setEnabled(enabled: boolean): Promise<void>;
+		};
 	},
 ): {
 	dispose: () => void;
@@ -291,12 +295,10 @@ export function registerIpcHandlers(
 	};
 
 	/** The shadow only watches, so no failure of it may change what follows. */
-	const tellShadow = (
-		tell: (shadow: NonNullable<typeof attentionShadow>) => void,
-	) => {
-		if (!attentionShadow) return;
+	const tellShadow = (tell: (shadow: TerminalShadow) => void) => {
+		if (!attentionShadow?.current) return;
 		try {
-			tell(attentionShadow);
+			tell(attentionShadow.current);
 		} catch {
 			// Not logged: an error may quote a screen.
 		}
@@ -716,6 +718,29 @@ export function registerIpcHandlers(
 	ipcMain.handle("settings:write", async (_event, raw: unknown) => {
 		const { patch } = WriteSettingsSchema.parse(raw);
 		const merged = await settingsService.writeState(patch);
+		if (attentionShadow && patch.attentionEvaluation !== undefined) {
+			const enabled = merged.attentionEvaluation === true;
+			await attentionShadow.setEnabled(enabled);
+			if (enabled && !attentionShadow.current) {
+				await settingsService.writeState({ attentionEvaluation: false });
+			}
+			tellShadow((shadow) => {
+				shadow.attachTerminals(terminalService);
+				for (const session of terminalService.listSessions()) {
+					if (session.status !== "running") continue;
+					const { id, worktreeId } = session;
+					shadow.noteTerminalCreated(id);
+					const provider = ptyInspect?.catalog.providerForTerminal(id);
+					if (provider)
+						shadow.noteAgent({
+							terminalSessionId: id,
+							worktreeId,
+							provider,
+							agentDetected: true,
+						});
+				}
+			});
+		}
 		// The Settings dialog's Usage group writes enabled / includeUntracked /
 		// chipRange through this single funnel rather than the usage:* IPC
 		// handlers, so without live-applying here the running UsageHost worker

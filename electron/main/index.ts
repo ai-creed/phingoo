@@ -134,7 +134,7 @@ import {
 	disposeOnQuit,
 	noteRegistrations,
 	reportObserver,
-	startAttentionShadow,
+	AttentionEvaluation,
 } from "../../services/attention/shadow/start-shadow.js";
 import { PRODUCT_NAME } from "../../shared/constants/brand.js";
 import {
@@ -218,9 +218,7 @@ app.whenReady().then(async () => {
 			: agentAttentionEnv === "sampled" || agentAttentionEnv === "1"
 				? "sampled"
 				: "off";
-	// Development comparison of a candidate attention detector, opted into with
-	// PHINGOO_ATTENTION_EVAL=1. It only watches.
-	const attentionShadow = startAttentionShadow({
+	const attentionShadow = new AttentionEvaluation({
 		env: process.env,
 		isPackaged: app.isPackaged,
 		defaultDir: join(app.getPath("userData"), "attention-eval"),
@@ -305,7 +303,17 @@ app.whenReady().then(async () => {
 	// any later async settings:read always sees firstRun: false.
 	ipcMain.on("settings:readSync", (event) => {
 		try {
-			event.returnValue = settingsService.readStateSync();
+			const initial = settingsService.readStateSync();
+			// Show a development environment opt-in without saving it as consent.
+			event.returnValue =
+				!app.isPackaged &&
+				initial.settings.attentionEvaluation === undefined &&
+				attentionShadow.current
+					? {
+							...initial,
+							settings: { ...initial.settings, attentionEvaluation: true },
+						}
+					: initial;
 		} catch {
 			event.returnValue = null;
 		}
@@ -327,6 +335,9 @@ app.whenReady().then(async () => {
 	const usageSettings = await createUsageSettingsBridge(
 		settingsService,
 		broadcastSettingsChanged,
+	);
+	await attentionShadow.setEnabled(
+		settingsService.lastSaved().attentionEvaluation,
 	);
 	const usageHost = new UsageHost({
 		userDataDir: app.getPath("userData"),

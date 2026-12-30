@@ -22,7 +22,14 @@ other agents, plain shells, and token savings from dropping self-reports.
 
 ## Live capture
 
-Capture is off unless a development build is started with it:
+Capture is off by default. In **Settings → Experimental**, turn on **Attention detection evaluation** to start
+watching open and new terminals. The choice is saved across restarts. Turning it off stops capture immediately.
+Evaluation stays local and leaves live status and notifications unchanged.
+
+Screen snapshots can include sensitive text. Packaged builds keep up to 200 MiB in the app's
+`attention-eval` folder and expire recordings after seven days. They ignore all environment overrides.
+
+In development, you can also enable capture at launch if you haven't saved a preference:
 
 ```sh
 PHINGOO_ATTENTION_EVAL=1 pnpm dev
@@ -34,7 +41,7 @@ PHINGOO_ATTENTION_EVAL=1 pnpm dev
 | `PHINGOO_ATTENTION_EVAL_DIR` | `<userData>/attention-eval` | The capture folder. |
 | `PHINGOO_ATTENTION_EVAL_MAX_MB` | `200` | Size cap in MiB. Zero, negative or not a number means the default. |
 
-Packaged builds ignore all three. The legacy `AI14ALL_` names are still read when the `PHINGOO_` name is unset. On
+The legacy `AI14ALL_` names are still read when the `PHINGOO_` name is unset. On
 macOS the default folder is `~/Library/Application Support/Phingoo/attention-eval`.
 
 Only one app instance writes to a folder at a time. A second one runs without capture and logs one warning:
@@ -68,10 +75,10 @@ name. That holds for a file put in place of the one being written too: it stays,
 
 - **Cap.** The oldest files are removed to stay under the cap. Only files named `events-*` count towards it. One that
   the store did not write is never removed; if such files exceed the cap on their own, nothing is written.
-- **Expiry.** Files expire 7 days after their UTC date, checked at start and hourly. A development build started
-  *without* capture also removes expired files at start. A custom folder is cleared only while
+- **Expiry.** Files expire 7 days after their UTC date, checked at start and hourly. Starting the app with capture off
+  also removes expired files. A custom folder is cleared only while
   `PHINGOO_ATTENTION_EVAL_DIR` names it.
-- **Turning it off.** Quit and start again without `PHINGOO_ATTENTION_EVAL`. Nothing new is written.
+- **Turning it off.** Clear the checkbox. Saved recordings remain until they expire or you delete them.
 - **Deleting it now.** Quit the app, then remove the folder, for example
   `rm -r ~/Library/Application\ Support/Phingoo/attention-eval`.
 - Records still queued when the app quits are lost.

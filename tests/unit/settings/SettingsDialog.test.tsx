@@ -27,6 +27,39 @@ beforeEach(() => {
 });
 
 describe("SettingsDialog", () => {
+	it("keeps evaluation opt-in and warns about sensitive captures", async () => {
+		render(
+			<SettingsProvider>
+				<SettingsDialog open onOpenChange={() => {}} />
+			</SettingsProvider>,
+		);
+		expect(screen.getByRole("heading", { name: "Experimental" })).toBeVisible();
+		const toggle = screen.getByRole("checkbox", {
+			name: "Attention detection evaluation",
+		});
+		expect(toggle).not.toBeChecked();
+		expect(toggle).toHaveAccessibleDescription(/sensitive.*200 MiB.*7 days/i);
+		await userEvent.click(toggle);
+		expect(window.phingoo.settings.write).toHaveBeenCalledWith({
+			attentionEvaluation: true,
+		});
+	});
+
+	it("shows a failed save and keeps the saved evaluation choice", async () => {
+		vi.mocked(window.phingoo.settings.write).mockRejectedValueOnce(
+			new Error("disk full"),
+		);
+		render(
+			<SettingsProvider>
+				<SettingsDialog open onOpenChange={() => {}} />
+			</SettingsProvider>,
+		);
+		const toggle = screen.getByLabelText("Attention detection evaluation");
+		await userEvent.click(toggle);
+		expect(await screen.findByRole("alert")).toHaveTextContent(/could not/i);
+		expect(toggle).not.toBeChecked();
+	});
+
 	it("shows the Phone Bridge (preview) section after Usage", () => {
 		render(
 			<SettingsProvider>

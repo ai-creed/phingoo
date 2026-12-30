@@ -39,7 +39,7 @@ import { WORKING } from "../attention/tracker-harness.js";
 
 type Shadow = NonNullable<
 	Parameters<typeof registerIpcHandlers>[1]["attentionShadow"]
->;
+>["current"];
 
 const ROOT = mkdtempSync(join(tmpdir(), "ips-"));
 const LINE = "claude --resume 11111111-1111-4111-8111-111111111111\r";
@@ -104,7 +104,7 @@ function register(
 			getCortexEnabled: () => false,
 			resolveCortexBinary: async () => null,
 			ptyInspect,
-			attentionShadow: shadow,
+			attentionShadow: { current: shadow, setEnabled: vi.fn() },
 		},
 	);
 	const invoke = async (channel: string, payload: unknown) =>

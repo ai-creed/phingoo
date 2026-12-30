@@ -1,4 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import { useState } from "react";
 import type React from "react";
 import { useSettings } from "../../../app/hooks/use-settings";
 import type {
@@ -43,6 +44,64 @@ const CHIP_RANGE_OPTIONS: { value: "week" | "month"; label: string }[] = [
 	{ value: "week", label: "week" },
 	{ value: "month", label: "month" },
 ];
+
+function ExperimentalSettings() {
+	const { settings } = useSettings();
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState("");
+
+	async function toggle(enabled: boolean) {
+		setSaving(true);
+		setError("");
+		try {
+			// Show only confirmed consent. The generic update keeps failed writes visible.
+			const saved = await window.phingoo.settings.write({
+				attentionEvaluation: enabled,
+			});
+			if (enabled && !saved.attentionEvaluation) {
+				setError(
+					"Could not start capture. Check that the capture folder is writable and not in use.",
+				);
+			}
+		} catch {
+			setError("Could not save this setting. Try again.");
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	return (
+		<section className="settings-dialog__section">
+			<h3 className="settings-dialog__section-title">Experimental</h3>
+			<div className="settings-dialog__row">
+				<label className="settings-dialog__checkbox-label">
+					<input
+						type="checkbox"
+						checked={
+							settings.attentionEvaluation ??
+							window.phingoo?.settings?.initial?.attentionEvaluation ??
+							false
+						}
+						aria-describedby="attention-evaluation-help"
+						disabled={saving}
+						onChange={(e) => void toggle(e.target.checked)}
+					/>
+					Attention detection evaluation
+				</label>
+			</div>
+			<p id="attention-evaluation-help" className="settings-dialog__help">
+				Compare detected Claude Code and Codex activity with agent reports.
+				Alerts stay unchanged. Terminal snapshots may contain sensitive text.
+				Phingoo keeps up to 200 MiB locally for 7 days.
+			</p>
+			{error && (
+				<p className="settings-dialog__error" role="alert">
+					{error}
+				</p>
+			)}
+		</section>
+	);
+}
 
 /**
  * Settings dialog: Appearance / Startup / Agents / Usage groups, each backed
@@ -282,6 +341,7 @@ export function SettingsDialog({
 					</section>
 
 					<PhoneBridgeSettingsSection />
+					<ExperimentalSettings />
 
 					<Dialog.Close asChild>
 						<button type="button" className="settings-dialog__close">

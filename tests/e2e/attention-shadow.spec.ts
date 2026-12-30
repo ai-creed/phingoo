@@ -114,6 +114,51 @@ async function expectCompletedReply(sandbox: Sandbox, id: string) {
 		});
 }
 
+test("Settings starts evaluation on a live terminal, remembers it and stops capture immediately", async () => {
+	const { repo, sandbox } = setUp({ shadow: false });
+	async function settings() {
+		await page.getByRole("button", { name: "Settings", exact: true }).click();
+		return page
+			.getByTestId("settings-dialog")
+			.getByLabel("Attention detection evaluation");
+	}
+	await launch(sandbox, repo);
+	const id = await loadRepo(page, repo.repoPath);
+	await markAgent(page, id, "claude");
+	await startFake(page, sandbox, id, {
+		provider: "claude",
+		screens: [claude.waiting],
+	});
+	expect(existsSync(sandbox.captureDir)).toBe(false);
+	const toggle = await settings();
+	await expect(toggle).not.toBeChecked();
+	await toggle.click();
+	await expect(toggle).toBeChecked();
+	await expect(toggle).toBeEnabled();
+	await candidateBecomes(sandbox, id, "explicit-waiting");
+	await close();
+
+	await launch(sandbox, repo);
+	const next = await shellReady(page, id);
+	await markAgent(page, next, "claude");
+	await startFake(page, sandbox, next, {
+		provider: "claude",
+		screens: [claude.working, claude.waiting],
+	});
+	await candidateBecomes(sandbox, next, "working");
+	const saved = await settings();
+	await expect(saved).toBeChecked();
+	await saved.click();
+	await expect(saved).not.toBeChecked();
+	await expect(saved).toBeEnabled();
+	await page.keyboard.press("Escape");
+	const before = captures(sandbox);
+	await advance(page, sandbox, next, claude.waiting);
+	await reportStatus(sandbox, repo.repoPath, "ready", "After opt-out");
+	await close();
+	expect(captures(sandbox)).toEqual(before);
+});
+
 test("Claude and Codex detect approval and work and leave reply intent unknown", async () => {
 	const { repo, sandbox } = setUp({ shadow: true });
 	await launch(sandbox, repo);

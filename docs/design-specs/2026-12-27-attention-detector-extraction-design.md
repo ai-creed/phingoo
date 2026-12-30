@@ -25,7 +25,7 @@ Phingoo currently matches raw terminal chunks and accepts agent reports through 
 | --- | --- | --- |
 | 1. Screen readers | Two pure readers, screen stabilization, small fixtures and local replay | Existing reporting stays in charge. |
 | 2. Transcript evidence | Session-bound transcript readers and historical label evaluation | Offline evaluation only. |
-| 3. Shadow evaluation | Run the candidates alongside existing reporting in an opt-in development build | Existing reporting alone drives visible state and alerts. |
+| 3. Shadow evaluation | Run the candidates alongside existing reporting after explicit opt-in under Settings → Experimental | Existing reporting alone drives visible state and alerts. |
 | 4. Selective promotion | Separate reviewed change for each qualifying CLI and capability or explicitly listed group | Only promoted decisions change authority. |
 
 Stages 1–3 deliver an evaluation even if nothing qualifies. Approval of this design does not promote any capability.
@@ -83,7 +83,7 @@ Keep existing MCP, regex, workflow and lifecycle authority during evaluation. Ca
 
 **Benchmark labelling only.** Use fresh, non-persistent CLI sessions with tools disabled. Claude labels Claude excerpts and Codex labels Codex excerpts. By default, pass only the preceding user request and final reply as data, removing embedded status calls, self-reports and predictions. Skip external labelling if the required isolation or blinding cannot be guaranteed. Never upload screen snapshots, full recordings or the corpus. Return waiting, ready or uncertain. Cache labels locally by sample, rubric and labeller version. Fall back to available self-reports when the CLI is unavailable. Report model and self-report agreement separately as proxies. Neither is human-verified truth. No routine manual labelling. Account for benchmark tokens separately from runtime detection and remaining MCP costs.
 
-**Live evidence.** Require explicit opt-in in development. Record timestamped candidate changes and self-reports, plus selective screen snapshots at transitions, disagreements and occasional random intervals. Store outside Git with a configurable space cap and automatic expiry. Capture failure must never block terminal I/O. Disabling capture stops new writes. Leave packaged-build raw-capture restrictions intact. Never put screen or transcript text in ordinary diagnostics. Treat missing frames, timing gaps and uncertain labels as limitations in the report.
+**Live evidence.** Default to off. Allow explicit opt-in in Settings in development and packaged builds. Record timestamped candidate changes and self-reports, plus selective screen snapshots at transitions, disagreements and occasional random intervals. Store outside Git with a configurable space cap and automatic expiry. Capture failure must never block terminal I/O. Disabling capture stops new writes. Packaged builds ignore environment overrides and keep up to 200 MiB of evaluation data locally for seven days. Raw PTY capture stays disabled in packaged builds. Never put screen or transcript text in ordinary diagnostics. Treat missing frames, timing gaps and uncertain labels as limitations in the report.
 
 ### 4. Decide promotion manually
 
@@ -122,7 +122,7 @@ Promotion requires a separate reviewed, reversible code change. Map working to `
 2. Both readers pass positive and negative screen cases with the same timing code in replay and live evaluation. Opening a menu, scrolling past a quoted prompt or returning to shell cannot leave a false wait.
 3. Two same-provider terminals in one directory never exchange evidence. Missing registration, stale resume data, delayed replies and old timers cannot overwrite current state.
 4. A completed transcript cannot infer readiness or a conversational wait. A verified API error still yields failure. Runtime makes no model calls.
-5. With shadow evaluation on or off, identical live inputs produce identical user-visible reporting. A suppressed workflow stays suppressed. Capture is opt-in, bounded and absent from packaged builds.
+5. With shadow evaluation on or off, identical live inputs produce identical user-visible reporting. A suppressed workflow stays suppressed. Capture is opt-in and bounded. Packaged builds require the saved preference.
 6. Replaying identical local inputs with cached labels yields the same scores. Results separate label sources, both wait types, CLIs, misses, unknowns and timing gaps. No private examples or service logins are required in CI.
 7. Scores exactly at 99% or p95 exactly two seconds fail their respective thresholds. Missing evidence never qualifies. No benchmark run or application restart changes reporting authority.
 8. Any later promotion demonstrates the selected capability, fallback on unknown evidence, coexistence with unpromoted capabilities and rollback. Other CLI and workflow behavior remains unchanged.
@@ -132,7 +132,7 @@ Promotion requires a separate reviewed, reversible code change. Map working to `
 - Write failing cases before each behavior change. Place new tests under the owning domain in `tests/unit/`. Use short, disposable test roots and isolate the process home for filesystem tests. Avoid running the original notifier installer tests against real settings.
 - Run targeted Vitest suites for the readers, transcript matching, scoring and existing terminal/workspace attention. Run `pnpm lint`, `pnpm format` and `pnpm typecheck` against the extracted branch.
 - Extend `tests/e2e/session-attention.spec.ts` or an adjacent feature spec with fake Claude and Codex terminals. Exercise approval → working → unclassified completion, self-reported readiness, two terminals, workspace switching, workflow suppression, restart and shell exit. Check the running app before claiming a user-visible change.
-- Replay the preserved corpus locally and run the separate historical evaluation. Compare default and opt-in development runs. Inspect retention, packaged capture rejection, no changes to live attention and the report for missing labels or insufficient evidence. Record source revision, configuration, CLI versions and counts alongside results.
+- Replay the preserved corpus locally and run the separate historical evaluation. Compare default and opt-in runs. Inspect retention, packaged rejection of environment overrides, no changes to live attention and the report for missing labels or insufficient evidence. Record source revision, configuration, CLI versions and counts alongside results.
 
 ## Left to the builder
 

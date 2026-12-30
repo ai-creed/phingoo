@@ -111,7 +111,8 @@ function saysTheSame(a: AgentNotice | null, b: AgentNotice): boolean {
  * reads the terminals, and nothing it concludes reaches the app.
  */
 export class AttentionShadowService {
-	private readonly store: Pick<CaptureStore, "append" | "stop">;
+	private readonly store: Pick<CaptureStore, "append" | "stop"> &
+		Partial<Pick<CaptureStore, "flush">>;
 	private readonly context: ShadowContext;
 	private readonly terminals = new Map<string, Terminal>();
 	/** The time of each worktree's last report of each state. */
@@ -122,7 +123,7 @@ export class AttentionShadowService {
 	private disposed = false;
 
 	constructor(d: {
-		store: Pick<CaptureStore, "append" | "stop">;
+		store: AttentionShadowService["store"];
 		home: string;
 		clock?: AttentionClock;
 		random?: () => number;
@@ -289,7 +290,7 @@ export class AttentionShadowService {
 		});
 	}
 
-	dispose(): void {
+	dispose(): Promise<void> | undefined {
 		this.safely(() => {
 			if (this.disposed) return;
 			this.disposed = true;
@@ -300,6 +301,8 @@ export class AttentionShadowService {
 			this.terminals.clear();
 			this.store.stop();
 		});
+		// A write already in flight owns the folder lock until it finishes.
+		return this.store.flush?.();
 	}
 
 	/** Nothing this service meets may reach the code that called it. */

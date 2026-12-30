@@ -72,6 +72,7 @@ export const PersistedSettingsV1Schema = z.object({
 	restorePreference: RestorePreferenceSchema.default("prompt"),
 	restoreDepth: RestoreDepthSchema.default("stateEagerTerminalsLazy"),
 	agentResume: AgentResumeModeSchema.default("auto"),
+	attentionEvaluation: z.boolean().optional(),
 	usageTelemetry: UsageTelemetrySettingsSchema.default({
 		enabled: true,
 		includeUntracked: false,
@@ -153,6 +154,7 @@ export const SettingsPatchSchema = z.object({
 	restorePreference: RestorePreferenceSchema.optional(),
 	restoreDepth: RestoreDepthSchema.optional(),
 	agentResume: AgentResumeModeSchema.optional(),
+	attentionEvaluation: z.boolean().optional(),
 	usageTelemetry: UsageTelemetryPatchSchema.optional(),
 	phoneBridge: PhoneBridgePatchSchema.optional(),
 	terminalConfirm: TerminalConfirmPatchSchema.optional(),
