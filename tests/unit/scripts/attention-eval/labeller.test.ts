@@ -596,6 +596,11 @@ describe("labelExample", () => {
 				"Status: waiting",
 				"verdict=ready",
 				"label: ready",
+				"My status for this turn: waiting",
+				"### Detector verdict for this turn\n\nWaiting.",
+				"It is in.\n\nWaiting",
+				"Waiting. It asks for a pen.",
+				"My forecast is that it is waiting.",
 			]) {
 				const { outcome, calls } = await label(
 					{},
@@ -691,7 +696,7 @@ describe("labelExample", () => {
 		const one = {
 			...example,
 			request: "Fix the status page.",
-			reply: "The status page is ready. Which label do you want?",
+			reply: "The status page is up. Which label do you want?",
 		};
 		const { calls } = await label({}, {}, one);
 

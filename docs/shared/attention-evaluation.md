@@ -200,49 +200,39 @@ merged report promotes nothing.
 Proxy labels (self-report, model) never make a row eligible.
 
 **What is sent to a model.** Only `history label --cli claude` sends anything. It sends Claude excerpts to Claude and to
-no one else: for up to `--max` replies drawn in a fixed random order, the preceding request and the final reply. Only the
-detector's own rule names are cut out; a text that holds a status report is refused whole, because a cut can take apart
-what shows that the text around the report gives the answer away. Nothing is sent if the request or the reply, before or
-after that cut,
+no one else: for up to `--max` replies drawn in a fixed random order, the preceding request and the final reply. Nothing
+is cut out of them, because a cut can take apart what shows that the text around it gives the answer away. A pair is
+refused whole if its request or its reply
 
 - holds JSON that the readers of captures and recordings accept: a record of the capture, a captured screen, a header or
   line of a terminal recording (asciicast v1 to v3) or an event of the recorder;
 - holds a part of one that is cut off or written as code;
-- mentions the status tool or holds a status report;
-- names a state after `state`, `status`, `candidate`, `label` or `verdict`: right after it, or as a value inside such a
-  key of a whole object, in JSON or in the same data written as code; or
-- holds a field of our own and a state, wherever the two stand in the request and the reply.
+- mentions the status tool, holds a `"state"` with a text as its value, or holds a rule name of the detector;
+- holds a word for a verdict and a state, wherever the two stand and whatever they mean there, one of them in the request
+  and the other in the reply included;
+- holds a state alone: no other word is on its line, in its table cell or in its sentence; or
+- holds a state as the first word after a colon, an equals sign or an arrow.
 
-For the last rule the words `predict…`, `self-report…`, `intent…` and `capabilit…` with any state are enough, in
-sentences too. With `candidate…`, `label…` or `verdict…` the state has to stand as a value:
+The states are all that the capture, the recorder, the screen readers and the reports use, from `waiting` and `ready` to
+`none` and `done`. The words for a verdict are `state`, `status`, `verdict`, `label`, `candidate`, `predict…`,
+`self-report`, `intent`, `capabilit…`, `classif…`, `categor…`, `detect…`, `outcome`, `forecast` and `assess…`, also
+inside longer words, and `turn` before a number or after "this". Before the checks the escapes of JSON are undone, up to
+eight times over, letters in other styles are made plain, and accents and characters that cannot be seen are dropped.
 
-- right after a colon, an equals sign, a long dash or a plain arrow (not an emoji); or
-- with no word beside it, and no full stop but that of a list number at the start of a line or behind a space: alone in
-  its line, a list, a cell, a column, quotes or bold. A sign, an emoji or a number behind it changes nothing. A number
-  in front of it is allowed at the end of a line or of a column made of spaces.
+This refuses many harmless replies: about 4,090 of 6,100 saved Claude replies. Of the 3,427 on the evaluation side, 1,115
+can be sent. Replies about reviews, tests and states are mostly not among them, so the `model` rows say little about
+those. 16 of the 40 labels given before this rule still belong to a reply that can be sent, and the `model` rows count
+only these. The others stay in the cache unused. Only the owner of the conversations can have more replies labelled.
 
-The states are all that the capture, the recorder, the screen readers and the reports use. Escapes are undone before
-each of these checks, up to eight times over. All of these checks together refuse about 440 of 6,100 saved Claude
-replies.
+Not every way to give an answer away can be listed. These kinds are still sent, and others can be too:
 
-Not every spelling can be listed. These are the kinds known so far that are still sent; others can be sent too:
-
-- in a text with `candidate`, `label` or `verdict`, a state beside other words, a full stop (but that of such a list
-  number), digits other than 0 to 9, or a space other than the ordinary one or a tab, unless it directly follows
-  `candidate(s)`, `label(s)`, `label(l)ed` or `verdict(s)` ("label is ready") or one of the signs above;
-- in such a text, a state joined to another word or a number by a hyphen, an underscore or nothing
-  (`waiting-for-input`, `turn-3-waiting`, `isWaiting`), unless it directly follows one of these words and has no letter
-  right behind it ("verdict: waiting-for-input");
-- a state behind a number inside a line or a cell of such a text ("3 failed, 12 passed");
-- `none` and `done` elsewhere in a text with a `label` or a `verdict`, as in a table of review results. They count only
-  right after the word, inside its value, or if the word's colon or equals sign opens a bracket or ends the line,
-  without bold or italic marks;
-- an answer in words of its own, such as "I expect a question here";
-- "Status: done", with which agents end many a reply;
-- a state that neither follows `state` or `status` directly nor is a value inside such a key of a whole object, as in
-  "Status for turn 3: waiting", further down in a list or in YAML, or in an object that is cut off;
-- an event of the recorder as YAML, unless a state follows its `state` directly;
-- text escaped in ways other than those of JSON; and
+- an answer in other words, such as "I expect a question here", or in another language;
+- a state among other words where none of the words for a verdict is in the request or the reply, as in "The server is
+  ready by now", "Ready: the pen", "3 failed, 12 passed" or a line with commas;
+- a word with letters of another alphabet that look the same;
+- a word taken apart, as in "w a i t i n g";
+- text escaped in ways other than those of JSON;
+- an event of the recorder as YAML; and
 - a terminal screen pasted as plain text, which cannot be told from other text.
 
 Each excerpt goes to a fresh headless session (`opus`) with no tools, no MCP servers, no persistence and an empty

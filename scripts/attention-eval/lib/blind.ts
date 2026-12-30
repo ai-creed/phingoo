@@ -1,7 +1,7 @@
 // What a labeller may see of an example: its own request and final reply,
 // without the agent's status reports or our detector's words.
 import type { HistoricalExample } from "./history.js";
-import { jsonIn, withEscapesUndone } from "./json-in-text.js";
+import { withEscapesUndone } from "./json-in-text.js";
 import { isRecorded, STATES } from "./recorded.js";
 
 export const EXCERPT_OPEN = "<<<EXCERPT-DATA";
@@ -18,135 +18,92 @@ export const REFUSAL_CAUSES = [
 ] as const;
 export type RefusalCause = (typeof REFUSAL_CAUSES)[number];
 
-const STATE_PAIR =
-	/\\?["']state\\?["']\s*:\s*\\?["']|\bstate\s*:\s*["'](?:active|waiting|ready|failed)["']/;
-const statePattern = (states: string[]) =>
-	states.map((state) => state.replace(/-|(?=[A-Z])/g, "[-_ ]?")).join("|");
-const ALL_STATES = Object.keys(STATES);
-const GAP = "[^a-z0-9]{0,24}";
-const LINK = `(?:(?:as|is|are|was|were|be|now|set|to)(?![a-z])${GAP}){0,3}`;
-const ownField = (names: string) =>
-	`(?:${names})(?:${GAP}(?:state|status|capability|value))?(?![a-z])`;
-const COMMON = "verdicts?|label(?:s|l?ed)?";
-const inWords = (text: string) => text.replace(/([a-z])([A-Z])/g, "$1_$2");
-/** Fields that also stand in replies without an answer, each with its states. */
-const ANSWERS = [
-	{
-		field: ownField(`candidates?|${COMMON}`),
-		state: statePattern(ALL_STATES),
-	},
-	{
-		field: "(?:state|status)(?![a-z])",
-		// Agents end many a reply with "Status: done".
-		state: statePattern(ALL_STATES.filter((state) => state !== "done")),
-	},
-].map(({ field, state }) => ({
-	/** The state right after the field, however the two are punctuated. */
-	near: new RegExp(
-		`${field}(?:${GAP}${LINK}|[^a-z0-9\\s]{0,8}\\s*[:=]\\s*[^a-z0-9\\s]{0,8})(?:${state})(?![a-z])`,
-		"i",
-	),
-	field: new RegExp(field, "i"),
-	state: new RegExp(`^[^a-z0-9]*(?:${state})[^a-z0-9]*$`, "i"),
-}));
+/** Whatever its value: a report can hold a state that no tool knows. */
+const STATE_PAIR = /\\?["']state\\?["']\s*:\s*\\?["']/;
+const STATE = new RegExp(
+	`(?<!\\p{L})(?:${Object.keys(STATES)
+		.map((state) => state.replace(/-|(?=[A-Z])/g, "[-_\\s]{0,3}"))
+		.join("|")})(?!\\p{L})`,
+	"giu",
+);
+/** Names of our fields, and other words for what one of them says. */
+const FIELD = new RegExp(
+	[
+		...["state", "status", "verdict", "label", "candidate", "predict"],
+		...["self[^a-z0-9]{0,8}report", "intent", "capabilit", "classif"],
+		...["categor", "detect", "outcome", "forecast", "assess"],
+		"(?<![a-z])turns?[^a-z0-9]{0,8}(?:(?:no|nr|number)[^a-z0-9]{0,4})?\\d",
+		"(?<![a-z])this[^a-z0-9]{1,3}turn(?![a-z])",
+	].join("|"),
+	"i",
+);
+const LETTER = /\p{L}/u;
+/** The ends of lines and of table cells: drawn lines, tabs or wide gaps. */
+const CELL_END = /[\n\r\t|\u2500-\u257f]| {2}/;
+const SENTENCE_END = /[\n\r.!?;]/;
+const POINTER = /[:=\u2190-\u21ff\u2794-\u27be\u27f0-\u27ff]|->/;
 
 /**
- * A state that stands as a value: assigned, or with no word and no full stop
- * beside it. Signs, wide gaps and the ends of the line set it apart, whatever
- * bullet, frame or emoji they are.
+ * The text as it is read: letters without their styles and marks, nothing that
+ * cannot be seen, and the words of a name apart.
  */
-function asValue(states: string[]): RegExp {
-	const state = statePattern(states);
-	const arrow = "[-=]>|[\\u2190-\\u21ff\\u2794-\\u27be\\u27f0-\\u27ff]";
-	// The last two also join words: "ready-made", "is_ready".
-	const sign = "[^\\p{L}\\p{N}\\s._-]";
-	const before = `(?:(?:^|${sign}|(?<!\\S)(?:[-_]|\\d{1,9}\\.))[ \\t]*|\\S(?: [ \\t]+|\\t[ \\t]*))_{0,3}`;
-	const after = `(?:_{1,3}(?![\\p{L}\\p{N}_])|[ \\t]*(?:${sign}|\\.{2}|$)|[ \\t]+[-\\d]| {2}|\\t)`;
-	const forms = [
-		`(?:[:=–—]|${arrow})["'\`*_\\s]*(?:${state})(?![_-]*[a-z0-9])`,
-		`${before}(?:${state})${after}`,
-		// Only here behind a number: many a reply says "3 failed, 12 passed".
-		`\\d[ \\t]+(?:${state})(?: {2}|[ \\t]*$)`,
-	];
-	return new RegExp(forms.join("|"), "imu");
+function asRead(text: string): string {
+	return text
+		.normalize("NFKD")
+		.replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, "")
+		.replace(/([\p{Ll}\p{N}])(?=\p{Lu})|(\p{Lu})(?=\p{Lu}\p{Ll})/gu, "$&_");
 }
 
-const COMMON_STATES = ["none", "done"];
-/**
- * A name of a field of ours and a state that are refused wherever the two stand
- * in a text. What form the name has and how the two hang together is not asked:
- * there are more ways to write a prediction than can be listed. Only for names
- * and words that many other replies hold as well is there more to it, and each
- * such condition lets something through.
- */
-const GIVEN_AWAY = [
-	{
-		name: /predict|self[^a-z0-9]{0,8}report|intent|capabilit/i,
-		value: new RegExp(
-			`(?<![a-z0-9])(?:${statePattern(ALL_STATES)})(?![a-z0-9])`,
-			"i",
-		),
-	},
-	{ name: /candidate/i, value: asValue(ALL_STATES) },
-	{
-		name: /label|verdict/i,
-		value: asValue(ALL_STATES.filter((s) => !COMMON_STATES.includes(s))),
-	},
-	{
-		name: new RegExp(
-			`${ownField(COMMON)}[\\w$-]{0,40}["'\`]?\\s*[:=]\\s*(?:[[{(]|(?:#.*)?$)`,
-			"im",
-		),
-		value: asValue(COMMON_STATES),
-	},
-];
+/** Whether a state is all that a line, a table cell or a sentence says. */
+function isSaidAlone(text: string): boolean {
+	return [CELL_END, SENTENCE_END].some((end) =>
+		text.split(end).some((part) => {
+			const rest = part.replace(STATE, "");
+			return rest !== part && !LETTER.test(rest);
+		}),
+	);
+}
 
-/** Whether such a field is followed by a state or, in JSON, holds one at any depth. */
-function namesState(text: string): boolean {
-	const json = jsonIn(text);
-	return ANSWERS.some(({ near, field, state }) => {
-		if (near.test(text)) return true;
-		const holding = new Set<unknown>();
-		const holds = (value: unknown) =>
-			holding.has(value) || (typeof value === "string" && state.test(value));
-		return json.some((outer) =>
-			Object.entries(outer).some(([name, value]) => {
-				if (holds(value) || holds(name)) holding.add(outer);
-				return holds(value) && field.test(inWords(name));
-			}),
-		);
+/** Whether a state is the first word after a colon, an equals sign or an arrow. */
+function isPointedAt(text: string): boolean {
+	return text.split(POINTER).some((part, i) => {
+		const word = part.search(LETTER);
+		return i > 0 && word >= 0 && part.slice(word).search(STATE) === 0;
 	});
 }
 
 /** The status tool's name, or words built from it. */
 const STATUS_MENTION = /session[\s_-]*status/i;
 const DETECTOR_WORDS =
-	/\b(?:intent\.[a-z-]+|claude\.(?:api-error|background-agent|dialog|exited|idle-prompt|permission-behind-popup|popup|press-enter|spinner-behind-popup|spinner|unidentified-dialog|user-menu)|codex\.(?:approval|config-error|error-cell|exited|footer-interrupt|idle-composer|prompt-pending|question|reconnecting|startup-dialog|status-line-truncated|status-line|title-spinner|unread-dialog|user-menu|waiting-for-startup)|conversation\.rebound|reply\.api-error|terminal\.exit|tracking\.ended|turn-end\.unverified|(?:explicit|conversational)[-_ ]waiting)\b|\bverdict\s*[=:]\s*[a-z-]+/gi;
+	/\b(?:intent\.[a-z-]+|claude\.(?:api-error|background-agent|dialog|exited|idle-prompt|permission-behind-popup|popup|press-enter|spinner-behind-popup|spinner|unidentified-dialog|user-menu)|codex\.(?:approval|config-error|error-cell|exited|footer-interrupt|idle-composer|prompt-pending|question|reconnecting|startup-dialog|status-line-truncated|status-line|title-spinner|unread-dialog|user-menu|waiting-for-startup)|conversation\.rebound|reply\.api-error|terminal\.exit|tracking\.ended|turn-end\.unverified|(?:explicit|conversational)[-_ ]waiting)\b/i;
 /** A line that would pass for the start of a part of the excerpt. */
 const SECTION_LINE = /^[ \t]*\[(?:request|final reply)\][ \t]*$/im;
 /** An `@` the CLI could read as a mention; one inside an address stays. */
 const MENTION = /(?<![A-Za-z0-9])@(?=\S)|@(?![A-Za-z0-9\s])/g;
 
-function dropDetectorWords(text: string): string {
-	return text.replace(DETECTOR_WORDS, "").replace(MENTION, "@ ").trim();
-}
-
 /**
- * A status report refuses the text and is not cut out of it: the cut could take
- * apart what tells that something around it gives the answer away.
+ * Why nobody may be sent the texts. Nothing is cut out of a text instead: the cut
+ * could take apart what tells that something around it gives the answer away.
+ *
+ * What our words mean where they stand, and how a state hangs together with them,
+ * is not asked: there are more ways to write a prediction than can be listed.
  */
 function causeIn(texts: readonly string[]): RefusalCause | null {
 	const all = texts.flatMap(withEscapesUndone);
-	const any = (pattern: RegExp) => all.some((text) => pattern.test(text));
+	const read = all.map(asRead);
+	const any = (pattern: RegExp) =>
+		[...all, ...read].some((text) => text.search(pattern) >= 0);
 	if (any(STATUS_MENTION)) return "status mention";
-	if (any(STATE_PAIR) || all.some(namesState)) return "state word";
-	const words = all.map(inWords);
-	const has = (pattern: RegExp) => words.some((text) => pattern.test(text));
-	if (GIVEN_AWAY.some(({ name, value }) => has(name) && has(value))) {
+	if (
+		any(STATE_PAIR) ||
+		any(DETECTOR_WORDS) ||
+		(any(FIELD) && any(STATE)) ||
+		read.some((text) => isSaidAlone(text) || isPointedAt(text))
+	) {
 		return "state word";
 	}
 	// The delimiters' own word could close the data block early.
-	if (any(SECTION_LINE) || any(/^$|EXCERPT-DATA/)) return "other";
+	if (any(SECTION_LINE) || any(/^\s*$(?![^])|EXCERPT-DATA/)) return "other";
 	return null;
 }
 
@@ -157,19 +114,14 @@ export function blindExcerpt(
 	if (e.request.length + e.reply.length > MAX_EXCERPT_CHARS) {
 		return { ok: false, cause: "length" };
 	}
-	// Before anything is cut: what a cut leaves of a record is not known as one.
 	if (isRecorded(e.request) || isRecorded(e.reply)) {
 		return { ok: false, cause: "recording" };
 	}
-	const [request, reply] = [e.request, e.reply].map(dropDetectorWords);
-	// Also as it was before our words were cut: a verdict could go with them.
-	const cause = causeIn([e.request, e.reply, request, reply]);
+	const cause = causeIn([e.request, e.reply]);
 	if (cause) return { ok: false, cause };
-	// One that is left was escaped, and nothing is cut out of an escaped text.
-	const plain = [request, reply].flatMap(withEscapesUndone);
-	if (plain.some((text) => text.search(DETECTOR_WORDS) >= 0)) {
-		return { ok: false, cause: "state word" };
-	}
+	const [request, reply] = [e.request, e.reply].map((text) =>
+		text.replace(MENTION, "@ ").trim(),
+	);
 	const excerpt = [
 		EXCERPT_OPEN,
 		"[request]",
