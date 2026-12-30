@@ -60,15 +60,6 @@ describe("classifyReply", () => {
 		"Done. The wizard now asks:\n- `a\n  b`\n- Which region?",
 		"Done. The prompt is now:\n\n> Which database\nshould the migration target?",
 		"Done.\n\n> I need your approval\nbefore I can continue.",
-		paragraphs(
-			"Done. The dialog now says “Pick a store.",
-			"It can change later.",
-			"Which database should the migration target?”",
-		),
-		paragraphs(
-			"Done. The dialog now says “Pick one:\n- EU\n- US",
-			"Which region should I use?”",
-		),
 		"Done. The prompt now reads “**Which database should the migration target?**\nPlease choose one.”",
 		"Done. The prompt now reads “(Optional) Which database should the migration target?\nPlease choose one.”",
 		"Done. The prompt now reads “… which database should the migration target?\nPlease choose one.”",
@@ -125,6 +116,7 @@ describe("classifyReply", () => {
 		['The "a key works', 'the b" key'],
 		['The label reads "Save', 'the Load" one'],
 		["The label reads “Save", "the 5” pipe"],
+		['The label reads "Save', 'the "Load" one'],
 		["A “ was missing", "the ” back"],
 		["The first mark is **“** now", "the **”** too"],
 		["The first mark is (“) now", "the (”) too"],
@@ -151,7 +143,6 @@ describe("classifyReply", () => {
 		["It keeps the users' data", "the hosts' disks"],
 		["It keeps the users’ data", "what they don’t need"],
 		['I cut the 5" pipe', 'the 6" one'],
-		['The label reads "Save', 'the "Load" one'],
 		['The first mark is "“"', 'the "”" too'],
 		["The label reads “Save", "the ‘”’ too"],
 	])("marks that are no pair hide no request: %s … %s", (first, second) => {
@@ -181,6 +172,15 @@ describe("classifyReply", () => {
 		"Done. The field says 'I need your\napproval' when empty.",
 		'Done. Changes:\n- The "a key works.\n- Which store should I use?\n- The b" key too.',
 		"Done. The prompt now reads “Which port should I use?\nPlease choose 1 or 2”.",
+		paragraphs(
+			"Done. The dialog now says “Pick a store.",
+			"It can change later.",
+			"Which database should the migration target?”",
+		),
+		paragraphs(
+			"Done. The dialog now says “Pick one:\n- EU\n- US",
+			"Which region should I use?”",
+		),
 	])("a quotation in doubt is left to the agent: %s", (t) =>
 		expect(intent(t)).not.toBe("ready"),
 	);
@@ -317,11 +317,11 @@ describe("classifyReply", () => {
 		});
 
 		describe.each([
-			["straight", '"', '"', 500],
-			["curly", "“", "”", Infinity],
-			["single", "'", "'", 200],
-			["curly single", "‘", "’", Infinity],
-		] as const)("in %s marks of any length", (_, open, close, sureUpTo) => {
+			["straight", '"', '"', false],
+			["curly", "“", "”", true],
+			["single", "'", "'", false],
+			["curly single", "‘", "’", true],
+		] as const)("in %s marks of any length", (_, open, close, isDirected) => {
 			/** Exactly `length` characters that hold a request. */
 			const holding = (length: number, end: string) => {
 				const rest = `${NEEDS}${end}`;
@@ -344,7 +344,7 @@ describe("classifyReply", () => {
 						const inner = holding(length, end);
 						expect(inner).toHaveLength(length);
 						const quotation = `${open}${inner}${close}`;
-						const sure = end === "" || length <= sureUpTo;
+						const sure = end === "" || isDirected;
 						for (const reply of FORMS) {
 							expect(intent(reply(quotation)), reply(`…${end}`)).toBe(
 								sure ? "ready" : "unknown",
@@ -419,11 +419,7 @@ describe("classifyReply", () => {
 		const NO_PAIR: [string, string][] = [
 			...NO_SINGLE_PAIR,
 			['a 5" pipe', 'the 6" one'],
-			['a "5" pipe', 'the 6" one'],
-			['reads "Save', 'the "Load" one'],
-			['reads "Save or x"y', 'reads Load."'],
 			['reads "Save"', 'the "Load'],
-			["reads “Save", "the “Load” one"],
 			["reads ”Save", "the Load“ one"],
 			['The mark is "“"', 'the "”" too'],
 		];
@@ -444,7 +440,16 @@ describe("classifyReply", () => {
 			["A “ was missing", "the ” back"],
 			["The mark is **“** now", "the **”** too"],
 			["The mark is (“) now", "the (”) too"],
+			// The stray one may as well be the mark in the middle.
+			['a "5" pipe', 'the 6" one'],
+			['reads "Save', 'the "Load" one'],
+			["reads “Save", "the “Load” one"],
 		];
+
+		it("a mark inside a word is no end of a quotation", () =>
+			expect(intent(between('reads "Save or x"y', 'reads Load."'))).toBe(
+				"ready",
+			));
 
 		it.each(NO_PAIR)(
 			"strays that cannot be a pair hide nothing: %s … %s",
@@ -456,13 +461,13 @@ describe("classifyReply", () => {
 			const doubtful = `${a} ${LONG}${NEEDS} It is set ${z}`;
 			expect(classifyReply(`Done. It read ${doubtful} now.`)).toEqual(DOUBT);
 			for (const stray of [`${a}old one`, `${a}old ${a}one${z}`])
-				expect(intent(`Done. It read ${doubtful} and the ${stray}.`)).toBe(
-					"waiting",
-				);
+				expect(
+					classifyReply(`Done. It read ${doubtful} and the ${stray}.`),
+				).toEqual(DOUBT);
 		});
 
 		it.each(MARKS)(
-			"a request between a doubtful one in %s marks and the next is asked",
+			"a request between a doubtful one in %s marks and the next is not lost",
 			(_, a, z) => {
 				for (const inner of [`${LONG}It is set. `, `${LONG}${ASKS} `])
 					for (const next of ["ok", "ok. ", `${LONG}It runs. `])
@@ -471,7 +476,7 @@ describe("classifyReply", () => {
 								`Done. It read ${a}${inner}${z} before. ${NEEDS} It read ${a}${next}${z} too.`,
 							),
 							next,
-						).toBe("waiting");
+						).not.toBe("ready");
 			},
 		);
 
@@ -1879,7 +1884,7 @@ describe("classifyReply", () => {
 			expect(classifyReply(text).rule).toMatch(/^intent\.[a-z-]+$/);
 			expect(classifyReply(text).rule).not.toContain("zebra");
 		}
-		expect(INTENT_RULES_VERSION).toBe(8);
+		expect(INTENT_RULES_VERSION).toBe(9);
 	});
 
 	it.each([

@@ -315,13 +315,16 @@ removed. The files of live captures and recordings are never sent.
 - An empty completion is retried, then unknown. Truncated, refused, interrupted and aborted replies are unknown.
 - `ready` needs a statement of completion and nothing that could ask, block or wait. Courtesies are recognized only from
   a closed list, as whole sentences. In doubt the answer is `unknown`.
-- Code blocks, quotes and introduced examples are ignored. A quote may go on over a line break. In curly double marks it
-  may also span blank lines, and its text has to touch both marks; in other marks it has to end a sentence. An earlier
-  unanswered question blocks `ready`.
-- A quote of more than 500 characters (200 in single marks) is ignored too if its text touches both marks and all such
-  marks of its paragraph or list item pair up. In straight marks it also has to end a sentence. Any other pair that far
-  apart leaves a doubt if its first mark is not right after a word or number, its last not right before one, and no such
-  mark is left over: where only the text between them would make the reply a wait, the reply is `unknown`.
+- Code blocks, quotes and introduced examples are ignored. An earlier unanswered question blocks
+  `ready`.
+- What a quote is, all marks of a kind in the reply say together. Of all ways to pair them off, those count that cost at
+  most one more than the cheapest. A mark that is left over costs one, or nothing if it is also written where nothing is
+  quoted: after a number, after an s, or for left-out letters as in `the '90s`. A pair costs one for each end that no word
+  touches, and one if it goes on over paragraphs or list items, or else if it holds the end of a sentence or line but does
+  not end with a sentence itself. The last does not apply to curly marks, unless the mark may be an inch mark or an
+  apostrophe. What is quoted in every such way is ignored, and what is in none is the reply's own. What is in only some is
+  in doubt: where only it would make the reply a wait, the reply is `unknown`. A code block, a block quote or a table ends
+  every quote.
 - A report is confirmed only if its worktree has one live agent, that agent's conversation is bound, and the transcript
   holds the matching status call, made within 5 seconds before the report and after the worktree's previous report of
   that state.
@@ -376,12 +379,11 @@ removed. The files of live captures and recordings are never sent.
 - **Intent rules** are English only. A wording outside their lists gives `unknown`. Finished replies with caveats are
   not called ready. Some descriptions of a product's own prompt can read as a wait. Work described without a listed form
   next to a finished step can read as ready. Some unlisted statements of a skipped step or a need can too.
-- **Some quotes count as the reply's own words.** One that goes on over a line break or is long, if a mark of its kind is
-  left over beside it, such as an inch mark or the one in `the users' data`: in its paragraph or, for a quote over blank
-  lines or list items, anywhere in the reply. Also one that holds a code block, a block quote or a table.
-- **Two stray marks can count as a quote.** A request between two marks that could be its two ends, such as `the '90s`
-  and `the users' data`, reads `unknown`. If they look like a quotation in every respect, what stands between them is
-  ignored.
+- **Some quotes count as the reply's own words**: those that hold a code block, a block quote or a table.
+- **Quotation marks can hide a request.** One between two marks that could be its two ends, such as `the '90s` and
+  `the users' data`, reads `unknown`. So does one between a stray mark and a quote behind it, one in a quote over
+  paragraphs, and one in a quote of several sentences that breaks off in the last. If two stray marks look like a quote in
+  every respect, what stands between them is ignored.
 - **Codex** sessions registered with `codex resume --last` have no conversation ID, so their replies are not read.
 
 ## Fresh evidence decides
