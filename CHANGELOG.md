@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.3.1] – 2026-12-30
+
+### Added
+
+- **[Attention detection evaluation](docs/shared/attention-evaluation.md)** is now available under **Settings → Experimental** in the installed app. It compares Claude Code and Codex activity with agent reports without changing sidebar status or alerts. It’s off by default. You can start or stop capture immediately, and Phingoo remembers your choice across restarts.
+- Evaluation saves terminal snapshots and status records locally. Snapshots may contain sensitive text. Phingoo limits storage to 200 MiB and expires recordings after seven days.
+
 ## [2.3.0] – 2026-12-30
 
 Open **Insights → Runs** to see which Whisper auto-runs need you, whose turn it is and which runs have nobody watching.
