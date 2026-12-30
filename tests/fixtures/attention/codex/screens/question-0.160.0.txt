@@ -1,0 +1,40 @@
+ 
+  >_ OpenAI Codex (v0.160.0)
+     /var/tmp/phingoo-attention/codex/codex-0.160.0-ask-user-s41-002/codex-ember-cache
+
+  Fancy a little quality terminal time?
+
+• Model changed to gpt-5.5 medium for Plan mode.
+
+
+› make the CLI print a friendlier error when the file is missing
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 
+
+ 
+
+  Question 1/1 (1 unanswered)
+  Which database should the migration target?
+ 
+  › 1. Postgres (Recommended)  Matches production.                                                                    
+    2. SQLite                  Simplest for local development.
+    3. None of the above       Optionally, add details in notes (tab)
+
+  tab to add notes | enter to submit answer | esc to interrupt
+

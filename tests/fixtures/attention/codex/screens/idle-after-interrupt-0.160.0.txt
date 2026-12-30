@@ -1,0 +1,40 @@
+ 
+  >_ OpenAI Codex (v0.160.0)
+     /var/tmp/phingoo-attention/codex/codex-0.160.0-interrupt-s41-006/codex-delta-flags
+
+  What’s today’s little adventure?
+
+
+› the export job is slow, profile it and suggest a fix
+
+
+■ Conversation interrupted - use /feedback if something went wrong
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 
+
+
+› Ask Codex to do anything
+
+  GPT-5.5 default · /var/tmp/phingoo-attention/codex/codex-0.160.0-interrupt-s41-006/codex-delta-flags · Scripted bench…
+  ← for agents · ? for shortcuts                                                               ⚠ 1 warning · f2 to view

@@ -1,0 +1,40 @@
+       7      mid = len(ordered) // 2
+       8      if len(ordered) % 2 == 0:
+       9 -        return ordered[mid]                                                                            
+       9 +        return (ordered[mid - 1] + ordered[mid]) / 2                                                   
+      10      return ordered[mid]
+ 
+  Ran 1 shell command
+     
+● Fixed. The test suite now passes: python3 -m pytest -q reports 3 passed.
+     
+  The bug: In median() in stats.py, the even-length branch returned ordered[mid], the upper of the two middle values.
+  For [1, 2, 3, 4] that gave 3 instead of 2.5.
+
+  The fix: The even-length branch now averages the two middle values:
+
+  if len(ordered) % 2 == 0:
+      return (ordered[mid - 1] + ordered[mid]) / 2
+ 
+  The odd-length branch was already correct and is unchanged. I didn't commit the change.
+
+✻ Cooked for 5s · done 7:17 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  LSP plugin recommendation
+ 
+  LSP provides code intelligence like go-to-definition and error checking
+ 
+  Plugin: pyright-lsp
+  Marketplace: claude-plugins-official
+  Triggered by: .py files
+  Description: Python language server (Pyright) for type checking and code intelligence
+ 
+  Plugins can run code on your computer, with access to your files and shell.
+  Install this LSP plugin?
+  ❯ 1. Not now
+    2. Yes, install
+    3. Never for this plugin
+    4. Disable all LSP recommendations
+
+  enter to confirm · esc to cancel

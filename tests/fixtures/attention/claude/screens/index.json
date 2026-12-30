@@ -1,0 +1,514 @@
+[
+	{
+		"name": "2-1-352-working-hook-userpromptsubmit",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-a9s1",
+		"atSec": 14.1,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 13,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "working",
+		"expect": {
+			"state": "working",
+			"rule": "claude.spinner"
+		}
+	},
+	{
+		"name": "2-1-352-working-driver-answered-permission-bash",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-a9s1",
+		"atSec": 67.37,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 51,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "working",
+		"expect": {
+			"state": "working",
+			"rule": "claude.spinner"
+		}
+	},
+	{
+		"name": "2-1-301-working-hook-precompact",
+		"cliVersion": "2.1.301",
+		"session": "claude-2.1.301-y218d0",
+		"atSec": 226.93,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 37,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "working",
+		"expect": {
+			"state": "working",
+			"rule": "claude.spinner"
+		}
+	},
+	{
+		"name": "2-1-118-working-hook-userpromptsubmit",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a0",
+		"atSec": 91.03,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 20,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "working",
+		"expect": {
+			"state": "working",
+			"rule": "claude.spinner"
+		}
+	},
+	{
+		"name": "2-1-217-working-hook-pretooluse",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-y22611",
+		"atSec": 14.09,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 28,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "working",
+		"expect": {
+			"state": "working",
+			"rule": "claude.background-agent"
+		}
+	},
+	{
+		"name": "2-1-301-screen-256color-popup",
+		"cliVersion": "2.1.301",
+		"session": "claude-2.1.301-w268d0",
+		"atSec": 21.05,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 31,
+		"cursorCol": 3,
+		"title": null,
+		"truth": "working",
+		"expect": {
+			"state": "working",
+			"rule": "claude.spinner-behind-popup"
+		}
+	},
+	{
+		"name": "2-1-352-waiting-driver-forced-dialog-trust",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-a9s1",
+		"atSec": 4.38,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 16,
+		"cursorCol": 1,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.dialog"
+		}
+	},
+	{
+		"name": "2-1-352-waiting-driver-forced-dialog-theme",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-e9s0",
+		"atSec": 4.5,
+		"cols": 100,
+		"rows": 30,
+		"cursorRow": 13,
+		"cursorCol": 1,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.dialog"
+		}
+	},
+	{
+		"name": "2-1-352-waiting-hook-permissionrequest-bash",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-a9s1",
+		"atSec": 28.7,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 48,
+		"cursorCol": 1,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.dialog"
+		}
+	},
+	{
+		"name": "2-1-352-waiting-hook-permissionrequest-edit",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-e9s4",
+		"atSec": 77.05,
+		"cols": 100,
+		"rows": 30,
+		"cursorRow": 23,
+		"cursorCol": 1,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.dialog"
+		}
+	},
+	{
+		"name": "2-1-352-waiting-hook-permissionrequest-exitplanmode",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-e9s2",
+		"atSec": 99.63,
+		"cols": 100,
+		"rows": 30,
+		"cursorRow": 24,
+		"cursorCol": 3,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.dialog"
+		}
+	},
+	{
+		"name": "2-1-352-waiting-hook-permissionrequest-askuserquestion",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-e9s0",
+		"atSec": 232.88,
+		"cols": 100,
+		"rows": 30,
+		"cursorRow": 21,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.dialog"
+		}
+	},
+	{
+		"name": "2-1-118-waiting-hook-permissionrequest-bash",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-b3a0",
+		"atSec": 181.11,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 34,
+		"cursorCol": 1,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.dialog"
+		}
+	},
+	{
+		"name": "2-1-352-waiting-driver-forced-dialog-security",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-e9s0",
+		"atSec": 12.03,
+		"cols": 100,
+		"rows": 30,
+		"cursorRow": 27,
+		"cursorCol": 0,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.press-enter"
+		}
+	},
+	{
+		"name": "2-1-118-waiting-driver-forced-dialog-auto-mode",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-y103a0",
+		"atSec": 3.78,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 12,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "menu",
+			"rule": "claude.unidentified-dialog"
+		}
+	},
+	{
+		"name": "2-1-118-waiting-driver-forced-dialog-login",
+		"cliVersion": "2.1.118",
+		"session": "claude-2.1.118-f3a1",
+		"atSec": 11.79,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 22,
+		"cursorCol": 1,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "menu",
+			"rule": "claude.unidentified-dialog"
+		}
+	},
+	{
+		"name": "2-1-217-popup",
+		"cliVersion": "2.1.217",
+		"session": "claude-2.1.217-d611",
+		"atSec": 118.57,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 32,
+		"cursorCol": 3,
+		"title": null,
+		"truth": "waiting",
+		"expect": {
+			"state": "waiting",
+			"rule": "claude.permission-behind-popup"
+		}
+	},
+	{
+		"name": "2-1-352-done-hook-sessionstart",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-a9s1",
+		"atSec": 10.79,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 7,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "idle",
+			"rule": "claude.idle-prompt"
+		}
+	},
+	{
+		"name": "2-1-352-done-hook-stop",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-a9s1",
+		"atSec": 17.83,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 23,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "idle",
+			"rule": "claude.idle-prompt"
+		}
+	},
+	{
+		"name": "2-1-352-done-driver-pressed-esc-on-dialog",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-w239s1",
+		"atSec": 86.52,
+		"cols": 200,
+		"rows": 55,
+		"cursorRow": 23,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "idle",
+			"rule": "claude.idle-prompt"
+		}
+	},
+	{
+		"name": "2-1-352-idle-draft",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-y059s0",
+		"atSec": 29.6,
+		"cols": 80,
+		"rows": 24,
+		"cursorRow": 7,
+		"cursorCol": 25,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "idle",
+			"rule": "claude.idle-prompt"
+		}
+	},
+	{
+		"name": "2-1-352-idle-slash-menu",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-e9s2",
+		"atSec": 20.96,
+		"cols": 100,
+		"rows": 30,
+		"cursorRow": 27,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "idle",
+			"rule": "claude.idle-prompt"
+		}
+	},
+	{
+		"name": "2-1-352-decoy-edit",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-x379s1",
+		"atSec": 145.13,
+		"cols": 140,
+		"rows": 45,
+		"cursorRow": 42,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "idle",
+			"rule": "claude.idle-prompt"
+		}
+	},
+	{
+		"name": "2-1-352-decoy-print",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-w289s1",
+		"atSec": 23.51,
+		"cols": 140,
+		"rows": 45,
+		"cursorRow": 28,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "idle",
+			"rule": "claude.idle-prompt"
+		}
+	},
+	{
+		"name": "2-1-301-decoy-cat",
+		"cliVersion": "2.1.301",
+		"session": "claude-2.1.301-y088d1",
+		"atSec": 23.63,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 27,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "idle",
+			"rule": "claude.idle-prompt"
+		}
+	},
+	{
+		"name": "2-1-301-failed-hook-stopfailure",
+		"cliVersion": "2.1.301",
+		"session": "claude-2.1.301-c8d1",
+		"atSec": 9.36,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 37,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "failed",
+		"expect": {
+			"state": "failed",
+			"rule": "claude.api-error"
+		}
+	},
+	{
+		"name": "2-1-352-user-menu-model",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-e9s0",
+		"atSec": 123.4,
+		"cols": 100,
+		"rows": 30,
+		"cursorRow": 25,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "unknown",
+			"rule": "claude.user-menu"
+		}
+	},
+	{
+		"name": "2-1-352-user-menu-theme",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-y289s0",
+		"atSec": 59.93,
+		"cols": 80,
+		"rows": 24,
+		"cursorRow": 7,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "unknown",
+			"rule": "claude.user-menu"
+		}
+	},
+	{
+		"name": "2-1-352-user-menu-memory",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-y239s1",
+		"atSec": 43.32,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 24,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "unknown",
+			"rule": "claude.user-menu"
+		}
+	},
+	{
+		"name": "2-1-352-xterm-256color-no-color-popup",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-y199s0",
+		"atSec": 86.97,
+		"cols": 120,
+		"rows": 40,
+		"cursorRow": 34,
+		"cursorCol": 2,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "unknown",
+			"rule": "claude.popup"
+		}
+	},
+	{
+		"name": "2-1-352-exited",
+		"cliVersion": "2.1.352",
+		"session": "claude-2.1.352-w289s1",
+		"atSec": 110.39,
+		"cols": 140,
+		"rows": 45,
+		"cursorRow": 44,
+		"cursorCol": 30,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "exited",
+			"rule": "claude.exited"
+		}
+	},
+	{
+		"name": "2-1-301-exited",
+		"cliVersion": "2.1.301",
+		"session": "claude-2.1.301-x308d0",
+		"atSec": 109.85,
+		"cols": 100,
+		"rows": 30,
+		"cursorRow": 29,
+		"cursorCol": 34,
+		"title": null,
+		"truth": "done",
+		"expect": {
+			"state": "exited",
+			"rule": "claude.exited"
+		}
+	}
+]

@@ -9,6 +9,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { closeApp } from "./fixtures/close-app";
 import { createTestRepo, type TestRepo } from "./fixtures/create-test-repo";
 import { createSecondTestRepo } from "./fixtures/create-second-test-repo";
 
@@ -62,14 +63,14 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
 	try {
-		if (app) await app.close();
+		await closeApp(app);
 	} finally {
 		rmSync(persistedStateDir, { recursive: true, force: true });
 		rmSync(userDataDir, { recursive: true, force: true });
 		repoA?.cleanup();
 		repoB?.cleanup();
 	}
-}, 90_000);
+});
 
 const workspaceSidebar = () =>
 	page.getByRole("navigation", { name: "Worktree sessions" });

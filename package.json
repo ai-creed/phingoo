@@ -34,6 +34,7 @@
 		"release:beta": "node scripts/release-beta.mjs",
 		"release:stable": "node scripts/release-stable.mjs",
 		"diag:attention": "node scripts/dump-attention-log.mjs",
+		"attention:eval": "tsx --tsconfig scripts/tsconfig.tsx.json scripts/attention-eval/cli.ts",
 		"fixture:pty": "tsx --tsconfig scripts/tsconfig.tsx.json scripts/generate-pty-fixture.ts",
 		"hero:record": "electron-vite build && tsx --tsconfig scripts/tsconfig.tsx.json scripts/hero/record.ts",
 		"hero:render": "tsx --tsconfig scripts/tsconfig.tsx.json scripts/hero/render.ts",

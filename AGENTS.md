@@ -77,6 +77,7 @@ Do not put renderer implementation types into `shared/`. The `shared/` layer mus
 - `ShellEventLogService` runs in one of three modes: `off` (production / packaged builds by default), `sampled` (dev / beta builds — logs 1 of every 50 `terminal-output` events plus the first event of each burst), `full` (every event, expensive under load).
 - Override via `PHINGOO_DEBUG=1` (sampled) or `PHINGOO_DEBUG=full` (verbose); the legacy `AI14ALL_*` names are still read as a fallback when the `PHINGOO_*` name is unset. Tests requiring complete event logs should construct the service with `mode: "full"` explicitly.
 - Sampled mode drops events; do not use diagnostic logs as authoritative state.
+- `PHINGOO_ATTENTION_EVAL=1` turns on the attention shadow's capture in development builds only. It stores whole screen snapshots, outside Git; see `docs/shared/attention-evaluation.md`.
 
 ### Test File Layout
 

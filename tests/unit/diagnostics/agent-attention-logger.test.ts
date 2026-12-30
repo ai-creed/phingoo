@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
 	mkdtempSync,
 	readFileSync,
@@ -395,5 +395,60 @@ describe("AgentAttentionLogger", () => {
 			.map((f) => readFileSync(join(tmpDir, f), "utf8"))
 			.join("\n");
 		expect(allContent).not.toContain("MARKER-0 ");
+	});
+
+	const observed = {
+		type: "classifier" as const,
+		ts: 1000,
+		worktreeId: "wt-1",
+		processId: "p1",
+		provider: "claude" as const,
+		state: "failed" as const,
+		matchedPattern: "error",
+		inputSample: "Error: foo",
+		inputPrev: "preceding",
+	};
+
+	it("the observer sees events in off mode and nothing is written", async () => {
+		const observer = vi.fn();
+		const logsDir = join(tmpDir, "logs");
+		const logger = new AgentAttentionLogger({
+			logsDir,
+			mode: "off",
+			observer,
+		});
+		await logger.append(observed);
+		expect(observer.mock.calls).toEqual([[observed]]);
+		expect(readdirSync(tmpDir)).toHaveLength(0);
+	});
+
+	it("the observer sees the unredacted event before a sampled write", async () => {
+		const observer = vi.fn();
+		const logger = new AgentAttentionLogger({
+			logsDir: tmpDir,
+			mode: "sampled",
+			observer,
+		});
+		await logger.append(observed);
+		expect(observer.mock.calls).toEqual([[observed]]);
+		const [file] = readdirSync(tmpDir);
+		expect(readFileSync(join(tmpDir, file as string), "utf8")).toContain(
+			"<redacted",
+		);
+	});
+
+	it("a throwing observer does not break append", async () => {
+		const logger = new AgentAttentionLogger({
+			logsDir: tmpDir,
+			mode: "full",
+			observer: () => {
+				throw new Error("boom");
+			},
+		});
+		await expect(logger.append(observed)).resolves.toBeUndefined();
+		const [file] = readdirSync(tmpDir);
+		expect(readFileSync(join(tmpDir, file as string), "utf8")).toContain(
+			"Error: foo",
+		);
 	});
 });

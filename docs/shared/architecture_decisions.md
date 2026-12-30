@@ -266,6 +266,25 @@ Integrate peer apps through a static in-process driver registry, not a dynamic p
 
 ai-whisper (live workflow lens, audit-logged commands, start-collab). Cortex driver formalization is deferred.
 
+## AD-013 — Attention candidates are evaluated in shadow
+
+**Decision**
+
+A new attention detector (rendered screen plus the matched conversation's last reply, fixed rules, no model) runs only as
+a comparison. It takes over a decision only by a separate, reviewed and reversible change, one CLI and capability at a
+time.
+
+**Why**
+
+- a wrong or missed alert costs the user more than the detector saves until its accuracy is measured on fresh evidence
+- saved text and recordings cannot show everything a live terminal does, so live comparison is needed
+
+**Implication**
+
+- the candidate changes nothing the user sees; MCP, regex, workflow and lifecycle authority stay in charge
+- capture is opt-in, development builds only, bounded in size and age, and stored outside Git
+- how to evaluate, and the promotion checklist: `docs/shared/attention-evaluation.md`
+
 ## Review Rule
 
 If future implementation work appears to conflict with these decisions, update this file deliberately instead of letting the code drift silently.
